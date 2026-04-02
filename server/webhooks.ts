@@ -1,0 +1,576 @@
+/**
+ * Webhook Routes
+ * ──────────────
+ * Registers all inbound webhook endpoints on the Express app:
+ *
+ *   POST /api/webhooks/twilio/inbound   — Twilio inbound SMS
+ *   POST /api/webhooks/gmail/push       — Gmail Pub/Sub push notification
+ *   GET  /api/oauth/google/start        — Start Gmail OAuth flow
+ *   GET  /api/oauth/google/callback     — Gmail OAuth callback (exchange code, store token)
+ *
+ * Each handler is self-contained: it validates the payload, upserts the client,
+ * saves the inbound message, then calls processMessage() from the AI agent.
+ * If the agent returns action="auto", the reply is sent immediately via the
+ * appropriate channel. If action="hand_off", the owner is notified.
+ */
+
+import type { Express, Request, Response } from "express";
+import {
+  parseInboundSms,
+  sendSms,
+  validateTwilioSignature,
+  isTwilioConfigured,
+  buildConfirmationSms,
+  buildReminderSms,
+} from "./integrations/twilio";
+import {
+  decodeGmailPushNotification,
+  exchangeCodeForTokens,
+  fetchNewMessages,
+  getGmailAuthUrl,
+  isGoogleConfigured,
+  sendEmail,
+  buildConfirmationEmail,
+  buildReminderEmail,
+} from "./integrations/gmail";
+import {
+  appendClientMessage,
+  createMessage,
+  createNotification,
+  getBusinessSettings,
+  getClientById,
+  getClientThread,
+  listClients,
+  updateClient,
+  updateMessage,
+  upsertBusinessSettings,
+  getDb,
+} from "./db";
+import { processMessage } from "./aiAgent";
+import { notifyOwner } from "./_core/notification";
+import { clients } from "../drizzle/schema";
+import { eq } from "drizzle-orm";
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Finds an existing client by phone number or creates a new one.
+ */
+async function upsertClientByPhone(phone: string): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+
+  const existing = await db
+    .select()
+    .from(clients)
+    .where(eq(clients.phone, phone))
+    .limit(1);
+
+  if (existing.length > 0) return existing[0].id;
+
+  // New client — create a minimal record
+  const result = await db.insert(clients).values({
+    name: phone, // Will be updated by AI or manually
+    phone,
+    channel: "sms",
+    status: "active",
+    noShowCount: 0,
+    rescheduleCount: 0,
+    isFlagged: false,
+  });
+  return (result as any).insertId as number;
+}
+
+/**
+ * Finds an existing client by email address or creates a new one.
+ */
+async function upsertClientByEmail(email: string, name?: string): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+
+  const existing = await db
+    .select()
+    .from(clients)
+    .where(eq(clients.email, email))
+    .limit(1);
+
+  if (existing.length > 0) return existing[0].id;
+
+  const result = await db.insert(clients).values({
+    name: name ?? email,
+    email,
+    channel: "email",
+    status: "active",
+    noShowCount: 0,
+    rescheduleCount: 0,
+    isFlagged: false,
+  });
+  return (result as any).insertId as number;
+}
+
+/**
+ * Core pipeline: save inbound message → run AI agent → auto-send or flag.
+ * Shared by both SMS and email inbound handlers.
+ */
+async function ingestAndProcess(opts: {
+  clientId: number;
+  body: string;
+  channel: "sms" | "email";
+  emailThreadId?: string;
+}): Promise<void> {
+  const { clientId, body, channel, emailThreadId } = opts;
+
+  const settings = await getBusinessSettings();
+  const client = await getClientById(clientId);
+  if (!client) return;
+
+  // Save the inbound message
+  const insertResult = await createMessage({
+    clientId,
+    direction: "inbound",
+    channel,
+    body,
+    senderType: "client",
+    status: "new",
+    intent: "other",
+    confidence: null,
+    action: null,
+    draftReplyToClient: null,
+    draftReplyToYessenia: null,
+    reasoning: null,
+    calendarAction: "none",
+    proposedTime: null,
+    appointmentId: null,
+    aiResponse: null,
+    readAt: null,
+    sentAt: null,
+  });
+
+  // Append to client's rolling message window
+  await appendClientMessage(clientId, body);
+
+  // Get the inserted message ID
+  const db = await getDb();
+  if (!db) return;
+  const [savedMsg] = await db
+    .select()
+    .from((await import("../drizzle/schema")).messages)
+    .where(eq((await import("../drizzle/schema")).messages.clientId, clientId))
+    .orderBy((await import("drizzle-orm") as any).desc((await import("../drizzle/schema")).messages.createdAt))
+    .limit(1);
+
+  if (!savedMsg) return;
+
+  // Mark as processing
+  await updateMessage(savedMsg.id, { status: "processing" });
+
+  // Build conversation history
+  const thread = await getClientThread(clientId);
+
+  // Build system info for AI agent
+  const { buildSystemInfo } = await import("./aiAgent");
+  // buildSystemInfo requires a non-undefined settings; provide a minimal default if missing
+  const effectiveSettings = settings ?? {
+    id: 0,
+    businessName: "Yessenia's Massage Therapy",
+    ownerName: "Yessenia",
+    phone: null,
+    email: null,
+    autoReplyThreshold: 0.85,
+    handOffThreshold: 0.60,
+    businessHours: null,
+    services: null,
+    cancellationPolicy: "24-hour cancellation notice required.",
+    bookingBufferMinutes: 15,
+    googleCalendarId: null,
+    googleRefreshToken: null,
+    updatedAt: new Date(),
+  };
+  const systemInfo = buildSystemInfo(effectiveSettings as any);
+
+  // Run AI agent
+  const agentOutput = await processMessage({
+    message: body,
+    senderType: "client",
+    lastMessages: Array.isArray(client.lastMessages) ? client.lastMessages as string[] : [],
+    clientSummary: client.summary ?? `Client: ${client.name}`,
+    systemInfo,
+    clientFlags: {
+      noShowCount: client.noShowCount,
+      rescheduleCount: client.rescheduleCount,
+      isFlagged: client.isFlagged,
+      status: client.status,
+    },
+  });
+
+  const autoThreshold = settings?.autoReplyThreshold ?? 0.85;
+  const action = agentOutput.confidence >= autoThreshold && !client.isFlagged && agentOutput.action !== "hand_off"
+    ? "auto"
+    : "hand_off";
+
+  // Update message with AI results
+  await updateMessage(savedMsg.id, {
+    status: action === "auto" ? "ai_replied" : "pending_review",
+    intent: agentOutput.intent as any,
+    confidence: agentOutput.confidence,
+    action,
+    draftReplyToClient: agentOutput.draft_reply_to_client,
+    draftReplyToYessenia: agentOutput.draft_reply_to_yessenia,
+    reasoning: agentOutput.reasoning,
+    calendarAction: agentOutput.calendar_action as any,
+  });
+
+  const replyText = agentOutput.draft_reply_to_client ?? "";
+
+  if (action === "auto" && replyText) {
+    // Send the reply via the appropriate channel
+    if (channel === "sms" && client.phone) {
+      const result = await sendSms(client.phone, replyText);
+      if (result.success) {
+        await updateMessage(savedMsg.id, { sentAt: new Date() });
+        await createNotification({
+          type: "confirmation",
+          recipient: "client",
+          clientId,
+          messageId: savedMsg.id,
+          channel: "sms",
+          body: replyText,
+          status: "sent",
+          sentAt: new Date(),
+          appointmentId: null,
+        });
+      }
+    } else if (channel === "email" && client.email && settings?.googleRefreshToken) {
+      const result = await sendEmail({
+        to: client.email,
+        subject: `Re: Message from ${client.name}`,
+        body: replyText,
+        threadId: emailThreadId,
+        refreshToken: settings.googleRefreshToken,
+      });
+      if (result.success) {
+        await updateMessage(savedMsg.id, { sentAt: new Date() });
+      }
+    }
+  } else {
+    // Notify owner that manual review is needed
+    await notifyOwner({
+      title: `Message needs review — ${client.name}`,
+      content: `${client.name} sent: "${body.slice(0, 100)}${body.length > 100 ? "…" : ""}"
+
+AI confidence: ${Math.round(agentOutput.confidence * 100)}%
+Suggested reply: ${replyText}`,
+    });
+    await createNotification({
+        type: "hand_off_alert",
+        recipient: "yessenia",
+        clientId,
+        messageId: savedMsg.id,
+        channel: "push",
+        body: `Review needed: ${client.name} — "${body.slice(0, 80)}"`,
+        status: "sent",
+        sentAt: new Date(),
+        appointmentId: null,
+      });
+  }
+}
+
+// ─── Register all webhook routes ──────────────────────────────────────────────
+
+export function registerWebhooks(app: Express): void {
+
+  // ── Twilio inbound SMS ────────────────────────────────────────────────────
+
+  app.post("/api/webhooks/twilio/inbound", async (req: Request, res: Response) => {
+    try {
+      // Validate Twilio signature in production
+      if (process.env.NODE_ENV === "production" && isTwilioConfigured()) {
+        const signature = (req.headers["x-twilio-signature"] as string) ?? "";
+        const url = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
+        const valid = validateTwilioSignature(url, req.body as Record<string, string>, signature);
+        if (!valid) {
+          console.warn("[Twilio] Invalid signature — rejecting webhook");
+          return res.status(403).send("Forbidden");
+        }
+      }
+
+      const payload = parseInboundSms(req.body as Record<string, string>);
+      if (!payload.from || !payload.body) {
+        return res.status(400).send("Missing From or Body");
+      }
+
+      console.log(`[Twilio] Inbound SMS from ${payload.from}: "${payload.body.slice(0, 80)}"`);
+
+      const clientId = await upsertClientByPhone(payload.from);
+
+      // Handle STOP/CANCEL keywords
+      const lowerBody = payload.body.trim().toLowerCase();
+      if (lowerBody === "stop" || lowerBody === "unsubscribe") {
+        await updateClient(clientId, { status: "blocked" });
+        // Respond with TwiML empty response (Twilio handles STOP automatically)
+        res.set("Content-Type", "text/xml");
+        return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
+      }
+
+      // Run the AI pipeline (async — respond to Twilio immediately)
+      ingestAndProcess({ clientId, body: payload.body, channel: "sms" }).catch((err) =>
+        console.error("[Twilio] Pipeline error:", err)
+      );
+
+      // Respond with empty TwiML to acknowledge receipt
+      res.set("Content-Type", "text/xml");
+      return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
+    } catch (err) {
+      console.error("[Twilio] Webhook error:", err);
+      return res.status(500).send("Internal Server Error");
+    }
+  });
+
+  // ── Gmail Pub/Sub push notification ──────────────────────────────────────
+
+  app.post("/api/webhooks/gmail/push", async (req: Request, res: Response) => {
+    try {
+      // Google sends: { message: { data: base64, messageId, publishTime }, subscription }
+      const pubsubMessage = (req.body as any)?.message;
+      if (!pubsubMessage?.data) {
+        return res.status(400).send("Missing Pub/Sub message data");
+      }
+
+      const payload = decodeGmailPushNotification(pubsubMessage.data as string);
+      console.log(`[Gmail] Push notification for ${payload.emailAddress}, historyId: ${payload.historyId}`);
+
+      const settings = await getBusinessSettings();
+      if (!settings?.googleRefreshToken) {
+        console.warn("[Gmail] No refresh token stored — ignoring push notification");
+        return res.status(200).send("OK"); // Acknowledge to prevent retries
+      }
+
+      // Fetch new messages since last known historyId
+      // We store the last processed historyId in business_settings.googleCalendarId (repurposed)
+      // In production you'd add a dedicated column; for now we use a simple approach
+      const newMessages = await fetchNewMessages(settings.googleRefreshToken, payload.historyId);
+
+      for (const email of newMessages) {
+        if (!email.body && !email.subject) continue;
+        const messageBody = email.body || `[Subject: ${email.subject}]`;
+
+        const clientId = await upsertClientByEmail(email.fromEmail, email.from);
+
+        ingestAndProcess({
+          clientId,
+          body: messageBody,
+          channel: "email",
+          emailThreadId: email.threadId,
+        }).catch((err) => console.error("[Gmail] Pipeline error:", err));
+      }
+
+      return res.status(200).send("OK");
+    } catch (err) {
+      console.error("[Gmail] Webhook error:", err);
+      return res.status(200).send("OK"); // Always 200 to prevent Pub/Sub retries on our errors
+    }
+  });
+
+  // ── Gmail OAuth: start ────────────────────────────────────────────────────
+
+  app.get("/api/oauth/google/start", (req: Request, res: Response) => {
+    if (!isGoogleConfigured()) {
+      return res.status(503).json({ error: "Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET." });
+    }
+    const origin = (req.query.origin as string) || `${req.protocol}://${req.get("host")}`;
+    const authUrl = getGmailAuthUrl(origin);
+    return res.redirect(authUrl);
+  });
+
+  // ── Gmail OAuth: callback ─────────────────────────────────────────────────
+
+  app.get("/api/oauth/google/callback", async (req: Request, res: Response) => {
+    try {
+      const code = req.query.code as string;
+      const error = req.query.error as string;
+
+      if (error) {
+        console.warn("[Gmail OAuth] User denied access:", error);
+        return res.redirect("/?gmail_error=access_denied");
+      }
+      if (!code) {
+        return res.status(400).json({ error: "Missing authorization code" });
+      }
+
+      const origin = `${req.protocol}://${req.get("host")}`;
+      const tokens = await exchangeCodeForTokens(code, origin);
+
+      // Store refresh token and connected email in business_settings
+      await upsertBusinessSettings({
+        googleRefreshToken: tokens.refreshToken,
+        email: tokens.email,
+      });
+
+      console.log(`[Gmail OAuth] Connected: ${tokens.email}`);
+      return res.redirect("/settings?gmail_connected=1");
+    } catch (err) {
+      console.error("[Gmail OAuth] Callback error:", err);
+      return res.redirect("/settings?gmail_error=token_exchange_failed");
+    }
+  });
+
+  console.log("[Webhooks] Registered: Twilio SMS, Gmail push, Gmail OAuth");
+}
+
+// ─── Notification helpers (called from tRPC routers) ─────────────────────────
+
+/**
+ * Sends an appointment confirmation via SMS and/or email.
+ * Called after a new appointment is created.
+ */
+export async function sendAppointmentConfirmation(appointmentId: number): Promise<void> {
+  const { getAppointmentById } = await import("./db");
+  const appt = await getAppointmentById(appointmentId);
+  if (!appt) return;
+
+  const client = await getClientById(appt.clientId);
+  if (!client) return;
+
+  const settings = await getBusinessSettings();
+  const businessName = settings?.businessName ?? "Your massage therapist";
+  const businessPhone = settings?.phone ?? null;
+
+  // SMS confirmation
+  if (client.phone && isTwilioConfigured() && (client.channel === "sms" || client.channel === "both")) {
+    const smsBody = buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName);
+    const result = await sendSms(client.phone, smsBody);
+    if (result.success) {
+      await updateAppointment(appointmentId, { confirmationSentAt: new Date() });
+      await createNotification({
+        type: "confirmation",
+        recipient: "client",
+        clientId: client.id,
+        appointmentId,
+        messageId: null,
+        channel: "sms",
+        body: smsBody,
+        status: "sent",
+        sentAt: new Date(),
+      });
+    }
+  }
+
+  // Email confirmation
+  if (client.email && settings?.googleRefreshToken && (client.channel === "email" || client.channel === "both")) {
+    const { subject, body, htmlBody } = buildConfirmationEmail(
+      client.name,
+      appt.serviceType,
+      appt.startTime,
+      appt.durationMinutes,
+      appt.price ?? null,
+      businessName,
+      businessPhone
+    );
+    const result = await sendEmail({
+      to: client.email,
+      subject,
+      body,
+      htmlBody,
+      refreshToken: settings.googleRefreshToken,
+    });
+    if (result.success) {
+      await updateAppointment(appointmentId, { confirmationSentAt: new Date() });
+      await createNotification({
+        type: "confirmation",
+        recipient: "client",
+        clientId: client.id,
+        appointmentId,
+        messageId: null,
+        channel: "email",
+        body,
+        status: "sent",
+        sentAt: new Date(),
+      });
+    }
+  }
+}
+
+/**
+ * Sends appointment reminders for all appointments starting in the next 25 hours
+ * that haven't had a reminder sent yet.
+ * Call this from a scheduled job or on server startup.
+ */
+export async function sendPendingReminders(): Promise<void> {
+  const now = new Date();
+  const in25h = new Date(now.getTime() + 25 * 60 * 60 * 1000);
+  const in23h = new Date(now.getTime() + 23 * 60 * 60 * 1000);
+
+  const { listAppointments, updateAppointment } = await import("./db");
+  const upcoming = await listAppointments({ from: in23h, to: in25h });
+
+  const settings = await getBusinessSettings();
+  const businessName = settings?.businessName ?? "Your massage therapist";
+  const businessPhone = settings?.phone ?? null;
+
+  for (const appt of upcoming) {
+    if (appt.reminderSentAt) continue; // Already sent
+    if (appt.status === "cancelled" || appt.status === "no_show") continue;
+
+    const client = await getClientById(appt.clientId);
+    if (!client) continue;
+
+    // SMS reminder
+    if (client.phone && isTwilioConfigured() && (client.channel === "sms" || client.channel === "both")) {
+      const smsBody = buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName);
+      const result = await sendSms(client.phone, smsBody);
+      if (result.success) {
+        await updateAppointment(appt.id, { reminderSentAt: new Date() });
+        await createNotification({
+          type: "reminder",
+          recipient: "client",
+          clientId: client.id,
+          appointmentId: appt.id,
+          messageId: null,
+          channel: "sms",
+          body: smsBody,
+          status: "sent",
+          sentAt: new Date(),
+        });
+      }
+    }
+
+    // Email reminder
+    if (client.email && settings?.googleRefreshToken && (client.channel === "email" || client.channel === "both")) {
+      const { subject, body, htmlBody } = buildReminderEmail(
+        client.name,
+        appt.serviceType,
+        appt.startTime,
+        appt.durationMinutes,
+        businessName,
+        businessPhone
+      );
+      const result = await sendEmail({
+        to: client.email,
+        subject,
+        body,
+        htmlBody,
+        refreshToken: settings.googleRefreshToken,
+      });
+      if (result.success) {
+        await updateAppointment(appt.id, { reminderSentAt: new Date() });
+        await createNotification({
+          type: "reminder",
+          recipient: "client",
+          clientId: client.id,
+          appointmentId: appt.id,
+          messageId: null,
+          channel: "email",
+          body,
+          status: "sent",
+          sentAt: new Date(),
+        });
+      }
+    }
+  }
+}
+
+// Helper re-export so webhooks.ts doesn't need to re-import from db
+async function updateAppointment(id: number, data: Record<string, unknown>) {
+  const { updateAppointment: ua } = await import("./db");
+  return ua(id, data as any);
+}

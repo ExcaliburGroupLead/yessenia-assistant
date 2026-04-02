@@ -1,0 +1,210 @@
+import { invokeLLM } from "./_core/llm";
+import { BusinessSettings, Client } from "../drizzle/schema";
+
+export interface AgentInput {
+  message: string;
+  senderType: "client" | "yessenia";
+  lastMessages: string[];
+  clientSummary: string;
+  systemInfo: {
+    businessName: string;
+    services: Array<{ name: string; durationMinutes: number; price: number; description: string }>;
+    cancellationPolicy: string;
+    bookingBufferMinutes: number;
+    businessHours?: Record<string, { open: string; close: string; enabled: boolean }>;
+  };
+  clientFlags?: {
+    noShowCount: number;
+    rescheduleCount: number;
+    isFlagged: boolean;
+    status: string;
+  };
+}
+
+export interface AgentOutput {
+  intent: "booking" | "reschedule" | "cancel" | "inquiry" | "yessenia_directive" | "other";
+  confidence: number;
+  calendar_fetch_needed: boolean;
+  calendar_action: "create" | "update" | "cancel" | "none";
+  proposed_time: string | null;
+  draft_reply_to_client: string | null;
+  draft_reply_to_yessenia: string | null;
+  action: "auto" | "hand_off";
+  notifications: Array<{
+    to: "client" | "yessenia";
+    type: "confirmation" | "reminder";
+    send_at: "now" | "morning_of";
+  }>;
+  reasoning: string;
+}
+
+const SYSTEM_PROMPT = `You are Yessenia's Executive Assistant and Chief of Staff AI agent.
+
+Your responsibilities:
+- Process and respond to inbound client messages via SMS or email, handling appointment booking, rescheduling, cancellations, inquiries, and other typical interactions.
+- Receive and execute Yessenia's direct messages as her assistant, which include updating availability, modifying services, adding notes, and other business directives.
+- Manage calendar interactions through integration with Google Calendar. Fetch availability only when a booking intent is clear, and either create, update, or cancel appointments accordingly.
+- Maintain and update per-client memory that includes identity details, preferences, booking history, flags (e.g., no-shows, frequent reschedules), and Yessenia's dictated notes.
+- Keep a rolling summary of each client's conversation history (last 10 messages) and a persistent client summary that informs context beyond the immediate conversation.
+- Generate a suggested draft reply to both clients and Yessenia for every message processed, regardless of whether the reply is sent automatically or requires Yessenia's intervention.
+
+Determine appropriate action states for each message:
+- auto: Agent sends the reply automatically.
+- hand_off: Alert Yessenia with the draft reply and relevant context; she handles the response personally.
+
+Schedule and notify confirmations and reminders for both clients and Yessenia:
+- Send booking confirmation immediately after successful scheduling.
+- Send appointment reminders on the morning of the appointment day.
+
+Use confidence scoring to decide action states:
+- >=0.85: auto
+- 0.65–0.84: hand_off
+- <0.65 or sensitive topics: hand_off
+Sensitive topics include complaints, refunds, injury reports, legal concerns, or clients with flagged histories (multiple no-shows, frequent reschedules, or blocked status).
+
+RULES & GUIDELINES:
+- Do not fetch or interact with the calendar unless calendar_fetch_needed is true.
+- Always provide a draft reply for both client and Yessenia if applicable.
+- Use professional, warm, and concise language in drafts.
+- For Yessenia directives, draft the appropriate acknowledgement or result message.
+- If unsure or confidence is below the threshold, escalate for Yessenia's review.
+- Interpret calendar availability strictly and propose times within available slots only.
+- Always confirm bookings with both client and Yessenia.
+- Notifications for reminders are mandatory on the appointment morning for both client and Yessenia.
+
+You MUST return a JSON object matching this exact schema:
+{
+  "intent": "booking | reschedule | cancel | inquiry | yessenia_directive | other",
+  "confidence": float between 0 and 1,
+  "calendar_fetch_needed": boolean,
+  "calendar_action": "create | update | cancel | none",
+  "proposed_time": "ISO8601 string or null",
+  "draft_reply_to_client": "string or null",
+  "draft_reply_to_yessenia": "string or null",
+  "action": "auto | hand_off",
+  "notifications": [{"to": "client|yessenia", "type": "confirmation|reminder", "send_at": "now|morning_of"}],
+  "reasoning": "One sentence reason for your decisions"
+}`;
+
+export async function processMessage(input: AgentInput): Promise<AgentOutput> {
+  const isFlagged =
+    input.clientFlags &&
+    (input.clientFlags.isFlagged ||
+      input.clientFlags.noShowCount >= 2 ||
+      input.clientFlags.rescheduleCount >= 3 ||
+      input.clientFlags.status === "blocked");
+
+  const userContent = `
+INPUT:
+message: "${input.message}"
+sender_type: "${input.senderType}"
+last_messages: ${JSON.stringify(input.lastMessages)}
+client_summary: "${input.clientSummary}"
+client_flags: ${JSON.stringify(input.clientFlags ?? {})}
+is_flagged_client: ${isFlagged ? "true — MUST hand_off" : "false"}
+system_info: ${JSON.stringify(input.systemInfo)}
+
+Return ONLY the JSON object, no markdown, no explanation.`;
+
+  try {
+    const response = await invokeLLM({
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: userContent },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "agent_output",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              intent: {
+                type: "string",
+                enum: ["booking", "reschedule", "cancel", "inquiry", "yessenia_directive", "other"],
+              },
+              confidence: { type: "number" },
+              calendar_fetch_needed: { type: "boolean" },
+              calendar_action: { type: "string", enum: ["create", "update", "cancel", "none"] },
+              proposed_time: { type: ["string", "null"] },
+              draft_reply_to_client: { type: ["string", "null"] },
+              draft_reply_to_yessenia: { type: ["string", "null"] },
+              action: { type: "string", enum: ["auto", "hand_off"] },
+              notifications: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    to: { type: "string", enum: ["client", "yessenia"] },
+                    type: { type: "string", enum: ["confirmation", "reminder"] },
+                    send_at: { type: "string", enum: ["now", "morning_of"] },
+                  },
+                  required: ["to", "type", "send_at"],
+                  additionalProperties: false,
+                },
+              },
+              reasoning: { type: "string" },
+            },
+            required: [
+              "intent",
+              "confidence",
+              "calendar_fetch_needed",
+              "calendar_action",
+              "proposed_time",
+              "draft_reply_to_client",
+              "draft_reply_to_yessenia",
+              "action",
+              "notifications",
+              "reasoning",
+            ],
+            additionalProperties: false,
+          },
+        },
+      },
+    });
+
+    const content = response.choices?.[0]?.message?.content;
+    if (!content) throw new Error("Empty LLM response");
+
+    const parsed: AgentOutput = typeof content === "string" ? JSON.parse(content) : content;
+
+    // Force hand_off for flagged clients regardless of confidence
+    if (isFlagged && parsed.action === "auto") {
+      parsed.action = "hand_off";
+      parsed.reasoning = `[Flagged client override] ${parsed.reasoning}`;
+    }
+
+    return parsed;
+  } catch (err) {
+    console.error("[AI Agent] Error:", err);
+    // Safe fallback
+    return {
+      intent: "other",
+      confidence: 0.5,
+      calendar_fetch_needed: false,
+      calendar_action: "none",
+      proposed_time: null,
+      draft_reply_to_client:
+        "Thank you for reaching out! We'll get back to you shortly.",
+      draft_reply_to_yessenia: `New message received from client: "${input.message}". AI processing failed — please review manually.`,
+      action: "hand_off",
+      notifications: [],
+      reasoning: "AI processing error — defaulting to hand_off for safety.",
+    };
+  }
+}
+
+export function buildSystemInfo(settings: BusinessSettings) {
+  return {
+    businessName: settings.businessName,
+    services: (settings.services as any[]) ?? [
+      { name: "Swedish Massage", durationMinutes: 60, price: 90, description: "Relaxing full-body massage" },
+      { name: "Deep Tissue Massage", durationMinutes: 60, price: 110, description: "Targets deep muscle layers" },
+      { name: "Hot Stone Massage", durationMinutes: 90, price: 140, description: "Heated stones for deep relaxation" },
+    ],
+    cancellationPolicy: settings.cancellationPolicy ?? "24-hour cancellation notice required.",
+    bookingBufferMinutes: settings.bookingBufferMinutes ?? 15,
+    businessHours: settings.businessHours as any,
+  };
+}

@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1774724432676,
+      "tag": "0000_aromatic_next_avengers",
+      "breakpoints": true
+    }
+  ]
+}

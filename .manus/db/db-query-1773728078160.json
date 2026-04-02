@@ -1,0 +1,9 @@
+{
+  "query": "INSERT IGNORE INTO `__drizzle_migrations` (hash, created_at) VALUES ('0001_outstanding_ted_forrester', 1773728052046);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 26K28V28F8Ex6BE.root --database adVVAoJiaiRZef34ZcB57g --execute INSERT IGNORE INTO `__drizzle_migrations` (hash, created_at) VALUES ('0001_outstanding_ted_forrester', 1773728052046);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 219
+}
