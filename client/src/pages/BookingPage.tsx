@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +20,7 @@ import {
   Mail,
   MapPin,
   Phone,
+  ShieldCheck,
   Sparkles,
   User,
 } from "lucide-react";
@@ -41,6 +43,14 @@ type TimeSlot = {
 type BookingStep = "service" | "datetime" | "contact" | "confirm" | "success";
 
 const STEP_ORDER: BookingStep[] = ["service", "datetime", "contact", "confirm", "success"];
+
+const STEP_LABELS: Record<BookingStep, string> = {
+  service: "Service",
+  datetime: "Date & Time",
+  contact: "Details",
+  confirm: "Review",
+  success: "Booked",
+};
 
 // ─── Animation Variants ─────────────────────────────────────────────────────
 const fadeSlide = {
@@ -191,18 +201,35 @@ export default function BookingPage() {
     <BookingShell>
       {/* Progress */}
       {step !== "success" && (
-        <div className="flex items-center justify-center gap-2 mb-8">
-          {STEP_ORDER.slice(0, 4).map((s, i) => (
-            <div key={s} className="flex items-center gap-2">
+        <div className="mb-10">
+          <div className="flex items-center justify-between mb-3">
+            {STEP_ORDER.slice(0, 4).map((s, i) => (
               <div
+                key={s}
                 className={cn(
-                  "h-2 rounded-full transition-all duration-500",
-                  i <= stepIndex ? "bg-primary" : "bg-border",
-                  i === stepIndex ? "w-8" : "w-2"
+                  "text-[10px] uppercase tracking-[0.18em] font-medium transition-colors duration-300",
+                  i <= stepIndex ? "text-primary" : "text-muted-foreground/60",
+                )}
+              >
+                {STEP_LABELS[s]}
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {STEP_ORDER.slice(0, 4).map((s, i) => (
+              <div
+                key={s}
+                className={cn(
+                  "h-1 flex-1 rounded-full transition-all duration-500",
+                  i < stepIndex
+                    ? "bg-primary"
+                    : i === stepIndex
+                      ? "bg-gradient-to-r from-primary to-accent"
+                      : "bg-border",
                 )}
               />
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
@@ -210,59 +237,92 @@ export default function BookingPage() {
         {/* ─── Step 1: Service Selection ──────────────────────────────── */}
         {step === "service" && (
           <motion.div key="service" {...fadeSlide}>
-            <div className="text-center mb-8">
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
-                Choose Your Service
+            <div className="text-center mb-10">
+              <p className="text-[10px] uppercase tracking-[0.22em] text-primary font-medium mb-3">Step one</p>
+              <h2 className="text-3xl sm:text-4xl font-medium tracking-tight serif-heading">
+                Choose your service
               </h2>
-              <p className="text-muted-foreground mt-2 text-sm">
-                Select the massage that's right for you
+              <p className="text-muted-foreground mt-3 text-sm max-w-sm mx-auto leading-relaxed">
+                Every session is tailored — pick the starting point and we'll shape the rest together.
               </p>
             </div>
 
             <motion.div
-              className="grid gap-3 sm:grid-cols-2"
+              className="grid gap-4 sm:grid-cols-2"
               variants={stagger}
               initial="initial"
               animate="animate"
             >
-              {info.services.map((service: Service) => (
-                <motion.div key={service.name} variants={itemFade}>
-                  <button
-                    onClick={() => {
-                      setSelectedService(service);
-                      // Auto-advance after brief delay
-                      setTimeout(() => setStep("datetime"), 300);
-                    }}
-                    className={cn(
-                      "w-full text-left p-4 rounded-xl border-2 transition-all duration-200",
-                      "hover:border-primary/40 hover:shadow-md hover:shadow-primary/5",
-                      "active:scale-[0.98]",
-                      selectedService?.name === service.name
-                        ? "border-primary bg-primary/5 shadow-md shadow-primary/10"
-                        : "border-border bg-card"
-                    )}
-                  >
-                    <div className="flex items-start gap-3">
-                      <span className="text-2xl mt-0.5">{getServiceIcon(service.name)}</span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-medium text-sm leading-tight">{service.name}</h3>
-                          <span className="font-semibold text-primary text-sm whitespace-nowrap">
-                            ${service.price}
-                          </span>
+              {info.services.map((service: Service) => {
+                const isSelected = selectedService?.name === service.name;
+                return (
+                  <motion.div key={service.name} variants={itemFade}>
+                    <button
+                      onClick={() => {
+                        setSelectedService(service);
+                        setTimeout(() => setStep("datetime"), 300);
+                      }}
+                      className={cn(
+                        "group relative w-full text-left p-5 rounded-2xl border transition-all duration-300 overflow-hidden",
+                        "hover:border-primary/40 hover:shadow-xl hover:shadow-primary/5 hover:-translate-y-0.5",
+                        "active:scale-[0.99] active:translate-y-0",
+                        isSelected
+                          ? "border-primary bg-primary/5 shadow-lg shadow-primary/10 ring-1 ring-primary/20"
+                          : "border-border bg-card",
+                      )}
+                    >
+                      {/* Top gradient accent on hover */}
+                      <div
+                        className={cn(
+                          "absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent transition-opacity",
+                          isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                        )}
+                      />
+
+                      <div className="flex items-start gap-4">
+                        <div
+                          className={cn(
+                            "h-12 w-12 rounded-xl flex items-center justify-center text-2xl shrink-0 transition-colors",
+                            isSelected
+                              ? "bg-gradient-to-br from-primary/15 to-accent/20 ring-1 ring-primary/15"
+                              : "bg-secondary group-hover:bg-primary/5",
+                          )}
+                        >
+                          {getServiceIcon(service.name)}
                         </div>
-                        <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">
-                          {service.description}
-                        </p>
-                        <div className="flex items-center gap-1 mt-2 text-xs text-muted-foreground">
-                          <Clock className="h-3 w-3" />
-                          <span>{service.durationMinutes} min</span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-medium text-base leading-tight serif-heading">{service.name}</h3>
+                            <span className="font-semibold text-primary text-sm whitespace-nowrap tabular-nums">
+                              ${service.price}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-2 leading-relaxed line-clamp-2">
+                            {service.description}
+                          </p>
+                          <div className="flex items-center gap-3 mt-3 text-xs text-muted-foreground">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {service.durationMinutes} min
+                            </span>
+                            <span
+                              className={cn(
+                                "ml-auto inline-flex items-center gap-1 font-medium transition-all",
+                                isSelected
+                                  ? "text-primary opacity-100"
+                                  : "text-primary opacity-0 group-hover:opacity-100 translate-x-[-4px] group-hover:translate-x-0",
+                              )}
+                            >
+                              Select
+                              <ArrowRight className="h-3 w-3" />
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </button>
-                </motion.div>
-              ))}
+                    </button>
+                  </motion.div>
+                );
+              })}
             </motion.div>
           </motion.div>
         )}
@@ -559,46 +619,122 @@ export default function BookingPage() {
         )}
 
         {/* ─── Step 5: Success ───────────────────────────────────────── */}
-        {step === "success" && (
+        {step === "success" && selectedService && selectedSlot && (
           <motion.div
             key="success"
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="text-center py-8">
+            <div className="text-center pt-4 pb-2">
               <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
-                className="mx-auto h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-6"
+                initial={{ scale: 0, rotate: -10 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ delay: 0.15, type: "spring", stiffness: 180, damping: 14 }}
+                className="relative mx-auto h-20 w-20 mb-7"
               >
-                <Check className="h-8 w-8 text-primary" />
+                <div className="absolute inset-0 rounded-full bg-primary/10 animate-ping" />
+                <div className="relative h-20 w-20 rounded-full bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center shadow-lg shadow-primary/30">
+                  <Check className="h-10 w-10 text-primary-foreground" strokeWidth={3} />
+                </div>
               </motion.div>
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading mb-3">
-                You're All Set!
-              </h2>
-              <p className="text-muted-foreground text-sm max-w-sm mx-auto mb-2">
-                Your {selectedService?.name} has been booked
-                {selectedSlot && (
-                  <>
-                    {" "}for{" "}
-                    <span className="font-medium text-foreground">
-                      {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
-                        weekday: "long",
-                        month: "long",
-                        day: "numeric",
-                      })}
-                    </span>{" "}
-                    at{" "}
-                    <span className="font-medium text-foreground">{selectedSlot.display}</span>
-                  </>
-                )}
-                .
+
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.3 }}
+              >
+                <p className="text-xs uppercase tracking-[0.22em] text-primary font-medium mb-3">Confirmed</p>
+                <h2 className="text-3xl sm:text-4xl font-medium tracking-tight serif-heading mb-4">
+                  You're all set, {contactInfo.name.split(" ")[0] || "friend"}.
+                </h2>
+                <p className="text-muted-foreground text-sm sm:text-base max-w-sm mx-auto leading-relaxed">
+                  See you{" "}
+                  <span className="text-foreground font-medium">
+                    {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                  </span>{" "}
+                  at{" "}
+                  <span className="text-foreground font-medium">{selectedSlot.display}</span>.
+                </p>
+              </motion.div>
+            </div>
+
+            {/* Details card */}
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.45 }}
+              className="max-w-md mx-auto mt-8 rounded-2xl border bg-card p-5 sm:p-6 shadow-sm"
+            >
+              <div className="flex items-start gap-4">
+                <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-primary/10 to-accent/15 flex items-center justify-center text-xl shrink-0 ring-1 ring-primary/10">
+                  {getServiceIcon(selectedService.name)}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-sm">{selectedService.name}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {selectedService.durationMinutes} min · ${selectedService.price}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 shrink-0"
+                  asChild
+                >
+                  <a
+                    href={buildIcsDataUrl({
+                      title: `${selectedService.name} · ${info?.businessName ?? "Yessenia's Bodywork"}`,
+                      startISO: selectedSlot.time,
+                      durationMinutes: selectedService.durationMinutes,
+                      description: `Booked via ${info?.businessName ?? "Yessenia's Bodywork"}.${contactInfo.notes ? ` Notes: ${contactInfo.notes}` : ""}`,
+                      location: (info as any)?.address ?? undefined,
+                    })}
+                    download="appointment.ics"
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5" />
+                    Add to calendar
+                  </a>
+                </Button>
+              </div>
+            </motion.div>
+
+            {/* What happens next */}
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.55 }}
+              className="max-w-md mx-auto mt-5 rounded-2xl border border-primary/15 bg-primary/5 p-5"
+            >
+              <p className="text-xs uppercase tracking-[0.18em] text-primary font-medium mb-3">
+                What happens next
               </p>
-              <p className="text-xs text-muted-foreground mb-8">
-                A confirmation has been sent to {contactInfo.email}
-              </p>
+              <ul className="space-y-2.5 text-sm text-foreground/90">
+                <li className="flex items-start gap-2.5">
+                  <Check className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                  Confirmation sent to <span className="font-medium">{contactInfo.email}</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                  Text reminder 24 hours before your session
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                  Arrive 5 minutes early — tea is on us
+                </li>
+              </ul>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.75 }}
+              className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-8"
+            >
               <Button
                 onClick={() => {
                   setStep("service");
@@ -609,10 +745,14 @@ export default function BookingPage() {
                 }}
                 variant="outline"
                 size="lg"
+                className="gap-1.5"
               >
-                Book Another Appointment
+                Book another session
               </Button>
-            </div>
+              <Button variant="ghost" size="lg" asChild>
+                <a href="/">Return home</a>
+              </Button>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -673,39 +813,64 @@ export default function BookingPage() {
 // ─── Shell Layout ───────────────────────────────────────────────────────────
 function BookingShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="relative min-h-screen bg-background overflow-hidden">
+      {/* Decorative background gradients */}
+      <div className="absolute inset-0 -z-10 pointer-events-none">
+        <div className="absolute -top-40 -right-32 h-[30rem] w-[30rem] rounded-full bg-accent/10 blur-3xl" />
+        <div className="absolute top-1/3 -left-40 h-96 w-96 rounded-full bg-primary/5 blur-3xl" />
+      </div>
+
       {/* Decorative top bar */}
       <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" />
 
       {/* Header */}
-      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
+      <header className="border-b bg-card/60 backdrop-blur-md sticky top-0 z-50">
         <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <a href="/" className="flex items-center gap-2.5 group">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center transition-colors group-hover:bg-primary/20">
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary/15 to-accent/20 ring-1 ring-primary/10 flex items-center justify-center transition-all group-hover:ring-primary/30">
               <Leaf className="h-4 w-4 text-primary" />
             </div>
             <span className="font-semibold text-sm serif-heading">
-              Yessenia's Massage Therapy
+              Yessenia's Bodywork
             </span>
           </a>
           <a
             href="/"
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1.5"
           >
-            ← Back to site
+            <ArrowLeft className="h-3 w-3" />
+            Back to site
           </a>
         </div>
       </header>
 
       {/* Content */}
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div className="relative max-w-2xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
         {children}
+
+        {/* Trust strip */}
+        <div className="mt-12 pt-6 border-t border-border/60 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3 w-3 text-primary" />
+            Licensed & insured
+          </span>
+          <span className="h-2.5 w-px bg-border" />
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="h-3 w-3 text-primary" />
+            Free cancellation up to 24h before
+          </span>
+          <span className="hidden sm:block h-2.5 w-px bg-border" />
+          <span className="hidden sm:inline-flex items-center gap-1.5">
+            <Sparkles className="h-3 w-3 text-primary" />
+            Secure booking
+          </span>
+        </div>
       </div>
 
       {/* Footer */}
       <footer className="border-t mt-auto">
         <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
-          <p>© {new Date().getFullYear()} Yessenia's Massage Therapy</p>
+          <p>© {new Date().getFullYear()} Yessenia's Bodywork</p>
           <p className="flex items-center gap-1.5">
             <Sparkles className="h-3 w-3" />
             Powered by Yessenia AI
@@ -720,6 +885,36 @@ function BookingShell({ children }: { children: React.ReactNode }) {
       `}</style>
     </div>
   );
+}
+
+// ─── ICS Calendar File Builder ──────────────────────────────────────────────
+function buildIcsDataUrl(opts: {
+  title: string;
+  startISO: string;
+  durationMinutes: number;
+  description?: string;
+  location?: string;
+}) {
+  const start = new Date(opts.startISO);
+  const end = new Date(start.getTime() + opts.durationMinutes * 60_000);
+  const toIcs = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const esc = (s: string) => s.replace(/[\\,;]/g, (m) => "\\" + m).replace(/\n/g, "\\n");
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Yessenia Bodywork//Booking//EN",
+    "BEGIN:VEVENT",
+    `UID:${Date.now()}-yessenia@booking`,
+    `DTSTAMP:${toIcs(new Date())}`,
+    `DTSTART:${toIcs(start)}`,
+    `DTEND:${toIcs(end)}`,
+    `SUMMARY:${esc(opts.title)}`,
+    opts.description ? `DESCRIPTION:${esc(opts.description)}` : "",
+    opts.location ? `LOCATION:${esc(opts.location)}` : "",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].filter(Boolean);
+  return `data:text/calendar;charset=utf-8,${encodeURIComponent(lines.join("\r\n"))}`;
 }
 
 // ─── Loading Skeleton ───────────────────────────────────────────────────────
