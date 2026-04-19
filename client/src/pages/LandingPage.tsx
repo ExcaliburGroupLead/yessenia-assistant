@@ -26,29 +26,24 @@ const TESTIMONIALS = [
     quote:
       "I've been dealing with sciatica pain and rotator cuff injuries limiting my mobility. A few sessions with Yessenia made a huge difference with the pain and mobility. I highly recommend her services.",
     author: "Thomas",
-    role: "5 stars",
   },
   {
     quote:
       "Very professional and knowledgeable. Really helped my problem areas and can't wait to go back and get more work done. Thank you Yessenia.",
     author: "Nam",
-    role: "5 stars",
   },
   {
     quote:
       "Very knowledgeable and experienced. Clean office and very professional. Offers practical advice to help with therapy at home. Provided great relief as I was dealing with sciatica and numbness. I highly recommend if dealing with pain.",
     author: "Thomas",
-    role: "5 stars",
   },
   {
     quote: "Great experience. Good stretching and very relaxing.",
     author: "Charles",
-    role: "5 stars",
   },
   {
     quote: "Excelente servicio.",
     author: "Edith Rivera",
-    role: "5 stars",
   },
 ];
 
@@ -318,7 +313,6 @@ export default function LandingPage() {
                 </blockquote>
                 <figcaption className="mt-5 pt-4 border-t border-border/60">
                   <div className="text-sm font-medium">{t.author}</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">{t.role}</div>
                 </figcaption>
               </motion.figure>
             ))}
