@@ -28,11 +28,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
+type ServiceVariant = { durationMinutes: number; price: number };
 type Service = {
   name: string;
-  durationMinutes: number;
-  price: number;
-  description: string;
+  description?: string;
+  variants: ServiceVariant[];
+};
+
+type AddOn = { name: string; durationMinutes: number; price: number; description?: string };
+
+type SelectedService = {
+  service: Service;
+  variant: ServiceVariant;
 };
 
 type TimeSlot = {
@@ -40,12 +47,13 @@ type TimeSlot = {
   display: string;
 };
 
-type BookingStep = "service" | "datetime" | "contact" | "confirm" | "success";
+type BookingStep = "service" | "extras" | "datetime" | "contact" | "confirm" | "success";
 
-const STEP_ORDER: BookingStep[] = ["service", "datetime", "contact", "confirm", "success"];
+const STEP_ORDER: BookingStep[] = ["service", "extras", "datetime", "contact", "confirm", "success"];
 
 const STEP_LABELS: Record<BookingStep, string> = {
   service: "Service",
+  extras: "Add-ons",
   datetime: "Date & Time",
   contact: "Details",
   confirm: "Review",
@@ -106,9 +114,23 @@ const DAY_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export default function BookingPage() {
   const [step, setStep] = useState<BookingStep>("service");
   const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [selectedVariant, setSelectedVariant] = useState<ServiceVariant | null>(null);
+  const [selectedAddOns, setSelectedAddOns] = useState<AddOn[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [contactInfo, setContactInfo] = useState({ name: "", phone: "", email: "", notes: "" });
+
+  const totalMinutes = useMemo(() => {
+    const base = selectedVariant?.durationMinutes ?? 0;
+    const addOnMinutes = selectedAddOns.reduce((sum, a) => sum + a.durationMinutes, 0);
+    return base + addOnMinutes;
+  }, [selectedVariant, selectedAddOns]);
+
+  const totalPrice = useMemo(() => {
+    const base = selectedVariant?.price ?? 0;
+    const addOnPrice = selectedAddOns.reduce((sum, a) => sum + a.price, 0);
+    return base + addOnPrice;
+  }, [selectedVariant, selectedAddOns]);
   const [calMonth, setCalMonth] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
@@ -117,8 +139,8 @@ export default function BookingPage() {
   const { data: info, isLoading: infoLoading } = trpc.booking.info.useQuery();
 
   const { data: availability, isLoading: slotsLoading } = trpc.booking.availability.useQuery(
-    { date: selectedDate, durationMinutes: selectedService?.durationMinutes ?? 60 },
-    { enabled: !!selectedDate && !!selectedService }
+    { date: selectedDate, durationMinutes: totalMinutes || 60 },
+    { enabled: !!selectedDate && !!selectedService && !!selectedVariant }
   );
 
   const bookMutation = trpc.booking.create.useMutation({
@@ -129,25 +151,31 @@ export default function BookingPage() {
 
   const canProceed = useCallback(() => {
     switch (step) {
-      case "service": return !!selectedService;
+      case "service": return !!selectedService && !!selectedVariant;
+      case "extras": return true; // add-ons optional
       case "datetime": return !!selectedDate && !!selectedSlot;
       case "contact": return contactInfo.name.trim() !== "" && contactInfo.phone.trim() !== "" && contactInfo.email.includes("@");
       default: return true;
     }
-  }, [step, selectedService, selectedDate, selectedSlot, contactInfo]);
+  }, [step, selectedService, selectedVariant, selectedDate, selectedSlot, contactInfo]);
 
   const goNext = () => {
     if (step === "confirm") {
-      if (!selectedService || !selectedSlot) return;
+      if (!selectedService || !selectedVariant || !selectedSlot) return;
       bookMutation.mutate({
         name: contactInfo.name,
         phone: contactInfo.phone,
         email: contactInfo.email,
         serviceName: selectedService.name,
-        durationMinutes: selectedService.durationMinutes,
-        price: selectedService.price,
+        durationMinutes: totalMinutes,
+        price: totalPrice,
         startTime: selectedSlot.time,
         notes: contactInfo.notes || undefined,
+        addOns: selectedAddOns.map((a) => ({
+          name: a.name,
+          durationMinutes: a.durationMinutes,
+          price: a.price,
+        })),
       });
       return;
     }
@@ -203,7 +231,7 @@ export default function BookingPage() {
       {step !== "success" && (
         <div className="mb-10">
           <div className="flex items-center justify-between mb-3">
-            {STEP_ORDER.slice(0, 4).map((s, i) => (
+            {STEP_ORDER.slice(0, 5).map((s, i) => (
               <div
                 key={s}
                 className={cn(
@@ -216,7 +244,7 @@ export default function BookingPage() {
             ))}
           </div>
           <div className="flex items-center gap-1.5">
-            {STEP_ORDER.slice(0, 4).map((s, i) => (
+            {STEP_ORDER.slice(0, 5).map((s, i) => (
               <div
                 key={s}
                 className={cn(
@@ -248,7 +276,7 @@ export default function BookingPage() {
             </div>
 
             <motion.div
-              className="grid gap-4 sm:grid-cols-2"
+              className="space-y-4"
               variants={stagger}
               initial="initial"
               animate="animate"
@@ -257,69 +285,67 @@ export default function BookingPage() {
                 const isSelected = selectedService?.name === service.name;
                 return (
                   <motion.div key={service.name} variants={itemFade}>
-                    <button
-                      onClick={() => {
-                        setSelectedService(service);
-                        setTimeout(() => setStep("datetime"), 300);
-                      }}
+                    <div
                       className={cn(
-                        "group relative w-full text-left p-5 rounded-2xl border transition-all duration-300 overflow-hidden",
-                        "hover:border-primary/40 hover:shadow-xl hover:shadow-primary/5 hover:-translate-y-0.5",
-                        "active:scale-[0.99] active:translate-y-0",
+                        "relative rounded-2xl border transition-all duration-300 overflow-hidden bg-card",
                         isSelected
-                          ? "border-primary bg-primary/5 shadow-lg shadow-primary/10 ring-1 ring-primary/20"
-                          : "border-border bg-card",
+                          ? "border-primary shadow-lg shadow-primary/10 ring-1 ring-primary/20"
+                          : "border-border hover:border-primary/30 hover:shadow-md",
                       )}
                     >
-                      {/* Top gradient accent on hover */}
-                      <div
-                        className={cn(
-                          "absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent transition-opacity",
-                          isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-                        )}
-                      />
-
-                      <div className="flex items-start gap-4">
+                      <div className="p-5 flex items-start gap-4">
                         <div
                           className={cn(
                             "h-12 w-12 rounded-xl flex items-center justify-center text-2xl shrink-0 transition-colors",
                             isSelected
                               ? "bg-gradient-to-br from-primary/15 to-accent/20 ring-1 ring-primary/15"
-                              : "bg-secondary group-hover:bg-primary/5",
+                              : "bg-secondary",
                           )}
                         >
                           {getServiceIcon(service.name)}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-medium text-base leading-tight serif-heading">{service.name}</h3>
-                            <span className="font-semibold text-primary text-sm whitespace-nowrap tabular-nums">
-                              ${service.price}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-foreground mt-2 leading-relaxed line-clamp-2">
-                            {service.description}
-                          </p>
-                          <div className="flex items-center gap-3 mt-3 text-xs text-muted-foreground">
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="h-3 w-3" />
-                              {service.durationMinutes} min
-                            </span>
-                            <span
-                              className={cn(
-                                "ml-auto inline-flex items-center gap-1 font-medium transition-all",
-                                isSelected
-                                  ? "text-primary opacity-100"
-                                  : "text-primary opacity-0 group-hover:opacity-100 translate-x-[-4px] group-hover:translate-x-0",
-                              )}
-                            >
-                              Select
-                              <ArrowRight className="h-3 w-3" />
-                            </span>
-                          </div>
+                          <h3 className="font-medium text-base leading-tight serif-heading">{service.name}</h3>
+                          {service.description && (
+                            <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
+                              {service.description}
+                            </p>
+                          )}
                         </div>
                       </div>
-                    </button>
+
+                      <div className="px-5 pb-5">
+                        <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground font-medium mb-2">
+                          Choose duration
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {service.variants.map((v) => {
+                            const isActive = isSelected && selectedVariant?.durationMinutes === v.durationMinutes;
+                            return (
+                              <button
+                                key={v.durationMinutes}
+                                onClick={() => {
+                                  setSelectedService(service);
+                                  setSelectedVariant(v);
+                                  setTimeout(() => setStep("extras"), 300);
+                                }}
+                                className={cn(
+                                  "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition-all active:scale-95",
+                                  isActive
+                                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                    : "border-border hover:border-primary/40 hover:bg-primary/5",
+                                )}
+                              >
+                                <Clock className="h-3 w-3" />
+                                <span className="tabular-nums">{v.durationMinutes} min</span>
+                                <span className="text-xs opacity-70">·</span>
+                                <span className="font-semibold tabular-nums">${v.price}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
                   </motion.div>
                 );
               })}
@@ -327,7 +353,97 @@ export default function BookingPage() {
           </motion.div>
         )}
 
-        {/* ─── Step 2: Date & Time ────────────────────────────────────── */}
+        {/* ─── Step 2: Extras ────────────────────────────────────── */}
+        {step === "extras" && selectedService && selectedVariant && (
+          <motion.div key="extras" {...fadeSlide}>
+            <div className="text-center mb-8">
+              <p className="text-[10px] uppercase tracking-[0.22em] text-primary font-medium mb-3">Step two</p>
+              <h2 className="text-3xl sm:text-4xl font-medium tracking-tight serif-heading">
+                Elevate your session
+              </h2>
+              <p className="text-muted-foreground mt-3 text-sm max-w-sm mx-auto leading-relaxed">
+                Optional add-ons. Layer on as many as you'd like — or skip and continue.
+              </p>
+            </div>
+
+            {info.addOns && info.addOns.length > 0 ? (
+              <div className="space-y-3 max-w-lg mx-auto">
+                {info.addOns.map((ao: AddOn) => {
+                  const isSelected = selectedAddOns.some((a) => a.name === ao.name);
+                  return (
+                    <button
+                      key={ao.name}
+                      onClick={() => {
+                        if (isSelected) {
+                          setSelectedAddOns(selectedAddOns.filter((a) => a.name !== ao.name));
+                        } else {
+                          setSelectedAddOns([...selectedAddOns, ao]);
+                        }
+                      }}
+                      className={cn(
+                        "w-full flex items-center gap-4 p-4 rounded-xl border transition-all text-left",
+                        isSelected
+                          ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                          : "border-border bg-card hover:border-primary/40",
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "h-9 w-9 rounded-lg border-2 flex items-center justify-center shrink-0 transition-colors",
+                          isSelected ? "bg-primary border-primary" : "border-border",
+                        )}
+                      >
+                        {isSelected && <Check className="h-4 w-4 text-primary-foreground" strokeWidth={3} />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="font-medium text-sm serif-heading">{ao.name}</p>
+                          <span className="text-sm font-semibold text-primary tabular-nums shrink-0">
+                            +${ao.price}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          +{ao.durationMinutes} min
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-center text-sm text-muted-foreground py-8">
+                No add-ons available. Continue to pick your time.
+              </p>
+            )}
+
+            {/* Running total */}
+            <div className="max-w-lg mx-auto mt-8 p-4 rounded-xl bg-primary/5 border border-primary/15">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">
+                  {selectedService.name} · {selectedVariant.durationMinutes} min
+                </span>
+                <span className="font-medium tabular-nums">${selectedVariant.price}</span>
+              </div>
+              {selectedAddOns.map((a) => (
+                <div key={a.name} className="flex items-center justify-between text-xs text-muted-foreground mt-1.5">
+                  <span>+ {a.name}</span>
+                  <span className="tabular-nums">+${a.price}</span>
+                </div>
+              ))}
+              <div className="h-px bg-primary/15 my-3" />
+              <div className="flex items-center justify-between">
+                <span className="text-xs uppercase tracking-[0.18em] font-medium text-primary">Total</span>
+                <div className="text-right">
+                  <div className="text-sm tabular-nums font-semibold">${totalPrice}</div>
+                  <div className="text-[11px] text-muted-foreground tabular-nums">{totalMinutes} min</div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {/* ─── Step 3: Date & Time ────────────────────────────────────── */}
         {step === "datetime" && (
           <motion.div key="datetime" {...fadeSlide}>
             <div className="text-center mb-6">
@@ -335,7 +451,12 @@ export default function BookingPage() {
                 Pick a Date & Time
               </h2>
               <p className="text-muted-foreground mt-2 text-sm">
-                {selectedService?.name} · {selectedService?.durationMinutes} min · ${selectedService?.price}
+                {selectedService?.name} · {totalMinutes} min · ${totalPrice}
+                {selectedAddOns.length > 0 && (
+                  <span className="text-xs block mt-1 text-muted-foreground/70">
+                    incl. {selectedAddOns.length} add-on{selectedAddOns.length === 1 ? "" : "s"}
+                  </span>
+                )}
               </p>
             </div>
 
@@ -536,7 +657,7 @@ export default function BookingPage() {
         )}
 
         {/* ─── Step 4: Confirmation ──────────────────────────────────── */}
-        {step === "confirm" && selectedService && selectedSlot && (
+        {step === "confirm" && selectedService && selectedVariant && selectedSlot && (
           <motion.div key="confirm" {...fadeSlide}>
             <div className="text-center mb-6">
               <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
@@ -554,13 +675,43 @@ export default function BookingPage() {
                   <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 text-lg">
                     {getServiceIcon(selectedService.name)}
                   </div>
-                  <div>
+                  <div className="flex-1">
                     <p className="font-medium text-sm">{selectedService.name}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {selectedService.durationMinutes} minutes
+                      {selectedVariant.durationMinutes} minutes
                     </p>
                   </div>
-                  <span className="ml-auto font-semibold text-primary">${selectedService.price}</span>
+                  <span className="font-semibold text-primary tabular-nums">${selectedVariant.price}</span>
+                </div>
+
+                {selectedAddOns.length > 0 && (
+                  <>
+                    <div className="h-px bg-border" />
+                    <div className="space-y-2">
+                      <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground font-medium">
+                        Add-ons
+                      </p>
+                      {selectedAddOns.map((a) => (
+                        <div key={a.name} className="flex items-center justify-between text-xs">
+                          <span>{a.name}</span>
+                          <span className="text-muted-foreground tabular-nums">
+                            +{a.durationMinutes}m · +${a.price}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <div className="h-px bg-border" />
+
+                {/* Total */}
+                <div className="flex items-center justify-between">
+                  <span className="text-xs uppercase tracking-[0.18em] font-medium text-primary">Total</span>
+                  <div className="text-right">
+                    <div className="font-semibold tabular-nums">${totalPrice}</div>
+                    <div className="text-xs text-muted-foreground tabular-nums">{totalMinutes} min</div>
+                  </div>
                 </div>
 
                 <div className="h-px bg-border" />
@@ -619,7 +770,7 @@ export default function BookingPage() {
         )}
 
         {/* ─── Step 5: Success ───────────────────────────────────────── */}
-        {step === "success" && selectedService && selectedSlot && (
+        {step === "success" && selectedService && selectedVariant && selectedSlot && (
           <motion.div
             key="success"
             initial={{ opacity: 0, scale: 0.96 }}
@@ -677,7 +828,10 @@ export default function BookingPage() {
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-sm">{selectedService.name}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {selectedService.durationMinutes} min · ${selectedService.price}
+                    {totalMinutes} min · ${totalPrice}
+                    {selectedAddOns.length > 0 && (
+                      <span> · +{selectedAddOns.length} add-on{selectedAddOns.length === 1 ? "" : "s"}</span>
+                    )}
                   </p>
                 </div>
                 <Button
@@ -690,7 +844,7 @@ export default function BookingPage() {
                     href={buildIcsDataUrl({
                       title: `${selectedService.name} · ${info?.businessName ?? "Yessenia's Bodywork"}`,
                       startISO: selectedSlot.time,
-                      durationMinutes: selectedService.durationMinutes,
+                      durationMinutes: totalMinutes,
                       description: `Booked via ${info?.businessName ?? "Yessenia's Bodywork"}.${contactInfo.notes ? ` Notes: ${contactInfo.notes}` : ""}`,
                       location: (info as any)?.address ?? undefined,
                     })}
@@ -739,6 +893,8 @@ export default function BookingPage() {
                 onClick={() => {
                   setStep("service");
                   setSelectedService(null);
+                  setSelectedVariant(null);
+                  setSelectedAddOns([]);
                   setSelectedDate("");
                   setSelectedSlot(null);
                   setContactInfo({ name: "", phone: "", email: "", notes: "" });

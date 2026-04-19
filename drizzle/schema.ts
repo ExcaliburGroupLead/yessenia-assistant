@@ -127,8 +127,19 @@ export const businessSettings = mysqlTable("business_settings", {
   handOffThreshold: float("handOffThreshold").default(0.65).notNull(),
   // Business hours JSON: { monday: { open: "09:00", close: "18:00", enabled: true }, ... }
   businessHours: json("businessHours").$type<Record<string, { open: string; close: string; enabled: boolean }>>(),
-  // Services JSON: [{ name, durationMinutes, price, description }]
-  services: json("services").$type<Array<{ name: string; durationMinutes: number; price: number; description: string }>>(),
+  // Services JSON: [{ name, description, variants: [{durationMinutes, price}] }]
+  // Legacy flat shape also supported at read time: [{ name, durationMinutes, price, description }]
+  services: json("services").$type<
+    Array<{
+      name: string;
+      description?: string;
+      variants: Array<{ durationMinutes: number; price: number }>;
+    }>
+  >(),
+  // Add-on services JSON: [{ name, durationMinutes, price, description? }]
+  addOns: json("addOns").$type<
+    Array<{ name: string; durationMinutes: number; price: number; description?: string }>
+  >(),
   // Cancellation policy
   cancellationPolicy: text("cancellationPolicy").default("24-hour cancellation notice required."),
   bookingBufferMinutes: int("bookingBufferMinutes").default(15).notNull(),

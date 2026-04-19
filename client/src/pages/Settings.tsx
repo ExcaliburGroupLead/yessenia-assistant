@@ -53,13 +53,80 @@ const DEFAULT_HOURS: Record<string, { open: string; close: string; enabled: bool
   sunday: { open: "10:00", close: "14:00", enabled: false },
 };
 
-const DEFAULT_SERVICES = [
-  { name: "Swedish Massage", durationMinutes: 60, price: 90, description: "Gentle, relaxing full-body massage" },
-  { name: "Deep Tissue Massage", durationMinutes: 60, price: 110, description: "Targets deep muscle layers for tension relief" },
-  { name: "Hot Stone Massage", durationMinutes: 90, price: 140, description: "Heated stones for deep relaxation" },
-  { name: "Prenatal Massage", durationMinutes: 60, price: 100, description: "Safe and soothing massage for expecting mothers" },
-  { name: "Sports Massage", durationMinutes: 75, price: 120, description: "Focused on athletic performance and recovery" },
+const DURATION_BENCHMARKS = [30, 60, 90, 120] as const;
+
+type ServiceVariant = { durationMinutes: number; price: number };
+type Service = { name: string; description: string; variants: ServiceVariant[] };
+type AddOn = { name: string; durationMinutes: number; price: number; description?: string };
+
+const DEFAULT_SERVICES: Service[] = [
+  {
+    name: "Pre/Post Event Assisted Stretching",
+    description: "Targeted assisted stretching to prepare for or recover from activity.",
+    variants: [
+      { durationMinutes: 30, price: 50 },
+      { durationMinutes: 60, price: 95 },
+      { durationMinutes: 90, price: 140 },
+    ],
+  },
+  {
+    name: "Deep Tissue Massage",
+    description: "Deep, focused work to release chronic tension and trigger points.",
+    variants: [
+      { durationMinutes: 60, price: 115 },
+      { durationMinutes: 90, price: 170 },
+      { durationMinutes: 120, price: 230 },
+    ],
+  },
+  {
+    name: "Sports Massage",
+    description: "Performance-oriented bodywork for athletes and active clients.",
+    variants: [
+      { durationMinutes: 90, price: 190 },
+      { durationMinutes: 120, price: 250 },
+    ],
+  },
+  {
+    name: "Scraping / Cupping Therapy",
+    description: "Myofascial release using cups and IASTM tools.",
+    variants: [
+      { durationMinutes: 60, price: 125 },
+    ],
+  },
 ];
+
+const DEFAULT_ADDONS: AddOn[] = [
+  { name: "Hemp Infusion", durationMinutes: 5, price: 25 },
+  { name: "Hot Stones + Aromatherapy", durationMinutes: 10, price: 25 },
+  { name: "Magnesium-Infused Scrub", durationMinutes: 15, price: 35 },
+];
+
+// Accepts either the new variants shape or legacy flat services
+function normalizeServices(raw: any): Service[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((s: any) => {
+    if (Array.isArray(s?.variants) && s.variants.length > 0) {
+      return {
+        name: String(s.name ?? ""),
+        description: String(s.description ?? ""),
+        variants: s.variants.map((v: any) => ({
+          durationMinutes: Number(v.durationMinutes) || 60,
+          price: Number(v.price) || 0,
+        })),
+      };
+    }
+    return {
+      name: String(s.name ?? ""),
+      description: String(s.description ?? ""),
+      variants: [
+        {
+          durationMinutes: Number(s.durationMinutes) || 60,
+          price: Number(s.price) || 0,
+        },
+      ],
+    };
+  });
+}
 
 export default function Settings() {
   const utils = trpc.useUtils();
@@ -80,8 +147,8 @@ export default function Settings() {
   const [autoReplyThreshold, setAutoReplyThreshold] = useState(0.8);
   const [handOffThreshold, setHandOffThreshold] = useState(0.5);
   const [hours, setHours] = useState<Record<string, { open: string; close: string; enabled: boolean }>>(DEFAULT_HOURS);
-  const [services, setServices] = useState(DEFAULT_SERVICES);
-  const [newService, setNewService] = useState({ name: "", durationMinutes: 60, price: 0, description: "" });
+  const [services, setServices] = useState<Service[]>(DEFAULT_SERVICES);
+  const [addOns, setAddOns] = useState<AddOn[]>(DEFAULT_ADDONS);
 
   // Integrations
   const { data: integrationStatus, refetch: refetchIntegrations } = trpc.integrations.status.useQuery();
@@ -113,7 +180,9 @@ export default function Settings() {
       setAutoReplyThreshold(settings.autoReplyThreshold ?? 0.8);
       setHandOffThreshold(settings.handOffThreshold ?? 0.5);
       setHours((settings.businessHours as any) ?? DEFAULT_HOURS);
-      setServices((settings.services as any[]) ?? DEFAULT_SERVICES);
+      const loaded = normalizeServices(settings.services);
+      setServices(loaded.length > 0 ? loaded : DEFAULT_SERVICES);
+      setAddOns(((settings as any).addOns as AddOn[] | null) ?? DEFAULT_ADDONS);
     }
   }, [settings]);
 
@@ -139,7 +208,13 @@ export default function Settings() {
   };
 
   const handleSaveServices = () => {
-    updateMutation.mutate({ services });
+    updateMutation.mutate({ services, addOns });
+  };
+
+  const handleResetStarterMenu = () => {
+    setServices(DEFAULT_SERVICES);
+    setAddOns(DEFAULT_ADDONS);
+    toast.info("Starter menu loaded — click Save to apply.");
   };
 
   if (isLoading) {
@@ -378,104 +453,240 @@ export default function Settings() {
             {/* Services Tab */}
             <TabsContent value="services" className="space-y-4">
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Service Menu</CardTitle>
-                  <CardDescription>
-                    Services offered, durations, and pricing. The AI uses this to answer booking inquiries.
-                  </CardDescription>
+                <CardHeader className="flex flex-row items-start justify-between gap-4">
+                  <div>
+                    <CardTitle className="text-base">Service Menu</CardTitle>
+                    <CardDescription>
+                      Each service can offer multiple duration variants (30 / 60 / 90 / 120 minutes).
+                      Clients pick a service and then a variant on the booking page.
+                    </CardDescription>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={handleResetStarterMenu} className="gap-1.5 shrink-0">
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Load starter menu
+                  </Button>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {services.map((svc, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <Input
-                        value={svc.name}
+                    <div key={i} className="rounded-lg border p-4 space-y-3 bg-card">
+                      <div className="flex items-center gap-3">
+                        <Input
+                          value={svc.name}
+                          onChange={(e) => {
+                            const updated = [...services];
+                            updated[i] = { ...svc, name: e.target.value };
+                            setServices(updated);
+                          }}
+                          placeholder="Service name"
+                          className="flex-1 font-medium"
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-9 w-9 text-destructive hover:text-destructive shrink-0"
+                          onClick={() => setServices(services.filter((_, j) => j !== i))}
+                          aria-label="Delete service"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <Textarea
+                        value={svc.description}
                         onChange={(e) => {
                           const updated = [...services];
-                          updated[i] = { ...svc, name: e.target.value };
+                          updated[i] = { ...svc, description: e.target.value };
                           setServices(updated);
                         }}
-                        placeholder="Service name"
+                        placeholder="One-line description for the booking page"
+                        rows={2}
+                        className="text-sm"
+                      />
+
+                      <div className="space-y-2">
+                        <div className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                          Duration variants
+                        </div>
+                        {svc.variants.map((variant, vi) => (
+                          <div key={vi} className="flex items-center gap-2">
+                            <select
+                              value={variant.durationMinutes}
+                              onChange={(e) => {
+                                const updated = [...services];
+                                const variants = [...svc.variants];
+                                variants[vi] = { ...variant, durationMinutes: parseInt(e.target.value) };
+                                updated[i] = { ...svc, variants };
+                                setServices(updated);
+                              }}
+                              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                            >
+                              {DURATION_BENCHMARKS.map((m) => (
+                                <option key={m} value={m}>
+                                  {m} min
+                                </option>
+                              ))}
+                            </select>
+                            <div className="flex items-center flex-1">
+                              <span className="inline-flex items-center h-9 px-2.5 rounded-l-md border border-r-0 border-input bg-muted text-muted-foreground text-sm">
+                                $
+                              </span>
+                              <Input
+                                type="number"
+                                value={variant.price}
+                                onChange={(e) => {
+                                  const updated = [...services];
+                                  const variants = [...svc.variants];
+                                  variants[vi] = { ...variant, price: parseFloat(e.target.value) || 0 };
+                                  updated[i] = { ...svc, variants };
+                                  setServices(updated);
+                                }}
+                                placeholder="Price"
+                                className="rounded-l-none"
+                              />
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 text-muted-foreground hover:text-destructive shrink-0"
+                              onClick={() => {
+                                if (svc.variants.length <= 1) {
+                                  toast.error("At least one variant is required.");
+                                  return;
+                                }
+                                const updated = [...services];
+                                updated[i] = {
+                                  ...svc,
+                                  variants: svc.variants.filter((_, k) => k !== vi),
+                                };
+                                setServices(updated);
+                              }}
+                              aria-label="Remove variant"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        ))}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => {
+                            const updated = [...services];
+                            const existing = new Set(svc.variants.map((v) => v.durationMinutes));
+                            const next =
+                              DURATION_BENCHMARKS.find((m) => !existing.has(m)) ??
+                              DURATION_BENCHMARKS[0];
+                            updated[i] = {
+                              ...svc,
+                              variants: [...svc.variants, { durationMinutes: next, price: 0 }],
+                            };
+                            setServices(updated);
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add duration variant
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+
+                  <Button
+                    variant="outline"
+                    className="w-full gap-1.5"
+                    onClick={() =>
+                      setServices([
+                        ...services,
+                        { name: "", description: "", variants: [{ durationMinutes: 60, price: 0 }] },
+                      ])
+                    }
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add another service
+                  </Button>
+
+                  <Button onClick={handleSaveServices} disabled={updateMutation.isPending} className="gap-2 w-full">
+                    <Save className="h-4 w-4" />
+                    Save services & add-ons
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* ── Add-ons ─────────────────────────────────────────── */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Add-ons</CardTitle>
+                  <CardDescription>
+                    Short add-on treatments that clients can layer onto any service at booking.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {addOns.map((ao, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <Input
+                        value={ao.name}
+                        onChange={(e) => {
+                          const updated = [...addOns];
+                          updated[i] = { ...ao, name: e.target.value };
+                          setAddOns(updated);
+                        }}
+                        placeholder="Add-on name"
                         className="flex-1"
                       />
-                      <Input
-                        type="number"
-                        value={svc.durationMinutes}
-                        onChange={(e) => {
-                          const updated = [...services];
-                          updated[i] = { ...svc, durationMinutes: parseInt(e.target.value) };
-                          setServices(updated);
-                        }}
-                        className="w-20"
-                        placeholder="min"
-                      />
-                      <Input
-                        type="number"
-                        value={svc.price}
-                        onChange={(e) => {
-                          const updated = [...services];
-                          updated[i] = { ...svc, price: parseFloat(e.target.value) };
-                          setServices(updated);
-                        }}
-                        className="w-24"
-                        placeholder="$"
-                      />
+                      <div className="flex items-center">
+                        <Input
+                          type="number"
+                          value={ao.durationMinutes}
+                          onChange={(e) => {
+                            const updated = [...addOns];
+                            updated[i] = { ...ao, durationMinutes: parseInt(e.target.value) || 0 };
+                            setAddOns(updated);
+                          }}
+                          className="w-20 rounded-r-none"
+                          placeholder="min"
+                        />
+                        <span className="inline-flex items-center h-9 px-2 border border-l-0 rounded-r-md bg-muted text-muted-foreground text-xs">
+                          min
+                        </span>
+                      </div>
+                      <div className="flex items-center">
+                        <span className="inline-flex items-center h-9 px-2.5 rounded-l-md border border-r-0 bg-muted text-muted-foreground text-sm">
+                          $
+                        </span>
+                        <Input
+                          type="number"
+                          value={ao.price}
+                          onChange={(e) => {
+                            const updated = [...addOns];
+                            updated[i] = { ...ao, price: parseFloat(e.target.value) || 0 };
+                            setAddOns(updated);
+                          }}
+                          className="w-24 rounded-l-none"
+                          placeholder="Price"
+                        />
+                      </div>
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-9 w-9 text-destructive hover:text-destructive"
-                        onClick={() => setServices(services.filter((_, j) => j !== i))}
+                        className="h-9 w-9 text-destructive hover:text-destructive shrink-0"
+                        onClick={() => setAddOns(addOns.filter((_, j) => j !== i))}
+                        aria-label="Delete add-on"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   ))}
 
-                  <div className="flex items-center gap-3 pt-2 border-t">
-                    <Input
-                      value={newService.name}
-                      onChange={(e) => setNewService({ ...newService, name: e.target.value })}
-                      placeholder="New service name"
-                      className="flex-1"
-                    />
-                    <Input
-                      type="number"
-                      value={newService.durationMinutes}
-                      onChange={(e) =>
-                        setNewService({ ...newService, durationMinutes: parseInt(e.target.value) })
-                      }
-                      className="w-20"
-                      placeholder="min"
-                    />
-                    <Input
-                      type="number"
-                      value={newService.price}
-                      onChange={(e) =>
-                        setNewService({ ...newService, price: parseFloat(e.target.value) })
-                      }
-                      className="w-24"
-                      placeholder="$"
-                    />
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-9 w-9"
-                      onClick={() => {
-                        if (!newService.name) return;
-                        setServices([...services, newService]);
-                        setNewService({ name: "", durationMinutes: 60, price: 0, description: "" });
-                      }}
-                    >
-                      <Plus className="h-4 w-4" />
-                    </Button>
-                  </div>
-
-                  <div className="text-xs text-muted-foreground">
-                    Format: Name · Duration (minutes) · Price ($)
-                  </div>
-
-                  <Button onClick={handleSaveServices} disabled={updateMutation.isPending} className="gap-2">
-                    <Save className="h-4 w-4" />
-                    Save Services
+                  <Button
+                    variant="outline"
+                    className="w-full gap-1.5"
+                    onClick={() =>
+                      setAddOns([
+                        ...addOns,
+                        { name: "", durationMinutes: 10, price: 0 },
+                      ])
+                    }
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add another add-on
                   </Button>
                 </CardContent>
               </Card>

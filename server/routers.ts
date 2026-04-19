@@ -536,10 +536,26 @@ const settingsRouter = router({
           .array(
             z.object({
               name: z.string(),
+              description: z.string().optional().default(""),
+              variants: z
+                .array(
+                  z.object({
+                    durationMinutes: z.number(),
+                    price: z.number(),
+                  }),
+                )
+                .min(1),
+            }),
+          )
+          .optional(),
+        addOns: z
+          .array(
+            z.object({
+              name: z.string(),
               durationMinutes: z.number(),
               price: z.number(),
-              description: z.string(),
-            })
+              description: z.string().optional(),
+            }),
           )
           .optional(),
         cancellationPolicy: z.string().optional(),
@@ -624,6 +640,38 @@ const seedRouter = router({
 });
 
 // ─── Public Booking (no auth required) ────────────────────────────────────────
+// Normalize services to new shape: legacy flat services become single-variant.
+function normalizeServices(raw: unknown): Array<{
+  name: string;
+  description: string;
+  variants: Array<{ durationMinutes: number; price: number }>;
+}> {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((s: any) => {
+    if (Array.isArray(s?.variants) && s.variants.length > 0) {
+      return {
+        name: String(s.name ?? ""),
+        description: String(s.description ?? ""),
+        variants: s.variants.map((v: any) => ({
+          durationMinutes: Number(v.durationMinutes) || 60,
+          price: Number(v.price) || 0,
+        })),
+      };
+    }
+    // Legacy: flat service → convert to one-variant form
+    return {
+      name: String(s.name ?? ""),
+      description: String(s.description ?? ""),
+      variants: [
+        {
+          durationMinutes: Number(s.durationMinutes) || 60,
+          price: Number(s.price) || 0,
+        },
+      ],
+    };
+  });
+}
+
 const bookingRouter = router({
   /** Get public business info: name, services, hours */
   info: publicProcedure.query(async () => {
@@ -634,7 +682,8 @@ const bookingRouter = router({
       ownerName: settings.ownerName,
       phone: settings.phone,
       email: settings.email,
-      services: settings.services ?? [],
+      services: normalizeServices(settings.services),
+      addOns: (settings as any).addOns ?? [],
       businessHours: settings.businessHours ?? {},
       cancellationPolicy: settings.cancellationPolicy ?? "",
       bookingBufferMinutes: settings.bookingBufferMinutes,
@@ -720,6 +769,15 @@ const bookingRouter = router({
         price: z.number(),
         startTime: z.string(), // ISO string
         notes: z.string().optional(),
+        addOns: z
+          .array(
+            z.object({
+              name: z.string(),
+              durationMinutes: z.number(),
+              price: z.number(),
+            }),
+          )
+          .optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -754,16 +812,27 @@ const bookingRouter = router({
       const startTime = new Date(input.startTime);
       const endTime = new Date(startTime.getTime() + input.durationMinutes * 60 * 1000);
 
+      // Fold selected add-ons into the notes so they're visible everywhere
+      // (calendar, inbox, confirmations) without needing a new column.
+      const addOnSummary = input.addOns && input.addOns.length > 0
+        ? `Add-ons: ${input.addOns.map((a) => `${a.name} (+${a.durationMinutes}m, $${a.price})`).join(", ")}`
+        : "";
+      const combinedNotes = [addOnSummary, input.notes ?? ""].filter(Boolean).join("\n");
+
+      const serviceLabel = input.addOns && input.addOns.length > 0
+        ? `${input.serviceName} + ${input.addOns.length} add-on${input.addOns.length === 1 ? "" : "s"}`
+        : input.serviceName;
+
       const apptResult = await createAppointment({
         clientId,
-        serviceType: input.serviceName,
+        serviceType: serviceLabel,
         durationMinutes: input.durationMinutes,
         price: input.price,
         startTime,
         endTime,
         status: "scheduled",
         googleEventId: null,
-        notes: input.notes ?? null,
+        notes: combinedNotes || null,
         reminderSentAt: null,
         confirmationSentAt: null,
       });
