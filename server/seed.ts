@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import { sql } from "drizzle-orm";
+import { sql, eq } from "drizzle-orm";
 import {
   appointments,
   businessSettings,
@@ -16,6 +16,141 @@ import {
   referrals,
   reviews,
 } from "../drizzle/schema";
+
+// ─── Yessenia's canonical service menu (variant-format) ──────────────────────
+const YESSENIA_SERVICES = [
+  {
+    name: "Pre/Post Event Assisted Stretching",
+    description:
+      "Pre-event warms up the muscles, improves flexibility, and prepares the body for activity. Post-event cools the body down, reduces muscle tightness, and promotes recovery.",
+    variants: [
+      { durationMinutes: 30, price: 50 },
+      { durationMinutes: 60, price: 95 },
+      { durationMinutes: 90, price: 140 },
+    ],
+  },
+  {
+    name: "Deep Tissue Massage",
+    description:
+      "Intense technique targeting deep layers of muscle and connective tissue to release tension, chronic pain, and restore mobility.",
+    variants: [
+      { durationMinutes: 60, price: 115 },
+      { durationMinutes: 90, price: 170 },
+      { durationMinutes: 120, price: 230 },
+    ],
+  },
+  {
+    name: "Sports Massage",
+    description:
+      "For athletes and active clients preparing for or recovering from competition. Combines deep tissue, stretching, joint mobilization, cupping and scraping.",
+    variants: [
+      { durationMinutes: 90, price: 190 },
+      { durationMinutes: 120, price: 250 },
+    ],
+  },
+  {
+    name: "Scraping / Cupping Therapy",
+    description:
+      "Myofascial release using cups (suction) and IASTM tools. Reduces pain, inflammation, and muscle tension while improving circulation and breaking down scar tissue.",
+    variants: [{ durationMinutes: 60, price: 125 }],
+  },
+];
+
+const YESSENIA_ADDONS = [
+  {
+    name: "Hemp Infusion",
+    durationMinutes: 5,
+    price: 25,
+    description: "Hemp oil & butter layered into any service for enhanced muscle relief.",
+  },
+  {
+    name: "Hot Stones & Aromatherapy",
+    durationMinutes: 10,
+    price: 25,
+    description: "Heated stones and essential oils for deeper relaxation.",
+  },
+  {
+    name: "Magnesium Infused Scrub",
+    durationMinutes: 15,
+    price: 35,
+    description:
+      "Exfoliates, hydrates and nourishes skin while providing deep muscle relaxation via transdermal magnesium.",
+  },
+];
+
+// Names that indicate the generic placeholder menu (NOT Yessenia's)
+const LEGACY_PLACEHOLDER_NAMES = new Set([
+  "Swedish Massage",
+  "Hot Stone Massage",
+  "Prenatal Massage",
+]);
+
+/**
+ * One-time migration: if the stored service menu is empty or still the
+ * generic placeholder list (Swedish / Hot Stone / Prenatal / etc.), replace
+ * it with Yessenia's actual variant-format menu + add-ons. Once the owner
+ * has saved a custom menu, this becomes a no-op.
+ *
+ * Safe to run on every boot.
+ */
+export async function ensureYesseniaMenu(): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+
+  try {
+    const [row] = await db.select().from(businessSettings).limit(1);
+
+    const services = (row?.services as Array<{ name?: string; variants?: unknown }> | null) ?? [];
+    const addOns = ((row as any)?.addOns as unknown[] | null) ?? [];
+
+    const looksLikePlaceholder =
+      services.length === 0 ||
+      services.some((s) => s?.name && LEGACY_PLACEHOLDER_NAMES.has(s.name));
+
+    if (!looksLikePlaceholder && addOns.length > 0) {
+      // Owner has saved their own menu — don't touch.
+      return;
+    }
+
+    if (!row) {
+      // No settings row at all — create one with the full menu
+      await db.insert(businessSettings).values({
+        businessName: "Yessie's Bodywork | Performance & Recovery",
+        ownerName: "Yessenia Rosales",
+        autoReplyThreshold: 0.85,
+        handOffThreshold: 0.65,
+        businessHours: {
+          monday: { open: "08:00", close: "17:00", enabled: true },
+          tuesday: { open: "08:00", close: "17:00", enabled: true },
+          wednesday: { open: "08:00", close: "17:00", enabled: true },
+          thursday: { open: "08:00", close: "13:00", enabled: true },
+          friday: { open: "16:30", close: "19:30", enabled: true },
+          saturday: { open: "17:30", close: "19:00", enabled: true },
+          sunday: { open: "14:30", close: "18:00", enabled: true },
+        } as any,
+        services: YESSENIA_SERVICES as any,
+        addOns: YESSENIA_ADDONS as any,
+        cancellationPolicy:
+          "24-hour notice required for cancellations. Cancellations made less than 24 hours before the scheduled appointment forfeit the deposit.",
+        bookingBufferMinutes: 15,
+      } as any);
+      console.log("[Migration] Seeded business settings with Yessenia's starter menu.");
+      return;
+    }
+
+    // Update existing row in place
+    await db
+      .update(businessSettings)
+      .set({
+        services: YESSENIA_SERVICES as any,
+        addOns: YESSENIA_ADDONS as any,
+      } as any)
+      .where(eq(businessSettings.id, row.id));
+    console.log("[Migration] Replaced placeholder services with Yessenia's menu.");
+  } catch (err) {
+    console.warn("[Migration] ensureYesseniaMenu failed:", err);
+  }
+}
 
 export async function seedDatabase() {
   const db = await getDb();

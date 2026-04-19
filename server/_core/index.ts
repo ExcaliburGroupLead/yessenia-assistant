@@ -8,6 +8,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerWebhooks, sendPendingReminders } from "../webhooks";
+import { ensureYesseniaMenu } from "../seed";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -71,6 +72,8 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
+    // One-time: ensure the public-facing services reflect Yessenia's actual menu
+    ensureYesseniaMenu().catch((err) => console.warn("[Startup] menu migration error:", err));
     // Run reminder check immediately, then every hour
     sendPendingReminders().catch(console.error);
     setInterval(() => sendPendingReminders().catch(console.error), 60 * 60 * 1000);
