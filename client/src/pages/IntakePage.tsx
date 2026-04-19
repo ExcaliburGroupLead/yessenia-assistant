@@ -10,81 +10,152 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
-  ChevronRight,
-  ClipboardCheck,
   FileText,
   Heart,
   Leaf,
-  Phone,
   Shield,
   Sparkles,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
 
-// ─── Category Icons ─────────────────────────────────────────────────────────
-const CATEGORY_ICON: Record<string, typeof Heart> = {
-  medical: Heart,
-  waiver: Shield,
-  preferences: ClipboardCheck,
-  emergency: Phone,
+const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif" } as const;
+
+const CONDITIONS = [
+  "High blood pressure / Hypertension",
+  "Heart disease / Pacemaker / Recent heart attack",
+  "Blood clots / Thrombosis / Phlebitis",
+  "Recent surgery (within 6 months)",
+  "Cancer / Currently in treatment",
+  "Diabetes",
+  "Osteoporosis / Bone fractures",
+  "Arthritis / Joint replacement",
+  "Neuropathy / Nerve damage",
+  "Skin conditions / Open wounds / Contagious rashes",
+  "Pregnancy (current or suspected)",
+  "Varicose veins",
+  "Seizures / Epilepsy",
+  "Chronic pain / Fibromyalgia",
+] as const;
+
+type IntakeForm = {
+  dateOfBirth: string;
+  fullLegalName: string;
+  address: string;
+  phone: string;
+  email: string;
+  occupation: string;
+  allergies: string;
+  conditions: string[];
+  conditionOther: string;
+  previousBodywork: string;
+  chronicPain: string;
+  medications: string;
+  pastInjuries: string;
+  currentDiscomfort: string;
+  targetAreas: string;
+  // Waiver consents
+  consentServices: boolean;
+  consentLiability: boolean;
+  consentPayment: boolean;
+  signatureName: string;
 };
 
-const CATEGORY_LABEL: Record<string, string> = {
-  medical: "Medical History",
-  waiver: "Liability Waiver",
-  preferences: "Preferences",
-  emergency: "Emergency Contact",
+const blankForm: IntakeForm = {
+  dateOfBirth: "",
+  fullLegalName: "",
+  address: "",
+  phone: "",
+  email: "",
+  occupation: "",
+  allergies: "",
+  conditions: [],
+  conditionOther: "",
+  previousBodywork: "",
+  chronicPain: "",
+  medications: "",
+  pastInjuries: "",
+  currentDiscomfort: "",
+  targetAreas: "",
+  consentServices: false,
+  consentLiability: false,
+  consentPayment: false,
+  signatureName: "",
 };
 
-// ─── Main Component ─────────────────────────────────────────────────────────
 export default function IntakePage() {
   const params = useParams<{ token: string }>();
   const token = params.token ?? "";
 
   const { data, isLoading, error } = trpc.intakePublic.load.useQuery(
     { token },
-    { enabled: !!token, retry: false }
+    { enabled: !!token, retry: false },
   );
 
-  const [activeTemplate, setActiveTemplate] = useState<number | null>(null);
-  const [responses, setResponses] = useState<Record<string, unknown>>({});
-  const [completedIds, setCompletedIds] = useState<Set<number>>(new Set());
+  const [form, setForm] = useState<IntakeForm>(blankForm);
+  const [submitted, setSubmitted] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
 
-  const submitMutation = trpc.intakePublic.submit.useMutation({
-    onSuccess: (result) => {
-      if (activeTemplate !== null) {
-        setCompletedIds((prev) => new Set([...prev, activeTemplate]));
-      }
-      setActiveTemplate(null);
-      setResponses({});
-    },
+  const submitMutation = trpc.intakePublic.submitWaiverIntake.useMutation({
+    onSuccess: () => setSubmitted(true),
   });
 
-  // Merge server-known completions with local
-  const isCompleted = useCallback(
-    (templateId: number) => {
-      if (completedIds.has(templateId)) return true;
-      return data?.completionStatus.find((c) => c.templateId === templateId)?.completed ?? false;
-    },
-    [data, completedIds]
-  );
+  const requiredFilled = useMemo(() => {
+    const base = [
+      form.dateOfBirth,
+      form.fullLegalName,
+      form.address,
+      form.phone,
+      form.email,
+      form.occupation,
+      form.allergies,
+      form.previousBodywork,
+      form.chronicPain,
+      form.medications,
+      form.pastInjuries,
+      form.currentDiscomfort,
+      form.targetAreas,
+      form.signatureName,
+    ];
+    if (base.some((v) => !v || !v.trim())) return false;
+    if (!form.consentServices || !form.consentLiability || !form.consentPayment) return false;
+    // Email must contain "@"
+    if (!form.email.includes("@")) return false;
+    return true;
+  }, [form]);
 
-  const allDone =
-    data?.templates.every((t) => isCompleted(t.id)) ?? false;
+  function update<K extends keyof IntakeForm>(key: K, value: IntakeForm[K]) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  }
 
-  const currentTemplate = data?.templates.find((t) => t.id === activeTemplate);
+  function toggleCondition(c: string) {
+    setForm((prev) => ({
+      ...prev,
+      conditions: prev.conditions.includes(c)
+        ? prev.conditions.filter((x) => x !== c)
+        : [...prev.conditions, c],
+    }));
+  }
+
+  function handleSubmit() {
+    if (!requiredFilled) {
+      setShowErrors(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    submitMutation.mutate({ token, form });
+  }
 
   if (isLoading) {
     return (
       <IntakeShell>
         <div className="space-y-4">
-          <Skeleton className="h-8 w-48 mx-auto" />
-          <Skeleton className="h-4 w-64 mx-auto" />
+          <Skeleton className="h-8 w-64 mx-auto" />
+          <Skeleton className="h-4 w-80 mx-auto" />
           <div className="space-y-3 mt-8">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-16 rounded-xl" />
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-14 rounded-xl" />
             ))}
           </div>
         </div>
@@ -92,334 +163,399 @@ export default function IntakePage() {
     );
   }
 
-  if (error || !data) {
+  if (error) {
     return (
       <IntakeShell>
-        <div className="flex flex-col items-center justify-center py-16 text-center gap-4">
-          <div className="h-14 w-14 rounded-full bg-destructive/10 flex items-center justify-center">
+        <div className="max-w-md mx-auto text-center py-16">
+          <div className="h-14 w-14 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-5">
             <AlertCircle className="h-7 w-7 text-destructive" />
           </div>
-          <h2 className="text-xl font-semibold serif-heading">Link Unavailable</h2>
-          <p className="text-sm text-muted-foreground max-w-sm">
-            {error?.message || "This intake form link is invalid or has expired. Please contact us for a new link."}
+          <h2 className="text-2xl font-medium mb-2" style={serif}>
+            Link unavailable
+          </h2>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            {error.message || "This intake link isn't valid or has expired. Please contact Yessenia for a new link."}
           </p>
         </div>
       </IntakeShell>
     );
   }
 
+  if (submitted) {
+    return (
+      <IntakeShell>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="max-w-md mx-auto text-center py-12"
+        >
+          <motion.div
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ delay: 0.15, type: "spring", stiffness: 180, damping: 14 }}
+            className="h-20 w-20 rounded-full bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center mx-auto mb-7 shadow-lg shadow-primary/30"
+          >
+            <Check className="h-10 w-10 text-primary-foreground" strokeWidth={3} />
+          </motion.div>
+          <p className="text-xs uppercase tracking-[0.22em] text-primary font-medium mb-3">
+            Received
+          </p>
+          <h2 className="text-3xl font-medium mb-4" style={serif}>
+            Thank you, {form.fullLegalName.split(" ")[0] || "friend"}.
+          </h2>
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            Your intake and waiver have been saved. Yessenia will review before your first session. See you soon.
+          </p>
+        </motion.div>
+      </IntakeShell>
+    );
+  }
+
   return (
     <IntakeShell>
-      <AnimatePresence mode="wait">
-        {/* ─── All Done ─────────────────────────────────────────────── */}
-        {allDone && !activeTemplate && (
+      <div className="max-w-2xl mx-auto">
+        {/* Header */}
+        <div className="text-center mb-10">
+          <p className="text-[10px] uppercase tracking-[0.22em] text-primary font-medium mb-3">
+            Appointment form
+          </p>
+          <h1 className="text-4xl sm:text-5xl font-medium tracking-tight" style={serif}>
+            Welcome{data?.clientName ? `, ${data.clientName.split(" ")[0]}` : ""}.
+          </h1>
+          <p className="text-sm text-muted-foreground mt-4 leading-relaxed max-w-md mx-auto">
+            A few things to help Yessenia tailor your session safely. All fields are required unless noted.
+          </p>
+        </div>
+
+        {showErrors && !requiredFilled && (
           <motion.div
-            key="done"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center py-12"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 p-4 rounded-lg border border-destructive/30 bg-destructive/5 text-destructive text-sm flex items-start gap-2"
           >
-            <motion.div
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
-              className="mx-auto h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-6"
-            >
-              <Check className="h-8 w-8 text-primary" />
-            </motion.div>
-            <h2 className="text-2xl font-semibold serif-heading mb-3">All Forms Completed!</h2>
-            <p className="text-muted-foreground text-sm max-w-sm mx-auto">
-              Thank you, {data.clientName}. We have everything we need for your upcoming appointment. See you soon!
-            </p>
+            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+            <span>Please fill in all required fields and sign the waiver to continue.</span>
           </motion.div>
         )}
 
-        {/* ─── Template List ────────────────────────────────────────── */}
-        {!activeTemplate && !allDone && (
-          <motion.div
-            key="list"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-          >
-            <div className="text-center mb-8">
-              <h2 className="text-2xl sm:text-3xl font-semibold serif-heading mb-2">
-                Welcome, {data.clientName}
-              </h2>
-              <p className="text-muted-foreground text-sm">
-                Please complete the following forms before your first visit
+        <div className="space-y-8">
+          {/* ── Personal Info ─────────────────────────────────────────── */}
+          <Section icon={FileText} title="About you">
+            <Field label="Date of Birth" required>
+              <Input
+                type="date"
+                value={form.dateOfBirth}
+                onChange={(e) => update("dateOfBirth", e.target.value)}
+              />
+            </Field>
+            <Field label="Full Legal Name" required>
+              <Input value={form.fullLegalName} onChange={(e) => update("fullLegalName", e.target.value)} />
+            </Field>
+            <Field label="Address" required>
+              <Input
+                value={form.address}
+                onChange={(e) => update("address", e.target.value)}
+                placeholder="Street, City, State, ZIP"
+              />
+            </Field>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Phone" required>
+                <Input type="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} />
+              </Field>
+              <Field label="Email" required>
+                <Input type="email" value={form.email} onChange={(e) => update("email", e.target.value)} />
+              </Field>
+            </div>
+            <Field label="Occupation" required>
+              <Input value={form.occupation} onChange={(e) => update("occupation", e.target.value)} />
+            </Field>
+          </Section>
+
+          {/* ── Health History ───────────────────────────────────────── */}
+          <Section icon={Heart} title="Health history">
+            <Field label="Please list any allergies" required>
+              <Textarea
+                value={form.allergies}
+                onChange={(e) => update("allergies", e.target.value)}
+                rows={2}
+                placeholder="Latex, lotions, essential oils, etc."
+              />
+            </Field>
+
+            <Field label="Do you have any of the following conditions? (Check all that apply)">
+              <div className="space-y-2.5">
+                {CONDITIONS.map((c) => (
+                  <label key={c} className="flex items-start gap-3 cursor-pointer group">
+                    <Checkbox
+                      checked={form.conditions.includes(c)}
+                      onCheckedChange={() => toggleCondition(c)}
+                      className="mt-0.5"
+                    />
+                    <span className="text-sm leading-snug group-hover:text-primary transition-colors">
+                      {c}
+                    </span>
+                  </label>
+                ))}
+                <div className="pt-2">
+                  <Label className="text-sm font-medium mb-1.5 block">
+                    Other (please list)
+                  </Label>
+                  <Input
+                    value={form.conditionOther}
+                    onChange={(e) => update("conditionOther", e.target.value)}
+                    placeholder="Optional"
+                  />
+                </div>
+              </div>
+            </Field>
+
+            <Field label="Have you received stretch therapy or bodywork before?" required>
+              <Textarea
+                value={form.previousBodywork}
+                onChange={(e) => update("previousBodywork", e.target.value)}
+                rows={2}
+              />
+            </Field>
+            <Field label="Do you suffer from chronic pain?" required>
+              <Textarea
+                value={form.chronicPain}
+                onChange={(e) => update("chronicPain", e.target.value)}
+                rows={2}
+              />
+            </Field>
+            <Field label="Are you currently taking any medications?" required>
+              <Textarea
+                value={form.medications}
+                onChange={(e) => update("medications", e.target.value)}
+                rows={2}
+              />
+            </Field>
+            <Field label="Past or recent injuries / surgeries Yessenia should know about?" required>
+              <Textarea
+                value={form.pastInjuries}
+                onChange={(e) => update("pastInjuries", e.target.value)}
+                rows={2}
+              />
+            </Field>
+            <Field label="Any pain or discomfort right now?" required>
+              <Textarea
+                value={form.currentDiscomfort}
+                onChange={(e) => update("currentDiscomfort", e.target.value)}
+                rows={2}
+              />
+            </Field>
+            <Field label="Specific areas you'd like to target?" required>
+              <Textarea
+                value={form.targetAreas}
+                onChange={(e) => update("targetAreas", e.target.value)}
+                rows={2}
+              />
+            </Field>
+          </Section>
+
+          {/* ── Waiver ───────────────────────────────────────────────── */}
+          <Section icon={Shield} title="Yessie's Bodywork Performance & Recovery — Liability Waiver">
+            <div className="space-y-5 text-sm leading-relaxed text-foreground/90">
+              <div>
+                <h4 className="font-medium mb-2" style={serif}>Section 1: Consent for Services</h4>
+                <p className="text-xs text-muted-foreground mb-3">I understand and agree to the following:</p>
+                <ul className="list-disc pl-5 space-y-1.5 text-[13px]">
+                  <li>The services provided (massage, stretching, myofascial release, cupping, instrument-assisted soft tissue mobilization, and other bodywork techniques) are for wellness, performance, and recovery only and are not a substitute for medical diagnosis, treatment, or care.</li>
+                  <li>I will notify the therapist immediately of any discomfort or changes in my condition during the session.</li>
+                  <li>I have been informed of possible contraindications and release the therapist from any responsibility if I fail to disclose relevant medical information.</li>
+                  <li>I consent to the use of therapeutic oils, lotions, or tools as deemed appropriate.</li>
+                </ul>
+                <ConsentCheckbox
+                  checked={form.consentServices}
+                  onChange={(v) => update("consentServices", v)}
+                  label="I have read and agree to Section 1 — Consent for Services."
+                />
+              </div>
+
+              <div>
+                <h4 className="font-medium mb-2" style={serif}>Section 2: Liability Waiver & Release</h4>
+                <p className="text-[13px]">
+                  In consideration of receiving services from Yessie's Bodywork Performance & Recovery, I hereby agree:
+                  I voluntarily participate in massage, stretching, and bodywork sessions. I assume all risks, known and unknown,
+                  and release Yessie's Bodywork Performance & Recovery, its owner(s), therapists, employees, and independent
+                  contractors from any and all liability for injury, illness, loss, or damage of any kind (including but not
+                  limited to muscle strains, joint injuries, nerve irritation, skin reactions, or exacerbation of pre-existing
+                  conditions) that may result from the services provided.
+                </p>
+                <p className="text-[13px] mt-2">
+                  This release applies to any claims, demands, or causes of action arising from negligence or otherwise, to the
+                  fullest extent permitted by Texas law. I certify that all information provided above is true and complete.
+                  I understand that false or incomplete information may increase my risk of injury.
+                </p>
+                <ConsentCheckbox
+                  checked={form.consentLiability}
+                  onChange={(v) => update("consentLiability", v)}
+                  label="I have read and agree to Section 2 — Liability Waiver & Release."
+                />
+              </div>
+
+              <div>
+                <h4 className="font-medium mb-2" style={serif}>Section 3: Payment & Cancellation Policy</h4>
+                <p className="text-[13px]">
+                  I agree to pay in full at the time of service. I understand that 24-hour advance notice is required
+                  for cancellations or I will be charged 50% of the session fee.
+                </p>
+                <ConsentCheckbox
+                  checked={form.consentPayment}
+                  onChange={(v) => update("consentPayment", v)}
+                  label="I have read and agree to Section 3 — Payment & Cancellation Policy."
+                />
+              </div>
+            </div>
+
+            <div className="mt-6 pt-6 border-t">
+              <Label className="text-sm font-medium mb-2 block">
+                Client signature <span className="text-destructive">*</span>
+              </Label>
+              <p className="text-xs text-muted-foreground mb-3">
+                Type your full legal name below. Your signature is timestamped and legally binding in the State of Texas.
+              </p>
+              <Input
+                value={form.signatureName}
+                onChange={(e) => update("signatureName", e.target.value)}
+                placeholder="Type your full name"
+                className="text-lg h-12"
+                style={serif}
+              />
+              <p className="text-[11px] text-muted-foreground mt-2">
+                By signing, I confirm that I am the person identified above and that I consent to all three sections.
               </p>
             </div>
+          </Section>
 
-            <div className="space-y-3">
-              {data.templates.map((template) => {
-                const done = isCompleted(template.id);
-                const Icon = CATEGORY_ICON[template.category] ?? FileText;
-
-                return (
-                  <button
-                    key={template.id}
-                    disabled={done}
-                    onClick={() => {
-                      setActiveTemplate(template.id);
-                      setResponses({});
-                    }}
-                    className={cn(
-                      "w-full text-left p-4 rounded-xl border transition-all duration-200",
-                      "flex items-center gap-4",
-                      done
-                        ? "border-primary/20 bg-primary/5 cursor-default"
-                        : "border-border bg-card hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 active:scale-[0.99]"
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        "h-10 w-10 rounded-lg flex items-center justify-center shrink-0",
-                        done ? "bg-primary/15" : "bg-secondary"
-                      )}
-                    >
-                      {done ? (
-                        <CheckCircle2 className="h-5 w-5 text-primary" />
-                      ) : (
-                        <Icon className="h-5 w-5 text-muted-foreground" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={cn("font-medium text-sm", done && "text-primary")}>
-                        {template.name}
-                      </p>
-                      {template.description && (
-                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                          {template.description}
-                        </p>
-                      )}
-                    </div>
-                    {done ? (
-                      <span className="text-xs text-primary font-medium">Completed</span>
-                    ) : (
-                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <p className="text-xs text-muted-foreground text-center mt-6">
-              {data.templates.filter((t) => isCompleted(t.id)).length} of{" "}
-              {data.templates.length} forms completed
-            </p>
-          </motion.div>
-        )}
-
-        {/* ─── Active Form ──────────────────────────────────────────── */}
-        {activeTemplate && currentTemplate && (
-          <motion.div
-            key={`form-${activeTemplate}`}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-          >
-            <button
-              onClick={() => setActiveTemplate(null)}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors mb-4 flex items-center gap-1"
+          {/* Submit */}
+          <div className="pt-4">
+            <Button
+              size="lg"
+              onClick={handleSubmit}
+              disabled={submitMutation.isPending}
+              className="w-full h-12 gap-2 shadow-lg shadow-primary/20"
             >
-              ← Back to forms
-            </button>
-
-            <div className="mb-6">
-              <h2 className="text-xl sm:text-2xl font-semibold serif-heading mb-1">
-                {currentTemplate.name}
-              </h2>
-              {currentTemplate.description && (
-                <p className="text-sm text-muted-foreground">{currentTemplate.description}</p>
+              {submitMutation.isPending ? (
+                <>
+                  <span className="h-4 w-4 border-2 border-primary-foreground/40 border-t-primary-foreground rounded-full animate-spin" />
+                  Submitting…
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-4 w-4" />
+                  Submit intake & waiver
+                </>
               )}
-            </div>
-
-            <div className="space-y-5">
-              {currentTemplate.fields.map((field) => {
-                if (field.type === "heading") {
-                  return (
-                    <h3 key={field.id} className="text-sm font-semibold pt-3 border-t mt-2">
-                      {field.label}
-                    </h3>
-                  );
-                }
-                if (field.type === "paragraph") {
-                  return (
-                    <p key={field.id} className="text-sm text-muted-foreground leading-relaxed">
-                      {field.label}
-                    </p>
-                  );
-                }
-                if (field.type === "checkbox") {
-                  return (
-                    <div key={field.id} className="flex items-start gap-3">
-                      <Checkbox
-                        id={field.id}
-                        checked={!!responses[field.id]}
-                        onCheckedChange={(checked) =>
-                          setResponses({ ...responses, [field.id]: !!checked })
-                        }
-                        className="mt-0.5"
-                      />
-                      <Label htmlFor={field.id} className="text-sm leading-relaxed cursor-pointer">
-                        {field.label}
-                        {field.required && <span className="text-destructive ml-0.5">*</span>}
-                      </Label>
-                    </div>
-                  );
-                }
-                if (field.type === "select" || field.type === "radio") {
-                  return (
-                    <div key={field.id}>
-                      <Label className="text-sm font-medium mb-1.5 block">
-                        {field.label}
-                        {field.required && <span className="text-destructive ml-0.5">*</span>}
-                      </Label>
-                      <div className="flex flex-wrap gap-2">
-                        {field.options?.map((opt) => (
-                          <button
-                            key={opt}
-                            onClick={() => setResponses({ ...responses, [field.id]: opt })}
-                            className={cn(
-                              "px-3 py-1.5 rounded-lg text-sm border transition-all",
-                              responses[field.id] === opt
-                                ? "border-primary bg-primary/10 text-primary font-medium"
-                                : "border-border hover:border-primary/30"
-                            )}
-                          >
-                            {opt}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                }
-                if (field.type === "textarea") {
-                  return (
-                    <div key={field.id}>
-                      <Label htmlFor={field.id} className="text-sm font-medium mb-1.5 block">
-                        {field.label}
-                        {field.required && <span className="text-destructive ml-0.5">*</span>}
-                      </Label>
-                      <Textarea
-                        id={field.id}
-                        placeholder={field.placeholder}
-                        value={(responses[field.id] as string) ?? ""}
-                        onChange={(e) => setResponses({ ...responses, [field.id]: e.target.value })}
-                        rows={3}
-                      />
-                    </div>
-                  );
-                }
-                if (field.type === "signature") {
-                  return (
-                    <div key={field.id} className="bg-secondary/50 rounded-xl p-4">
-                      <Label className="text-sm font-medium mb-2 block">
-                        {field.label}
-                        {field.required && <span className="text-destructive ml-0.5">*</span>}
-                      </Label>
-                      <Input
-                        placeholder="Type your full legal name as signature"
-                        value={(responses[field.id] as string) ?? ""}
-                        onChange={(e) => setResponses({ ...responses, [field.id]: e.target.value })}
-                        className="h-11 bg-card"
-                      />
-                      <p className="text-xs text-muted-foreground mt-2">
-                        By typing your name above, you acknowledge this as your electronic signature.
-                      </p>
-                    </div>
-                  );
-                }
-                // Default: text / date
-                return (
-                  <div key={field.id}>
-                    <Label htmlFor={field.id} className="text-sm font-medium mb-1.5 block">
-                      {field.label}
-                      {field.required && <span className="text-destructive ml-0.5">*</span>}
-                    </Label>
-                    <Input
-                      id={field.id}
-                      type={field.type === "date" ? "date" : "text"}
-                      placeholder={field.placeholder}
-                      value={(responses[field.id] as string) ?? ""}
-                      onChange={(e) => setResponses({ ...responses, [field.id]: e.target.value })}
-                      className="h-11"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Submit */}
-            <div className="mt-8 pt-6 border-t">
-              <Button
-                onClick={() => {
-                  submitMutation.mutate({
-                    token,
-                    templateId: activeTemplate,
-                    responses,
-                    isSigned: currentTemplate.category === "waiver",
-                  });
-                }}
-                disabled={submitMutation.isPending}
-                className="w-full h-11 gap-2"
-              >
-                {submitMutation.isPending ? (
-                  <>
-                    <span className="h-4 w-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                    Submitting...
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-4 w-4" />
-                    Submit {currentTemplate.name}
-                  </>
-                )}
-              </Button>
-              {submitMutation.isError && (
-                <p className="text-destructive text-sm text-center mt-3">
-                  Something went wrong. Please try again.
-                </p>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <style>{`
-        .serif-heading { font-family: 'Cormorant Garamond', Georgia, serif; }
-      `}</style>
+            </Button>
+            {submitMutation.isError && (
+              <p className="text-destructive text-sm text-center mt-3">
+                Something went wrong. Please try again.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
     </IntakeShell>
   );
 }
 
-// ─── Shell ──────────────────────────────────────────────────────────────────
+// ─── UI Atoms ──────────────────────────────────────────────────────────────
+function Section({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: typeof Heart;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border bg-card p-5 sm:p-7">
+      <div className="flex items-center gap-2.5 mb-5 pb-4 border-b">
+        <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-primary/10 to-accent/15 flex items-center justify-center ring-1 ring-primary/10">
+          <Icon className="h-4 w-4 text-primary" />
+        </div>
+        <h2 className="text-lg font-medium" style={serif}>
+          {title}
+        </h2>
+      </div>
+      <div className="space-y-5">{children}</div>
+    </section>
+  );
+}
+
+function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <Label className="text-sm font-medium mb-1.5 block">
+        {label}
+        {required && <span className="text-destructive ml-1">*</span>}
+      </Label>
+      {children}
+    </div>
+  );
+}
+
+function ConsentCheckbox({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
+  return (
+    <label className="mt-3 flex items-start gap-2.5 cursor-pointer group p-2.5 -mx-2.5 rounded-lg hover:bg-primary/5 transition-colors">
+      <Checkbox checked={checked} onCheckedChange={(v) => onChange(!!v)} className="mt-0.5" />
+      <span className="text-sm group-hover:text-primary transition-colors">{label}</span>
+    </label>
+  );
+}
+
 function IntakeShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background">
+      {/* Top accent bar */}
       <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" />
-      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
-        <div className="max-w-lg mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+
+      <header className="border-b bg-card/60 backdrop-blur-md sticky top-0 z-50">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <a href="/" className="flex items-center gap-2.5 group">
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary/15 to-accent/20 ring-1 ring-primary/10 flex items-center justify-center">
               <Leaf className="h-4 w-4 text-primary" />
             </div>
-            <span className="font-semibold text-sm" style={{ fontFamily: "'Cormorant Garamond', serif" }}>
-              Yessenia's Massage Therapy
+            <span className="font-semibold text-sm" style={serif}>
+              Yessenia's Bodywork
             </span>
-          </div>
-          <FileText className="h-4 w-4 text-muted-foreground" />
+          </a>
+          <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+            <Shield className="h-3 w-3" />
+            Confidential
+          </span>
         </div>
       </header>
-      <div className="max-w-lg mx-auto px-4 sm:px-6 py-8 sm:py-12">{children}</div>
-      <footer className="border-t mt-auto">
-        <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 flex items-center justify-between text-xs text-muted-foreground">
-          <p>© {new Date().getFullYear()} Yessenia's Massage Therapy</p>
-          <p className="flex items-center gap-1.5">
+
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14">{children}</main>
+
+      <footer className="border-t py-6 mt-12">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 flex items-center justify-between text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
             <Sparkles className="h-3 w-3" />
-            Powered by Yessenia AI
-          </p>
+            Your information is private & encrypted
+          </span>
+          <a href="/privacy" className="hover:text-foreground transition-colors">
+            Privacy
+          </a>
         </div>
       </footer>
     </div>

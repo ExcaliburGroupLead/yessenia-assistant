@@ -1081,6 +1081,78 @@ const intakePublicRouter = router({
 
       return { success: true, allCompleted: allDone.every(Boolean) };
     }),
+
+  /** Submit the consolidated intake + waiver form (hardcoded fields). */
+  submitWaiverIntake: publicProcedure
+    .input(
+      z.object({
+        token: z.string(),
+        form: z.object({
+          dateOfBirth: z.string(),
+          fullLegalName: z.string().min(1),
+          address: z.string().min(1),
+          phone: z.string().min(1),
+          email: z.string().email(),
+          occupation: z.string().min(1),
+          allergies: z.string(),
+          conditions: z.array(z.string()),
+          conditionOther: z.string().optional().default(""),
+          previousBodywork: z.string(),
+          chronicPain: z.string(),
+          medications: z.string(),
+          pastInjuries: z.string(),
+          currentDiscomfort: z.string(),
+          targetAreas: z.string(),
+          consentServices: z.boolean(),
+          consentLiability: z.boolean(),
+          consentPayment: z.boolean(),
+          signatureName: z.string().min(1),
+        }),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const tokenRecord = await getIntakeToken(input.token);
+      if (!tokenRecord) throw new Error("Invalid link");
+      if (tokenRecord.expiresAt < new Date()) throw new Error("This link has expired.");
+      if (!input.form.consentServices || !input.form.consentLiability || !input.form.consentPayment) {
+        throw new Error("All three waiver sections must be acknowledged.");
+      }
+
+      const ip =
+        (ctx.req?.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ||
+        ctx.req?.ip ||
+        null;
+
+      await createIntakeSubmission({
+        clientId: tokenRecord.clientId,
+        templateId: 0,
+        responses: input.form as unknown as Record<string, unknown>,
+        signedAt: new Date(),
+        ipAddress: ip ?? undefined,
+      } as any);
+
+      // Update client's contact info / summary with the richer intake data
+      await updateClient(tokenRecord.clientId, {
+        name: input.form.fullLegalName,
+        phone: input.form.phone,
+        email: input.form.email,
+        summary: [
+          `Occupation: ${input.form.occupation}`,
+          input.form.allergies ? `Allergies: ${input.form.allergies}` : "",
+          input.form.conditions.length > 0
+            ? `Conditions: ${input.form.conditions.join(", ")}${input.form.conditionOther ? `, ${input.form.conditionOther}` : ""}`
+            : "",
+          input.form.targetAreas ? `Target areas: ${input.form.targetAreas}` : "",
+          input.form.currentDiscomfort ? `Current discomfort: ${input.form.currentDiscomfort}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | "),
+      });
+
+      await markIntakeTokenUsed(input.token);
+
+      return { success: true };
+    }),
 });
 
 // ─── Reviews (dashboard) ──────────────────────────────────────────────────────
