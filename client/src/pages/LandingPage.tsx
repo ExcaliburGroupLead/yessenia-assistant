@@ -104,6 +104,7 @@ export default function LandingPage() {
             <a href="#experience" className="hover:text-foreground transition-colors">Experience</a>
             <a href="#testimonials" className="hover:text-foreground transition-colors">Reviews</a>
             <a href="#visit" className="hover:text-foreground transition-colors">Visit</a>
+            <a href="/contact" className="hover:text-foreground transition-colors">Contact</a>
           </nav>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" asChild>
@@ -434,6 +435,9 @@ export default function LandingPage() {
             <span>© {new Date().getFullYear()} {businessName} · Crafted with care</span>
           </div>
           <div className="flex items-center gap-5">
+            <a href="/contact" className="hover:text-foreground transition-colors">
+              Contact
+            </a>
             <a href="/privacy" className="hover:text-foreground transition-colors">
               Privacy
             </a>

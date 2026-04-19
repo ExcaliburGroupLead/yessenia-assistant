@@ -84,7 +84,7 @@ async function upsertClientByPhone(phone: string): Promise<number> {
 /**
  * Finds an existing client by email address or creates a new one.
  */
-async function upsertClientByEmail(email: string, name?: string): Promise<number> {
+export async function upsertClientByEmail(email: string, name?: string): Promise<number> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
 
@@ -112,7 +112,7 @@ async function upsertClientByEmail(email: string, name?: string): Promise<number
  * Core pipeline: save inbound message → run AI agent → auto-send or flag.
  * Shared by both SMS and email inbound handlers.
  */
-async function ingestAndProcess(opts: {
+export async function ingestAndProcess(opts: {
   clientId: number;
   body: string;
   channel: "sms" | "email";
