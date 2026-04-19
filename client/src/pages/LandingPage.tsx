@@ -24,21 +24,31 @@ const serif = { fontFamily: "'Cormorant Garamond', Georgia, serif" } as const;
 const TESTIMONIALS = [
   {
     quote:
-      "The deep tissue session melted away months of tension. Yessenia truly listens and customizes every minute. I felt lighter for a week.",
-    author: "Marisol R.",
-    role: "Returning client",
+      "I've been dealing with sciatica pain and rotator cuff injuries limiting my mobility. A few sessions with Yessenia made a huge difference with the pain and mobility. I highly recommend her services.",
+    author: "Thomas",
+    role: "5 stars",
   },
   {
     quote:
-      "Booking was effortless and the studio feels like a little sanctuary. I leave every session calmer than I've been in years.",
-    author: "Daniela V.",
-    role: "Monthly regular",
+      "Very professional and knowledgeable. Really helped my problem areas and can't wait to go back and get more work done. Thank you Yessenia.",
+    author: "Nam",
+    role: "5 stars",
   },
   {
     quote:
-      "After months of marathon training, the sports recovery work kept me healthy through race day. Worth every penny.",
-    author: "Andre C.",
-    role: "Sports recovery",
+      "Very knowledgeable and experienced. Clean office and very professional. Offers practical advice to help with therapy at home. Provided great relief as I was dealing with sciatica and numbness. I highly recommend if dealing with pain.",
+    author: "Thomas",
+    role: "5 stars",
+  },
+  {
+    quote: "Great experience. Good stretching and very relaxing.",
+    author: "Charles",
+    role: "5 stars",
+  },
+  {
+    quote: "Excelente servicio.",
+    author: "Edith Rivera",
+    role: "5 stars",
   },
 ];
 
