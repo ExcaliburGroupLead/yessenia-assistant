@@ -424,6 +424,12 @@ export default function LandingPage() {
             <span>© {new Date().getFullYear()} {businessName} · Crafted with care</span>
           </div>
           <div className="flex items-center gap-5">
+            <a href="/privacy" className="hover:text-foreground transition-colors">
+              Privacy
+            </a>
+            <a href="/terms" className="hover:text-foreground transition-colors">
+              Terms
+            </a>
             {info?.phone && (
               <a href={`tel:${info.phone}`} className="hover:text-foreground transition-colors flex items-center gap-1.5">
                 <Phone className="h-3 w-3" />

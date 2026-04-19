@@ -16,6 +16,8 @@ import Login from "./pages/Login";
 import BookingPage from "./pages/BookingPage";
 import IntakePage from "./pages/IntakePage";
 import ReviewPage from "./pages/ReviewPage";
+import Privacy from "./pages/Privacy";
+import Terms from "./pages/Terms";
 import Reviews from "./pages/Reviews";
 import Referrals from "./pages/Referrals";
 import Expenses from "./pages/Expenses";
@@ -31,6 +33,8 @@ function Router() {
       <Route path="/book" component={BookingPage} />
       <Route path="/intake/:token" component={IntakePage} />
       <Route path="/review/:token" component={ReviewPage} />
+      <Route path="/privacy" component={Privacy} />
+      <Route path="/terms" component={Terms} />
 
       {/* Dashboard routes — auth handled inside DashboardLayout */}
       <Route path="/inbox" component={Inbox} />

@@ -871,10 +871,14 @@ function BookingShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t mt-auto">
         <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
           <p>© {new Date().getFullYear()} Yessenia's Bodywork</p>
-          <p className="flex items-center gap-1.5">
-            <Sparkles className="h-3 w-3" />
-            Powered by Yessenia AI
-          </p>
+          <div className="flex items-center gap-4">
+            <a href="/privacy" className="hover:text-foreground transition-colors">Privacy</a>
+            <a href="/terms" className="hover:text-foreground transition-colors">Terms</a>
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3" />
+              Powered by Yessenia AI
+            </span>
+          </div>
         </div>
       </footer>
 
