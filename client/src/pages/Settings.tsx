@@ -20,6 +20,7 @@ import {
   Copy,
   DollarSign,
   ExternalLink,
+  Gift,
   Mail,
   MessageSquare,
   Plus,
@@ -150,6 +151,35 @@ export default function Settings() {
   const [services, setServices] = useState<Service[]>(DEFAULT_SERVICES);
   const [addOns, setAddOns] = useState<AddOn[]>(DEFAULT_ADDONS);
 
+  // Packages (admin)
+  const { data: packages, refetch: refetchPackages } = trpc.packages.list.useQuery();
+  const createPackage = trpc.packages.create.useMutation({
+    onSuccess: () => {
+      toast.success("Package created");
+      refetchPackages();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const updatePackage = trpc.packages.update.useMutation({
+    onSuccess: () => {
+      toast.success("Package saved");
+      refetchPackages();
+    },
+  });
+  const removePackage = trpc.packages.remove.useMutation({
+    onSuccess: () => {
+      toast.success("Package deleted");
+      refetchPackages();
+    },
+  });
+  const [newPackage, setNewPackage] = useState({
+    name: "",
+    description: "",
+    price: 0,
+    sessionCount: 5,
+    expiresAfterDays: 180,
+  });
+
   // Integrations
   const { data: integrationStatus, refetch: refetchIntegrations } = trpc.integrations.status.useQuery();
   const [testSmsTo, setTestSmsTo] = useState("");
@@ -263,6 +293,10 @@ export default function Settings() {
               <TabsTrigger value="services" className="gap-2">
                 <DollarSign className="h-3.5 w-3.5" />
                 Services
+              </TabsTrigger>
+              <TabsTrigger value="packages" className="gap-2">
+                <Gift className="h-3.5 w-3.5" />
+                Packages
               </TabsTrigger>
               <TabsTrigger value="integrations" className="gap-2">
                 <Zap className="h-3.5 w-3.5" />
@@ -691,6 +725,211 @@ export default function Settings() {
                 </CardContent>
               </Card>
             </TabsContent>
+            {/* Packages Tab */}
+            <TabsContent value="packages" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Service Packages</CardTitle>
+                  <CardDescription>
+                    Define prepaid session bundles that clients can buy from their portal.
+                    Each purchase locks in the price and rules at the time of sale.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {packages && packages.length > 0 ? (
+                    packages.map((pkg) => (
+                      <div key={pkg.id} className="rounded-lg border p-4 bg-card">
+                        <div className="flex items-start justify-between gap-3 mb-3">
+                          <div className="flex-1">
+                            <Input
+                              value={pkg.name}
+                              onChange={(e) =>
+                                updatePackage.mutate({ id: pkg.id, name: e.target.value })
+                              }
+                              className="font-medium border-none px-0 focus-visible:ring-0 shadow-none"
+                            />
+                            <Textarea
+                              value={pkg.description ?? ""}
+                              onChange={(e) =>
+                                updatePackage.mutate({ id: pkg.id, description: e.target.value })
+                              }
+                              placeholder="Short description shown to clients"
+                              rows={2}
+                              className="text-xs mt-1"
+                            />
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9 text-destructive hover:text-destructive shrink-0"
+                            onClick={() => removePackage.mutate({ id: pkg.id })}
+                            aria-label="Delete package"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                        <div className="grid sm:grid-cols-4 gap-3">
+                          <div>
+                            <Label className="text-xs font-medium mb-1 block">Price ($)</Label>
+                            <Input
+                              type="number"
+                              value={pkg.price}
+                              onChange={(e) =>
+                                updatePackage.mutate({
+                                  id: pkg.id,
+                                  price: parseFloat(e.target.value) || 0,
+                                })
+                              }
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-xs font-medium mb-1 block">Sessions</Label>
+                            <Input
+                              type="number"
+                              value={pkg.sessionCount}
+                              onChange={(e) =>
+                                updatePackage.mutate({
+                                  id: pkg.id,
+                                  sessionCount: parseInt(e.target.value) || 1,
+                                })
+                              }
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-xs font-medium mb-1 block">Expires (days)</Label>
+                            <Input
+                              type="number"
+                              value={pkg.expiresAfterDays ?? ""}
+                              placeholder="never"
+                              onChange={(e) =>
+                                updatePackage.mutate({
+                                  id: pkg.id,
+                                  expiresAfterDays: e.target.value
+                                    ? parseInt(e.target.value)
+                                    : null,
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="flex items-end">
+                            <label className="flex items-center gap-2 text-sm cursor-pointer">
+                              <Switch
+                                checked={pkg.isActive}
+                                onCheckedChange={(v) =>
+                                  updatePackage.mutate({ id: pkg.id, isActive: v })
+                                }
+                              />
+                              <span>Available for purchase</span>
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                      No packages yet. Create one below.
+                    </div>
+                  )}
+
+                  {/* New package form */}
+                  <div className="rounded-lg border p-4 bg-muted/20 space-y-3">
+                    <div className="text-xs uppercase tracking-wider font-medium text-muted-foreground">
+                      Add new package
+                    </div>
+                    <Input
+                      value={newPackage.name}
+                      onChange={(e) => setNewPackage({ ...newPackage, name: e.target.value })}
+                      placeholder="e.g. Sports Recovery Pack (5 × 90 min)"
+                    />
+                    <Textarea
+                      value={newPackage.description}
+                      onChange={(e) =>
+                        setNewPackage({ ...newPackage, description: e.target.value })
+                      }
+                      placeholder="Description shown to clients"
+                      rows={2}
+                    />
+                    <div className="grid sm:grid-cols-3 gap-3">
+                      <div>
+                        <Label className="text-xs font-medium mb-1 block">Price ($)</Label>
+                        <Input
+                          type="number"
+                          value={newPackage.price || ""}
+                          onChange={(e) =>
+                            setNewPackage({
+                              ...newPackage,
+                              price: parseFloat(e.target.value) || 0,
+                            })
+                          }
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-medium mb-1 block">Sessions</Label>
+                        <Input
+                          type="number"
+                          value={newPackage.sessionCount}
+                          onChange={(e) =>
+                            setNewPackage({
+                              ...newPackage,
+                              sessionCount: parseInt(e.target.value) || 1,
+                            })
+                          }
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-medium mb-1 block">Expires (days)</Label>
+                        <Input
+                          type="number"
+                          value={newPackage.expiresAfterDays}
+                          onChange={(e) =>
+                            setNewPackage({
+                              ...newPackage,
+                              expiresAfterDays: parseInt(e.target.value) || 180,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <Button
+                      onClick={() => {
+                        if (!newPackage.name || newPackage.sessionCount < 1) {
+                          toast.error("Name and session count are required.");
+                          return;
+                        }
+                        createPackage.mutate(
+                          {
+                            name: newPackage.name,
+                            description: newPackage.description || undefined,
+                            price: newPackage.price,
+                            sessionCount: newPackage.sessionCount,
+                            applicableServices: ["*"],
+                            applicableVariantMinutes: null,
+                            expiresAfterDays: newPackage.expiresAfterDays || null,
+                            isActive: true,
+                          },
+                          {
+                            onSuccess: () =>
+                              setNewPackage({
+                                name: "",
+                                description: "",
+                                price: 0,
+                                sessionCount: 5,
+                                expiresAfterDays: 180,
+                              }),
+                          },
+                        );
+                      }}
+                      disabled={createPackage.isPending}
+                      className="w-full gap-2"
+                    >
+                      <Plus className="h-4 w-4" />
+                      Create package
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
             {/* Integrations Tab */}
             <TabsContent value="integrations" className="space-y-6">
 

@@ -19,6 +19,9 @@ import ReviewPage from "./pages/ReviewPage";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import ContactPage from "./pages/ContactPage";
+import PortalLogin from "./pages/PortalLogin";
+import PortalMagic from "./pages/PortalMagic";
+import PortalHome from "./pages/PortalHome";
 import Reviews from "./pages/Reviews";
 import Referrals from "./pages/Referrals";
 import Expenses from "./pages/Expenses";
@@ -37,6 +40,11 @@ function Router() {
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/contact" component={ContactPage} />
+
+      {/* Customer portal — separate auth system (client_session cookie) */}
+      <Route path="/portal/login" component={PortalLogin} />
+      <Route path="/portal/magic/:token" component={PortalMagic} />
+      <Route path="/portal" component={PortalHome} />
 
       {/* Dashboard routes — auth handled inside DashboardLayout */}
       <Route path="/inbox" component={Inbox} />
