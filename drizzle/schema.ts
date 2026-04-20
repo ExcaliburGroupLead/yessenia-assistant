@@ -108,6 +108,8 @@ export const appointments = mysqlTable("appointments", {
   notes: text("notes"),
   reminderSentAt: timestamp("reminderSentAt"),
   confirmationSentAt: timestamp("confirmationSentAt"),
+  // If set, this appointment was redeemed from the referenced client_packages row.
+  clientPackageId: int("clientPackageId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -337,3 +339,97 @@ export const campaigns = mysqlTable("campaigns", {
 });
 
 export type Campaign = typeof campaigns.$inferSelect;
+
+// ─── Customer Portal Auth ─────────────────────────────────────────────────────
+/**
+ * Single-use email magic-link tokens.  Created when a client requests sign-in,
+ * consumed once when they click the link.  Expires after 15 minutes.
+ */
+export const magicLinkTokens = mysqlTable("magic_link_tokens", {
+  id: int("id").autoincrement().primaryKey(),
+  email: varchar("email", { length: 320 }).notNull(),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  usedAt: timestamp("usedAt"),
+  ipAddress: varchar("ipAddress", { length: 45 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type MagicLinkToken = typeof magicLinkTokens.$inferSelect;
+export type InsertMagicLinkToken = typeof magicLinkTokens.$inferInsert;
+
+/**
+ * Long-lived sessions for customer portal logins, keyed by opaque token.
+ * Separate table from admin user sessions so the two auth systems cannot
+ * cross-contaminate.
+ */
+export const clientSessions = mysqlTable("client_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId").notNull(),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  ipAddress: varchar("ipAddress", { length: 45 }),
+  userAgent: text("userAgent"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type ClientSession = typeof clientSessions.$inferSelect;
+export type InsertClientSession = typeof clientSessions.$inferInsert;
+
+// ─── Service Packages ─────────────────────────────────────────────────────────
+/**
+ * Package templates defined by the owner (e.g. "Sports Recovery Pack — 5 x 90 min").
+ * Purchases materialize into `clientPackages` rows so the pricing and rules
+ * stay frozen per client even if the template is later edited.
+ */
+export const servicePackages = mysqlTable("service_packages", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  price: float("price").notNull(),
+  sessionCount: int("sessionCount").notNull(),
+  /** Service names this package can redeem. `["*"]` means any service. */
+  applicableServices: json("applicableServices").$type<string[]>().notNull(),
+  /**
+   * Variant durations this package redeems against (e.g. [60, 90]). `null`
+   * means any duration offered for the applicable service(s).
+   */
+  applicableVariantMinutes: json("applicableVariantMinutes").$type<number[] | null>(),
+  /** Auto-expire each purchase N days after purchase. Null = never expires. */
+  expiresAfterDays: int("expiresAfterDays"),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type ServicePackage = typeof servicePackages.$inferSelect;
+export type InsertServicePackage = typeof servicePackages.$inferInsert;
+
+/**
+ * A purchased instance of a package, owned by a specific client. Key fields
+ * from the package template are denormalized at purchase time so later edits
+ * to the template don't alter what the client bought.
+ */
+export const clientPackages = mysqlTable("client_packages", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId").notNull(),
+  packageId: int("packageId").notNull(),
+  /** Denormalized at purchase so label & terms stay frozen. */
+  packageName: varchar("packageName", { length: 255 }).notNull(),
+  applicableServices: json("applicableServices").$type<string[]>().notNull(),
+  applicableVariantMinutes: json("applicableVariantMinutes").$type<number[] | null>(),
+  sessionsTotal: int("sessionsTotal").notNull(),
+  sessionsRemaining: int("sessionsRemaining").notNull(),
+  pricePaid: float("pricePaid").notNull(),
+  purchasedAt: timestamp("purchasedAt").defaultNow().notNull(),
+  expiresAt: timestamp("expiresAt"),
+  status: mysqlEnum("status", ["active", "expired", "refunded", "exhausted"])
+    .default("active")
+    .notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type ClientPackage = typeof clientPackages.$inferSelect;
+export type InsertClientPackage = typeof clientPackages.$inferInsert;
