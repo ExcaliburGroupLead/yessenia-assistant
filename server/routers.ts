@@ -2,7 +2,13 @@ import { COOKIE_NAME } from "@shared/const";
 import { randomUUID } from "crypto";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { portalProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  PORTAL_COOKIE_NAME,
+  PORTAL_SESSION_TTL_MS,
+  MAGIC_LINK_TTL_MS,
+  generateOpaqueToken,
+} from "./_core/clientSession";
 import { notifyOwner } from "./_core/notification";
 import { z } from "zod";
 import {
@@ -62,6 +68,22 @@ import {
   listCampaigns,
   createCampaign,
   updateCampaign,
+  createMagicLinkToken,
+  getMagicLinkToken,
+  markMagicLinkUsed,
+  createClientSession,
+  deleteClientSession,
+  findClientByEmail,
+  listServicePackages,
+  getServicePackage,
+  createServicePackage,
+  updateServicePackage,
+  deleteServicePackage,
+  listClientPackages,
+  getClientPackage,
+  createClientPackage,
+  redeemClientPackage,
+  restoreClientPackageSession,
 } from "./db";
 import { processMessage, buildSystemInfo } from "./aiAgent";
 import { seedDatabase } from "./seed";
@@ -1584,6 +1606,257 @@ const campaignsRouter = router({
     }),
 });
 
+// ─── Customer Portal (public + session-gated) ────────────────────────────────
+const portalRouter = router({
+  /** Email a one-time magic link. Always returns success to avoid account enumeration. */
+  requestLink: publicProcedure
+    .input(z.object({ email: z.string().email() }))
+    .mutation(async ({ input, ctx }) => {
+      const email = input.email.toLowerCase().trim();
+      const client = await findClientByEmail(email);
+
+      // Silently succeed if the email isn't on file (privacy).
+      if (!client) {
+        return { success: true };
+      }
+
+      const token = generateOpaqueToken();
+      const expiresAt = new Date(Date.now() + MAGIC_LINK_TTL_MS);
+      await createMagicLinkToken({
+        email,
+        token,
+        expiresAt,
+        ipAddress:
+          (ctx.req?.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ||
+          ctx.req?.ip ||
+          null,
+      });
+
+      // Build the magic link using the current request origin.
+      const proto =
+        (ctx.req?.headers["x-forwarded-proto"] as string | undefined) || "https";
+      const host = ctx.req?.headers.host;
+      const origin = `${proto}://${host}`;
+      const magicUrl = `${origin}/portal/magic/${encodeURIComponent(token)}`;
+
+      // Send via the owner's connected Gmail; if not connected, log and move on.
+      try {
+        const settings = await getBusinessSettings();
+        if (settings?.googleRefreshToken) {
+          const { sendEmail } = await import("./integrations/gmail");
+          await sendEmail({
+            to: email,
+            subject: `Your ${settings.businessName ?? "Yessenia's Bodywork"} sign-in link`,
+            body: [
+              `Hi ${client.name || "there"},`,
+              ``,
+              `Click the link below to sign in to your client portal. This link expires in 15 minutes and can only be used once.`,
+              ``,
+              magicUrl,
+              ``,
+              `If you didn't request this, you can ignore this email.`,
+              ``,
+              `— ${settings.businessName ?? "Yessenia's Bodywork"}`,
+            ].join("\n"),
+            refreshToken: settings.googleRefreshToken,
+          });
+        } else {
+          console.warn("[Portal] Gmail not connected — magic link NOT emailed:", magicUrl);
+        }
+      } catch (err) {
+        console.error("[Portal] Magic link email failed:", err);
+      }
+
+      return { success: true };
+    }),
+
+  /** Consume a magic-link token and issue a portal session cookie. */
+  completeLogin: publicProcedure
+    .input(z.object({ token: z.string().min(8) }))
+    .mutation(async ({ input, ctx }) => {
+      const record = await getMagicLinkToken(input.token);
+      if (!record) throw new Error("Invalid or expired link.");
+      if (record.usedAt) throw new Error("This link has already been used.");
+      if (record.expiresAt < new Date()) throw new Error("This link has expired.");
+
+      const client = await findClientByEmail(record.email);
+      if (!client) throw new Error("Client not found.");
+
+      const sessionToken = generateOpaqueToken();
+      const expiresAt = new Date(Date.now() + PORTAL_SESSION_TTL_MS);
+
+      await createClientSession({
+        clientId: client.id,
+        token: sessionToken,
+        expiresAt,
+        ipAddress:
+          (ctx.req?.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ||
+          ctx.req?.ip ||
+          null,
+        userAgent: (ctx.req?.headers["user-agent"] as string | undefined) ?? null,
+      });
+      await markMagicLinkUsed(input.token);
+
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.cookie(PORTAL_COOKIE_NAME, sessionToken, {
+        ...cookieOptions,
+        maxAge: PORTAL_SESSION_TTL_MS,
+      });
+
+      return {
+        success: true,
+        client: { id: client.id, name: client.name, email: client.email },
+      };
+    }),
+
+  /** Current portal client (null if not signed in). */
+  me: publicProcedure.query(({ ctx }) => {
+    if (!ctx.portalClient) return null;
+    return {
+      id: ctx.portalClient.id,
+      name: ctx.portalClient.name,
+      email: ctx.portalClient.email,
+      phone: ctx.portalClient.phone,
+    };
+  }),
+
+  /** Log out — delete session row + clear cookie. */
+  logout: publicProcedure.mutation(async ({ ctx }) => {
+    const cookieHeader = ctx.req.headers.cookie;
+    if (cookieHeader) {
+      const parsed = (await import("cookie")).parse(cookieHeader);
+      const token = parsed[PORTAL_COOKIE_NAME];
+      if (token) await deleteClientSession(token);
+    }
+    const cookieOptions = getSessionCookieOptions(ctx.req);
+    ctx.res.clearCookie(PORTAL_COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+    return { success: true } as const;
+  }),
+
+  // ── Signed-in data ────────────────────────────────────────────────────────
+  /** Upcoming + past appointments for the signed-in client. */
+  appointments: portalProcedure.query(async ({ ctx }) => {
+    const all = await listAppointments({ clientId: ctx.portalClient.id });
+    const now = new Date();
+    const upcoming = all
+      .filter((a) => new Date(a.startTime) >= now && a.status !== "cancelled")
+      .sort((a, b) => +new Date(a.startTime) - +new Date(b.startTime));
+    const past = all
+      .filter((a) => new Date(a.startTime) < now || a.status === "cancelled")
+      .sort((a, b) => +new Date(b.startTime) - +new Date(a.startTime));
+    return { upcoming, past };
+  }),
+
+  /** Packages owned by the signed-in client. */
+  myPackages: portalProcedure.query(async ({ ctx }) => {
+    return listClientPackages(ctx.portalClient.id);
+  }),
+
+  /** Active templates the signed-in client could purchase. */
+  availablePackages: portalProcedure.query(async () => {
+    return listServicePackages(false);
+  }),
+
+  /**
+   * Record a package purchase. No real payment collected yet — this reflects
+   * the owner's honor-system + promised Stripe integration to come.
+   */
+  purchasePackage: portalProcedure
+    .input(z.object({ packageId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const pkg = await getServicePackage(input.packageId);
+      if (!pkg) throw new Error("Package not found.");
+      if (!pkg.isActive) throw new Error("This package is not available.");
+
+      const expiresAt = pkg.expiresAfterDays
+        ? new Date(Date.now() + pkg.expiresAfterDays * 24 * 60 * 60 * 1000)
+        : null;
+
+      await createClientPackage({
+        clientId: ctx.portalClient.id,
+        packageId: pkg.id,
+        packageName: pkg.name,
+        applicableServices: pkg.applicableServices,
+        applicableVariantMinutes: pkg.applicableVariantMinutes,
+        sessionsTotal: pkg.sessionCount,
+        sessionsRemaining: pkg.sessionCount,
+        pricePaid: pkg.price,
+        purchasedAt: new Date(),
+        expiresAt,
+        status: "active",
+      });
+      return { success: true };
+    }),
+
+  /** Update the signed-in client's own profile. */
+  updateProfile: portalProcedure
+    .input(
+      z.object({
+        name: z.string().min(1).optional(),
+        phone: z.string().optional(),
+      }),
+    )
+    .mutation(async ({ input, ctx }) => {
+      await updateClient(ctx.portalClient.id, input as any);
+      return { success: true };
+    }),
+});
+
+// ─── Admin: Packages Management ──────────────────────────────────────────────
+const packagesRouter = router({
+  list: protectedProcedure.query(async () => listServicePackages(true)),
+
+  create: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        price: z.number().nonnegative(),
+        sessionCount: z.number().int().positive(),
+        applicableServices: z.array(z.string()).default(["*"]),
+        applicableVariantMinutes: z.array(z.number().int().positive()).nullable().optional(),
+        expiresAfterDays: z.number().int().positive().nullable().optional(),
+        isActive: z.boolean().optional().default(true),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      await createServicePackage(input as any);
+      return { success: true };
+    }),
+
+  update: protectedProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        name: z.string().optional(),
+        description: z.string().optional(),
+        price: z.number().nonnegative().optional(),
+        sessionCount: z.number().int().positive().optional(),
+        applicableServices: z.array(z.string()).optional(),
+        applicableVariantMinutes: z.array(z.number().int().positive()).nullable().optional(),
+        expiresAfterDays: z.number().int().positive().nullable().optional(),
+        isActive: z.boolean().optional(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const { id, ...data } = input;
+      await updateServicePackage(id, data as any);
+      return { success: true };
+    }),
+
+  remove: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await deleteServicePackage(input.id);
+      return { success: true };
+    }),
+
+  /** All packages a given client has purchased (for the client detail page). */
+  listForClient: protectedProcedure
+    .input(z.object({ clientId: z.number() }))
+    .query(async ({ input }) => listClientPackages(input.clientId)),
+});
+
 // ─── App Router ───────────────────────────────────────────────────────────────
 export const appRouter = router({
   system: systemRouter,
@@ -1605,6 +1878,8 @@ export const appRouter = router({
   invoices: invoicesRouter,
   campaigns: campaignsRouter,
   seed: seedRouter,
+  portal: portalRouter,
+  packages: packagesRouter,
 });
 
 export type AppRouter = typeof appRouter;

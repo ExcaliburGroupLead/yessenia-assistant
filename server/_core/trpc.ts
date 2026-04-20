@@ -43,3 +43,24 @@ export const adminProcedure = t.procedure.use(
     });
   }),
 );
+
+/** Procedure that requires a signed-in portal client (customer). */
+export const portalProcedure = t.procedure.use(
+  t.middleware(async opts => {
+    const { ctx, next } = opts;
+
+    if (!ctx.portalClient) {
+      throw new TRPCError({
+        code: "UNAUTHORIZED",
+        message: "Please sign in to continue.",
+      });
+    }
+
+    return next({
+      ctx: {
+        ...ctx,
+        portalClient: ctx.portalClient,
+      },
+    });
+  }),
+);

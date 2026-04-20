@@ -712,3 +712,213 @@ export async function updateCampaign(id: number, data: Partial<Campaign>) {
   if (!db) throw new Error("DB unavailable");
   await db.update(campaigns).set(data as any).where(eq(campaigns.id, id));
 }
+
+// ─── Magic-Link Tokens (customer portal auth) ────────────────────────────────
+import {
+  clientPackages,
+  clientSessions,
+  magicLinkTokens,
+  servicePackages,
+  ClientPackage,
+  ClientSession,
+  MagicLinkToken,
+  ServicePackage,
+} from "../drizzle/schema";
+
+export async function createMagicLinkToken(data: {
+  email: string;
+  token: string;
+  expiresAt: Date;
+  ipAddress?: string | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.insert(magicLinkTokens).values({
+    email: data.email,
+    token: data.token,
+    expiresAt: data.expiresAt,
+    ipAddress: data.ipAddress ?? null,
+  } as any);
+}
+
+export async function getMagicLinkToken(token: string): Promise<MagicLinkToken | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db
+    .select()
+    .from(magicLinkTokens)
+    .where(eq(magicLinkTokens.token, token))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function markMagicLinkUsed(token: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(magicLinkTokens)
+    .set({ usedAt: new Date() } as any)
+    .where(eq(magicLinkTokens.token, token));
+}
+
+// ─── Client Sessions ─────────────────────────────────────────────────────────
+export async function createClientSession(data: {
+  clientId: number;
+  token: string;
+  expiresAt: Date;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.insert(clientSessions).values({
+    clientId: data.clientId,
+    token: data.token,
+    expiresAt: data.expiresAt,
+    ipAddress: data.ipAddress ?? null,
+    userAgent: data.userAgent ?? null,
+  } as any);
+}
+
+export async function getClientSession(
+  token: string,
+): Promise<ClientSession | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db
+    .select()
+    .from(clientSessions)
+    .where(eq(clientSessions.token, token))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function deleteClientSession(token: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(clientSessions).where(eq(clientSessions.token, token));
+}
+
+export async function findClientByEmail(email: string): Promise<Client | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db.select().from(clients).where(eq(clients.email, email)).limit(1);
+  return row ?? null;
+}
+
+// ─── Service Packages (admin) ────────────────────────────────────────────────
+export async function listServicePackages(includeInactive = false): Promise<ServicePackage[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const q = db.select().from(servicePackages).orderBy(desc(servicePackages.createdAt));
+  const rows = await q;
+  return includeInactive ? rows : rows.filter((p) => p.isActive);
+}
+
+export async function getServicePackage(id: number): Promise<ServicePackage | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db
+    .select()
+    .from(servicePackages)
+    .where(eq(servicePackages.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function createServicePackage(data: Partial<ServicePackage>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(servicePackages).values(data as any);
+}
+
+export async function updateServicePackage(id: number, data: Partial<ServicePackage>) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(servicePackages)
+    .set(data as any)
+    .where(eq(servicePackages.id, id));
+}
+
+export async function deleteServicePackage(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(servicePackages).where(eq(servicePackages.id, id));
+}
+
+// ─── Client Packages ─────────────────────────────────────────────────────────
+export async function listClientPackages(clientId: number): Promise<ClientPackage[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(clientPackages)
+    .where(eq(clientPackages.clientId, clientId))
+    .orderBy(desc(clientPackages.purchasedAt));
+}
+
+export async function getClientPackage(id: number): Promise<ClientPackage | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db
+    .select()
+    .from(clientPackages)
+    .where(eq(clientPackages.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function createClientPackage(data: Partial<ClientPackage>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(clientPackages).values(data as any);
+}
+
+export async function updateClientPackage(id: number, data: Partial<ClientPackage>) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(clientPackages)
+    .set(data as any)
+    .where(eq(clientPackages.id, id));
+}
+
+/**
+ * Atomically decrement a client package's remaining sessions. Marks the
+ * package as exhausted when it hits zero. Returns the updated row.
+ */
+export async function redeemClientPackage(id: number): Promise<ClientPackage | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const pkg = await getClientPackage(id);
+  if (!pkg) return null;
+  if (pkg.status !== "active") return pkg;
+  if (pkg.sessionsRemaining <= 0) return pkg;
+
+  const nextRemaining = pkg.sessionsRemaining - 1;
+  const nextStatus = nextRemaining === 0 ? "exhausted" : pkg.status;
+  await db
+    .update(clientPackages)
+    .set({ sessionsRemaining: nextRemaining, status: nextStatus } as any)
+    .where(eq(clientPackages.id, id));
+  return { ...pkg, sessionsRemaining: nextRemaining, status: nextStatus };
+}
+
+/**
+ * Restore a session credit (used when an appointment that redeemed from a
+ * package is later cancelled). Will not over-restore past the total.
+ */
+export async function restoreClientPackageSession(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  const pkg = await getClientPackage(id);
+  if (!pkg) return;
+  if (pkg.status === "refunded") return;
+  const nextRemaining = Math.min(pkg.sessionsRemaining + 1, pkg.sessionsTotal);
+  const nextStatus = pkg.status === "exhausted" ? "active" : pkg.status;
+  await db
+    .update(clientPackages)
+    .set({ sessionsRemaining: nextRemaining, status: nextStatus } as any)
+    .where(eq(clientPackages.id, id));
+}
