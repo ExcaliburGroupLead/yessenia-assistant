@@ -43,6 +43,13 @@
       "when": 1781063838415,
       "tag": "0005_robust_lady_ursula",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1781064745755,
+      "tag": "0006_cheerful_nomad",
+      "breakpoints": true
     }
   ]
 }

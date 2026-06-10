@@ -119,11 +119,17 @@ export const appointments = mysqlTable("appointments", {
   notes: text("notes"),
   reminderSentAt: timestamp("reminderSentAt"),
   confirmationSentAt: timestamp("confirmationSentAt"),
+  // Stripe deposit (behind STRIPE_SECRET_KEY flag)
+  depositAmountCents: int("depositAmountCents"),
+  depositStatus: mysqlEnum("depositStatus", ["none", "pending", "paid", "refunded", "failed"]).default("none").notNull(),
+  stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 256 }),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 256 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => ({
   clientIdx: index("idx_appointments_client").on(t.clientId),
   startIdx: index("idx_appointments_start").on(t.startTime),
+  checkoutIdx: index("idx_appointments_checkout").on(t.stripeCheckoutSessionId),
 }));
 
 export type Appointment = typeof appointments.$inferSelect;

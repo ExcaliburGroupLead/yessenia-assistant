@@ -42,6 +42,8 @@ import {
   createAuditLog,
   createMessage,
   createNotification,
+  getAppointmentById,
+  getAppointmentByCheckoutSession,
   getBusinessSettings,
   getClientById,
   getClientThread,
@@ -581,7 +583,64 @@ export function registerWebhooks(app: Express): void {
     }
   });
 
-  console.log("[Webhooks] Registered: Twilio SMS + status, Gmail push, Gmail OAuth");
+  // ── Stripe deposit webhook ────────────────────────────────────────────────
+
+  app.post("/api/webhooks/stripe", async (req: Request, res: Response) => {
+    const { constructWebhookEvent, isStripeConfigured } = await import("./integrations/stripe");
+    if (!isStripeConfigured()) return res.status(503).send("Stripe not configured");
+
+    const signature = (req.headers["stripe-signature"] as string) ?? "";
+    const event = constructWebhookEvent(req.body as Buffer, signature);
+    if (!event) return res.status(400).send("Invalid signature");
+
+    try {
+      if (event.type === "checkout.session.completed") {
+        const session = event.data.object as any;
+        const apptId = Number(session.metadata?.appointmentId) || 0;
+        const appt = apptId
+          ? await getAppointmentById(apptId)
+          : await getAppointmentByCheckoutSession(session.id);
+        if (appt && appt.depositStatus !== "paid") {
+          await updateAppointment(appt.id, {
+            depositStatus: "paid",
+            stripePaymentIntentId:
+              typeof session.payment_intent === "string" ? session.payment_intent : null,
+          });
+          await createNotification({
+            type: "custom",
+            recipient: "yessenia",
+            clientId: appt.clientId,
+            appointmentId: appt.id,
+            messageId: null,
+            channel: "push",
+            body: `Deposit paid for appointment #${appt.id}`,
+            status: "sent",
+            sentAt: new Date(),
+          });
+          // The client's confirmation was deferred until the deposit cleared.
+          await sendAppointmentConfirmation(appt.id);
+        }
+      } else if (
+        event.type === "checkout.session.expired" ||
+        event.type === "checkout.session.async_payment_failed"
+      ) {
+        const session = event.data.object as any;
+        const apptId = Number(session.metadata?.appointmentId) || 0;
+        const appt = apptId
+          ? await getAppointmentById(apptId)
+          : await getAppointmentByCheckoutSession(session.id);
+        if (appt && appt.depositStatus !== "paid") {
+          await updateAppointment(appt.id, { depositStatus: "failed" });
+        }
+      }
+      return res.status(200).json({ received: true });
+    } catch (err) {
+      console.error("[Stripe] Webhook error:", err);
+      return res.status(500).send("error");
+    }
+  });
+
+  console.log("[Webhooks] Registered: Twilio SMS + status, Gmail push, Gmail OAuth, Stripe");
 }
 
 // ─── Notification helpers (called from tRPC routers) ─────────────────────────

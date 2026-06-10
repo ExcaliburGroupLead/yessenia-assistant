@@ -742,6 +742,8 @@ const bookingRouter = router({
   info: publicProcedure.query(async () => {
     const settings = await getBusinessSettings();
     if (!settings) return null;
+    const { isStripeConfigured, getDepositAmountCents } = await import("./integrations/stripe");
+    const depositEnabled = isStripeConfigured() && !!process.env.PUBLIC_BASE_URL;
     return {
       businessName: settings.businessName,
       ownerName: settings.ownerName,
@@ -751,6 +753,8 @@ const bookingRouter = router({
       businessHours: settings.businessHours ?? {},
       cancellationPolicy: settings.cancellationPolicy ?? "",
       bookingBufferMinutes: settings.bookingBufferMinutes,
+      depositEnabled,
+      depositAmountCents: depositEnabled ? getDepositAmountCents() : null,
     };
   }),
 
@@ -942,7 +946,40 @@ const bookingRouter = router({
         });
       }
 
-      // Send the client their confirmation (SMS via Twilio; email added next).
+      // Deposit (Stripe Checkout, confirm-before-charge) when enabled. The
+      // client's confirmation is deferred until the deposit clears (webhook).
+      const { isStripeConfigured, getDepositAmountCents, createDepositCheckoutSession } =
+        await import("./integrations/stripe");
+      const depositBaseUrl = process.env.PUBLIC_BASE_URL;
+      if (isStripeConfigured() && depositBaseUrl) {
+        const amountCents = getDepositAmountCents();
+        const session = await createDepositCheckoutSession({
+          appointmentId: apptId,
+          amountCents,
+          serviceName: input.serviceName,
+          clientEmail: input.email,
+          successUrl: `${depositBaseUrl}/booking?deposit=success`,
+          cancelUrl: `${depositBaseUrl}/booking?deposit=cancelled`,
+        });
+        if (session) {
+          await updateAppointment(apptId, {
+            depositAmountCents: amountCents,
+            depositStatus: "pending",
+            stripeCheckoutSessionId: session.sessionId,
+          });
+          return {
+            success: true,
+            appointmentId: apptId,
+            clientId,
+            startTime: startTime.toISOString(),
+            endTime: endTime.toISOString(),
+            checkoutUrl: session.url,
+            depositRequired: true,
+          };
+        }
+      }
+
+      // Send the client their confirmation (SMS via Twilio; email via Resend).
       // Wrapped so a delivery failure never fails the booking itself.
       try {
         await sendAppointmentConfirmation(apptId);

@@ -113,8 +113,24 @@ export default function BookingPage() {
   );
 
   const bookMutation = trpc.booking.create.useMutation({
-    onSuccess: () => setStep("success"),
+    onSuccess: (data) => {
+      // When a deposit is required, the server returns a Stripe Checkout URL —
+      // redirect there; the success screen shows after payment returns.
+      const url = (data as { checkoutUrl?: string } | undefined)?.checkoutUrl;
+      if (url) {
+        window.location.href = url;
+        return;
+      }
+      setStep("success");
+    },
   });
+
+  // Returning from Stripe Checkout after paying the deposit.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("deposit") === "success") {
+      setStep("success");
+    }
+  }, []);
 
   const stepIndex = STEP_ORDER.indexOf(step);
 
@@ -565,6 +581,15 @@ export default function BookingPage() {
                 </span>
               </label>
 
+              {/* Deposit + refund policy (only when deposits are enabled) */}
+              {info.depositEnabled && info.depositAmountCents != null && (
+                <p className="text-xs text-muted-foreground text-center mt-3 px-4 leading-relaxed">
+                  A ${(info.depositAmountCents / 100).toFixed(2)} deposit is required to confirm your
+                  booking — you'll be taken to a secure checkout next. It's refundable if you cancel at
+                  least 48 hours before your appointment.
+                </p>
+              )}
+
               {/* Cancellation Policy */}
               {info.cancellationPolicy && (
                 <p className="text-xs text-muted-foreground text-center mt-4 px-4 leading-relaxed">
@@ -662,7 +687,7 @@ export default function BookingPage() {
               ) : step === "confirm" ? (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  Confirm Booking
+                  {info.depositEnabled ? "Continue to Payment" : "Confirm Booking"}
                 </>
               ) : (
                 <>

@@ -50,6 +50,9 @@ async function pingHeartbeat(status: "success" | "fail"): Promise<void> {
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  // Stripe webhook needs the raw body for signature verification — mount raw
+  // for that path before the JSON parser consumes the stream.
+  app.use("/api/webhooks/stripe", express.raw({ type: "application/json" }));
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

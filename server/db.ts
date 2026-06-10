@@ -286,11 +286,23 @@ export async function getAppointmentById(id: number): Promise<Appointment | unde
   return result[0];
 }
 
-export async function createAppointment(data: Omit<Appointment, "id" | "createdAt" | "updatedAt">) {
+export async function createAppointment(data: typeof appointments.$inferInsert) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const result = await db.insert(appointments).values(data as any);
+  const result = await db.insert(appointments).values(data);
   return result[0];
+}
+
+/** Find an appointment by its Stripe Checkout session id (deposit webhook). */
+export async function getAppointmentByCheckoutSession(sessionId: string): Promise<Appointment | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(appointments)
+    .where(eq(appointments.stripeCheckoutSessionId, sessionId))
+    .limit(1);
+  return rows[0];
 }
 
 /** Thrown by createAppointmentChecked when the slot overlaps an existing booking. */
@@ -309,7 +321,7 @@ export class SlotTakenError extends Error {
  * succeed. Throws SlotTakenError on conflict.
  */
 export async function createAppointmentChecked(
-  data: Omit<Appointment, "id" | "createdAt" | "updatedAt">,
+  data: typeof appointments.$inferInsert,
 ): Promise<{ insertId: number }> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
