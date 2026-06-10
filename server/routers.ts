@@ -66,6 +66,7 @@ import {
 import { processMessage, buildSystemInfo } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent } from "./integrations/googleCalendar";
+import { sendAppointmentConfirmation } from "./webhooks";
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 const authRouter = router({
@@ -458,6 +459,14 @@ const appointmentsRouter = router({
         });
       }
 
+      // Send the client their confirmation (SMS via Twilio; email added next).
+      // Wrapped so a delivery failure never fails the appointment creation.
+      try {
+        await sendAppointmentConfirmation(apptId);
+      } catch (err) {
+        console.error("[appointments.create] confirmation send failed:", err);
+      }
+
       return { success: true, insertId: apptId };
     }),
 
@@ -831,6 +840,14 @@ const bookingRouter = router({
           status: "sent",
           sentAt: new Date(),
         });
+      }
+
+      // Send the client their confirmation (SMS via Twilio; email added next).
+      // Wrapped so a delivery failure never fails the booking itself.
+      try {
+        await sendAppointmentConfirmation(apptId);
+      } catch (err) {
+        console.error("[booking.create] confirmation send failed:", err);
       }
 
       return {
