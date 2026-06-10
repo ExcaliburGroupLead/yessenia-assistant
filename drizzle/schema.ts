@@ -162,9 +162,15 @@ export const notificationLog = mysqlTable("notification_log", {
   channel: mysqlEnum("channel", ["sms", "email", "push"]).default("push").notNull(),
   body: text("body").notNull(),
   status: mysqlEnum("status", ["pending", "sent", "failed"]).default("pending").notNull(),
+  // Provider message id (e.g. Twilio SID) + latest provider delivery status,
+  // updated from the Twilio status-callback webhook.
+  twilioSid: varchar("twilioSid", { length: 64 }),
+  deliveryStatus: varchar("deliveryStatus", { length: 32 }),
   sentAt: timestamp("sentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, (t) => ({
+  twilioSidIdx: index("idx_notiflog_twilio_sid").on(t.twilioSid),
+}));
 
 export type NotificationLog = typeof notificationLog.$inferSelect;
 

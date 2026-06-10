@@ -318,10 +318,29 @@ export async function listNotifications(limit = 50): Promise<NotificationLog[]> 
   return db.select().from(notificationLog).orderBy(desc(notificationLog.createdAt)).limit(limit);
 }
 
-export async function createNotification(data: Omit<NotificationLog, "id" | "createdAt">) {
+export async function createNotification(
+  data: Omit<NotificationLog, "id" | "createdAt" | "twilioSid" | "deliveryStatus"> &
+    Partial<Pick<NotificationLog, "twilioSid" | "deliveryStatus">>,
+) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.insert(notificationLog).values(data as any);
+}
+
+/** Update the logged notification matching a Twilio message SID (delivery callback). */
+export async function updateNotificationByTwilioSid(
+  twilioSid: string,
+  data: Partial<NotificationLog>,
+): Promise<NotificationLog | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  await db.update(notificationLog).set(data as any).where(eq(notificationLog.twilioSid, twilioSid));
+  const rows = await db
+    .select()
+    .from(notificationLog)
+    .where(eq(notificationLog.twilioSid, twilioSid))
+    .limit(1);
+  return rows[0];
 }
 
 // ─── Analytics ────────────────────────────────────────────────────────────────

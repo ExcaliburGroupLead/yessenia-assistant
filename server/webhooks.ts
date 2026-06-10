@@ -22,6 +22,9 @@ import {
   isTwilioConfigured,
   buildConfirmationSms,
   buildReminderSms,
+  parseStatusCallback,
+  isFailedStatus,
+  getStatusCallbackUrl,
 } from "./integrations/twilio";
 import {
   decodeGmailPushNotification,
@@ -43,6 +46,7 @@ import {
   listClients,
   updateClient,
   updateMessage,
+  updateNotificationByTwilioSid,
   upsertBusinessSettings,
   getDb,
 } from "./db";
@@ -239,6 +243,8 @@ async function ingestAndProcess(opts: {
           status: "sent",
           sentAt: new Date(),
           appointmentId: null,
+          twilioSid: result.sid ?? null,
+          deliveryStatus: "queued",
         });
       }
     } else if (channel === "email" && client.email && settings?.googleRefreshToken) {
@@ -324,6 +330,49 @@ export function registerWebhooks(app: Express): void {
     } catch (err) {
       console.error("[Twilio] Webhook error:", err);
       return res.status(500).send("Internal Server Error");
+    }
+  });
+
+  // ── Twilio delivery status callback ───────────────────────────────────────
+
+  app.post("/api/webhooks/twilio/status", async (req: Request, res: Response) => {
+    try {
+      // Validate against the exact URL Twilio called (PUBLIC_BASE_URL-based),
+      // which avoids proxy/protocol mismatches behind Railway.
+      if (process.env.NODE_ENV === "production" && isTwilioConfigured()) {
+        const signature = (req.headers["x-twilio-signature"] as string) ?? "";
+        const url = getStatusCallbackUrl() ?? `${req.protocol}://${req.get("host")}${req.originalUrl}`;
+        if (!validateTwilioSignature(url, req.body as Record<string, string>, signature)) {
+          console.warn("[Twilio] Invalid status-callback signature — rejecting");
+          return res.status(403).send("Forbidden");
+        }
+      }
+
+      const payload = parseStatusCallback(req.body as Record<string, string>);
+      if (!payload.messageSid) return res.status(400).send("Missing MessageSid");
+
+      const updated = await updateNotificationByTwilioSid(payload.messageSid, {
+        deliveryStatus: payload.messageStatus,
+        ...(isFailedStatus(payload.messageStatus) ? { status: "failed" as const } : {}),
+      });
+
+      if (isFailedStatus(payload.messageStatus)) {
+        console.warn(
+          `[Twilio] Message ${payload.messageSid} ${payload.messageStatus} (errorCode=${payload.errorCode ?? "n/a"})`
+        );
+        await notifyOwner({
+          title: `⚠️ SMS ${payload.messageStatus}`,
+          content:
+            `A text to ${payload.to || "a client"} was ${payload.messageStatus}` +
+            (payload.errorCode ? ` (Twilio error ${payload.errorCode})` : "") +
+            (updated?.body ? `\n\nMessage: "${updated.body.slice(0, 120)}"` : ""),
+        });
+      }
+
+      return res.status(204).send();
+    } catch (err) {
+      console.error("[Twilio] Status callback error:", err);
+      return res.status(200).send("OK");
     }
   });
 
@@ -415,7 +464,7 @@ export function registerWebhooks(app: Express): void {
     }
   });
 
-  console.log("[Webhooks] Registered: Twilio SMS, Gmail push, Gmail OAuth");
+  console.log("[Webhooks] Registered: Twilio SMS + status, Gmail push, Gmail OAuth");
 }
 
 // ─── Notification helpers (called from tRPC routers) ─────────────────────────
@@ -452,6 +501,8 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
         body: smsBody,
         status: "sent",
         sentAt: new Date(),
+        twilioSid: result.sid ?? null,
+        deliveryStatus: "queued",
       });
     }
   }
@@ -533,6 +584,8 @@ export async function sendPendingReminders(): Promise<void> {
           body: smsBody,
           status: "sent",
           sentAt: new Date(),
+          twilioSid: result.sid ?? null,
+          deliveryStatus: "queued",
         });
       }
     }

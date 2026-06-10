@@ -40,6 +40,16 @@ export interface SendSmsResult {
   error?: string;
 }
 
+/**
+ * Absolute URL Twilio should POST delivery status updates to. Requires
+ * PUBLIC_BASE_URL; returns undefined otherwise (so local sends still work).
+ */
+export function getStatusCallbackUrl(): string | undefined {
+  const base = process.env.PUBLIC_BASE_URL;
+  if (!base) return undefined;
+  return `${base.replace(/\/$/, "")}/api/webhooks/twilio/status`;
+}
+
 export async function sendSms(to: string, body: string): Promise<SendSmsResult> {
   const client = getTwilioClient();
   const from = getTwilioPhone();
@@ -50,7 +60,13 @@ export async function sendSms(to: string, body: string): Promise<SendSmsResult> 
   }
 
   try {
-    const msg = await client.messages.create({ to, from, body });
+    const statusCallback = getStatusCallbackUrl();
+    const msg = await client.messages.create({
+      to,
+      from,
+      body,
+      ...(statusCallback ? { statusCallback } : {}),
+    });
     console.log(`[Twilio] SMS sent to ${to} — SID: ${msg.sid}`);
     return { success: true, sid: msg.sid };
   } catch (err: unknown) {
@@ -58,6 +74,30 @@ export async function sendSms(to: string, body: string): Promise<SendSmsResult> 
     console.error("[Twilio] Failed to send SMS:", message);
     return { success: false, error: message };
   }
+}
+
+// ─── Delivery status callback parser ──────────────────────────────────────────
+
+export interface StatusCallbackPayload {
+  messageSid: string;
+  /** queued | sent | delivered | undelivered | failed | … */
+  messageStatus: string;
+  errorCode: string | null;
+  to: string;
+}
+
+export function parseStatusCallback(body: Record<string, string>): StatusCallbackPayload {
+  return {
+    messageSid: body.MessageSid ?? body.SmsSid ?? "",
+    messageStatus: (body.MessageStatus ?? body.SmsStatus ?? "").toLowerCase(),
+    errorCode: body.ErrorCode ?? null,
+    to: body.To ?? "",
+  };
+}
+
+/** Twilio statuses that mean the message did not reach the handset. */
+export function isFailedStatus(status: string): boolean {
+  return status === "undelivered" || status === "failed";
 }
 
 // ─── Webhook signature validation ─────────────────────────────────────────────
