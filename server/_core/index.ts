@@ -29,6 +29,24 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
   throw new Error(`No available port found starting from ${startPort}`);
 }
 
+/**
+ * Dead-man's-switch ping. After every reminder pass we ping HEARTBEAT_URL (a
+ * healthchecks.io / Better Stack heartbeat). If the scheduler silently dies, the
+ * pings stop and the external monitor alerts within its grace window. On a caught
+ * failure we ping the "/fail" sub-path (healthchecks.io convention) for a faster
+ * alert; harmless on providers that don't support it.
+ */
+async function pingHeartbeat(status: "success" | "fail"): Promise<void> {
+  const base = process.env.HEARTBEAT_URL;
+  if (!base) return;
+  const target = status === "fail" ? `${base.replace(/\/$/, "")}/fail` : base;
+  try {
+    await fetch(target, { method: "POST" });
+  } catch (err) {
+    console.warn("[Heartbeat] ping failed:", err);
+  }
+}
+
 async function startServer() {
   const app = express();
   const server = createServer(app);
@@ -82,14 +100,20 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
-    // Run reminder check immediately, then every hour
-    const runReminders = () =>
-      sendPendingReminders().catch((err) => {
+    // Run reminder check immediately, then every hour. Each pass ends with a
+    // heartbeat ping so a silently-dead scheduler is detected within the hour.
+    const runReminders = async () => {
+      try {
+        await sendPendingReminders();
+        await pingHeartbeat("success");
+      } catch (err) {
         console.error(err);
         if (sentryEnabled) Sentry.captureException(err);
-      });
-    runReminders();
-    setInterval(runReminders, 60 * 60 * 1000);
+        await pingHeartbeat("fail");
+      }
+    };
+    void runReminders();
+    setInterval(() => void runReminders(), 60 * 60 * 1000);
   });
 }
 
