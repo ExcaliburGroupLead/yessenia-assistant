@@ -568,6 +568,7 @@ const integrationsRouter = router({
   status: protectedProcedure.query(async () => {
     const { isTwilioConfigured, getTwilioPhone } = await import("./integrations/twilio");
     const { isGoogleConfigured } = await import("./integrations/gmail");
+    const { isResendConfigured, getResendFrom } = await import("./integrations/resend");
     const settings = await getBusinessSettings();
     return {
       twilio: {
@@ -580,6 +581,10 @@ const integrationsRouter = router({
         connected: !!settings?.googleRefreshToken,
         connectedEmail: settings?.googleRefreshToken ? (settings.email ?? null) : null,
         webhookUrl: `/api/webhooks/gmail/push`,
+      },
+      resend: {
+        configured: isResendConfigured(),
+        from: isResendConfigured() ? getResendFrom() : null,
       },
     };
   }),
@@ -594,10 +599,14 @@ const integrationsRouter = router({
   testEmail: protectedProcedure
     .input(z.object({ to: z.string(), subject: z.string(), body: z.string() }))
     .mutation(async ({ input }) => {
+      const { isResendConfigured, sendResendEmail } = await import("./integrations/resend");
+      if (isResendConfigured()) {
+        return sendResendEmail({ to: input.to, subject: input.subject, text: input.body });
+      }
       const { sendEmail } = await import("./integrations/gmail");
       const settings = await getBusinessSettings();
       if (!settings?.googleRefreshToken) {
-        return { success: false, error: "Gmail not connected" };
+        return { success: false, error: "No email channel configured — set RESEND_API_KEY" };
       }
       return sendEmail({ ...input, refreshToken: settings.googleRefreshToken });
     }),

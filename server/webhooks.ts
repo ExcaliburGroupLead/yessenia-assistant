@@ -46,6 +46,7 @@ import {
   upsertBusinessSettings,
   getDb,
 } from "./db";
+import { isResendConfigured, sendResendEmail } from "./integrations/resend";
 import { processMessage } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
 import { clients } from "../drizzle/schema";
@@ -455,8 +456,9 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
     }
   }
 
-  // Email confirmation
-  if (client.email && settings?.googleRefreshToken && (client.channel === "email" || client.channel === "both")) {
+  // Email confirmation — Resend is the primary email channel; Gmail is a
+  // deferred fallback only used if a refresh token happens to be present.
+  if (client.email && (client.channel === "email" || client.channel === "both")) {
     const { subject, body, htmlBody } = buildConfirmationEmail(
       client.name,
       appt.serviceType,
@@ -466,14 +468,15 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
       businessName,
       businessPhone
     );
-    const result = await sendEmail({
-      to: client.email,
-      subject,
-      body,
-      htmlBody,
-      refreshToken: settings.googleRefreshToken,
-    });
-    if (result.success) {
+    let sent = false;
+    if (isResendConfigured()) {
+      const result = await sendResendEmail({ to: client.email, subject, text: body, html: htmlBody });
+      sent = result.success;
+    } else if (settings?.googleRefreshToken) {
+      const result = await sendEmail({ to: client.email, subject, body, htmlBody, refreshToken: settings.googleRefreshToken });
+      sent = result.success;
+    }
+    if (sent) {
       await updateAppointment(appointmentId, { confirmationSentAt: new Date() });
       await createNotification({
         type: "confirmation",
@@ -534,8 +537,8 @@ export async function sendPendingReminders(): Promise<void> {
       }
     }
 
-    // Email reminder
-    if (client.email && settings?.googleRefreshToken && (client.channel === "email" || client.channel === "both")) {
+    // Email reminder — Resend primary; Gmail deferred fallback.
+    if (client.email && (client.channel === "email" || client.channel === "both")) {
       const { subject, body, htmlBody } = buildReminderEmail(
         client.name,
         appt.serviceType,
@@ -544,14 +547,15 @@ export async function sendPendingReminders(): Promise<void> {
         businessName,
         businessPhone
       );
-      const result = await sendEmail({
-        to: client.email,
-        subject,
-        body,
-        htmlBody,
-        refreshToken: settings.googleRefreshToken,
-      });
-      if (result.success) {
+      let sent = false;
+      if (isResendConfigured()) {
+        const result = await sendResendEmail({ to: client.email, subject, text: body, html: htmlBody });
+        sent = result.success;
+      } else if (settings?.googleRefreshToken) {
+        const result = await sendEmail({ to: client.email, subject, body, htmlBody, refreshToken: settings.googleRefreshToken });
+        sent = result.success;
+      }
+      if (sent) {
         await updateAppointment(appt.id, { reminderSentAt: new Date() });
         await createNotification({
           type: "reminder",
