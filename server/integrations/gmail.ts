@@ -12,6 +12,7 @@
  */
 
 import { google } from "googleapis";
+import { formatCentralDate, formatCentralDateLong, formatCentralTime } from "../_core/time";
 // OAuth2Client type is inferred from googleapis
 
 // ─── OAuth2 client factory ────────────────────────────────────────────────────
@@ -352,21 +353,10 @@ export function buildConfirmationEmail(
   businessName: string,
   businessPhone: string | null
 ): { subject: string; body: string; htmlBody: string } {
-  const dateStr = startTime.toLocaleDateString("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  const timeStr = startTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const dateStr = formatCentralDateLong(startTime);
+  const timeStr = formatCentralTime(startTime);
   const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
-  const endTimeStr = endTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const endTimeStr = formatCentralTime(endTime);
 
   const subject = `Appointment Confirmed — ${serviceType} on ${dateStr}`;
 
@@ -424,15 +414,8 @@ export function buildReminderEmail(
   businessName: string,
   businessPhone: string | null
 ): { subject: string; body: string; htmlBody: string } {
-  const dateStr = startTime.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-  const timeStr = startTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const dateStr = formatCentralDate(startTime);
+  const timeStr = formatCentralTime(startTime);
 
   const subject = `Reminder: Your ${serviceType} appointment is tomorrow`;
 

@@ -29,7 +29,6 @@ import {
   createNotification,
   getAnalyticsMetrics,
   findClientByEmailOrPhone,
-  getAppointmentsForDate,
   listIntakeTemplates,
   getIntakeTemplate,
   createIntakeTemplate,
@@ -67,6 +66,8 @@ import { processMessage, buildSystemInfo } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent } from "./integrations/googleCalendar";
 import { sendAppointmentConfirmation } from "./webhooks";
+import { generateDaySlots, type DayHours } from "./_core/availability";
+import { centralWallClock } from "./_core/time";
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 const authRouter = router({
@@ -662,57 +663,23 @@ const bookingRouter = router({
       const settings = await getBusinessSettings();
       if (!settings) return { slots: [] };
 
-      const date = new Date(input.date + "T00:00:00");
-      const dayName = date.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase();
-      const hours = settings.businessHours as Record<string, { open: string; close: string; enabled: boolean }> | null;
-      const dayHours = hours?.[dayName];
-      if (!dayHours?.enabled) return { slots: [] };
-
       const bufferMinutes = settings.bookingBufferMinutes ?? 15;
-      const existingAppts = await getAppointmentsForDate(date);
+      const businessHours = settings.businessHours as Record<string, DayHours> | null;
 
-      // Parse open/close times
-      const [openH, openM] = dayHours.open.split(":").map(Number);
-      const [closeH, closeM] = dayHours.close.split(":").map(Number);
+      // Pull the day's appointments using America/Chicago day bounds; drop cancelled.
+      const [y, mo, d] = input.date.split("-").map(Number);
+      const dayStart = centralWallClock(y, mo, d, 0, 0);
+      const dayEnd = centralWallClock(y, mo, d, 23, 59, 59, 999);
+      const busy = (await listAppointments({ from: dayStart, to: dayEnd }))
+        .filter((a) => a.status !== "cancelled");
 
-      const slotStart = new Date(date);
-      slotStart.setHours(openH, openM, 0, 0);
-      const dayEnd = new Date(date);
-      dayEnd.setHours(closeH, closeM, 0, 0);
-
-      // Don't allow booking in the past
-      const now = new Date();
-      if (slotStart < now) {
-        slotStart.setTime(now.getTime());
-        // Round up to next 30-min slot
-        const mins = slotStart.getMinutes();
-        const roundedMins = Math.ceil(mins / 30) * 30;
-        slotStart.setMinutes(roundedMins, 0, 0);
-      }
-
-      const slots: { time: string; display: string }[] = [];
-
-      while (slotStart.getTime() + input.durationMinutes * 60 * 1000 <= dayEnd.getTime()) {
-        const slotEnd = new Date(slotStart.getTime() + input.durationMinutes * 60 * 1000);
-
-        // Check for conflicts (slot + buffer must not overlap existing appointments)
-        const slotWithBuffer = new Date(slotEnd.getTime() + bufferMinutes * 60 * 1000);
-        const hasConflict = existingAppts.some((appt) => {
-          const apptStart = new Date(appt.startTime);
-          const apptEnd = new Date(appt.endTime).getTime() + bufferMinutes * 60 * 1000;
-          return slotStart.getTime() < apptEnd && slotWithBuffer.getTime() > apptStart.getTime();
-        });
-
-        if (!hasConflict) {
-          slots.push({
-            time: slotStart.toISOString(),
-            display: slotStart.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }),
-          });
-        }
-
-        // Advance by 30 minutes
-        slotStart.setMinutes(slotStart.getMinutes() + 30);
-      }
+      const slots = generateDaySlots({
+        dateStr: input.date,
+        durationMinutes: input.durationMinutes,
+        bufferMinutes,
+        businessHours,
+        busy,
+      });
 
       return { slots };
     }),

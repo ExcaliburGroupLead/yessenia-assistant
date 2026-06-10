@@ -14,6 +14,7 @@
 
 import { google, calendar_v3 } from "googleapis";
 import { createOAuth2Client, isGoogleConfigured } from "./gmail";
+import { BUSINESS_TIMEZONE } from "@shared/const";
 
 // ─── Calendar client factory ────────────────────────────────────────────────
 
@@ -77,11 +78,11 @@ export async function createCalendarEvent(
         description: event.description ?? "",
         start: {
           dateTime: event.startTime.toISOString(),
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timeZone: BUSINESS_TIMEZONE,
         },
         end: {
           dateTime: event.endTime.toISOString(),
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timeZone: BUSINESS_TIMEZONE,
         },
         attendees: attendees.length > 0 ? attendees : undefined,
         location: event.location,

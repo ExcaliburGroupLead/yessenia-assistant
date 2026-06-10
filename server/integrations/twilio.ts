@@ -6,6 +6,7 @@
  */
 
 import twilio from "twilio";
+import { formatCentralDate, formatCentralTime } from "../_core/time";
 
 // ─── Client factory (lazy, so the server boots even without credentials) ──────
 
@@ -103,15 +104,8 @@ export function buildConfirmationSms(
   startTime: Date,
   businessName: string
 ): string {
-  const dateStr = startTime.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-  const timeStr = startTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const dateStr = formatCentralDate(startTime);
+  const timeStr = formatCentralTime(startTime);
   return (
     `Hi ${clientName}! Your ${serviceType} appointment at ${businessName} is confirmed ` +
     `for ${dateStr} at ${timeStr}. Reply CANCEL to cancel (24hr notice required). See you soon! 💆`
@@ -124,10 +118,7 @@ export function buildReminderSms(
   startTime: Date,
   businessName: string
 ): string {
-  const timeStr = startTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const timeStr = formatCentralTime(startTime);
   return (
     `Hi ${clientName}! Just a reminder — your ${serviceType} appointment at ${businessName} ` +
     `is tomorrow at ${timeStr}. Reply CANCEL if you need to cancel (24hr notice required). See you then! 💆`
