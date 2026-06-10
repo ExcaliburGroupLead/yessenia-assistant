@@ -99,6 +99,7 @@ export default function BookingPage() {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [contactInfo, setContactInfo] = useState({ name: "", phone: "", email: "", notes: "" });
+  const [smsConsent, setSmsConsent] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
@@ -122,9 +123,10 @@ export default function BookingPage() {
       case "service": return !!selectedService;
       case "datetime": return !!selectedDate && !!selectedSlot;
       case "contact": return contactInfo.name.trim() !== "" && contactInfo.phone.trim() !== "" && contactInfo.email.includes("@");
+      case "confirm": return smsConsent;
       default: return true;
     }
-  }, [step, selectedService, selectedDate, selectedSlot, contactInfo]);
+  }, [step, selectedService, selectedDate, selectedSlot, contactInfo, smsConsent]);
 
   const goNext = () => {
     if (step === "confirm") {
@@ -138,6 +140,7 @@ export default function BookingPage() {
         price: selectedService.price,
         startTime: selectedSlot.time,
         notes: contactInfo.notes || undefined,
+        smsConsent,
       });
       return;
     }
@@ -548,6 +551,20 @@ export default function BookingPage() {
                 )}
               </div>
 
+              {/* SMS consent (required to book) */}
+              <label className="flex items-start gap-2.5 mt-5 px-1 cursor-pointer text-left">
+                <input
+                  type="checkbox"
+                  checked={smsConsent}
+                  onChange={(e) => setSmsConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
+                />
+                <span className="text-xs text-muted-foreground leading-relaxed">
+                  I agree to receive appointment texts (confirmations &amp; reminders) from{" "}
+                  {info.businessName}. Msg &amp; data rates may apply. Reply STOP to opt out.
+                </span>
+              </label>
+
               {/* Cancellation Policy */}
               {info.cancellationPolicy && (
                 <p className="text-xs text-muted-foreground text-center mt-4 px-4 leading-relaxed">
@@ -606,6 +623,7 @@ export default function BookingPage() {
                   setSelectedDate("");
                   setSelectedSlot(null);
                   setContactInfo({ name: "", phone: "", email: "", notes: "" });
+                  setSmsConsent(false);
                 }}
                 variant="outline"
                 size="lg"

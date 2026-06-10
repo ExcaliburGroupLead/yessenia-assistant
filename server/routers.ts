@@ -783,6 +783,7 @@ const bookingRouter = router({
         price: z.number(),
         startTime: z.string(), // ISO string
         notes: z.string().optional(),
+        smsConsent: z.boolean().default(false),
       })
     )
     .mutation(async ({ input }) => {
@@ -796,6 +797,14 @@ const bookingRouter = router({
         if (!client.name || client.name === input.email) {
           await updateClient(clientId, { name: input.name });
         }
+        // Record affirmative consent given at booking; clears any prior opt-out.
+        if (input.smsConsent) {
+          await updateClient(clientId, {
+            smsConsent: true,
+            smsConsentAt: new Date(),
+            smsOptOutAt: null,
+          });
+        }
       } else {
         const result = await createClient({
           name: input.name,
@@ -803,13 +812,10 @@ const bookingRouter = router({
           email: input.email,
           channel: "both",
           status: "active",
-          noShowCount: 0,
-          rescheduleCount: 0,
-          isFlagged: false,
-          flagReason: null,
-          preferences: null,
           summary: `New client booked online: ${input.serviceName}`,
           lastMessages: [],
+          smsConsent: input.smsConsent,
+          smsConsentAt: input.smsConsent ? new Date() : null,
         });
         clientId = (result as any).insertId;
       }

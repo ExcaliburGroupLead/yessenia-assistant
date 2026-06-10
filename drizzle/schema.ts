@@ -42,6 +42,11 @@ export const clients = mysqlTable("clients", {
   flagReason: text("flagReason"),
   // When true, the agent never auto-replies to this client — always hand_off.
   humanOnly: boolean("humanOnly").default(false).notNull(),
+  // SMS consent (compliance). Captured affirmatively at booking; opt-out is set
+  // on STOP. Sends are suppressed app-side when opted out (or status=blocked).
+  smsConsent: boolean("smsConsent").default(false).notNull(),
+  smsConsentAt: timestamp("smsConsentAt"),
+  smsOptOutAt: timestamp("smsOptOutAt"),
   // Memory / context
   preferences: text("preferences"),
   summary: text("summary"),

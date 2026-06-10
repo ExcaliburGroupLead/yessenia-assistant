@@ -38,6 +38,7 @@ import {
 } from "./integrations/gmail";
 import {
   appendClientMessage,
+  canSendSmsTo,
   createAuditLog,
   createMessage,
   createNotification,
@@ -276,7 +277,7 @@ async function ingestAndProcess(opts: {
 
   if (action === "auto" && replyText) {
     // Send the reply via the appropriate channel
-    if (channel === "sms" && client.phone) {
+    if (channel === "sms" && client.phone && canSendSmsTo(client)) {
       const result = await sendSms(client.phone, replyText);
       if (result.success) {
         if (result.sid) outboundSids.push(result.sid);
@@ -412,11 +413,24 @@ export function registerWebhooks(app: Express): void {
 
       const clientId = await upsertClientByPhone(payload.from);
 
-      // Handle STOP/CANCEL keywords
+      // Handle opt-out / opt-in keywords (app-side, in addition to Twilio's
+      // carrier-level handling). Note: "cancel" is intentionally NOT an opt-out
+      // word here — it means appointment cancellation in this product.
       const lowerBody = payload.body.trim().toLowerCase();
-      if (lowerBody === "stop" || lowerBody === "unsubscribe") {
-        await updateClient(clientId, { status: "blocked" });
-        // Respond with TwiML empty response (Twilio handles STOP automatically)
+      const OPT_OUT_WORDS = ["stop", "stopall", "unsubscribe", "quit"];
+      const OPT_IN_WORDS = ["start", "unstop"];
+      if (OPT_OUT_WORDS.includes(lowerBody)) {
+        await updateClient(clientId, { status: "blocked", smsOptOutAt: new Date(), smsConsent: false });
+        res.set("Content-Type", "text/xml");
+        return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
+      }
+      if (OPT_IN_WORDS.includes(lowerBody)) {
+        await updateClient(clientId, {
+          status: "active",
+          smsOptOutAt: null,
+          smsConsent: true,
+          smsConsentAt: new Date(),
+        });
         res.set("Content-Type", "text/xml");
         return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
       }
@@ -588,7 +602,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   const businessPhone = settings?.phone ?? null;
 
   // SMS confirmation
-  if (client.phone && isTwilioConfigured() && (client.channel === "sms" || client.channel === "both")) {
+  if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
     const smsBody = buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName);
     const result = await sendSms(client.phone, smsBody);
     if (result.success) {
@@ -671,7 +685,7 @@ export async function sendPendingReminders(): Promise<void> {
     if (!client) continue;
 
     // SMS reminder
-    if (client.phone && isTwilioConfigured() && (client.channel === "sms" || client.channel === "both")) {
+    if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
       const smsBody = buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName);
       const result = await sendSms(client.phone, smsBody);
       if (result.success) {

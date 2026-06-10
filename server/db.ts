@@ -115,14 +115,16 @@ export async function getClientById(id: number): Promise<Client | undefined> {
   return result[0];
 }
 
-export async function createClient(
-  data: Omit<Client, "id" | "createdAt" | "updatedAt" | "humanOnly"> &
-    Partial<Pick<Client, "humanOnly">>,
-) {
+export async function createClient(data: typeof clients.$inferInsert) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const result = await db.insert(clients).values(data as any);
+  const result = await db.insert(clients).values(data);
   return result[0];
+}
+
+/** Whether we may send SMS to this client: not blocked and not opted out. */
+export function canSendSmsTo(client: Pick<Client, "status" | "smsOptOutAt">): boolean {
+  return client.status !== "blocked" && client.smsOptOutAt == null;
 }
 
 export async function updateClient(id: number, data: Partial<Client>) {
