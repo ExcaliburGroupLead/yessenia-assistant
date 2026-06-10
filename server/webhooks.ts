@@ -203,6 +203,10 @@ async function ingestAndProcess(opts: {
       chosenAction: "hand_off",
       reasoning: "Agent paused (kill switch) — routed to Yessenia.",
     });
+    await alertOwnerSms(
+      `Yessie AI (paused): ${client.name} texted "${body.slice(0, 100)}". Reply from your dashboard.`,
+      { clientId, messageId: savedMsg.id },
+    );
     return;
   }
 
@@ -323,6 +327,10 @@ Suggested reply: ${replyText}`,
         sentAt: new Date(),
         appointmentId: null,
       });
+    await alertOwnerSms(
+      `Yessie AI: review needed — ${client.name} texted "${body.slice(0, 100)}". Check your dashboard.`,
+      { clientId, messageId: savedMsg.id },
+    );
   }
 
   // Audit the decision (input, mode, model vs chosen action, output, SIDs).
@@ -342,6 +350,38 @@ Suggested reply: ${replyText}`,
     outboundSids: outboundSids.length ? outboundSids : null,
     rawResponse: agentOutput as unknown,
   });
+}
+
+/**
+ * Send Yessenia an SMS alert (used on every hand_off). Recipient is OWNER_PHONE,
+ * falling back to business_settings.phone. Logged to notification_log so delivery
+ * is tracked. Owner alerts are operational/immediate and bypass quiet hours.
+ */
+export async function alertOwnerSms(
+  content: string,
+  opts?: { clientId?: number | null; messageId?: number | null },
+): Promise<void> {
+  try {
+    if (!isTwilioConfigured()) return;
+    const ownerPhone = process.env.OWNER_PHONE || (await getBusinessSettings())?.phone || null;
+    if (!ownerPhone) return;
+    const result = await sendSms(ownerPhone, content);
+    await createNotification({
+      type: "hand_off_alert",
+      recipient: "yessenia",
+      clientId: opts?.clientId ?? null,
+      messageId: opts?.messageId ?? null,
+      appointmentId: null,
+      channel: "sms",
+      body: content,
+      status: result.success ? "sent" : "failed",
+      sentAt: result.success ? new Date() : null,
+      twilioSid: result.sid ?? null,
+      deliveryStatus: result.success ? "queued" : null,
+    });
+  } catch (err) {
+    console.error("[alertOwnerSms] failed:", err);
+  }
 }
 
 // ─── Register all webhook routes ──────────────────────────────────────────────

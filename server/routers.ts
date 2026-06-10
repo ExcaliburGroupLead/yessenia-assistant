@@ -67,7 +67,7 @@ import {
 import { processMessage, buildSystemInfo, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent } from "./integrations/googleCalendar";
-import { sendAppointmentConfirmation } from "./webhooks";
+import { sendAppointmentConfirmation, alertOwnerSms } from "./webhooks";
 import { generateDaySlots, type DayHours } from "./_core/availability";
 import { centralWallClock } from "./_core/time";
 
@@ -305,6 +305,10 @@ const messagesRouter = router({
           chosenAction: "hand_off",
           reasoning: "Agent paused (kill switch) — routed to Yessenia.",
         });
+        await alertOwnerSms(
+          `Yessie AI (paused): ${client.name} sent "${input.body.slice(0, 100)}". Reply from your dashboard.`,
+          { clientId: input.clientId, messageId: msgId },
+        );
         return { success: true, messageId: msgId, paused: true };
       }
 
@@ -415,6 +419,10 @@ const messagesRouter = router({
           status: "sent",
           sentAt: new Date(),
         });
+        await alertOwnerSms(
+          `Yessie AI: review needed — ${client.name} sent "${input.body.slice(0, 100)}".`,
+          { clientId: input.clientId, messageId: msgId },
+        );
       }
 
       // Audit the decision.
