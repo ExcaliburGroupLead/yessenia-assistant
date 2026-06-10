@@ -4,6 +4,8 @@ import {
   formatCentralTime,
   formatCentralDate,
   centralWeekday,
+  centralHour,
+  isQuietHours,
 } from "./_core/time";
 import { generateDaySlots } from "./_core/availability";
 
@@ -38,6 +40,25 @@ describe("timezone helpers (America/Chicago)", () => {
     expect(formatCentralTime(inst)).toBe("2:30 PM");
     expect(centralWeekday(inst)).toBe("wednesday");
     expect(formatCentralDate(inst)).toBe("Wednesday, July 15");
+  });
+});
+
+describe("quiet hours (8am–9pm Central)", () => {
+  it("reports the Central hour of an instant", () => {
+    expect(centralHour(centralWallClock(2026, 7, 15, 14, 30))).toBe(14);
+    expect(centralHour(centralWallClock(2026, 7, 15, 0, 5))).toBe(0);
+  });
+
+  it("is quiet before 8am and at/after 9pm", () => {
+    expect(isQuietHours(centralWallClock(2026, 7, 15, 6, 0))).toBe(true); // 6 AM
+    expect(isQuietHours(centralWallClock(2026, 7, 15, 23, 0))).toBe(true); // 11 PM
+    expect(isQuietHours(centralWallClock(2026, 7, 15, 21, 0))).toBe(true); // 9 PM
+  });
+
+  it("is open between 8am and 9pm", () => {
+    expect(isQuietHours(centralWallClock(2026, 7, 15, 8, 0))).toBe(false); // 8 AM
+    expect(isQuietHours(centralWallClock(2026, 7, 15, 14, 30))).toBe(false); // 2:30 PM
+    expect(isQuietHours(centralWallClock(2026, 7, 15, 20, 59))).toBe(false); // 8:59 PM
   });
 });
 

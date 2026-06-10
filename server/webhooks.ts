@@ -53,6 +53,7 @@ import {
   getDb,
 } from "./db";
 import { isResendConfigured, sendResendEmail } from "./integrations/resend";
+import { isQuietHours } from "./_core/time";
 import { processMessage, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
 import { clients } from "../drizzle/schema";
@@ -667,6 +668,14 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
  */
 export async function sendPendingReminders(): Promise<void> {
   const now = new Date();
+
+  // Quiet hours: don't send scheduled reminders outside 8am–9pm Central. The
+  // hourly scheduler will pick these up again once the window opens.
+  if (isQuietHours(now)) {
+    console.log("[Reminders] Quiet hours (Central) — skipping this pass");
+    return;
+  }
+
   const in25h = new Date(now.getTime() + 25 * 60 * 60 * 1000);
   const in23h = new Date(now.getTime() + 23 * 60 * 60 * 1000);
 

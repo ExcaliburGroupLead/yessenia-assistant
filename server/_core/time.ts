@@ -63,3 +63,23 @@ export function formatCentralTime(date: Date): string {
     timeZone: BUSINESS_TIMEZONE,
   }).format(date);
 }
+
+/** Hour-of-day (0–23) for an instant, in BUSINESS_TIMEZONE. */
+export function centralHour(date: Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    hour: "2-digit",
+    hourCycle: "h23",
+    timeZone: BUSINESS_TIMEZONE,
+  }).formatToParts(date);
+  return parseInt(parts.find((p) => p.type === "hour")?.value ?? "0", 10);
+}
+
+// Quiet hours: no non-immediate (scheduled) messages before 8 AM or at/after 9 PM Central.
+export const QUIET_HOURS_START = 21; // 9 PM
+export const QUIET_HOURS_END = 8; // 8 AM
+
+/** True when `now` (Central) is inside the quiet window — suppress scheduled sends. */
+export function isQuietHours(now: Date = new Date()): boolean {
+  const h = centralHour(now);
+  return h < QUIET_HOURS_END || h >= QUIET_HOURS_START;
+}
