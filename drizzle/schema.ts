@@ -1,6 +1,7 @@
 import {
   boolean,
   float,
+  index,
   int,
   json,
   mysqlEnum,
@@ -89,7 +90,10 @@ export const messages = mysqlTable("messages", {
   sentAt: timestamp("sentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+}, (t) => ({
+  clientIdx: index("idx_messages_client").on(t.clientId),
+  createdIdx: index("idx_messages_created").on(t.createdAt),
+}));
 
 export type Message = typeof messages.$inferSelect;
 export type InsertMessage = typeof messages.$inferInsert;
@@ -110,7 +114,10 @@ export const appointments = mysqlTable("appointments", {
   confirmationSentAt: timestamp("confirmationSentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+}, (t) => ({
+  clientIdx: index("idx_appointments_client").on(t.clientId),
+  startIdx: index("idx_appointments_start").on(t.startTime),
+}));
 
 export type Appointment = typeof appointments.$inferSelect;
 export type InsertAppointment = typeof appointments.$inferInsert;
