@@ -38,6 +38,7 @@ import {
 } from "./integrations/gmail";
 import {
   appendClientMessage,
+  createAuditLog,
   createMessage,
   createNotification,
   getBusinessSettings,
@@ -193,6 +194,15 @@ async function ingestAndProcess(opts: {
       sentAt: new Date(),
       appointmentId: null,
     });
+    await createAuditLog({
+      clientId,
+      messageId: savedMsg.id,
+      channel,
+      agentMode,
+      input: body,
+      chosenAction: "hand_off",
+      reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+    });
     return;
   }
 
@@ -258,12 +268,14 @@ async function ingestAndProcess(opts: {
   });
 
   const replyText = agentOutput.draft_reply_to_client ?? "";
+  const outboundSids: string[] = [];
 
   if (action === "auto" && replyText) {
     // Send the reply via the appropriate channel
     if (channel === "sms" && client.phone) {
       const result = await sendSms(client.phone, replyText);
       if (result.success) {
+        if (result.sid) outboundSids.push(result.sid);
         await updateMessage(savedMsg.id, { sentAt: new Date() });
         await createNotification({
           type: "confirmation",
@@ -312,6 +324,24 @@ Suggested reply: ${replyText}`,
         appointmentId: null,
       });
   }
+
+  // Audit the decision (input, mode, model vs chosen action, output, SIDs).
+  await createAuditLog({
+    clientId,
+    messageId: savedMsg.id,
+    channel,
+    agentMode,
+    input: body,
+    intent: agentOutput.intent,
+    confidence: agentOutput.confidence,
+    modelAction: agentOutput.action,
+    chosenAction: action,
+    output: action === "auto" ? replyText : null,
+    draftToYessenia: agentOutput.draft_reply_to_yessenia ?? null,
+    reasoning: agentOutput.reasoning,
+    outboundSids: outboundSids.length ? outboundSids : null,
+    rawResponse: agentOutput as unknown,
+  });
 }
 
 // ─── Register all webhook routes ──────────────────────────────────────────────

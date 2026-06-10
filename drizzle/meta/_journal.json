@@ -29,6 +29,13 @@
       "when": 1781063260979,
       "tag": "0003_thin_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1781063506846,
+      "tag": "0004_breezy_rhodey",
+      "breakpoints": true
     }
   ]
 }

@@ -27,6 +27,8 @@ import {
   upsertBusinessSettings,
   listNotifications,
   createNotification,
+  createAuditLog,
+  listAuditLog,
   getAnalyticsMetrics,
   findClientByEmailOrPhone,
   listIntakeTemplates,
@@ -294,6 +296,15 @@ const messagesRouter = router({
           status: "sent",
           sentAt: new Date(),
         });
+        await createAuditLog({
+          clientId: input.clientId,
+          messageId: msgId,
+          channel: input.channel,
+          agentMode,
+          input: input.body,
+          chosenAction: "hand_off",
+          reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+        });
         return { success: true, messageId: msgId, paused: true };
       }
 
@@ -405,6 +416,23 @@ const messagesRouter = router({
           sentAt: new Date(),
         });
       }
+
+      // Audit the decision.
+      await createAuditLog({
+        clientId: input.clientId,
+        messageId: msgId,
+        channel: input.channel,
+        agentMode,
+        input: input.body,
+        intent: agentOutput.intent,
+        confidence: agentOutput.confidence,
+        modelAction: agentOutput.action,
+        chosenAction: action,
+        output: action === "auto" ? agentOutput.draft_reply_to_client : null,
+        draftToYessenia: agentOutput.draft_reply_to_yessenia ?? null,
+        reasoning: agentOutput.reasoning,
+        rawResponse: agentOutput as unknown,
+      });
 
       return { success: true, messageId: msgId, agentOutput };
     }),
@@ -663,6 +691,10 @@ const analyticsRouter = router({
 
   notifications: protectedProcedure.query(async () => {
     return listNotifications();
+  }),
+
+  auditLog: protectedProcedure.query(async () => {
+    return listAuditLog();
   }),
 });
 

@@ -181,6 +181,38 @@ export const notificationLog = mysqlTable("notification_log", {
 
 export type NotificationLog = typeof notificationLog.$inferSelect;
 
+// ─── Audit Log (every agent decision) ────────────────────────────────────────
+export const auditLog = mysqlTable("audit_log", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId"),
+  messageId: int("messageId"),
+  channel: mysqlEnum("channel", ["sms", "email"]),
+  /** Effective agent mode at decision time (auto | handoff_all | paused). */
+  agentMode: varchar("agentMode", { length: 16 }),
+  /** The untrusted client input the decision was based on. */
+  input: text("input"),
+  intent: varchar("intent", { length: 32 }),
+  confidence: float("confidence"),
+  /** What the model proposed, before policy was applied. */
+  modelAction: mysqlEnum("modelAction", ["auto", "hand_off"]),
+  /** What actually happened after policy (mode, flags, threshold). */
+  chosenAction: mysqlEnum("chosenAction", ["auto", "hand_off"]),
+  /** The reply actually sent to the client (auto only). */
+  output: text("output"),
+  draftToYessenia: text("draftToYessenia"),
+  reasoning: text("reasoning"),
+  /** Provider message ids (e.g. Twilio SIDs) produced by this decision. */
+  outboundSids: json("outboundSids").$type<string[]>(),
+  /** Full raw agent output for forensic review. */
+  rawResponse: json("rawResponse"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  clientIdx: index("idx_audit_client").on(t.clientId),
+  createdIdx: index("idx_audit_created").on(t.createdAt),
+}));
+
+export type AuditLog = typeof auditLog.$inferSelect;
+
 // ─── Intake Form Templates ───────────────────────────────────────────────────
 export const intakeFormTemplates = mysqlTable("intake_form_templates", {
   id: int("id").autoincrement().primaryKey(),

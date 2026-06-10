@@ -2,6 +2,7 @@ import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   Appointment,
+  AuditLog,
   BusinessSettings,
   Campaign,
   Client,
@@ -18,6 +19,7 @@ import {
   Referral,
   Review,
   appointments,
+  auditLog,
   businessSettings,
   campaigns,
   clientNotes,
@@ -328,6 +330,24 @@ export async function createNotification(
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.insert(notificationLog).values(data as any);
+}
+
+// ─── Audit Log ────────────────────────────────────────────────────────────────
+export async function createAuditLog(data: typeof auditLog.$inferInsert) {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    await db.insert(auditLog).values(data as any);
+  } catch (err) {
+    // Auditing must never break the request path.
+    console.error("[audit] failed to write audit log:", err);
+  }
+}
+
+export async function listAuditLog(limit = 100): Promise<AuditLog[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit);
 }
 
 /** Update the logged notification matching a Twilio message SID (delivery callback). */
