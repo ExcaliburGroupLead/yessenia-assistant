@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   Appointment,
@@ -291,6 +291,53 @@ export async function createAppointment(data: Omit<Appointment, "id" | "createdA
   if (!db) throw new Error("DB unavailable");
   const result = await db.insert(appointments).values(data as any);
   return result[0];
+}
+
+/** Thrown by createAppointmentChecked when the slot overlaps an existing booking. */
+export class SlotTakenError extends Error {
+  constructor() {
+    super("SLOT_TAKEN");
+    this.name = "SlotTakenError";
+  }
+}
+
+/**
+ * Create an appointment with a transactional overlap guard. Inside one
+ * transaction we SELECT ... FOR UPDATE the appointments overlapping the new
+ * window — the gap lock on the startTime index blocks a concurrent request for
+ * the same slot until we commit, so two simultaneous bookings can never both
+ * succeed. Throws SlotTakenError on conflict.
+ */
+export async function createAppointmentChecked(
+  data: Omit<Appointment, "id" | "createdAt" | "updatedAt">,
+): Promise<{ insertId: number }> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const start = data.startTime instanceof Date ? data.startTime : new Date(data.startTime as any);
+  const end = data.endTime instanceof Date ? data.endTime : new Date(data.endTime as any);
+  // Bound the locked range: any appointment overlapping [start,end) must start
+  // within 6h before `start` (longer than any service), so this is sufficient.
+  const lookbackStart = new Date(start.getTime() - 6 * 60 * 60 * 1000);
+
+  return db.transaction(async (tx) => {
+    const conflicts = await tx
+      .select({ id: appointments.id })
+      .from(appointments)
+      .where(
+        and(
+          gte(appointments.startTime, lookbackStart),
+          lt(appointments.startTime, end),
+          gt(appointments.endTime, start),
+          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
+        ),
+      )
+      .for("update");
+
+    if (conflicts.length > 0) throw new SlotTakenError();
+
+    const res = await tx.insert(appointments).values(data as any);
+    return { insertId: (res as any).insertId as number };
+  });
 }
 
 export async function updateAppointment(id: number, data: Partial<Appointment>) {

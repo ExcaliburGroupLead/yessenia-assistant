@@ -22,6 +22,8 @@ import {
   listAppointments,
   getAppointmentById,
   createAppointment,
+  createAppointmentChecked,
+  SlotTakenError,
   updateAppointment,
   getBusinessSettings,
   upsertBusinessSettings,
@@ -479,22 +481,30 @@ const appointmentsRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const result = await createAppointment({
-        clientId: input.clientId,
-        serviceType: input.serviceType,
-        durationMinutes: input.durationMinutes,
-        price: input.price ?? null,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        status: "scheduled",
-        googleEventId: null,
-        notes: input.notes ?? null,
-        reminderSentAt: null,
-        confirmationSentAt: null,
-      });
+      let apptId: number;
+      try {
+        const result = await createAppointmentChecked({
+          clientId: input.clientId,
+          serviceType: input.serviceType,
+          durationMinutes: input.durationMinutes,
+          price: input.price ?? null,
+          startTime: input.startTime,
+          endTime: input.endTime,
+          status: "scheduled",
+          googleEventId: null,
+          notes: input.notes ?? null,
+          reminderSentAt: null,
+          confirmationSentAt: null,
+        });
+        apptId = result.insertId;
+      } catch (err) {
+        if (err instanceof SlotTakenError) {
+          throw new Error("That time overlaps an existing appointment. Please pick another slot.");
+        }
+        throw err;
+      }
 
       const client = await getClientById(input.clientId);
-      const apptId = (result as any).insertId;
 
       // Sync to Google Calendar if configured
       const settings = await getBusinessSettings();
@@ -823,21 +833,28 @@ const bookingRouter = router({
       const startTime = new Date(input.startTime);
       const endTime = new Date(startTime.getTime() + input.durationMinutes * 60 * 1000);
 
-      const apptResult = await createAppointment({
-        clientId,
-        serviceType: input.serviceName,
-        durationMinutes: input.durationMinutes,
-        price: input.price,
-        startTime,
-        endTime,
-        status: "scheduled",
-        googleEventId: null,
-        notes: input.notes ?? null,
-        reminderSentAt: null,
-        confirmationSentAt: null,
-      });
-
-      const apptId = (apptResult as any).insertId;
+      let apptId: number;
+      try {
+        const apptResult = await createAppointmentChecked({
+          clientId,
+          serviceType: input.serviceName,
+          durationMinutes: input.durationMinutes,
+          price: input.price,
+          startTime,
+          endTime,
+          status: "scheduled",
+          googleEventId: null,
+          notes: input.notes ?? null,
+          reminderSentAt: null,
+          confirmationSentAt: null,
+        });
+        apptId = apptResult.insertId;
+      } catch (err) {
+        if (err instanceof SlotTakenError) {
+          throw new Error("Sorry, that time was just booked. Please choose another slot.");
+        }
+        throw err;
+      }
 
       // Sync to Google Calendar if configured
       const settings = await getBusinessSettings();
