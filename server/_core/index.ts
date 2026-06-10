@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { Sentry, sentryEnabled } from "./instrument";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -38,6 +39,10 @@ async function startServer() {
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", time: new Date().toISOString() });
   });
+  // Forced-error route to verify Sentry is wired (Phase 0 acceptance).
+  app.get("/api/debug/sentry", () => {
+    throw new Error("Sentry test error (intentional)");
+  });
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
   // Gmail OAuth + Twilio/Gmail webhooks
@@ -63,6 +68,11 @@ async function startServer() {
     serveStatic(app);
   }
 
+  // Sentry error handler — must be registered after all routes, before listen.
+  if (sentryEnabled) {
+    Sentry.setupExpressErrorHandler(app);
+  }
+
   const preferredPort = parseInt(process.env.PORT || "3000");
   const port = await findAvailablePort(preferredPort);
 
@@ -73,8 +83,13 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
     // Run reminder check immediately, then every hour
-    sendPendingReminders().catch(console.error);
-    setInterval(() => sendPendingReminders().catch(console.error), 60 * 60 * 1000);
+    const runReminders = () =>
+      sendPendingReminders().catch((err) => {
+        console.error(err);
+        if (sentryEnabled) Sentry.captureException(err);
+      });
+    runReminders();
+    setInterval(runReminders, 60 * 60 * 1000);
   });
 }
 
