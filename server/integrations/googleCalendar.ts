@@ -1,27 +1,59 @@
 /**
  * Google Calendar Integration
  * ───────────────────────────
- * Handles:
- *   - Creating calendar events when appointments are booked
- *   - Updating events when appointments are rescheduled
- *   - Cancelling events when appointments are cancelled
- *   - Checking calendar availability
- *
- * Uses the same Google OAuth2 credentials as Gmail integration.
- * The refresh token is stored in business_settings.googleRefreshToken.
- * The target calendar ID is in business_settings.googleCalendarId (defaults to "primary").
+ * Preferred auth is a SERVICE ACCOUNT (locked decision #4): set
+ * GOOGLE_SERVICE_ACCOUNT_KEY (base64 of the JSON key) and GOOGLE_CALENDAR_ID,
+ * and share that calendar with the service-account email. No token expiry, no
+ * verification. Falls back to the (deferred) user OAuth refresh token if a
+ * service account isn't configured. With neither, calendar sync is simply off.
  */
 
 import { google, calendar_v3 } from "googleapis";
 import { createOAuth2Client, isGoogleConfigured } from "./gmail";
 import { BUSINESS_TIMEZONE } from "@shared/const";
 
-// ─── Calendar client factory ────────────────────────────────────────────────
+// ─── Auth (service account preferred, OAuth fallback) ─────────────────────────
 
-function createCalendarClient(refreshToken: string): calendar_v3.Calendar {
-  const oauth2Client = createOAuth2Client();
-  oauth2Client.setCredentials({ refresh_token: refreshToken });
-  return google.calendar({ version: "v3", auth: oauth2Client });
+function getServiceAccountAuth() {
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
+  if (!raw) return null;
+  try {
+    const json = JSON.parse(Buffer.from(raw, "base64").toString("utf-8"));
+    return new google.auth.JWT({
+      email: json.client_email,
+      key: json.private_key,
+      scopes: ["https://www.googleapis.com/auth/calendar"],
+    });
+  } catch (err) {
+    console.error("[Calendar] Invalid GOOGLE_SERVICE_ACCOUNT_KEY:", err);
+    return null;
+  }
+}
+
+export function isServiceAccountConfigured(): boolean {
+  return Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_KEY);
+}
+
+/** True if the calendar can be reached via service account or stored OAuth token. */
+export function isCalendarConfigured(refreshToken?: string | null): boolean {
+  if (isServiceAccountConfigured()) return true;
+  return Boolean(isGoogleConfigured() && refreshToken);
+}
+
+/** Resolve a calendar client, preferring the service account. */
+function getCalendarClient(refreshToken?: string | null): calendar_v3.Calendar | null {
+  const sa = getServiceAccountAuth();
+  if (sa) return google.calendar({ version: "v3", auth: sa });
+  if (refreshToken && isGoogleConfigured()) {
+    const oauth2Client = createOAuth2Client();
+    oauth2Client.setCredentials({ refresh_token: refreshToken });
+    return google.calendar({ version: "v3", auth: oauth2Client });
+  }
+  return null;
+}
+
+function resolveCalendarId(calendarId: string | null): string {
+  return calendarId || process.env.GOOGLE_CALENDAR_ID || "primary";
 }
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -49,17 +81,17 @@ export interface CalendarEventResult {
  * Creates a Google Calendar event for an appointment.
  */
 export async function createCalendarEvent(
-  refreshToken: string,
+  refreshToken: string | null,
   calendarId: string | null,
   event: CalendarEventInput
 ): Promise<CalendarEventResult> {
-  if (!isGoogleConfigured()) {
-    return { success: false, error: "Google OAuth not configured" };
+  const calendar = getCalendarClient(refreshToken);
+  if (!calendar) {
+    return { success: false, error: "Calendar not configured" };
   }
 
   try {
-    const calendar = createCalendarClient(refreshToken);
-    const targetCalendar = calendarId || "primary";
+    const targetCalendar = resolveCalendarId(calendarId);
 
     const attendees: calendar_v3.Schema$EventAttendee[] = [];
     if (event.attendeeEmail) {
@@ -117,18 +149,18 @@ export async function createCalendarEvent(
  * Updates an existing Google Calendar event.
  */
 export async function updateCalendarEvent(
-  refreshToken: string,
+  refreshToken: string | null,
   calendarId: string | null,
   eventId: string,
   updates: Partial<CalendarEventInput>
 ): Promise<CalendarEventResult> {
-  if (!isGoogleConfigured()) {
-    return { success: false, error: "Google OAuth not configured" };
+  const calendar = getCalendarClient(refreshToken);
+  if (!calendar) {
+    return { success: false, error: "Calendar not configured" };
   }
 
   try {
-    const calendar = createCalendarClient(refreshToken);
-    const targetCalendar = calendarId || "primary";
+    const targetCalendar = resolveCalendarId(calendarId);
 
     const requestBody: calendar_v3.Schema$Event = {};
 
@@ -175,17 +207,17 @@ export async function updateCalendarEvent(
  * Cancels (deletes) a Google Calendar event.
  */
 export async function cancelCalendarEvent(
-  refreshToken: string,
+  refreshToken: string | null,
   calendarId: string | null,
   eventId: string
 ): Promise<CalendarEventResult> {
-  if (!isGoogleConfigured()) {
-    return { success: false, error: "Google OAuth not configured" };
+  const calendar = getCalendarClient(refreshToken);
+  if (!calendar) {
+    return { success: false, error: "Calendar not configured" };
   }
 
   try {
-    const calendar = createCalendarClient(refreshToken);
-    const targetCalendar = calendarId || "primary";
+    const targetCalendar = resolveCalendarId(calendarId);
 
     await calendar.events.delete({
       calendarId: targetCalendar,
@@ -214,16 +246,16 @@ export interface BusySlot {
  * Useful for cross-referencing availability with external calendars.
  */
 export async function getCalendarBusyTimes(
-  refreshToken: string,
+  refreshToken: string | null,
   calendarId: string | null,
   timeMin: Date,
   timeMax: Date
 ): Promise<BusySlot[]> {
-  if (!isGoogleConfigured()) return [];
+  const calendar = getCalendarClient(refreshToken);
+  if (!calendar) return [];
 
   try {
-    const calendar = createCalendarClient(refreshToken);
-    const targetCalendar = calendarId || "primary";
+    const targetCalendar = resolveCalendarId(calendarId);
 
     const res = await calendar.freebusy.query({
       requestBody: {
@@ -251,7 +283,7 @@ export async function getCalendarBusyTimes(
  * Call this after creating an appointment to sync it to Google Calendar.
  */
 export async function syncAppointmentToCalendar(opts: {
-  refreshToken: string;
+  refreshToken: string | null;
   calendarId: string | null;
   clientName: string;
   clientEmail?: string;

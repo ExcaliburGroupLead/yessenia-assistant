@@ -68,7 +68,7 @@ import {
 } from "./db";
 import { processMessage, buildSystemInfo, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
-import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent } from "./integrations/googleCalendar";
+import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
 import { sendAppointmentConfirmation, alertOwnerSms } from "./webhooks";
 import { generateDaySlots, type DayHours } from "./_core/availability";
 import { centralWallClock } from "./_core/time";
@@ -508,9 +508,9 @@ const appointmentsRouter = router({
 
       // Sync to Google Calendar if configured
       const settings = await getBusinessSettings();
-      if (settings?.googleRefreshToken && client) {
+      if (settings && isCalendarConfigured(settings.googleRefreshToken) && client) {
         const eventId = await syncAppointmentToCalendar({
-          refreshToken: settings.googleRefreshToken,
+          refreshToken: settings.googleRefreshToken ?? null,
           calendarId: settings.googleCalendarId ?? null,
           clientName: client.name,
           clientEmail: client.email ?? undefined,
@@ -577,11 +577,11 @@ const appointmentsRouter = router({
       // Sync changes to Google Calendar
       if (existing?.googleEventId) {
         const settings = await getBusinessSettings();
-        if (settings?.googleRefreshToken) {
+        if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
           // If cancelled or no_show, delete the calendar event
           if (input.status === "cancelled" || input.status === "no_show") {
             await cancelCalendarEvent(
-              settings.googleRefreshToken,
+              settings.googleRefreshToken ?? null,
               settings.googleCalendarId ?? null,
               existing.googleEventId
             );
@@ -589,7 +589,7 @@ const appointmentsRouter = router({
             // If rescheduled, update the calendar event
             const client = await getClientById(existing.clientId);
             await updateCalendarEvent(
-              settings.googleRefreshToken,
+              settings.googleRefreshToken ?? null,
               settings.googleCalendarId ?? null,
               existing.googleEventId,
               {
@@ -653,6 +653,7 @@ const integrationsRouter = router({
     const { isTwilioConfigured, getTwilioPhone } = await import("./integrations/twilio");
     const { isGoogleConfigured } = await import("./integrations/gmail");
     const { isResendConfigured, getResendFrom } = await import("./integrations/resend");
+    const { isServiceAccountConfigured, isCalendarConfigured } = await import("./integrations/googleCalendar");
     const settings = await getBusinessSettings();
     return {
       twilio: {
@@ -669,6 +670,11 @@ const integrationsRouter = router({
       resend: {
         configured: isResendConfigured(),
         from: isResendConfigured() ? getResendFrom() : null,
+      },
+      calendar: {
+        configured: isCalendarConfigured(settings?.googleRefreshToken),
+        serviceAccount: isServiceAccountConfigured(),
+        calendarId: process.env.GOOGLE_CALENDAR_ID ?? settings?.googleCalendarId ?? null,
       },
     };
   }),
@@ -767,8 +773,25 @@ const bookingRouter = router({
       const [y, mo, d] = input.date.split("-").map(Number);
       const dayStart = centralWallClock(y, mo, d, 0, 0);
       const dayEnd = centralWallClock(y, mo, d, 23, 59, 59, 999);
-      const busy = (await listAppointments({ from: dayStart, to: dayEnd }))
-        .filter((a) => a.status !== "cancelled");
+      let busy: { startTime: Date | string; endTime: Date | string }[] = (
+        await listAppointments({ from: dayStart, to: dayEnd })
+      ).filter((a) => a.status !== "cancelled");
+
+      // Also block out the owner's external calendar busy times (incl. personal
+      // events) when the calendar is connected. Never let this break booking.
+      if (isCalendarConfigured(settings.googleRefreshToken)) {
+        try {
+          const gbusy = await getCalendarBusyTimes(
+            settings.googleRefreshToken ?? null,
+            settings.googleCalendarId ?? null,
+            dayStart,
+            dayEnd,
+          );
+          busy = busy.concat(gbusy.map((b) => ({ startTime: b.start, endTime: b.end })));
+        } catch (err) {
+          console.error("[availability] calendar busy fetch failed:", err);
+        }
+      }
 
       const slots = generateDaySlots({
         dateStr: input.date,
@@ -856,11 +879,11 @@ const bookingRouter = router({
         throw err;
       }
 
-      // Sync to Google Calendar if configured
+      // Sync to Google Calendar if configured (service account or OAuth token)
       const settings = await getBusinessSettings();
-      if (settings?.googleRefreshToken) {
+      if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
         const eventId = await syncAppointmentToCalendar({
-          refreshToken: settings.googleRefreshToken,
+          refreshToken: settings.googleRefreshToken ?? null,
           calendarId: settings.googleCalendarId ?? null,
           clientName: input.name,
           clientEmail: input.email,
