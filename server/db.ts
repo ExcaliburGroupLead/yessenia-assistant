@@ -113,10 +113,13 @@ export async function getClientById(id: number): Promise<Client | undefined> {
   return result[0];
 }
 
-export async function createClient(data: Omit<Client, "id" | "createdAt" | "updatedAt">) {
+export async function createClient(
+  data: Omit<Client, "id" | "createdAt" | "updatedAt" | "humanOnly"> &
+    Partial<Pick<Client, "humanOnly">>,
+) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const result = await db.insert(clients).values(data);
+  const result = await db.insert(clients).values(data as any);
   return result[0];
 }
 

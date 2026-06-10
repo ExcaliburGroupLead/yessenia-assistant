@@ -1,0 +1,66 @@
+import { describe, it, expect, afterEach } from "vitest";
+import { getEffectiveAgentMode, resolveAction } from "./aiAgent";
+
+describe("getEffectiveAgentMode", () => {
+  afterEach(() => {
+    delete process.env.AGENT_MODE_OVERRIDE;
+  });
+
+  it("defaults to handoff_all when nothing is set", () => {
+    expect(getEffectiveAgentMode(null)).toBe("handoff_all");
+    expect(getEffectiveAgentMode(undefined)).toBe("handoff_all");
+  });
+
+  it("uses the stored setting when no override", () => {
+    expect(getEffectiveAgentMode("auto")).toBe("auto");
+    expect(getEffectiveAgentMode("paused")).toBe("paused");
+  });
+
+  it("env override hard-wins over the stored setting", () => {
+    process.env.AGENT_MODE_OVERRIDE = "paused";
+    expect(getEffectiveAgentMode("auto")).toBe("paused");
+  });
+
+  it("ignores a garbage override value", () => {
+    process.env.AGENT_MODE_OVERRIDE = "nonsense";
+    expect(getEffectiveAgentMode("auto")).toBe("auto");
+  });
+});
+
+describe("resolveAction", () => {
+  const base = {
+    modelAction: "auto" as const,
+    confidence: 0.99,
+    autoThreshold: 0.85,
+    clientFlagged: false,
+    clientHumanOnly: false,
+  };
+
+  it("auto only when mode=auto, clean client, confident, model agrees", () => {
+    expect(resolveAction({ ...base, mode: "auto" })).toBe("auto");
+  });
+
+  it("never auto in handoff_all, even when confident", () => {
+    expect(resolveAction({ ...base, mode: "handoff_all" })).toBe("hand_off");
+  });
+
+  it("never auto when paused", () => {
+    expect(resolveAction({ ...base, mode: "paused" })).toBe("hand_off");
+  });
+
+  it("hand_off for human-only clients", () => {
+    expect(resolveAction({ ...base, mode: "auto", clientHumanOnly: true })).toBe("hand_off");
+  });
+
+  it("hand_off for flagged clients", () => {
+    expect(resolveAction({ ...base, mode: "auto", clientFlagged: true })).toBe("hand_off");
+  });
+
+  it("hand_off below the confidence threshold", () => {
+    expect(resolveAction({ ...base, mode: "auto", confidence: 0.5 })).toBe("hand_off");
+  });
+
+  it("hand_off when the model asks for it", () => {
+    expect(resolveAction({ ...base, mode: "auto", modelAction: "hand_off" })).toBe("hand_off");
+  });
+});

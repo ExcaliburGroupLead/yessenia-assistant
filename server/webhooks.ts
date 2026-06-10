@@ -51,7 +51,7 @@ import {
   getDb,
 } from "./db";
 import { isResendConfigured, sendResendEmail } from "./integrations/resend";
-import { processMessage } from "./aiAgent";
+import { processMessage, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
 import { clients } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
@@ -169,6 +169,33 @@ async function ingestAndProcess(opts: {
   // Mark as processing
   await updateMessage(savedMsg.id, { status: "processing" });
 
+  // Kill switch: when the agent is paused, do not run the LLM at all — log the
+  // inbound message and route it straight to Yessenia.
+  const agentMode = getEffectiveAgentMode(settings?.agentMode);
+  if (agentMode === "paused") {
+    await updateMessage(savedMsg.id, {
+      status: "pending_review",
+      action: "hand_off",
+      reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+    });
+    await notifyOwner({
+      title: `Agent paused — message from ${client.name}`,
+      content: `${client.name} sent: "${body.slice(0, 140)}"`,
+    });
+    await createNotification({
+      type: "hand_off_alert",
+      recipient: "yessenia",
+      clientId,
+      messageId: savedMsg.id,
+      channel: "push",
+      body: `Review needed (agent paused): ${client.name} — "${body.slice(0, 80)}"`,
+      status: "sent",
+      sentAt: new Date(),
+      appointmentId: null,
+    });
+    return;
+  }
+
   // Build conversation history
   const thread = await getClientThread(clientId);
 
@@ -209,9 +236,14 @@ async function ingestAndProcess(opts: {
   });
 
   const autoThreshold = settings?.autoReplyThreshold ?? 0.85;
-  const action = agentOutput.confidence >= autoThreshold && !client.isFlagged && agentOutput.action !== "hand_off"
-    ? "auto"
-    : "hand_off";
+  const action = resolveAction({
+    mode: agentMode,
+    modelAction: agentOutput.action,
+    confidence: agentOutput.confidence,
+    autoThreshold,
+    clientFlagged: client.isFlagged,
+    clientHumanOnly: client.humanOnly,
+  });
 
   // Update message with AI results
   await updateMessage(savedMsg.id, {

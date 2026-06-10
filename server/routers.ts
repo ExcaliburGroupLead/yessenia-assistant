@@ -62,7 +62,7 @@ import {
   createCampaign,
   updateCampaign,
 } from "./db";
-import { processMessage, buildSystemInfo } from "./aiAgent";
+import { processMessage, buildSystemInfo, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent } from "./integrations/googleCalendar";
 import { sendAppointmentConfirmation } from "./webhooks";
@@ -137,6 +137,7 @@ const clientsRouter = router({
         flagReason: z.string().optional(),
         noShowCount: z.number().optional(),
         rescheduleCount: z.number().optional(),
+        humanOnly: z.boolean().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -268,6 +269,34 @@ const messagesRouter = router({
       if (!client) throw new Error("Client not found");
 
       const settings = await getBusinessSettings();
+      const msgId = (result as any).insertId;
+      const agentMode = getEffectiveAgentMode(settings?.agentMode);
+
+      // Kill switch: paused → log + hand off without running the LLM.
+      if (agentMode === "paused") {
+        await updateMessage(msgId, {
+          status: "pending_review",
+          action: "hand_off",
+          reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+        });
+        await notifyOwner({
+          title: `Agent paused — message from ${client.name}`,
+          content: `${client.name}: "${input.body.slice(0, 140)}"`,
+        });
+        await createNotification({
+          type: "hand_off_alert",
+          recipient: "yessenia",
+          clientId: input.clientId,
+          messageId: msgId,
+          appointmentId: null,
+          channel: "push",
+          body: `Review needed (agent paused): ${client.name}`,
+          status: "sent",
+          sentAt: new Date(),
+        });
+        return { success: true, messageId: msgId, paused: true };
+      }
+
       const systemInfo = buildSystemInfo(
         settings ?? {
           id: 1,
@@ -277,12 +306,16 @@ const messagesRouter = router({
           email: null,
           autoReplyThreshold: 0.85,
           handOffThreshold: 0.65,
+          agentMode: "handoff_all",
           businessHours: null,
           services: null,
           cancellationPolicy: "24-hour cancellation notice required.",
           bookingBufferMinutes: 15,
           googleCalendarId: null,
           googleRefreshToken: null,
+          googleBusinessAccountId: null,
+          googleBusinessLocationId: null,
+          googlePlaceId: null,
           updatedAt: new Date(),
         }
       );
@@ -302,20 +335,24 @@ const messagesRouter = router({
         },
       });
 
-      // Determine status based on action
+      // Determine action from the global mode + per-client flags + confidence.
       const autoThreshold = settings?.autoReplyThreshold ?? 0.85;
-      const newStatus =
-        agentOutput.action === "auto" && agentOutput.confidence >= autoThreshold
-          ? "ai_replied"
-          : "pending_review";
+      const action = resolveAction({
+        mode: agentMode,
+        modelAction: agentOutput.action,
+        confidence: agentOutput.confidence,
+        autoThreshold,
+        clientFlagged: client.isFlagged,
+        clientHumanOnly: client.humanOnly,
+      });
+      const newStatus = action === "auto" ? "ai_replied" : "pending_review";
 
       // Update message with AI results
-      const msgId = (result as any).insertId;
       await updateMessage(msgId, {
         status: newStatus,
         intent: agentOutput.intent as any,
         confidence: agentOutput.confidence,
-        action: agentOutput.action as any,
+        action,
         draftReplyToClient: agentOutput.draft_reply_to_client,
         draftReplyToYessenia: agentOutput.draft_reply_to_yessenia,
         reasoning: agentOutput.reasoning,
@@ -324,8 +361,8 @@ const messagesRouter = router({
         aiResponse: agentOutput as any,
       });
 
-      // Auto-send if high confidence
-      if (newStatus === "ai_replied" && agentOutput.draft_reply_to_client) {
+      // Auto-send if resolved to auto
+      if (action === "auto" && agentOutput.draft_reply_to_client) {
         await createMessage({
           clientId: input.clientId,
           direction: "outbound",
@@ -350,7 +387,7 @@ const messagesRouter = router({
       }
 
       // Notify owner for hand_off
-      if (agentOutput.action === "hand_off") {
+      if (action === "hand_off") {
         const alertBody = agentOutput.draft_reply_to_yessenia ?? `New message from ${client.name} requires your review.`;
         await notifyOwner({
           title: `⚠️ Review Required: ${client.name}`,
@@ -555,6 +592,7 @@ const settingsRouter = router({
         cancellationPolicy: z.string().optional(),
         bookingBufferMinutes: z.number().optional(),
         googleCalendarId: z.string().optional(),
+        agentMode: z.enum(["auto", "handoff_all", "paused"]).optional(),
       })
     )
     .mutation(async ({ input }) => {

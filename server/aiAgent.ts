@@ -1,6 +1,37 @@
 import { invokeLLM } from "./_core/llm";
 import { BusinessSettings, Client } from "../drizzle/schema";
 
+export type AgentMode = "auto" | "handoff_all" | "paused";
+
+/**
+ * Resolve the effective agent mode. An AGENT_MODE_OVERRIDE env var hard-overrides
+ * the stored setting (emergency kill switch for when the admin UI is unreachable).
+ * Defaults to the launch posture, handoff_all.
+ */
+export function getEffectiveAgentMode(settingsMode: AgentMode | null | undefined): AgentMode {
+  const override = process.env.AGENT_MODE_OVERRIDE;
+  if (override === "paused" || override === "handoff_all" || override === "auto") return override;
+  return settingsMode ?? "handoff_all";
+}
+
+/**
+ * Single source of truth for auto-vs-hand_off. Anything other than mode "auto",
+ * a flagged/human-only client, a model hand_off, or low confidence → hand_off.
+ */
+export function resolveAction(opts: {
+  mode: AgentMode;
+  modelAction: "auto" | "hand_off";
+  confidence: number;
+  autoThreshold: number;
+  clientFlagged: boolean;
+  clientHumanOnly: boolean;
+}): "auto" | "hand_off" {
+  if (opts.mode !== "auto") return "hand_off";
+  if (opts.clientFlagged || opts.clientHumanOnly) return "hand_off";
+  if (opts.modelAction === "hand_off") return "hand_off";
+  return opts.confidence >= opts.autoThreshold ? "auto" : "hand_off";
+}
+
 export interface AgentInput {
   message: string;
   senderType: "client" | "yessenia";

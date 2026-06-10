@@ -40,6 +40,8 @@ export const clients = mysqlTable("clients", {
   rescheduleCount: int("rescheduleCount").default(0).notNull(),
   isFlagged: boolean("isFlagged").default(false).notNull(),
   flagReason: text("flagReason"),
+  // When true, the agent never auto-replies to this client — always hand_off.
+  humanOnly: boolean("humanOnly").default(false).notNull(),
   // Memory / context
   preferences: text("preferences"),
   summary: text("summary"),
@@ -132,6 +134,11 @@ export const businessSettings = mysqlTable("business_settings", {
   // AI thresholds
   autoReplyThreshold: float("autoReplyThreshold").default(0.85).notNull(),
   handOffThreshold: float("handOffThreshold").default(0.65).notNull(),
+  // Global agent posture (kill switch). Launch posture starts at handoff_all:
+  //   auto        — agent may auto-reply when confident
+  //   handoff_all — agent drafts, but every reply is held for Yessenia
+  //   paused      — agent does not run; inbound is logged + handed off
+  agentMode: mysqlEnum("agentMode", ["auto", "handoff_all", "paused"]).default("handoff_all").notNull(),
   // Business hours JSON: { monday: { open: "09:00", close: "18:00", enabled: true }, ... }
   businessHours: json("businessHours").$type<Record<string, { open: string; close: string; enabled: boolean }>>(),
   // Services JSON: [{ name, durationMinutes, price, description }]
