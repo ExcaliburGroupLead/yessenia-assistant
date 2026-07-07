@@ -65,6 +65,68 @@ export async function createDepositCheckoutSession(
   return { url: session.url, sessionId: session.id };
 }
 
+export interface ProductCheckoutArgs {
+  productId: number;
+  productName: string;
+  priceCents: number;
+  imageUrl?: string | null;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+/**
+ * Checkout session for a shop product (physical merch). The buyer can adjust
+ * quantity (1–5) on Stripe's page; shipping address is collected there too.
+ * The order row is created by the webhook on checkout.session.completed —
+ * abandoned checkouts leave no residue in our DB.
+ */
+export async function createProductCheckoutSession(
+  args: ProductCheckoutArgs,
+): Promise<{ url: string; sessionId: string } | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    payment_method_types: ["card"],
+    line_items: [
+      {
+        quantity: 1,
+        adjustable_quantity: { enabled: true, minimum: 1, maximum: 5 },
+        price_data: {
+          currency: "usd",
+          unit_amount: args.priceCents,
+          product_data: {
+            name: args.productName,
+            ...(args.imageUrl ? { images: [args.imageUrl] } : {}),
+          },
+        },
+      },
+    ],
+    shipping_address_collection: { allowed_countries: ["US"] },
+    success_url: args.successUrl,
+    cancel_url: args.cancelUrl,
+    metadata: { type: "product_order", productId: String(args.productId) },
+    payment_intent_data: {
+      metadata: { type: "product_order", productId: String(args.productId) },
+    },
+  });
+  if (!session.url) return null;
+  return { url: session.url, sessionId: session.id };
+}
+
+/** Authoritative purchased quantity for a completed Checkout session. */
+export async function getCheckoutSessionQuantity(sessionId: string): Promise<number | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  try {
+    const items = await stripe.checkout.sessions.listLineItems(sessionId, { limit: 1 });
+    return items.data[0]?.quantity ?? null;
+  } catch (err) {
+    console.warn("[Stripe] listLineItems failed:", err);
+    return null;
+  }
+}
+
 /** Verify a Stripe webhook signature against the raw request body. */
 export function constructWebhookEvent(
   rawBody: Buffer | string,

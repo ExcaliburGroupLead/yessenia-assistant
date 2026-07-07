@@ -67,6 +67,13 @@ import {
   listCampaigns,
   createCampaign,
   updateCampaign,
+  listProducts,
+  getProductById,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+  listOrders,
+  updateOrder,
 } from "./db";
 import { processMessage, buildSystemInfo, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
@@ -1554,6 +1561,115 @@ const campaignsRouter = router({
     }),
 });
 
+// ─── Shop (products + Stripe Checkout; orders recorded via webhook) ──────────
+const shopRouter = router({
+  /** Public: active products for the shop page. */
+  products: publicProcedure.query(async () => {
+    const all = await listProducts(true);
+    return all.map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      priceCents: p.priceCents,
+      imageUrl: p.imageUrl,
+    }));
+  }),
+
+  /** Public: start a Stripe Checkout for one product (quantity adjustable on Stripe's page). */
+  checkout: publicProcedure
+    .input(z.object({ productId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const { isStripeConfigured, createProductCheckoutSession } = await import("./integrations/stripe");
+      if (!isStripeConfigured()) {
+        return { success: false as const, reason: "not_configured" as const, url: null };
+      }
+      const product = await getProductById(input.productId);
+      if (!product || !product.isActive) {
+        return { success: false as const, reason: "not_found" as const, url: null };
+      }
+      const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
+      const host = ctx.req.headers.host || "localhost:3000";
+      const base = process.env.PUBLIC_BASE_URL || `${proto}://${host}`;
+      const session = await createProductCheckoutSession({
+        productId: product.id,
+        productName: product.name,
+        priceCents: product.priceCents,
+        imageUrl: product.imageUrl,
+        successUrl: `${base}/shop?purchase=success`,
+        cancelUrl: `${base}/shop?purchase=cancelled`,
+      });
+      if (!session) {
+        return { success: false as const, reason: "stripe_error" as const, url: null };
+      }
+      return { success: true as const, url: session.url, reason: null };
+    }),
+
+  /** Admin: all products, including inactive. */
+  adminProducts: adminProcedure.query(async () => listProducts(false)),
+
+  createProduct: adminProcedure
+    .input(
+      z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        priceCents: z.number().int().positive(),
+        imageUrl: z.string().url().optional(),
+        isActive: z.boolean().default(true),
+        sortOrder: z.number().int().default(0),
+      })
+    )
+    .mutation(async ({ input }) => {
+      await createProduct({
+        name: input.name,
+        description: input.description ?? null,
+        priceCents: input.priceCents,
+        imageUrl: input.imageUrl ?? null,
+        isActive: input.isActive,
+        sortOrder: input.sortOrder,
+      });
+      return { success: true };
+    }),
+
+  updateProduct: adminProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        name: z.string().min(1).optional(),
+        description: z.string().nullable().optional(),
+        priceCents: z.number().int().positive().optional(),
+        imageUrl: z.string().url().nullable().optional(),
+        isActive: z.boolean().optional(),
+        sortOrder: z.number().int().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { id, ...data } = input;
+      await updateProduct(id, data as any);
+      return { success: true };
+    }),
+
+  deleteProduct: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await deleteProduct(input.id);
+      return { success: true };
+    }),
+
+  /** Admin: recent orders (buyer, product, amount, status). */
+  orders: adminProcedure.query(async () => listOrders()),
+
+  /**
+   * Admin: bookkeeping status update (e.g. mark fulfilled). Marking "refunded"
+   * here does NOT move money — issue the actual refund from the Stripe dashboard.
+   */
+  updateOrderStatus: adminProcedure
+    .input(z.object({ id: z.number(), status: z.enum(["paid", "fulfilled", "refunded", "cancelled"]) }))
+    .mutation(async ({ input }) => {
+      await updateOrder(input.id, { status: input.status });
+      return { success: true };
+    }),
+});
+
 // ─── Account (customer self-service — any authenticated user) ────────────────
 
 /** Fields a customer may see about their own appointment (no internal notes). */
@@ -1633,6 +1749,7 @@ export const appRouter = router({
   analytics: analyticsRouter,
   integrations: integrationsRouter,
   booking: bookingRouter,
+  shop: shopRouter,
   intake: intakeRouter,
   intakePublic: intakePublicRouter,
   reviews: reviewsRouter,

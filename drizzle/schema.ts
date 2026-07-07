@@ -371,6 +371,48 @@ export const invoices = mysqlTable("invoices", {
 
 export type Invoice = typeof invoices.$inferSelect;
 
+// ─── Products (shop / merch) ─────────────────────────────────────────────────
+export const products = mysqlTable("products", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  /** Price in cents (money is always integer cents, like appointment deposits). */
+  priceCents: int("priceCents").notNull(),
+  imageUrl: text("imageUrl"),
+  isActive: boolean("isActive").default(true).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Product = typeof products.$inferSelect;
+
+// ─── Orders (shop purchases, recorded from the Stripe webhook) ───────────────
+export const orders = mysqlTable("orders", {
+  id: int("id").autoincrement().primaryKey(),
+  productId: int("productId").notNull(),
+  /** Linked CRM client when the buyer's email matches one (cross-sell data). */
+  clientId: int("clientId"),
+  quantity: int("quantity").default(1).notNull(),
+  /** Total actually charged, from Stripe's amount_total. */
+  amountCents: int("amountCents").notNull(),
+  customerEmail: varchar("customerEmail", { length: 320 }),
+  customerName: varchar("customerName", { length: 255 }),
+  /** Shipping address as collected by Stripe Checkout. */
+  shippingAddress: json("shippingAddress"),
+  status: mysqlEnum("status", ["paid", "fulfilled", "refunded", "cancelled"]).default("paid").notNull(),
+  stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 256 }),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 256 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  checkoutIdx: index("idx_orders_checkout").on(t.stripeCheckoutSessionId),
+  clientIdx: index("idx_orders_client").on(t.clientId),
+  createdIdx: index("idx_orders_created").on(t.createdAt),
+}));
+
+export type Order = typeof orders.$inferSelect;
+
 // ─── Marketing Campaigns ─────────────────────────────────────────────────────
 export const campaigns = mysqlTable("campaigns", {
   id: int("id").autoincrement().primaryKey(),

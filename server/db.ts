@@ -16,6 +16,8 @@ import {
   Invoice,
   Message,
   NotificationLog,
+  Order,
+  Product,
   Referral,
   Review,
   User,
@@ -32,6 +34,8 @@ import {
   invoices,
   messages,
   notificationLog,
+  orders,
+  products,
   referrals,
   reviews,
   users,
@@ -813,6 +817,85 @@ export async function getNextInvoiceNumber(): Promise<string> {
   if (!last?.num) return "INV-0001";
   const n = parseInt(last.num.replace("INV-", ""), 10);
   return `INV-${String(n + 1).padStart(4, "0")}`;
+}
+
+// ─── Products (shop) ─────────────────────────────────────────────────────────
+export async function listProducts(activeOnly = false): Promise<Product[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const q = db.select().from(products).orderBy(products.sortOrder, products.id);
+  if (activeOnly) return q.where(eq(products.isActive, true));
+  return q;
+}
+
+export async function getProductById(id: number): Promise<Product | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(products).where(eq(products.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function createProduct(data: typeof products.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(products).values(data);
+}
+
+export async function updateProduct(id: number, data: Partial<Product>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(products).set(data as any).where(eq(products.id, id));
+}
+
+export async function deleteProduct(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(products).where(eq(products.id, id));
+}
+
+// ─── Orders (shop) ───────────────────────────────────────────────────────────
+export async function createOrder(data: typeof orders.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(orders).values(data);
+}
+
+export async function updateOrder(id: number, data: Partial<Order>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(orders).set(data as any).where(eq(orders.id, id));
+}
+
+export async function getOrderByCheckoutSession(sessionId: string): Promise<Order | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.stripeCheckoutSessionId, sessionId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function listOrders(limit = 100): Promise<(Order & { productName: string | null })[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      id: orders.id, productId: orders.productId, clientId: orders.clientId,
+      quantity: orders.quantity, amountCents: orders.amountCents,
+      customerEmail: orders.customerEmail, customerName: orders.customerName,
+      shippingAddress: orders.shippingAddress, status: orders.status,
+      stripeCheckoutSessionId: orders.stripeCheckoutSessionId,
+      stripePaymentIntentId: orders.stripePaymentIntentId,
+      createdAt: orders.createdAt, updatedAt: orders.updatedAt,
+      productName: products.name,
+    })
+    .from(orders)
+    .leftJoin(products, eq(orders.productId, products.id))
+    .orderBy(desc(orders.createdAt))
+    .limit(limit);
+  return rows as any;
 }
 
 // ─── Campaigns ───────────────────────────────────────────────────────────────

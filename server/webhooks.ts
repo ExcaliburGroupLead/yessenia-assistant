@@ -42,11 +42,15 @@ import {
   createAuditLog,
   createMessage,
   createNotification,
+  createOrder,
+  findClientByEmailOrPhone,
   getAppointmentById,
   getAppointmentByCheckoutSession,
   getBusinessSettings,
   getClientById,
   getClientThread,
+  getOrderByCheckoutSession,
+  getProductById,
   listClients,
   updateClient,
   updateMessage,
@@ -596,6 +600,56 @@ export function registerWebhooks(app: Express): void {
     try {
       if (event.type === "checkout.session.completed") {
         const session = event.data.object as any;
+
+        // Shop product purchase — the order row is created here, not at
+        // checkout time, so abandoned sessions leave nothing behind.
+        if (session.metadata?.type === "product_order") {
+          const existing = await getOrderByCheckoutSession(session.id);
+          if (existing) return res.status(200).json({ received: true }); // webhook retry
+          const productId = Number(session.metadata?.productId) || 0;
+          const product = productId ? await getProductById(productId) : undefined;
+          const { getCheckoutSessionQuantity } = await import("./integrations/stripe");
+          const quantity = (await getCheckoutSessionQuantity(session.id)) ?? 1;
+          const amountCents =
+            session.amount_total ?? (product ? product.priceCents * quantity : 0);
+          const email: string | null = session.customer_details?.email ?? null;
+          const buyerName: string | null = session.customer_details?.name ?? null;
+          const shipping =
+            session.collected_information?.shipping_details ?? session.shipping_details ?? null;
+          const client = email ? await findClientByEmailOrPhone(email) : undefined;
+
+          await createOrder({
+            productId,
+            clientId: client?.id ?? null,
+            quantity,
+            amountCents,
+            customerEmail: email,
+            customerName: buyerName,
+            shippingAddress: shipping,
+            status: "paid",
+            stripeCheckoutSessionId: session.id,
+            stripePaymentIntentId:
+              typeof session.payment_intent === "string" ? session.payment_intent : null,
+          });
+          await createNotification({
+            type: "custom",
+            recipient: "yessenia",
+            clientId: client?.id ?? null,
+            appointmentId: null,
+            messageId: null,
+            channel: "push",
+            body: `New order: ${product?.name ?? `product #${productId}`} ×${quantity} — $${(amountCents / 100).toFixed(2)} (${email ?? "no email"})`,
+            status: "sent",
+            sentAt: new Date(),
+          });
+          await notifyOwner({
+            title: `🛒 New order: ${product?.name ?? `product #${productId}`}`,
+            content: `${quantity} × $${((product?.priceCents ?? 0) / 100).toFixed(2)} — total $${(amountCents / 100).toFixed(2)}\nBuyer: ${buyerName ?? "?"} <${email ?? "?"}>`,
+          });
+          return res.status(200).json({ received: true });
+        }
+
+        // Appointment deposit
         const apptId = Number(session.metadata?.appointmentId) || 0;
         const appt = apptId
           ? await getAppointmentById(apptId)

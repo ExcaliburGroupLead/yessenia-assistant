@@ -57,6 +57,13 @@
       "when": 1783463559617,
       "tag": "0007_natural_sasquatch",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1783464291614,
+      "tag": "0008_smart_moonstone",
+      "breakpoints": true
     }
   ]
 }

@@ -82,4 +82,20 @@ describe("admin gate on dashboard routers", () => {
   it("blocks anonymous callers from the account API", async () => {
     await expect(anon.account.me()).rejects.toThrow();
   });
+
+  it("keeps the public shop API public but gates shop admin", async () => {
+    await expect(anon.shop.products()).resolves.toEqual([]);
+    await expect(customer.shop.adminProducts()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+    await expect(customer.shop.orders()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+    await expect(admin.shop.adminProducts()).resolves.toEqual([]);
+  });
+
+  it("shop checkout degrades gracefully when Stripe is not configured", async () => {
+    // No STRIPE_SECRET_KEY in the test env → flagged off, no DB touched.
+    await expect(anon.shop.checkout({ productId: 1 })).resolves.toEqual({
+      success: false,
+      reason: "not_configured",
+      url: null,
+    });
+  });
 });
