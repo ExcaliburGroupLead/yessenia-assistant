@@ -10,11 +10,14 @@ import { BUSINESS_TIMEZONE } from "@shared/const";
 import {
   ArrowRight,
   CalendarDays,
+  CheckCircle2,
   Clock,
+  FileText,
   Leaf,
   LayoutDashboard,
   LogOut,
   Package,
+  PenLine,
   Phone,
   Save,
   Sparkles,
@@ -125,7 +128,14 @@ export default function Account() {
     enabled: !!user,
   });
   const { data: orders } = trpc.account.orders.useQuery(undefined, { enabled: !!user });
+  const { data: forms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
   const { data: info } = trpc.booking.info.useQuery();
+
+  const intakeLinkMutation = trpc.account.getIntakeLink.useMutation({
+    onSuccess: (res) => setLocation(res.path),
+    onError: (e) => toast.error(e.message || "Couldn't open your forms"),
+  });
+  const pendingForms = forms?.filter((f) => !f.completed) ?? [];
 
   const utils = trpc.useUtils();
   const [profile, setProfile] = useState({ name: "", phone: "", smsConsent: false });
@@ -232,6 +242,32 @@ export default function Account() {
               Your appointments and bookings, all in one place.
             </p>
           </div>
+
+          {/* Consent & intake forms needing signature */}
+          {pendingForms.length > 0 && (
+            <section className="mb-8">
+              <div className="rounded-xl border border-amber-300/60 bg-amber-50/60 p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <FileText className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium">Forms that need your signature</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {pendingForms.map((f) => f.name).join(" · ")}
+                    </p>
+                    <Button
+                      size="sm"
+                      className="mt-3 gap-1.5"
+                      onClick={() => intakeLinkMutation.mutate()}
+                      disabled={intakeLinkMutation.isPending}
+                    >
+                      <PenLine className="h-3.5 w-3.5" />
+                      {intakeLinkMutation.isPending ? "Opening…" : "Review & sign"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* Upcoming */}
           <section className="mb-10">
@@ -361,6 +397,14 @@ export default function Account() {
                 )}
               </div>
             </section>
+          )}
+
+          {/* All forms signed */}
+          {forms && forms.length > 0 && pendingForms.length === 0 && (
+            <p className="text-xs text-muted-foreground flex items-center gap-1.5 mb-3">
+              <CheckCircle2 className="h-3 w-3 text-primary" />
+              All intake &amp; consent forms are signed and on file.
+            </p>
           )}
 
           {/* Reschedule / cancel note */}

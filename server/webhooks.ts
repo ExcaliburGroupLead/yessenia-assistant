@@ -15,6 +15,7 @@
  */
 
 import type { Express, Request, Response } from "express";
+import { randomUUID } from "crypto";
 import {
   parseInboundSms,
   sendSms,
@@ -715,9 +716,40 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   const businessName = settings?.businessName ?? "Your massage therapist";
   const businessPhone = settings?.phone ?? null;
 
+  // If the client still has consent/intake forms to sign, include a signing
+  // link so the waiver is completed before the visit. Needs PUBLIC_BASE_URL
+  // for an absolute URL; silently skipped otherwise.
+  let intakeUrl: string | null = null;
+  try {
+    const base = process.env.PUBLIC_BASE_URL;
+    if (base) {
+      const { listIntakeTemplates, hasClientCompletedTemplate, createIntakeToken } = await import("./db");
+      const templates = await listIntakeTemplates(true);
+      if (templates.length > 0) {
+        const done = await Promise.all(
+          templates.map((t) => hasClientCompletedTemplate(client.id, t.id))
+        );
+        if (done.some((d) => !d)) {
+          const token = randomUUID().replace(/-/g, "");
+          await createIntakeToken({
+            token,
+            clientId: client.id,
+            appointmentId,
+            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          });
+          intakeUrl = `${base.replace(/\/$/, "")}/intake/${token}`;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[Confirmation] intake link skipped:", err);
+  }
+
   // SMS confirmation
   if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
-    const smsBody = buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName);
+    const smsBody =
+      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName) +
+      (intakeUrl ? ` Please complete your intake & consent forms before your visit: ${intakeUrl}` : "");
     const result = await sendSms(client.phone, smsBody);
     if (result.success) {
       await updateAppointment(appointmentId, { confirmationSentAt: new Date() });
@@ -740,7 +772,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   // Email confirmation — Resend is the primary email channel; Gmail is a
   // deferred fallback only used if a refresh token happens to be present.
   if (client.email && (client.channel === "email" || client.channel === "both")) {
-    const { subject, body, htmlBody } = buildConfirmationEmail(
+    const built = buildConfirmationEmail(
       client.name,
       appt.serviceType,
       appt.startTime,
@@ -749,6 +781,15 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
       businessName,
       businessPhone
     );
+    const subject = built.subject;
+    const body =
+      built.body +
+      (intakeUrl ? `\n\nPlease complete your intake & consent forms before your visit:\n${intakeUrl}` : "");
+    const htmlBody =
+      built.htmlBody +
+      (intakeUrl
+        ? `<p style="font-size: 0.9em;">Please <a href="${intakeUrl}">complete your intake &amp; consent forms</a> before your visit.</p>`
+        : "");
     let sent = false;
     if (isResendConfigured()) {
       const result = await sendResendEmail({ to: client.email, subject, text: body, html: htmlBody });

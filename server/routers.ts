@@ -1820,6 +1820,36 @@ const accountRouter = router({
       return { success: true };
     }),
 
+  /** Active intake/consent forms and whether the customer has completed each. */
+  intakeForms: protectedProcedure.query(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) return [];
+    const templates = await listIntakeTemplates(true);
+    return Promise.all(
+      templates.map(async (t) => ({
+        templateId: t.id,
+        name: t.name,
+        category: t.category,
+        completed: await hasClientCompletedTemplate(clientId, t.id),
+      }))
+    );
+  }),
+
+  /**
+   * Mint a fresh signing link for the customer's own intake/consent forms.
+   * Reuses the public /intake/:token page (signature capture, signedAt + IP).
+   */
+  getIntakeLink: protectedProcedure.mutation(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) {
+      throw new Error("No client profile is linked to this account yet — book a session first.");
+    }
+    const token = randomUUID().replace(/-/g, "");
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await createIntakeToken({ token, clientId, expiresAt });
+    return { path: `/intake/${token}` };
+  }),
+
   /** The customer's own shop orders. */
   orders: protectedProcedure.query(async ({ ctx }) => {
     const clientId = await resolveOwnClientId(ctx.user);
