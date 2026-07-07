@@ -82,7 +82,7 @@ import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
 import { sendAppointmentConfirmation, alertOwnerSms } from "./webhooks";
 import { generateDaySlots, type DayHours } from "./_core/availability";
-import { centralWallClock } from "./_core/time";
+import { centralWallClock, formatCentralDate, formatCentralTime } from "./_core/time";
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 const authRouter = router({
@@ -651,6 +651,15 @@ const appointmentsRouter = router({
       const existing = await getAppointmentById(id);
 
       await updateAppointment(id, data as any);
+
+      // Side effects live in application code (see launch plan): count no-shows
+      // on the transition into no_show so patterns surface on the client record.
+      if (existing && input.status === "no_show" && existing.status !== "no_show") {
+        const client = await getClientById(existing.clientId);
+        if (client) {
+          await updateClient(client.id, { noShowCount: client.noShowCount + 1 });
+        }
+      }
 
       // Sync changes to Google Calendar
       if (existing?.googleEventId) {
@@ -1818,6 +1827,91 @@ const accountRouter = router({
         await updateClient(clientId, data as any);
       }
       return { success: true };
+    }),
+
+  /**
+   * Cancel the customer's own appointment. Outside the 48-hour window the
+   * deposit auto-refunds via Stripe; inside it, the deposit is retained per
+   * the cancellation policy. Cancellation always proceeds even if the refund
+   * call fails — Yessenia is alerted loudly to refund manually.
+   */
+  cancelAppointment: protectedProcedure
+    .input(z.object({ appointmentId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const clientId = await resolveOwnClientId(ctx.user);
+      if (!clientId) {
+        throw new Error("No client profile is linked to this account yet.");
+      }
+      const appt = await getAppointmentById(input.appointmentId);
+      if (!appt || appt.clientId !== clientId) {
+        throw new Error("Appointment not found");
+      }
+      if (appt.status === "cancelled" || appt.status === "completed" || appt.status === "no_show") {
+        throw new Error("This appointment can no longer be cancelled online.");
+      }
+      if (appt.startTime.getTime() <= Date.now()) {
+        throw new Error("This appointment has already started.");
+      }
+
+      const hoursUntil = (appt.startTime.getTime() - Date.now()) / 3_600_000;
+      const withinFreeWindow = hoursUntil >= 48;
+
+      let refunded = false;
+      let refundError: string | null = null;
+      if (withinFreeWindow && appt.depositStatus === "paid" && appt.stripePaymentIntentId) {
+        const { refundDeposit } = await import("./integrations/stripe");
+        const result = await refundDeposit(appt.stripePaymentIntentId);
+        refunded = result.success;
+        if (!result.success) refundError = result.error ?? "refund failed";
+      }
+
+      await updateAppointment(appt.id, {
+        status: "cancelled",
+        ...(refunded ? { depositStatus: "refunded" as const } : {}),
+      });
+
+      // Remove the calendar event so the slot reopens everywhere.
+      if (appt.googleEventId) {
+        const settings = await getBusinessSettings();
+        if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
+          await cancelCalendarEvent(
+            settings.googleRefreshToken ?? null,
+            settings.googleCalendarId ?? null,
+            appt.googleEventId
+          );
+        }
+      }
+
+      const client = await getClientById(clientId);
+      const when = `${formatCentralDate(appt.startTime)} at ${formatCentralTime(appt.startTime)}`;
+      const depositNote = refunded
+        ? "deposit refunded"
+        : refundError
+          ? `REFUND FAILED — refund manually in Stripe (${refundError})`
+          : withinFreeWindow
+            ? "no deposit to refund"
+            : "inside 48h — deposit retained";
+      await notifyOwner({
+        title: `❌ Cancellation: ${client?.name ?? "Client"}`,
+        content: `${appt.serviceType} on ${when} — ${depositNote}`,
+      });
+      await createNotification({
+        type: "custom",
+        recipient: "yessenia",
+        clientId,
+        appointmentId: appt.id,
+        messageId: null,
+        channel: "push",
+        body: `Client cancelled: ${appt.serviceType} on ${when} (${depositNote})`,
+        status: "sent",
+        sentAt: new Date(),
+      });
+      await alertOwnerSms(
+        `Yessie AI: ${client?.name ?? "A client"} cancelled ${appt.serviceType} on ${when}. ${depositNote}.`,
+        { clientId }
+      );
+
+      return { success: true, refunded, withinFreeWindow, refundError };
     }),
 
   /** Active intake/consent forms and whether the customer has completed each. */

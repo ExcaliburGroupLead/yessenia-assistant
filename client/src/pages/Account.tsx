@@ -1,3 +1,13 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,7 +81,17 @@ type CustomerAppointment = {
   depositAmountCents: number | null;
 };
 
-function AppointmentCard({ appt, emphasized }: { appt: CustomerAppointment; emphasized?: boolean }) {
+function AppointmentCard({
+  appt,
+  emphasized,
+  onCancel,
+}: {
+  appt: CustomerAppointment;
+  emphasized?: boolean;
+  onCancel?: () => void;
+}) {
+  const cancellable =
+    !!onCancel && (appt.status === "scheduled" || appt.status === "confirmed");
   return (
     <div
       className={cn(
@@ -110,9 +130,21 @@ function AppointmentCard({ appt, emphasized }: { appt: CustomerAppointment; emph
           )}
         </div>
       </div>
-      {appt.price != null && (
-        <p className="text-xs text-muted-foreground mt-3">${appt.price.toFixed(2)}</p>
-      )}
+      <div className="flex items-center justify-between mt-3">
+        <p className="text-xs text-muted-foreground">
+          {appt.price != null ? `$${appt.price.toFixed(2)}` : ""}
+        </p>
+        {cancellable && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 text-xs text-destructive hover:text-destructive"
+            onClick={onCancel}
+          >
+            Cancel appointment
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -136,6 +168,28 @@ export default function Account() {
     onError: (e) => toast.error(e.message || "Couldn't open your forms"),
   });
   const pendingForms = forms?.filter((f) => !f.completed) ?? [];
+
+  const [cancelTarget, setCancelTarget] = useState<CustomerAppointment | null>(null);
+  const cancelMutation = trpc.account.cancelAppointment.useMutation({
+    onSuccess: (res) => {
+      utils.account.appointments.invalidate();
+      setCancelTarget(null);
+      if (res.refunded) {
+        toast.success("Appointment cancelled — your deposit will be returned to your card.");
+      } else if (res.withinFreeWindow) {
+        toast.success("Appointment cancelled.");
+      } else {
+        toast.success("Appointment cancelled. Per our policy, the deposit is retained inside 48 hours.");
+      }
+    },
+    onError: (e) => {
+      setCancelTarget(null);
+      toast.error(e.message || "Couldn't cancel — please call or text us.");
+    },
+  });
+  const cancelTargetIsFree = cancelTarget
+    ? new Date(cancelTarget.startTime).getTime() - Date.now() >= 48 * 3_600_000
+    : false;
 
   const utils = trpc.useUtils();
   const [profile, setProfile] = useState({ name: "", phone: "", smsConsent: false });
@@ -284,7 +338,12 @@ export default function Account() {
             ) : appts && appts.upcoming.length > 0 ? (
               <div className="space-y-3">
                 {appts.upcoming.map((a, i) => (
-                  <AppointmentCard key={a.id} appt={a as CustomerAppointment} emphasized={i === 0} />
+                  <AppointmentCard
+                    key={a.id}
+                    appt={a as CustomerAppointment}
+                    emphasized={i === 0}
+                    onCancel={() => setCancelTarget(a as CustomerAppointment)}
+                  />
                 ))}
               </div>
             ) : (
@@ -427,6 +486,41 @@ export default function Account() {
           </p>
         </div>
       </footer>
+
+      {/* Cancel confirmation */}
+      <AlertDialog open={!!cancelTarget} onOpenChange={(open) => !open && setCancelTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this appointment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {cancelTarget && (
+                <>
+                  {cancelTarget.serviceType} on {fmtDate(cancelTarget.startTime)} at{" "}
+                  {fmtTime(cancelTarget.startTime)}.{" "}
+                  {cancelTargetIsFree
+                    ? cancelTarget.depositStatus === "paid"
+                      ? "You're outside the 48-hour window, so your deposit will be refunded to your card."
+                      : "You're outside the 48-hour window — no charge for cancelling."
+                    : "This is less than 48 hours before your appointment — per our policy, the deposit is retained."}
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelMutation.isPending}>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={cancelMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (cancelTarget) cancelMutation.mutate({ appointmentId: cancelTarget.id });
+              }}
+            >
+              {cancelMutation.isPending ? "Cancelling…" : "Yes, cancel"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

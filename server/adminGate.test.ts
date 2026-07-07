@@ -84,6 +84,9 @@ describe("admin gate on dashboard routers", () => {
       /No client profile/
     );
     await expect(customer.account.getIntakeLink()).rejects.toThrow(/No client profile/);
+    await expect(customer.account.cancelAppointment({ appointmentId: 1 })).rejects.toThrow(
+      /No client profile/
+    );
   });
 
   it("blocks anonymous callers from the account API", async () => {
