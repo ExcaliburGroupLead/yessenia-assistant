@@ -14,6 +14,8 @@ import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
 import Login from "./pages/Login";
 import Account from "./pages/Account";
+import Shop from "./pages/Shop";
+import ShopAdmin from "./pages/ShopAdmin";
 import BookingPage from "./pages/BookingPage";
 import IntakePage from "./pages/IntakePage";
 import ReviewPage from "./pages/ReviewPage";
@@ -30,6 +32,7 @@ function Router() {
       <Route path="/" component={LandingPage} />
       <Route path="/login" component={Login} />
       <Route path="/book" component={BookingPage} />
+      <Route path="/shop" component={Shop} />
       <Route path="/intake/:token" component={IntakePage} />
       <Route path="/review/:token" component={ReviewPage} />
 
@@ -46,6 +49,7 @@ function Router() {
       <Route path="/referrals" component={Referrals} />
       <Route path="/expenses" component={Expenses} />
       <Route path="/invoices" component={Invoices} />
+      <Route path="/products" component={ShopAdmin} />
       <Route path="/marketing" component={Marketing} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/settings" component={Settings} />
