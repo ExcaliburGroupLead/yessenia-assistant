@@ -1,5 +1,8 @@
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -11,10 +14,14 @@ import {
   Leaf,
   LayoutDashboard,
   LogOut,
+  Package,
   Phone,
+  Save,
   Sparkles,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { toast } from "sonner";
 
 // Appointments happen at the studio — always render Houston (Central) time.
 function fmtDate(d: Date | string) {
@@ -117,7 +124,44 @@ export default function Account() {
   const { data: appts, isLoading: apptsLoading } = trpc.account.appointments.useQuery(undefined, {
     enabled: !!user,
   });
+  const { data: orders } = trpc.account.orders.useQuery(undefined, { enabled: !!user });
   const { data: info } = trpc.booking.info.useQuery();
+
+  const utils = trpc.useUtils();
+  const [profile, setProfile] = useState({ name: "", phone: "", smsConsent: false });
+  const [profileDirty, setProfileDirty] = useState(false);
+
+  useEffect(() => {
+    if (me?.client) {
+      setProfile({
+        name: me.client.name ?? "",
+        phone: me.client.phone ?? "",
+        smsConsent: me.client.smsConsent ?? false,
+      });
+      setProfileDirty(false);
+    }
+  }, [me?.client]);
+
+  const updateProfileMutation = trpc.account.updateProfile.useMutation({
+    onSuccess: () => {
+      utils.account.me.invalidate();
+      setProfileDirty(false);
+      toast.success("Details saved");
+    },
+    onError: (e) => toast.error(e.message || "Failed to save details"),
+  });
+
+  const saveProfile = () => {
+    if (!profile.name.trim()) {
+      toast.error("Please enter your name");
+      return;
+    }
+    updateProfileMutation.mutate({
+      name: profile.name,
+      phone: profile.phone || undefined,
+      smsConsent: profile.smsConsent,
+    });
+  };
 
   const businessName = info?.businessName ?? "Yessenia's Massage Therapy";
   const firstName = (me?.client?.name ?? me?.user.name ?? "").split(" ")[0];
@@ -230,6 +274,91 @@ export default function Account() {
                 {appts.past.map((a) => (
                   <AppointmentCard key={a.id} appt={a as CustomerAppointment} />
                 ))}
+              </div>
+            </section>
+          )}
+
+          {/* Shop orders */}
+          {orders && orders.length > 0 && (
+            <section className="mb-10">
+              <h2 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-1.5">
+                <Package className="h-3.5 w-3.5" />
+                Your orders
+              </h2>
+              <div className="space-y-3">
+                {orders.map((o) => (
+                  <div key={o.id} className="rounded-xl border bg-card p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">
+                        {o.productName ?? "Product"} ×{o.quantity}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {new Date(o.createdAt).toLocaleDateString("en-US", {
+                          month: "long",
+                          day: "numeric",
+                          year: "numeric",
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span className="text-sm font-semibold">${(o.amountCents / 100).toFixed(2)}</span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground capitalize">
+                        {o.status}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Your details */}
+          {me?.client && (
+            <section className="mb-10">
+              <h2 className="text-sm font-medium text-muted-foreground mb-3">Your details</h2>
+              <div className="rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="acct-name" className="text-xs">Name</Label>
+                    <Input
+                      id="acct-name"
+                      className="mt-1.5"
+                      value={profile.name}
+                      onChange={(e) => { setProfile({ ...profile, name: e.target.value }); setProfileDirty(true); }}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="acct-phone" className="text-xs">Phone</Label>
+                    <Input
+                      id="acct-phone"
+                      type="tel"
+                      className="mt-1.5"
+                      placeholder="(555) 123-4567"
+                      value={profile.phone}
+                      onChange={(e) => { setProfile({ ...profile, phone: e.target.value }); setProfileDirty(true); }}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-start justify-between gap-4 pt-1">
+                  <div>
+                    <p className="text-sm font-medium">Appointment texts</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Confirmations and reminders by SMS. Turning this off stops all texts to you.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={profile.smsConsent}
+                    onCheckedChange={(v) => { setProfile({ ...profile, smsConsent: v }); setProfileDirty(true); }}
+                  />
+                </div>
+                {profileDirty && (
+                  <div className="flex justify-end pt-1">
+                    <Button size="sm" className="gap-1.5" onClick={saveProfile} disabled={updateProfileMutation.isPending}>
+                      <Save className="h-3.5 w-3.5" />
+                      Save changes
+                    </Button>
+                  </div>
+                )}
               </div>
             </section>
           )}

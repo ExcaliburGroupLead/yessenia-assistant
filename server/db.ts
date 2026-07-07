@@ -877,6 +877,27 @@ export async function getOrderByCheckoutSession(sessionId: string): Promise<Orde
   return rows[0];
 }
 
+export async function listOrdersByClient(clientId: number): Promise<(Order & { productName: string | null })[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      id: orders.id, productId: orders.productId, clientId: orders.clientId,
+      quantity: orders.quantity, amountCents: orders.amountCents,
+      customerEmail: orders.customerEmail, customerName: orders.customerName,
+      shippingAddress: orders.shippingAddress, status: orders.status,
+      stripeCheckoutSessionId: orders.stripeCheckoutSessionId,
+      stripePaymentIntentId: orders.stripePaymentIntentId,
+      createdAt: orders.createdAt, updatedAt: orders.updatedAt,
+      productName: products.name,
+    })
+    .from(orders)
+    .leftJoin(products, eq(orders.productId, products.id))
+    .where(eq(orders.clientId, clientId))
+    .orderBy(desc(orders.createdAt));
+  return rows as any;
+}
+
 export async function listOrders(limit = 100): Promise<(Order & { productName: string | null })[]> {
   const db = await getDb();
   if (!db) return [];

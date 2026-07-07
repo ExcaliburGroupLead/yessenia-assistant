@@ -79,6 +79,7 @@ export default function Settings() {
   const [cancellationPolicy, setCancellationPolicy] = useState("");
   const [autoReplyThreshold, setAutoReplyThreshold] = useState(0.8);
   const [handOffThreshold, setHandOffThreshold] = useState(0.5);
+  const [agentMode, setAgentMode] = useState<"auto" | "handoff_all" | "paused">("handoff_all");
   const [hours, setHours] = useState<Record<string, { open: string; close: string; enabled: boolean }>>(DEFAULT_HOURS);
   const [services, setServices] = useState(DEFAULT_SERVICES);
   const [newService, setNewService] = useState({ name: "", durationMinutes: 60, price: 0, description: "" });
@@ -112,6 +113,7 @@ export default function Settings() {
       setCancellationPolicy(settings.cancellationPolicy ?? "");
       setAutoReplyThreshold(settings.autoReplyThreshold ?? 0.8);
       setHandOffThreshold(settings.handOffThreshold ?? 0.5);
+      setAgentMode(settings.agentMode ?? "handoff_all");
       setHours((settings.businessHours as any) ?? DEFAULT_HOURS);
       setServices((settings.services as any[]) ?? DEFAULT_SERVICES);
     }
@@ -131,6 +133,7 @@ export default function Settings() {
     updateMutation.mutate({
       autoReplyThreshold,
       handOffThreshold,
+      agentMode,
     });
   };
 
@@ -259,6 +262,61 @@ export default function Settings() {
 
             {/* AI Tab */}
             <TabsContent value="ai" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Agent Mode</CardTitle>
+                  <CardDescription>
+                    Controls what the AI agent is allowed to do with client messages. This is your kill switch.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {([
+                    {
+                      value: "auto" as const,
+                      label: "Auto",
+                      description: "Agent replies to clients on its own when confident. Uncertain or sensitive messages still come to you.",
+                    },
+                    {
+                      value: "handoff_all" as const,
+                      label: "Review everything",
+                      description: "Agent drafts replies, but nothing is sent until you approve it. Recommended while building trust.",
+                    },
+                    {
+                      value: "paused" as const,
+                      label: "Paused",
+                      description: "Agent is off. Incoming messages are logged and sent straight to you — no AI processing at all.",
+                    },
+                  ]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setAgentMode(opt.value)}
+                      className={`w-full text-left rounded-lg border p-3 transition-colors ${
+                        agentMode === opt.value
+                          ? opt.value === "paused"
+                            ? "border-destructive bg-destructive/5"
+                            : "border-primary bg-primary/5"
+                          : "hover:bg-muted/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`h-3 w-3 rounded-full border-2 ${
+                            agentMode === opt.value
+                              ? opt.value === "paused"
+                                ? "border-destructive bg-destructive"
+                                : "border-primary bg-primary"
+                              : "border-muted-foreground/40"
+                          }`}
+                        />
+                        <span className="text-sm font-medium">{opt.label}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1 ml-5">{opt.description}</p>
+                    </button>
+                  ))}
+                </CardContent>
+              </Card>
+
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">AI Confidence Thresholds</CardTitle>
@@ -476,6 +534,21 @@ export default function Settings() {
                   <Button onClick={handleSaveServices} disabled={updateMutation.isPending} className="gap-2">
                     <Save className="h-4 w-4" />
                     Save Services
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Products &amp; Merch</CardTitle>
+                  <CardDescription>
+                    Items sold in the online shop (like the CBD recovery topical) are managed on the Shop page.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button variant="outline" size="sm" className="gap-2" onClick={() => (window.location.href = "/products")}>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Manage products in Shop
                   </Button>
                 </CardContent>
               </Card>

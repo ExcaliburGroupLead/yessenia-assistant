@@ -42,11 +42,15 @@ export default function Conversation() {
   const [editingDraft, setEditingDraft] = useState<{ messageId: number; draft: string } | null>(null);
 
   const sendReplyMutation = trpc.messages.sendReply.useMutation({
-    onSuccess: () => {
+    onSuccess: (res) => {
       setReplyBody("");
       utils.messages.thread.invalidate({ clientId: id });
       utils.messages.inbox.invalidate();
-      toast.success("Reply sent");
+      if (res.delivered) {
+        toast.success("Reply sent");
+      } else {
+        toast.warning(`Saved to thread, but not delivered: ${res.deliveryError ?? "unknown error"}`);
+      }
     },
     onError: () => toast.error("Failed to send reply"),
   });

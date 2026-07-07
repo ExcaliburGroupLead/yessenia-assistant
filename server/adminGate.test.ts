@@ -77,6 +77,11 @@ describe("admin gate on dashboard routers", () => {
       upcoming: [],
       past: [],
     });
+    await expect(customer.account.orders()).resolves.toEqual([]);
+    // Profile updates require a linked client record
+    await expect(customer.account.updateProfile({ name: "New Name" })).rejects.toThrow(
+      /No client profile/
+    );
   });
 
   it("blocks anonymous callers from the account API", async () => {

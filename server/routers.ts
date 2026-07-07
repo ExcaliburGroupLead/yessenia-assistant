@@ -11,6 +11,7 @@ import {
   getClientById,
   createClient,
   updateClient,
+  canSendSmsTo,
   getClientNotes,
   addClientNote,
   appendClientMessage,
@@ -73,6 +74,7 @@ import {
   updateProduct,
   deleteProduct,
   listOrders,
+  listOrdersByClient,
   updateOrder,
 } from "./db";
 import { processMessage, buildSystemInfo, getEffectiveAgentMode, resolveAction } from "./aiAgent";
@@ -215,6 +217,56 @@ const messagesRouter = router({
       })
     )
     .mutation(async ({ input }) => {
+      const client = await getClientById(input.clientId);
+      if (!client) throw new Error("Client not found");
+
+      // Actually deliver the reply — this is Yessenia approving/writing a
+      // message, so it must reach the client, not just the thread view.
+      let delivered = false;
+      let deliveryError: string | null = null;
+      let twilioSid: string | null = null;
+
+      if (input.channel === "sms") {
+        const { sendSms, isTwilioConfigured } = await import("./integrations/twilio");
+        if (!client.phone) {
+          deliveryError = "Client has no phone number";
+        } else if (!canSendSmsTo(client)) {
+          deliveryError = "Client has opted out of SMS";
+        } else if (!isTwilioConfigured()) {
+          deliveryError = "Twilio is not configured";
+        } else {
+          const result = await sendSms(client.phone, input.body);
+          delivered = result.success;
+          twilioSid = result.sid ?? null;
+          if (!result.success) deliveryError = result.error ?? "SMS send failed";
+        }
+      } else {
+        if (!client.email) {
+          deliveryError = "Client has no email address";
+        } else {
+          const { isResendConfigured, sendResendEmail } = await import("./integrations/resend");
+          const settings = await getBusinessSettings();
+          const subject = `Message from ${settings?.businessName ?? "Yessenia's Massage Therapy"}`;
+          if (isResendConfigured()) {
+            const result = await sendResendEmail({ to: client.email, subject, text: input.body });
+            delivered = result.success;
+            if (!result.success) deliveryError = result.error ?? "Email send failed";
+          } else if (settings?.googleRefreshToken) {
+            const { sendEmail } = await import("./integrations/gmail");
+            const result = await sendEmail({
+              to: client.email,
+              subject,
+              body: input.body,
+              refreshToken: settings.googleRefreshToken,
+            });
+            delivered = result.success;
+            if (!result.success) deliveryError = result.error ?? "Email send failed";
+          } else {
+            deliveryError = "No email channel configured";
+          }
+        }
+      }
+
       await createMessage({
         clientId: input.clientId,
         direction: "outbound",
@@ -233,13 +285,30 @@ const messagesRouter = router({
         appointmentId: null,
         aiResponse: null,
         readAt: null,
-        sentAt: new Date(),
+        sentAt: delivered ? new Date() : null,
       });
       if (input.originalMessageId) {
         await updateMessage(input.originalMessageId, { status: "sent" });
       }
       await appendClientMessage(input.clientId, `[Yessenia]: ${input.body}`);
-      return { success: true };
+
+      if (delivered) {
+        await createNotification({
+          type: "custom",
+          recipient: "client",
+          clientId: input.clientId,
+          messageId: null,
+          appointmentId: null,
+          channel: input.channel,
+          body: input.body,
+          status: "sent",
+          sentAt: new Date(),
+          twilioSid,
+          deliveryStatus: twilioSid ? "queued" : null,
+        });
+      }
+
+      return { success: true, delivered, deliveryError };
     }),
 
   ingest: adminProcedure
@@ -1716,6 +1785,54 @@ const accountRouter = router({
           }
         : null,
     };
+  }),
+
+  /** Update the customer's own contact details and SMS consent. */
+  updateProfile: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().min(1).max(255).optional(),
+        phone: z.string().min(7).max(32).optional(),
+        smsConsent: z.boolean().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const clientId = await resolveOwnClientId(ctx.user);
+      if (!clientId) {
+        throw new Error("No client profile is linked to this account yet — book a session first.");
+      }
+      const data: Record<string, unknown> = {};
+      if (input.name !== undefined) data.name = input.name.trim();
+      if (input.phone !== undefined) data.phone = input.phone.trim();
+      if (input.smsConsent !== undefined) {
+        data.smsConsent = input.smsConsent;
+        if (input.smsConsent) {
+          data.smsConsentAt = new Date();
+          data.smsOptOutAt = null;
+        } else {
+          // Treat turning the toggle off as an opt-out: all sends suppress.
+          data.smsOptOutAt = new Date();
+        }
+      }
+      if (Object.keys(data).length > 0) {
+        await updateClient(clientId, data as any);
+      }
+      return { success: true };
+    }),
+
+  /** The customer's own shop orders. */
+  orders: protectedProcedure.query(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) return [];
+    const rows = await listOrdersByClient(clientId);
+    return rows.map((o) => ({
+      id: o.id,
+      productName: o.productName,
+      quantity: o.quantity,
+      amountCents: o.amountCents,
+      status: o.status,
+      createdAt: o.createdAt,
+    }));
   }),
 
   /** The customer's own appointments: upcoming (soonest first) and recent past. */
