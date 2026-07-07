@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { appRouter } from "./routers";
+import { NOT_ADMIN_ERR_MSG } from "../shared/const";
+import type { TrpcContext } from "./_core/context";
+
+type AuthenticatedUser = NonNullable<TrpcContext["user"]>;
+
+function makeCtx(role: "user" | "admin" | null): TrpcContext {
+  const user: AuthenticatedUser | null = role
+    ? {
+        id: role === "admin" ? 1 : 2,
+        openId: `test-${role}`,
+        email: `${role}@example.com`,
+        name: `Test ${role}`,
+        loginMethod: "google",
+        role,
+        clientId: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        lastSignedIn: new Date(),
+      }
+    : null;
+
+  return {
+    user,
+    req: { protocol: "https", headers: {} } as TrpcContext["req"],
+    res: {} as TrpcContext["res"],
+  };
+}
+
+// The dashboard API must be admin-only: a customer Google login (role=user)
+// passing auth must NOT be able to read the CRM or mutate business data.
+describe("admin gate on dashboard routers", () => {
+  const customer = appRouter.createCaller(makeCtx("user"));
+  const admin = appRouter.createCaller(makeCtx("admin"));
+  const anon = appRouter.createCaller(makeCtx(null));
+
+  it("blocks customers from the client CRM", async () => {
+    await expect(customer.clients.list()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+  });
+
+  it("blocks customers from the inbox and settings", async () => {
+    await expect(customer.messages.inbox()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+    await expect(customer.settings.get()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+  });
+
+  it("blocks customers from destructive seed operations", async () => {
+    await expect(customer.seed.reset()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+  });
+
+  it("blocks customers from the audit log and appointments admin API", async () => {
+    await expect(customer.analytics.auditLog()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+    await expect(customer.appointments.list()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+  });
+
+  it("blocks anonymous callers too", async () => {
+    await expect(anon.clients.list()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+  });
+
+  it("still allows admins through", async () => {
+    // No DATABASE_URL in the test env, so these return empty results — the
+    // point is they do not throw FORBIDDEN.
+    await expect(admin.clients.list()).resolves.toEqual([]);
+    await expect(admin.messages.inbox()).resolves.toEqual([]);
+  });
+
+  it("keeps the public booking API public", async () => {
+    // booking.info returns null without a DB, but must not require auth.
+    await expect(anon.booking.info()).resolves.toBeNull();
+  });
+});

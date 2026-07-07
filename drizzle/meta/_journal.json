@@ -50,6 +50,13 @@
       "when": 1781064745755,
       "tag": "0006_cheerful_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1783463559617,
+      "tag": "0007_natural_sasquatch",
+      "breakpoints": true
     }
   ]
 }

@@ -18,6 +18,7 @@ import {
   NotificationLog,
   Referral,
   Review,
+  User,
   appointments,
   auditLog,
   businessSettings,
@@ -99,6 +100,23 @@ export async function updateUserRole(userId: number, role: "user" | "admin") {
   const db = await getDb();
   if (!db) return;
   await db.update(users).set({ role }).where(eq(users.id, userId));
+}
+
+/**
+ * Ensure the login account is linked to its CRM client record. Returns the
+ * linked clientId (existing or newly matched by the account's verified email),
+ * or null when there is nothing to link. Email matching is safe because the
+ * email comes from Google OAuth, which verifies ownership.
+ */
+export async function ensureUserClientLink(user: User): Promise<number | null> {
+  if (user.clientId) return user.clientId;
+  if (!user.email) return null;
+  const client = await findClientByEmailOrPhone(user.email);
+  if (!client) return null;
+  const db = await getDb();
+  if (!db) return null;
+  await db.update(users).set({ clientId: client.id }).where(eq(users.id, user.id));
+  return client.id;
 }
 
 // ─── Clients ──────────────────────────────────────────────────────────────────

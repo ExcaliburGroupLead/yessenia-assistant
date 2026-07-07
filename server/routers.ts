@@ -2,7 +2,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { randomUUID } from "crypto";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, publicProcedure, router } from "./_core/trpc";
 import { notifyOwner } from "./_core/notification";
 import { z } from "zod";
 import {
@@ -85,11 +85,11 @@ const authRouter = router({
 
 // ─── Clients ──────────────────────────────────────────────────────────────────
 const clientsRouter = router({
-  list: protectedProcedure.query(async () => {
+  list: adminProcedure.query(async () => {
     return listClients();
   }),
 
-  get: protectedProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+  get: adminProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
     const client = await getClientById(input.id);
     if (!client) throw new Error("Client not found");
     const notes = await getClientNotes(input.id);
@@ -98,7 +98,7 @@ const clientsRouter = router({
     return { client, notes, thread, appointments: appts };
   }),
 
-  create: protectedProcedure
+  create: adminProcedure
     .input(
       z.object({
         name: z.string().min(1),
@@ -126,7 +126,7 @@ const clientsRouter = router({
       });
     }),
 
-  update: protectedProcedure
+  update: adminProcedure
     .input(
       z.object({
         id: z.number(),
@@ -150,7 +150,7 @@ const clientsRouter = router({
       return { success: true };
     }),
 
-  addNote: protectedProcedure
+  addNote: adminProcedure
     .input(
       z.object({
         clientId: z.number(),
@@ -166,25 +166,25 @@ const clientsRouter = router({
 
 // ─── Messages ─────────────────────────────────────────────────────────────────
 const messagesRouter = router({
-  inbox: protectedProcedure
+  inbox: adminProcedure
     .input(z.object({ status: z.string().optional() }).optional())
     .query(async ({ input }) => {
       return getInboxMessages();
     }),
 
-  thread: protectedProcedure
+  thread: adminProcedure
     .input(z.object({ clientId: z.number() }))
     .query(async ({ input }) => {
       return getClientThread(input.clientId);
     }),
 
-  get: protectedProcedure
+  get: adminProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ input }) => {
       return getMessageById(input.id);
     }),
 
-  updateStatus: protectedProcedure
+  updateStatus: adminProcedure
     .input(
       z.object({
         id: z.number(),
@@ -196,7 +196,7 @@ const messagesRouter = router({
       return { success: true };
     }),
 
-  sendReply: protectedProcedure
+  sendReply: adminProcedure
     .input(
       z.object({
         clientId: z.number(),
@@ -233,7 +233,7 @@ const messagesRouter = router({
       return { success: true };
     }),
 
-  ingest: protectedProcedure
+  ingest: adminProcedure
     .input(
       z.object({
         clientId: z.number(),
@@ -450,7 +450,7 @@ const messagesRouter = router({
 
 // ─── Appointments ─────────────────────────────────────────────────────────────
 const appointmentsRouter = router({
-  list: protectedProcedure
+  list: adminProcedure
     .input(
       z.object({
         from: z.date().optional(),
@@ -462,13 +462,13 @@ const appointmentsRouter = router({
       return listAppointments(input);
     }),
 
-  get: protectedProcedure
+  get: adminProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ input }) => {
       return getAppointmentById(input.id);
     }),
 
-  create: protectedProcedure
+  create: adminProcedure
     .input(
       z.object({
         clientId: z.number(),
@@ -554,7 +554,7 @@ const appointmentsRouter = router({
       return { success: true, insertId: apptId };
     }),
 
-  update: protectedProcedure
+  update: adminProcedure
     .input(
       z.object({
         id: z.number(),
@@ -610,12 +610,12 @@ const appointmentsRouter = router({
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
 const settingsRouter = router({
-  get: protectedProcedure.query(async () => {
+  get: adminProcedure.query(async () => {
     const settings = await getBusinessSettings();
     return settings ?? null;
   }),
 
-  update: protectedProcedure
+  update: adminProcedure
     .input(
       z.object({
         businessName: z.string().optional(),
@@ -649,7 +649,7 @@ const settingsRouter = router({
 
 // ─── Integrations ────────────────────────────────────────────────────────────
 const integrationsRouter = router({
-  status: protectedProcedure.query(async () => {
+  status: adminProcedure.query(async () => {
     const { isTwilioConfigured, getTwilioPhone } = await import("./integrations/twilio");
     const { isGoogleConfigured } = await import("./integrations/gmail");
     const { isResendConfigured, getResendFrom } = await import("./integrations/resend");
@@ -679,14 +679,14 @@ const integrationsRouter = router({
     };
   }),
 
-  testSms: protectedProcedure
+  testSms: adminProcedure
     .input(z.object({ to: z.string(), message: z.string() }))
     .mutation(async ({ input }) => {
       const { sendSms } = await import("./integrations/twilio");
       return sendSms(input.to, input.message);
     }),
 
-  testEmail: protectedProcedure
+  testEmail: adminProcedure
     .input(z.object({ to: z.string(), subject: z.string(), body: z.string() }))
     .mutation(async ({ input }) => {
       const { isResendConfigured, sendResendEmail } = await import("./integrations/resend");
@@ -701,7 +701,7 @@ const integrationsRouter = router({
       return sendEmail({ ...input, refreshToken: settings.googleRefreshToken });
     }),
 
-  disconnectGmail: protectedProcedure.mutation(async () => {
+  disconnectGmail: adminProcedure.mutation(async () => {
     await upsertBusinessSettings({ googleRefreshToken: null });
     return { success: true };
   }),
@@ -709,27 +709,27 @@ const integrationsRouter = router({
 
 // ─── Analytics ────────────────────────────────────────────────────────────────
 const analyticsRouter = router({
-  metrics: protectedProcedure.query(async () => {
+  metrics: adminProcedure.query(async () => {
     return getAnalyticsMetrics();
   }),
 
-  notifications: protectedProcedure.query(async () => {
+  notifications: adminProcedure.query(async () => {
     return listNotifications();
   }),
 
-  auditLog: protectedProcedure.query(async () => {
+  auditLog: adminProcedure.query(async () => {
     return listAuditLog();
   }),
 });
 
 // ─── Seed ─────────────────────────────────────────────────────────────────────
 const seedRouter = router({
-  run: protectedProcedure.mutation(async () => {
+  run: adminProcedure.mutation(async () => {
     await seedDatabase();
     return { success: true };
   }),
   /** Nuke all data and re-seed from scratch */
-  reset: protectedProcedure.mutation(async () => {
+  reset: adminProcedure.mutation(async () => {
     const { resetAndReseed } = await import("./seed");
     await resetAndReseed();
     return { success: true };
@@ -1000,12 +1000,12 @@ const bookingRouter = router({
 // ─── Intake Forms (dashboard — protected) ─────────────────────────────────────
 const intakeRouter = router({
   /** List all form templates */
-  templates: protectedProcedure.query(async () => {
+  templates: adminProcedure.query(async () => {
     return listIntakeTemplates();
   }),
 
   /** Create a new form template */
-  createTemplate: protectedProcedure
+  createTemplate: adminProcedure
     .input(
       z.object({
         name: z.string().min(1),
@@ -1037,7 +1037,7 @@ const intakeRouter = router({
     }),
 
   /** Update a form template */
-  updateTemplate: protectedProcedure
+  updateTemplate: adminProcedure
     .input(
       z.object({
         id: z.number(),
@@ -1064,7 +1064,7 @@ const intakeRouter = router({
     }),
 
   /** Delete a form template */
-  deleteTemplate: protectedProcedure
+  deleteTemplate: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       await deleteIntakeTemplate(input.id);
@@ -1072,14 +1072,14 @@ const intakeRouter = router({
     }),
 
   /** Get submissions for a client */
-  clientSubmissions: protectedProcedure
+  clientSubmissions: adminProcedure
     .input(z.object({ clientId: z.number() }))
     .query(async ({ input }) => {
       return listClientSubmissions(input.clientId);
     }),
 
   /** Generate a token link for a client to fill out forms */
-  generateLink: protectedProcedure
+  generateLink: adminProcedure
     .input(
       z.object({
         clientId: z.number(),
@@ -1170,29 +1170,29 @@ const intakePublicRouter = router({
 
 // ─── Reviews (dashboard) ──────────────────────────────────────────────────────
 const reviewsRouter = router({
-  list: protectedProcedure.query(async () => {
+  list: adminProcedure.query(async () => {
     return listReviews();
   }),
 
-  stats: protectedProcedure.query(async () => {
+  stats: adminProcedure.query(async () => {
     return getReviewStats();
   }),
 
-  respond: protectedProcedure
+  respond: adminProcedure
     .input(z.object({ id: z.number(), response: z.string().min(1) }))
     .mutation(async ({ input }) => {
       await updateReview(input.id, { response: input.response, respondedAt: new Date() });
       return { success: true };
     }),
 
-  updateStatus: protectedProcedure
+  updateStatus: adminProcedure
     .input(z.object({ id: z.number(), status: z.enum(["pending", "published", "hidden"]) }))
     .mutation(async ({ input }) => {
       await updateReview(input.id, { status: input.status });
       return { success: true };
     }),
 
-  generateRequest: protectedProcedure
+  generateRequest: adminProcedure
     .input(z.object({ clientId: z.number(), appointmentId: z.number().optional() }))
     .mutation(async ({ input }) => {
       const token = randomUUID().replace(/-/g, "");
@@ -1201,7 +1201,7 @@ const reviewsRouter = router({
     }),
 
   /** Fetch Google Reviews from Business Profile API */
-  googleReviews: protectedProcedure.query(async () => {
+  googleReviews: adminProcedure.query(async () => {
     const settings = await getBusinessSettings();
     if (!settings?.googleRefreshToken || !settings?.googleBusinessAccountId || !settings?.googleBusinessLocationId) {
       return { success: false, reviews: [], error: "Google Business Profile not configured" };
@@ -1211,7 +1211,7 @@ const reviewsRouter = router({
   }),
 
   /** Reply to a Google Review */
-  replyGoogle: protectedProcedure
+  replyGoogle: adminProcedure
     .input(z.object({ reviewId: z.string(), reply: z.string().min(1) }))
     .mutation(async ({ input }) => {
       const settings = await getBusinessSettings();
@@ -1266,11 +1266,11 @@ const reviewPublicRouter = router({
 
 // ─── Referrals ────────────────────────────────────────────────────────────────
 const referralsRouter = router({
-  list: protectedProcedure.query(async () => {
+  list: adminProcedure.query(async () => {
     return listReferrals();
   }),
 
-  create: protectedProcedure
+  create: adminProcedure
     .input(z.object({
       referrerId: z.number(),
       referredName: z.string().min(1),
@@ -1284,7 +1284,7 @@ const referralsRouter = router({
       return { success: true, code };
     }),
 
-  update: protectedProcedure
+  update: adminProcedure
     .input(z.object({
       id: z.number(),
       status: z.enum(["pending", "booked", "completed", "rewarded"]).optional(),
@@ -1309,19 +1309,19 @@ const referralsRouter = router({
 
 // ─── Expenses ─────────────────────────────────────────────────────────────────
 const expensesRouter = router({
-  list: protectedProcedure
+  list: adminProcedure
     .input(z.object({ from: z.date().optional(), to: z.date().optional(), category: z.string().optional() }).optional())
     .query(async ({ input }) => {
       return listExpenses(input ?? undefined);
     }),
 
-  stats: protectedProcedure
+  stats: adminProcedure
     .input(z.object({ year: z.number().optional() }).optional())
     .query(async ({ input }) => {
       return getExpenseStats(input?.year);
     }),
 
-  create: protectedProcedure
+  create: adminProcedure
     .input(z.object({
       date: z.date(),
       category: z.enum(["supplies", "equipment", "rent", "insurance", "marketing", "software", "education", "travel", "utilities", "other"]),
@@ -1337,7 +1337,7 @@ const expensesRouter = router({
       return { success: true };
     }),
 
-  update: protectedProcedure
+  update: adminProcedure
     .input(z.object({
       id: z.number(),
       date: z.date().optional(),
@@ -1353,7 +1353,7 @@ const expensesRouter = router({
       return { success: true };
     }),
 
-  delete: protectedProcedure
+  delete: adminProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ input }) => {
       await deleteExpense(input.id);
@@ -1361,7 +1361,7 @@ const expensesRouter = router({
     }),
 
   /** Scan a receipt image and extract expense data via AI */
-  scanReceipt: protectedProcedure
+  scanReceipt: adminProcedure
     .input(z.object({
       imageBase64: z.string(), // base64-encoded image data
       mimeType: z.string().default("image/jpeg"),
@@ -1422,7 +1422,7 @@ Always return valid JSON.`,
     }),
 
   /** Log an expense from natural language via AI (chat-based entry) */
-  logFromText: protectedProcedure
+  logFromText: adminProcedure
     .input(z.object({ text: z.string().min(1) }))
     .mutation(async ({ input }) => {
       const { invokeLLM } = await import("./_core/llm");
@@ -1467,13 +1467,13 @@ Always return valid JSON, no markdown.`,
 
 // ─── Invoices ─────────────────────────────────────────────────────────────────
 const invoicesRouter = router({
-  list: protectedProcedure
+  list: adminProcedure
     .input(z.object({ status: z.string().optional(), clientId: z.number().optional() }).optional())
     .query(async ({ input }) => {
       return listInvoices(input ?? undefined);
     }),
 
-  create: protectedProcedure
+  create: adminProcedure
     .input(z.object({
       clientId: z.number(),
       appointmentId: z.number().optional(),
@@ -1491,7 +1491,7 @@ const invoicesRouter = router({
       return { success: true, invoiceNumber };
     }),
 
-  update: protectedProcedure
+  update: adminProcedure
     .input(z.object({
       id: z.number(),
       status: z.enum(["draft", "sent", "paid", "overdue", "cancelled"]).optional(),
@@ -1508,11 +1508,11 @@ const invoicesRouter = router({
 
 // ─── Marketing Campaigns ─────────────────────────────────────────────────────
 const campaignsRouter = router({
-  list: protectedProcedure.query(async () => {
+  list: adminProcedure.query(async () => {
     return listCampaigns();
   }),
 
-  create: protectedProcedure
+  create: adminProcedure
     .input(z.object({
       name: z.string().min(1),
       channel: z.enum(["sms", "email", "both"]).default("both"),
@@ -1537,7 +1537,7 @@ const campaignsRouter = router({
       return { success: true, audienceCount: audience.length };
     }),
 
-  update: protectedProcedure
+  update: adminProcedure
     .input(z.object({
       id: z.number(),
       status: z.enum(["draft", "scheduled", "sending", "sent", "cancelled"]).optional(),
