@@ -68,4 +68,18 @@ describe("admin gate on dashboard routers", () => {
     // booking.info returns null without a DB, but must not require auth.
     await expect(anon.booking.info()).resolves.toBeNull();
   });
+
+  it("lets customers use the account API (their own data only)", async () => {
+    const me = await customer.account.me();
+    expect(me.user.role).toBe("user");
+    expect(me.client).toBeNull(); // no DB in tests → no linked client
+    await expect(customer.account.appointments()).resolves.toEqual({
+      upcoming: [],
+      past: [],
+    });
+  });
+
+  it("blocks anonymous callers from the account API", async () => {
+    await expect(anon.account.me()).rejects.toThrow();
+  });
 });

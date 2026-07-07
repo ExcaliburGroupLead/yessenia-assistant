@@ -73,7 +73,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
   }, [sidebarWidth]);
 
+  // Customers never see the admin shell — the API already rejects them
+  // (adminProcedure), this just routes them to their own page.
+  useEffect(() => {
+    if (!loading && user && user.role !== "admin") {
+      window.location.replace("/account");
+    }
+  }, [loading, user]);
+
   if (loading) return <DashboardLayoutSkeleton />;
+
+  if (user && user.role !== "admin") return <DashboardLayoutSkeleton />;
 
   if (!user) {
     return (

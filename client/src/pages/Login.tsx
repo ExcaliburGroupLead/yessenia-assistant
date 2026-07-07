@@ -20,10 +20,10 @@ export default function Login() {
   const [, setLocation] = useLocation();
   const { user, loading } = useAuth();
 
-  // If already logged in, redirect to dashboard
+  // If already logged in, land by role: admin → dashboard, customer → account
   useEffect(() => {
     if (!loading && user) {
-      setLocation("/inbox");
+      setLocation(user.role === "admin" ? "/inbox" : "/account");
     }
   }, [loading, user, setLocation]);
 

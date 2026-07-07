@@ -2,7 +2,8 @@ import { COOKIE_NAME } from "@shared/const";
 import { randomUUID } from "crypto";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { adminProcedure, publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import type { Appointment } from "../drizzle/schema";
 import { notifyOwner } from "./_core/notification";
 import { z } from "zod";
 import {
@@ -31,6 +32,7 @@ import {
   createNotification,
   createAuditLog,
   listAuditLog,
+  ensureUserClientLink,
   getAnalyticsMetrics,
   findClientByEmailOrPhone,
   listIntakeTemplates,
@@ -1552,10 +1554,78 @@ const campaignsRouter = router({
     }),
 });
 
+// ─── Account (customer self-service — any authenticated user) ────────────────
+
+/** Fields a customer may see about their own appointment (no internal notes). */
+const toCustomerAppointment = (a: Appointment) => ({
+  id: a.id,
+  serviceType: a.serviceType,
+  durationMinutes: a.durationMinutes,
+  price: a.price,
+  startTime: a.startTime,
+  endTime: a.endTime,
+  status: a.status,
+  depositStatus: a.depositStatus,
+  depositAmountCents: a.depositAmountCents,
+});
+
+async function resolveOwnClientId(user: Parameters<typeof ensureUserClientLink>[0]): Promise<number | null> {
+  try {
+    return await ensureUserClientLink(user);
+  } catch (err) {
+    console.error("[account] user↔client link failed:", err);
+    return null;
+  }
+}
+
+const accountRouter = router({
+  /** The signed-in user plus their linked CRM client record (linked lazily by email). */
+  me: protectedProcedure.query(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    const client = clientId ? await getClientById(clientId) : undefined;
+    return {
+      user: {
+        id: ctx.user.id,
+        name: ctx.user.name,
+        email: ctx.user.email,
+        role: ctx.user.role,
+      },
+      client: client
+        ? {
+            id: client.id,
+            name: client.name,
+            phone: client.phone,
+            email: client.email,
+            smsConsent: client.smsConsent,
+          }
+        : null,
+    };
+  }),
+
+  /** The customer's own appointments: upcoming (soonest first) and recent past. */
+  appointments: protectedProcedure.query(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) return { upcoming: [], past: [] };
+    const appts = await listAppointments({ clientId });
+    const now = new Date();
+    const isUpcoming = (a: Appointment) =>
+      a.startTime >= now && a.status !== "cancelled" && a.status !== "no_show";
+    return {
+      upcoming: appts.filter(isUpcoming).map(toCustomerAppointment),
+      past: appts
+        .filter((a) => !isUpcoming(a))
+        .reverse()
+        .slice(0, 20)
+        .map(toCustomerAppointment),
+    };
+  }),
+});
+
 // ─── App Router ───────────────────────────────────────────────────────────────
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
+  account: accountRouter,
   clients: clientsRouter,
   messages: messagesRouter,
   appointments: appointmentsRouter,

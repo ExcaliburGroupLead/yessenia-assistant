@@ -13,6 +13,7 @@ import Analytics from "./pages/Analytics";
 import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
 import Login from "./pages/Login";
+import Account from "./pages/Account";
 import BookingPage from "./pages/BookingPage";
 import IntakePage from "./pages/IntakePage";
 import ReviewPage from "./pages/ReviewPage";
@@ -31,6 +32,9 @@ function Router() {
       <Route path="/book" component={BookingPage} />
       <Route path="/intake/:token" component={IntakePage} />
       <Route path="/review/:token" component={ReviewPage} />
+
+      {/* Customer routes — any signed-in user */}
+      <Route path="/account" component={Account} />
 
       {/* Dashboard routes — auth handled inside DashboardLayout */}
       <Route path="/inbox" component={Inbox} />
