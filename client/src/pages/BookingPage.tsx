@@ -22,8 +22,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  DollarSign,
   Leaf,
   Mail,
+  MapPin,
   Phone,
   Sparkles,
   User,
@@ -67,6 +69,18 @@ const itemFade = {
   animate: { opacity: 1, y: 0 },
   transition: { duration: 0.35, ease: EASE },
 };
+
+// ─── Service Icons ──────────────────────────────────────────────────────────
+function getServiceIcon(name: string) {
+  const n = name.toLowerCase();
+  if (n.includes("deep tissue")) return "💪";
+  if (n.includes("hot stone")) return "🪨";
+  if (n.includes("prenatal")) return "🤱";
+  if (n.includes("sports")) return "🏃";
+  if (n.includes("aromatherapy")) return "🌿";
+  if (n.includes("swedish")) return "🧘";
+  return "✨";
+}
 
 // ─── Calendar Helpers ───────────────────────────────────────────────────────
 function getDaysInMonth(year: number, month: number) {
@@ -235,8 +249,8 @@ export default function BookingPage() {
     return (
       <BookingShell>
         <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
-          <Leaf className="h-12 w-12 text-white/25" />
-          <p className="text-white/55">Online booking is not available at this time.</p>
+          <Leaf className="h-12 w-12 text-muted-foreground/40" />
+          <p className="text-muted-foreground">Online booking is not available at this time.</p>
         </div>
       </BookingShell>
     );
@@ -266,11 +280,10 @@ export default function BookingPage() {
         {step === "service" && (
           <motion.div key="service" {...fadeSlide}>
             <div className="text-center mb-8">
-              <p className="eyebrow mb-3">Book a Session</p>
-              <h2 className="text-2xl sm:text-3xl font-medium text-white">
-                Choose your service
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
+                Choose Your Service
               </h2>
-              <p className="text-white/55 mt-2 text-sm">
+              <p className="text-muted-foreground mt-2 text-sm">
                 Select the massage that's right for you
               </p>
             </div>
@@ -290,28 +303,32 @@ export default function BookingPage() {
                       setTimeout(() => setStep("datetime"), 300);
                     }}
                     className={cn(
-                      "w-full text-left p-5 rounded-2xl border transition-all duration-200 backdrop-blur-xl",
+                      "w-full text-left p-4 rounded-xl border-2 transition-all duration-200",
+                      "hover:border-primary/40 hover:shadow-md hover:shadow-primary/5",
                       "active:scale-[0.98]",
                       selectedService?.name === service.name
-                        ? "border-white bg-white/10"
-                        : "border-white/12 bg-[rgb(28_26_23/0.66)] hover:border-white/30"
+                        ? "border-primary bg-primary/5 shadow-md shadow-primary/10"
+                        : "border-border bg-card"
                     )}
                   >
-                    <p className="microlabel mb-2.5 flex items-center gap-1.5">
-                      <Clock className="h-3 w-3" />
-                      {service.durationMinutes} minutes
-                    </p>
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-[15px] font-medium text-white leading-snug">
-                        {service.name}
-                      </h3>
-                      <span className="text-[15px] font-medium text-white whitespace-nowrap">
-                        ${service.price}
-                      </span>
+                    <div className="flex items-start gap-3">
+                      <span className="text-2xl mt-0.5">{getServiceIcon(service.name)}</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-medium text-sm leading-tight">{service.name}</h3>
+                          <span className="font-semibold text-primary text-sm whitespace-nowrap">
+                            ${service.price}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">
+                          {service.description}
+                        </p>
+                        <div className="flex items-center gap-1 mt-2 text-xs text-muted-foreground">
+                          <Clock className="h-3 w-3" />
+                          <span>{service.durationMinutes} min</span>
+                        </div>
+                      </div>
                     </div>
-                    <p className="text-[13px] text-white/55 mt-1.5 leading-relaxed line-clamp-2">
-                      {service.description}
-                    </p>
                   </button>
                 </motion.div>
               ))}
@@ -323,17 +340,16 @@ export default function BookingPage() {
         {step === "datetime" && (
           <motion.div key="datetime" {...fadeSlide}>
             <div className="text-center mb-6">
-              <p className="eyebrow mb-3">Book a Session</p>
-              <h2 className="text-2xl sm:text-3xl font-medium text-white">
-                Pick a date &amp; time
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
+                Pick a Date & Time
               </h2>
-              <p className="text-white/55 mt-2 text-sm">
+              <p className="text-muted-foreground mt-2 text-sm">
                 {selectedService?.name} · {selectedService?.durationMinutes} min · ${selectedService?.price}
               </p>
             </div>
 
             {/* Calendar */}
-            <div className="bg-[rgb(28_26_23/0.66)] backdrop-blur-xl rounded-2xl border border-white/12 p-4 sm:p-5 mb-5">
+            <div className="bg-card rounded-xl border p-4 sm:p-5 mb-5">
               <div className="flex items-center justify-between mb-4">
                 <button
                   onClick={() => {
@@ -342,11 +358,11 @@ export default function BookingPage() {
                       : { year: calMonth.year, month: calMonth.month - 1 };
                     setCalMonth(prev);
                   }}
-                  className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-white/10 text-white/70 hover:text-white transition-colors"
+                  className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-secondary transition-colors"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <h3 className="font-medium text-sm text-white">
+                <h3 className="font-medium text-sm serif-heading">
                   {MONTH_NAMES[calMonth.month]} {calMonth.year}
                 </h3>
                 <button
@@ -356,7 +372,7 @@ export default function BookingPage() {
                       : { year: calMonth.year, month: calMonth.month + 1 };
                     setCalMonth(next);
                   }}
-                  className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-white/10 text-white/70 hover:text-white transition-colors"
+                  className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-secondary transition-colors"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -394,12 +410,12 @@ export default function BookingPage() {
                         setSelectedSlot(null);
                       }}
                       className={cn(
-                        "h-9 sm:h-10 rounded-full text-sm transition-all duration-150",
+                        "h-9 sm:h-10 rounded-lg text-sm font-medium transition-all duration-150",
                         enabled
-                          ? "text-white/85 hover:bg-white/10 active:scale-95"
-                          : "text-white/20 cursor-not-allowed",
-                        isSelected && "bg-white text-black hover:bg-white/90",
-                        !isSelected && isToday && "ring-1 ring-white/40 text-white font-medium"
+                          ? "hover:bg-primary/10 active:scale-95"
+                          : "text-muted-foreground/30 cursor-not-allowed",
+                        isSelected && "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm",
+                        !isSelected && isToday && "ring-1 ring-primary/40 text-primary font-semibold"
                       )}
                     >
                       {day}
@@ -412,7 +428,7 @@ export default function BookingPage() {
             {/* Time Slots */}
             {selectedDate && (
               <motion.div {...fadeSlide}>
-                <h4 className="text-sm mb-3 text-white/55 flex items-center gap-2">
+                <h4 className="font-medium text-sm mb-3 text-muted-foreground flex items-center gap-2">
                   <Clock className="h-3.5 w-3.5" />
                   Available times for{" "}
                   {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
@@ -429,20 +445,20 @@ export default function BookingPage() {
                     ))}
                   </div>
                 ) : !availability?.slots.length ? (
-                  <div className="text-center py-8 px-4 bg-white/[0.04] border border-white/10 rounded-2xl">
-                    <p className="text-sm text-white/55">
+                  <div className="text-center py-8 px-4 bg-muted/30 rounded-xl">
+                    <p className="text-sm text-muted-foreground">
                       No open times on this date.
                     </p>
                     {!waitlistJoined ? (
                       <button
                         type="button"
                         onClick={() => setShowWaitlist(true)}
-                        className="mt-2 text-sm font-medium text-white hover:underline underline-offset-4"
+                        className="mt-2 text-sm font-medium text-primary hover:underline underline-offset-2"
                       >
                         Join the waitlist — we'll text you if a spot opens →
                       </button>
                     ) : (
-                      <p className="mt-2 text-sm text-white font-medium">
+                      <p className="mt-2 text-sm text-primary font-medium">
                         ✓ You're on the waitlist for this date. We'll be in touch!
                       </p>
                     )}
@@ -454,10 +470,11 @@ export default function BookingPage() {
                         key={slot.time}
                         onClick={() => setSelectedSlot(slot)}
                         className={cn(
-                          "h-10 rounded-full text-[13px] border transition-all duration-150 active:scale-95",
+                          "h-10 rounded-lg text-sm font-medium border transition-all duration-150",
+                          "hover:border-primary/40 active:scale-95",
                           selectedSlot?.time === slot.time
-                            ? "bg-white text-black border-white"
-                            : "border-white/[0.18] bg-[rgb(28_26_23/0.66)] text-white/80 hover:border-white/35 hover:text-white"
+                            ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                            : "border-border hover:bg-primary/5"
                         )}
                       >
                         {slot.display}
@@ -474,11 +491,10 @@ export default function BookingPage() {
         {step === "contact" && (
           <motion.div key="contact" {...fadeSlide}>
             <div className="text-center mb-6">
-              <p className="eyebrow mb-3">Book a Session</p>
-              <h2 className="text-2xl sm:text-3xl font-medium text-white">
-                Your information
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
+                Your Information
               </h2>
-              <p className="text-white/55 mt-2 text-sm">
+              <p className="text-muted-foreground mt-2 text-sm">
                 We'll send your confirmation here
               </p>
             </div>
@@ -547,40 +563,39 @@ export default function BookingPage() {
         {step === "confirm" && selectedService && selectedSlot && (
           <motion.div key="confirm" {...fadeSlide}>
             <div className="text-center mb-6">
-              <p className="eyebrow mb-3">Almost there</p>
-              <h2 className="text-2xl sm:text-3xl font-medium text-white">
-                Confirm your booking
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
+                Confirm Your Booking
               </h2>
-              <p className="text-white/55 mt-2 text-sm">
+              <p className="text-muted-foreground mt-2 text-sm">
                 Please review your appointment details
               </p>
             </div>
 
             <div className="max-w-md mx-auto">
-              <div className="bg-[rgb(28_26_23/0.66)] backdrop-blur-xl rounded-2xl border border-white/12 p-5 space-y-4">
+              <div className="bg-card rounded-xl border p-5 space-y-4">
                 {/* Service */}
                 <div className="flex items-start gap-3">
-                  <div className="h-10 w-10 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center shrink-0">
-                    <Sparkles className="h-4 w-4 text-white/70" />
+                  <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 text-lg">
+                    {getServiceIcon(selectedService.name)}
                   </div>
                   <div>
-                    <p className="font-medium text-sm text-white">{selectedService.name}</p>
-                    <p className="text-xs text-white/45 mt-0.5">
+                    <p className="font-medium text-sm">{selectedService.name}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {selectedService.durationMinutes} minutes
                     </p>
                   </div>
-                  <span className="ml-auto font-medium text-white">${selectedService.price}</span>
+                  <span className="ml-auto font-semibold text-primary">${selectedService.price}</span>
                 </div>
 
-                <div className="h-px bg-white/[0.08]" />
+                <div className="h-px bg-border" />
 
                 {/* Date & Time */}
                 <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center shrink-0">
-                    <Calendar className="h-4 w-4 text-white/70" />
+                  <div className="h-10 w-10 rounded-lg bg-accent/20 flex items-center justify-center shrink-0">
+                    <Calendar className="h-4 w-4 text-accent-foreground" />
                   </div>
                   <div>
-                    <p className="font-medium text-sm text-white">
+                    <p className="font-medium text-sm">
                       {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
                         weekday: "long",
                         month: "long",
@@ -588,20 +603,20 @@ export default function BookingPage() {
                         year: "numeric",
                       })}
                     </p>
-                    <p className="text-xs text-white/45 mt-0.5">{selectedSlot.display}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{selectedSlot.display}</p>
                   </div>
                 </div>
 
-                <div className="h-px bg-white/[0.08]" />
+                <div className="h-px bg-border" />
 
                 {/* Contact */}
                 <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center shrink-0">
-                    <User className="h-4 w-4 text-white/70" />
+                  <div className="h-10 w-10 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+                    <User className="h-4 w-4 text-secondary-foreground" />
                   </div>
                   <div>
-                    <p className="font-medium text-sm text-white">{contactInfo.name}</p>
-                    <p className="text-xs text-white/45 mt-0.5">
+                    <p className="font-medium text-sm">{contactInfo.name}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {contactInfo.phone} · {contactInfo.email}
                     </p>
                   </div>
@@ -609,9 +624,9 @@ export default function BookingPage() {
 
                 {contactInfo.notes && (
                   <>
-                    <div className="h-px bg-white/[0.08]" />
-                    <div className="text-xs text-white/45">
-                      <span className="font-medium text-white">Notes:</span> {contactInfo.notes}
+                    <div className="h-px bg-border" />
+                    <div className="text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">Notes:</span> {contactInfo.notes}
                     </div>
                   </>
                 )}
@@ -623,9 +638,9 @@ export default function BookingPage() {
                   type="checkbox"
                   checked={smsConsent}
                   onChange={(e) => setSmsConsent(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-white"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
                 />
-                <span className="text-xs text-white/55 leading-relaxed">
+                <span className="text-xs text-muted-foreground leading-relaxed">
                   I agree to receive appointment texts (confirmations &amp; reminders) from{" "}
                   {info.businessName}. Msg &amp; data rates may apply. Reply STOP to opt out.
                 </span>
@@ -633,7 +648,7 @@ export default function BookingPage() {
 
               {/* Deposit + refund policy (only when deposits are enabled) */}
               {info.depositEnabled && info.depositAmountCents != null && (
-                <p className="text-xs text-white/45 text-center mt-3 px-4 leading-relaxed">
+                <p className="text-xs text-muted-foreground text-center mt-3 px-4 leading-relaxed">
                   A ${(info.depositAmountCents / 100).toFixed(2)} deposit is required to confirm your
                   booking — you'll be taken to a secure checkout next. It's refundable if you cancel at
                   least 48 hours before your appointment.
@@ -642,7 +657,7 @@ export default function BookingPage() {
 
               {/* Cancellation Policy */}
               {info.cancellationPolicy && (
-                <p className="text-xs text-white/45 text-center mt-4 px-4 leading-relaxed">
+                <p className="text-xs text-muted-foreground text-center mt-4 px-4 leading-relaxed">
                   {info.cancellationPolicy}
                 </p>
               )}
@@ -656,26 +671,26 @@ export default function BookingPage() {
             key="success"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.5, ease: EASE }}
           >
             <div className="text-center py-8">
               <motion.div
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
-                className="mx-auto h-16 w-16 rounded-full bg-white/10 border border-white/15 flex items-center justify-center mb-6"
+                className="mx-auto h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-6"
               >
-                <Check className="h-8 w-8 text-white" />
+                <Check className="h-8 w-8 text-primary" />
               </motion.div>
-              <h2 className="text-2xl sm:text-3xl font-medium text-white mb-3">
-                You're all set.
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading mb-3">
+                You're All Set!
               </h2>
-              <p className="text-white/55 text-sm max-w-sm mx-auto mb-2">
+              <p className="text-muted-foreground text-sm max-w-sm mx-auto mb-2">
                 Your {selectedService?.name} has been booked
                 {selectedSlot && (
                   <>
                     {" "}for{" "}
-                    <span className="font-medium text-white">
+                    <span className="font-medium text-foreground">
                       {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
                         weekday: "long",
                         month: "long",
@@ -683,12 +698,12 @@ export default function BookingPage() {
                       })}
                     </span>{" "}
                     at{" "}
-                    <span className="font-medium text-white">{selectedSlot.display}</span>
+                    <span className="font-medium text-foreground">{selectedSlot.display}</span>
                   </>
                 )}
                 .
               </p>
-              <p className="text-xs text-white/45 mb-8">
+              <p className="text-xs text-muted-foreground mb-8">
                 A confirmation has been sent to {contactInfo.email}
               </p>
               <Button
@@ -712,7 +727,7 @@ export default function BookingPage() {
 
       {/* ─── Navigation Bar ─────────────────────────────────────────────── */}
       {step !== "success" && (
-        <div className="flex items-center justify-between mt-8 pt-6 border-t border-white/[0.08]">
+        <div className="flex items-center justify-between mt-8 pt-6 border-t">
           {stepIndex > 0 ? (
             <Button variant="ghost" onClick={goBack} size="sm" className="gap-1.5">
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -813,9 +828,9 @@ export default function BookingPage() {
                 type="checkbox"
                 checked={smsConsent}
                 onChange={(e) => setSmsConsent(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-white"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
               />
-              <span className="text-xs text-white/55 leading-relaxed">
+              <span className="text-xs text-muted-foreground leading-relaxed">
                 Text me if a spot opens. Msg &amp; data rates may apply; reply STOP to opt out.
               </span>
             </label>
@@ -836,16 +851,24 @@ export default function BookingPage() {
 // ─── Shell Layout ───────────────────────────────────────────────────────────
 function BookingShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen bg-background">
+      {/* Decorative top bar */}
+      <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" />
+
       {/* Header */}
-      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
-            Yessie's Bodywork
+      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <a href="/" className="flex items-center gap-2.5 group">
+            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center transition-colors group-hover:bg-primary/20">
+              <Leaf className="h-4 w-4 text-primary" />
+            </div>
+            <span className="font-semibold text-sm serif-heading">
+              Yessenia's Massage Therapy
+            </span>
           </a>
           <a
             href="/"
-            className="text-sm text-white/85 hover:text-white transition-colors"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             ← Back to site
           </a>
@@ -853,17 +876,26 @@ function BookingShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Content */}
-      <div className="max-w-2xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 flex-1">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {children}
       </div>
 
       {/* Footer */}
-      <footer className="border-t border-white/[0.08] mt-auto">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/40">
-          <p>© {new Date().getFullYear()} Yessie's Bodywork</p>
-          <p>Secure booking</p>
+      <footer className="border-t mt-auto">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
+          <p>© {new Date().getFullYear()} Yessenia's Massage Therapy</p>
+          <p className="flex items-center gap-1.5">
+            <Sparkles className="h-3 w-3" />
+            Powered by Yessenia AI
+          </p>
         </div>
       </footer>
+
+      <style>{`
+        .serif-heading {
+          font-family: 'Cormorant Garamond', Georgia, serif;
+        }
+      `}</style>
     </div>
   );
 }

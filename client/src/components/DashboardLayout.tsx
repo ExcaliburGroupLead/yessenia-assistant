@@ -92,12 +92,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (!user) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <div className="flex items-center justify-center min-h-screen bg-background">
         <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
-          <div className="flex flex-col items-center gap-4 text-center">
-            <p className="eyebrow">Yessie's Bodywork</p>
-            <h1 className="text-3xl font-medium text-white">Yessenia AI Assistant</h1>
-            <p className="text-sm text-white/55 max-w-sm">
+          <div className="flex flex-col items-center gap-4">
+            <div className="h-16 w-16 rounded-2xl bg-primary/10 flex items-center justify-center">
+              <Sparkles className="h-8 w-8 text-primary" />
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-center"
+              style={{ fontFamily: "'Cormorant Garamond', serif" }}
+            >
+              Yessenia AI Assistant
+            </h1>
+            <p className="text-sm text-muted-foreground text-center max-w-sm">
               Your intelligent executive assistant for managing client relationships, appointments, and communications.
             </p>
           </div>
@@ -190,7 +197,10 @@ function DashboardLayoutContent({
                   <div className="h-7 w-7 rounded-lg bg-sidebar-primary/20 flex items-center justify-center shrink-0">
                     <Sparkles className="h-3.5 w-3.5 text-sidebar-primary" />
                   </div>
-                  <span className="font-medium text-sidebar-foreground truncate text-[15px] tracking-[0.01em]">
+                  <span
+                    className="font-semibold text-sidebar-foreground truncate text-sm"
+                    style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1rem" }}
+                  >
                     Yessenia AI
                   </span>
                 </div>

@@ -93,7 +93,7 @@ export default function Reviews() {
               <StatCard
                 label="5-Star Reviews"
                 value={`${stats.distribution[5]}`}
-                icon={<TrendingUp className="h-4 w-4 text-emerald-300" />}
+                icon={<TrendingUp className="h-4 w-4 text-emerald-600" />}
               />
               <StatCard
                 label="Response Rate"
@@ -102,7 +102,7 @@ export default function Reviews() {
                     ? `${Math.round((reviewList.filter((r) => r.response).length / Math.max(reviewList.length, 1)) * 100)}%`
                     : "—"
                 }
-                icon={<Send className="h-4 w-4 text-blue-300" />}
+                icon={<Send className="h-4 w-4 text-blue-600" />}
               />
             </div>
           )}

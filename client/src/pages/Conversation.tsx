@@ -110,7 +110,7 @@ export default function Conversation() {
                 <div className="flex items-center gap-2">
                   <h2 className="font-semibold text-sm truncate">{client?.name}</h2>
                   {client?.status === "vip" && (
-                    <Badge className="text-xs px-1.5 py-0 h-4 bg-amber-500/15 text-amber-300 border-amber-500/25">VIP</Badge>
+                    <Badge className="text-xs px-1.5 py-0 h-4 bg-amber-100 text-amber-700 border-amber-200">VIP</Badge>
                   )}
                   {client?.isFlagged && (
                     <Badge variant="destructive" className="text-xs px-1.5 py-0 h-4">Flagged</Badge>
@@ -158,7 +158,7 @@ export default function Conversation() {
                         {/* Sender label */}
                         <div className={`flex items-center gap-1.5 text-xs text-muted-foreground ${isOutbound ? "flex-row-reverse" : ""}`}>
                           {isAI ? (
-                            <><Bot className="h-3 w-3 text-emerald-300" /><span className="text-emerald-300">AI</span></>
+                            <><Bot className="h-3 w-3 text-emerald-600" /><span className="text-emerald-600">AI</span></>
                           ) : isOutbound ? (
                             <><User className="h-3 w-3" /><span>You</span></>
                           ) : (
@@ -191,9 +191,9 @@ export default function Conversation() {
 
                         {/* Pending review panel */}
                         {!isOutbound && msg.status === "pending_review" && msg.draftReplyToClient && (
-                          <Card className="mt-2 border-amber-500/25 bg-amber-500/15/50 w-full max-w-sm">
+                          <Card className="mt-2 border-amber-200 bg-amber-50/50 w-full max-w-sm">
                             <CardHeader className="pb-2 pt-3 px-3">
-                              <CardTitle className="text-xs flex items-center gap-1.5 text-amber-300">
+                              <CardTitle className="text-xs flex items-center gap-1.5 text-amber-700">
                                 <AlertTriangle className="h-3.5 w-3.5" />
                                 AI Draft — Review Required
                               </CardTitle>
@@ -206,7 +206,7 @@ export default function Conversation() {
                                   className="text-xs min-h-[80px] resize-none"
                                 />
                               ) : (
-                                <p className="text-xs text-amber-200 bg-amber-500/15 rounded-lg p-2 border border-amber-500/25">
+                                <p className="text-xs text-amber-900 bg-amber-50 rounded-lg p-2 border border-amber-200">
                                   {msg.draftReplyToClient}
                                 </p>
                               )}
@@ -328,7 +328,7 @@ export default function Conversation() {
                 AI Insights
               </h3>
               {pendingMessages.map((msg) => (
-                <Card key={msg.id} className="mb-3 border-amber-500/25">
+                <Card key={msg.id} className="mb-3 border-amber-200">
                   <CardContent className="p-3 space-y-2">
                     <div className="flex items-center gap-1.5">
                       <Bot className="h-3.5 w-3.5 text-primary" />

@@ -9,8 +9,8 @@ import { toast } from "sonner";
 
 const STATUS_STYLES: Record<string, string> = {
   waiting: "bg-primary/10 text-primary",
-  notified: "bg-amber-500/15 text-amber-300",
-  booked: "bg-emerald-500/15 text-emerald-300",
+  notified: "bg-amber-50 text-amber-700",
+  booked: "bg-emerald-50 text-emerald-700",
   cancelled: "bg-muted text-muted-foreground",
   expired: "bg-muted text-muted-foreground",
 };

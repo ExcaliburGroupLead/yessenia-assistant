@@ -14,11 +14,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 const STATUS_CONFIG: Record<string, { label: string; icon: typeof Clock; className: string }> = {
-  draft: { label: "Draft", icon: FileText, className: "bg-white/10 text-white/60" },
-  sent: { label: "Sent", icon: Send, className: "bg-blue-500/15 text-blue-300" },
-  paid: { label: "Paid", icon: CheckCircle2, className: "bg-emerald-500/15 text-emerald-300" },
-  overdue: { label: "Overdue", icon: Clock, className: "bg-red-500/15 text-red-300" },
-  cancelled: { label: "Cancelled", icon: XCircle, className: "bg-white/10 text-white/45" },
+  draft: { label: "Draft", icon: FileText, className: "bg-slate-50 text-slate-600" },
+  sent: { label: "Sent", icon: Send, className: "bg-blue-50 text-blue-600" },
+  paid: { label: "Paid", icon: CheckCircle2, className: "bg-emerald-50 text-emerald-600" },
+  overdue: { label: "Overdue", icon: Clock, className: "bg-red-50 text-red-600" },
+  cancelled: { label: "Cancelled", icon: XCircle, className: "bg-gray-50 text-gray-500" },
 };
 
 export default function Invoices() {
@@ -87,8 +87,8 @@ export default function Invoices() {
           {stats && stats.count > 0 && (
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-muted/50 rounded-lg p-3"><p className="text-xs text-muted-foreground">Total Billed</p><p className="font-semibold">${Math.round(stats.total).toLocaleString()}</p></div>
-              <div className="bg-muted/50 rounded-lg p-3"><p className="text-xs text-muted-foreground">Collected</p><p className="font-semibold text-emerald-300">${Math.round(stats.paid).toLocaleString()}</p></div>
-              <div className="bg-muted/50 rounded-lg p-3"><p className="text-xs text-muted-foreground">Outstanding</p><p className="font-semibold text-amber-300">${Math.round(stats.outstanding).toLocaleString()}</p></div>
+              <div className="bg-muted/50 rounded-lg p-3"><p className="text-xs text-muted-foreground">Collected</p><p className="font-semibold text-emerald-600">${Math.round(stats.paid).toLocaleString()}</p></div>
+              <div className="bg-muted/50 rounded-lg p-3"><p className="text-xs text-muted-foreground">Outstanding</p><p className="font-semibold text-amber-600">${Math.round(stats.outstanding).toLocaleString()}</p></div>
             </div>
           )}
 

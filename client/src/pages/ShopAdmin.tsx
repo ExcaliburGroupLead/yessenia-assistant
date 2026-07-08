@@ -29,8 +29,6 @@ type ProductForm = {
   description: string;
   priceDollars: string;
   imageUrl: string;
-  category: string;
-  badge: string;
   isActive: boolean;
 };
 
@@ -40,8 +38,6 @@ const EMPTY_FORM: ProductForm = {
   description: "",
   priceDollars: "",
   imageUrl: "",
-  category: "",
-  badge: "",
   isActive: true,
 };
 
@@ -49,8 +45,8 @@ const ORDER_STATUSES = ["paid", "fulfilled", "refunded", "cancelled"] as const;
 
 const ORDER_STATUS_STYLES: Record<string, string> = {
   paid: "bg-primary/10 text-primary",
-  fulfilled: "bg-emerald-500/15 text-emerald-300",
-  refunded: "bg-amber-500/15 text-amber-300",
+  fulfilled: "bg-emerald-50 text-emerald-700",
+  refunded: "bg-amber-50 text-amber-700",
   cancelled: "bg-muted text-muted-foreground",
 };
 
@@ -92,8 +88,6 @@ export default function ShopAdmin() {
       description: p.description ?? "",
       priceDollars: (p.priceCents / 100).toFixed(2),
       imageUrl: p.imageUrl ?? "",
-      category: p.category ?? "",
-      badge: p.badge ?? "",
       isActive: p.isActive,
     });
     setDialogOpen(true);
@@ -113,19 +107,13 @@ export default function ShopAdmin() {
       isActive: form.isActive,
     };
     if (form.id == null) {
-      createMutation.mutate({
-        ...common,
-        category: form.category.trim() || undefined,
-        badge: form.badge.trim() || undefined,
-      });
+      createMutation.mutate(common);
     } else {
       updateMutation.mutate({
         id: form.id,
         ...common,
         description: form.description.trim() || null,
         imageUrl: form.imageUrl.trim() || null,
-        category: form.category.trim() || null,
-        badge: form.badge.trim() || null,
       });
     }
   };
@@ -335,34 +323,6 @@ export default function ShopAdmin() {
                 <Label htmlFor="p-active" className="text-sm">
                   Visible in shop
                 </Label>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label htmlFor="p-category">Category (optional)</Label>
-                <Input
-                  id="p-category"
-                  className="mt-1.5"
-                  placeholder="Topicals, Tools, Bundles…"
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Shown as filter pills on the shop page.
-                </p>
-              </div>
-              <div>
-                <Label htmlFor="p-badge">Badge (optional)</Label>
-                <Input
-                  id="p-badge"
-                  className="mt-1.5"
-                  placeholder="Studio favorite, Save $16…"
-                  value={form.badge}
-                  onChange={(e) => setForm({ ...form, badge: e.target.value })}
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Small label on the product photo.
-                </p>
               </div>
             </div>
             <div>

@@ -14,8 +14,10 @@ import {
   ClipboardCheck,
   FileText,
   Heart,
+  Leaf,
   Phone,
   Shield,
+  Sparkles,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useParams } from "wouter";
@@ -97,7 +99,7 @@ export default function IntakePage() {
           <div className="h-14 w-14 rounded-full bg-destructive/10 flex items-center justify-center">
             <AlertCircle className="h-7 w-7 text-destructive" />
           </div>
-          <h2 className="text-xl font-medium text-white">Link unavailable</h2>
+          <h2 className="text-xl font-semibold serif-heading">Link Unavailable</h2>
           <p className="text-sm text-muted-foreground max-w-sm">
             {error?.message || "This intake form link is invalid or has expired. Please contact us for a new link."}
           </p>
@@ -121,11 +123,11 @@ export default function IntakePage() {
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
               transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
-              className="mx-auto h-16 w-16 rounded-full bg-white/10 border border-white/15 flex items-center justify-center mb-6"
+              className="mx-auto h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-6"
             >
-              <Check className="h-8 w-8 text-white" />
+              <Check className="h-8 w-8 text-primary" />
             </motion.div>
-            <h2 className="text-2xl font-medium text-white mb-3">All forms completed.</h2>
+            <h2 className="text-2xl font-semibold serif-heading mb-3">All Forms Completed!</h2>
             <p className="text-muted-foreground text-sm max-w-sm mx-auto">
               Thank you, {data.clientName}. We have everything we need for your upcoming appointment. See you soon!
             </p>
@@ -141,7 +143,7 @@ export default function IntakePage() {
             exit={{ opacity: 0, y: -8 }}
           >
             <div className="text-center mb-8">
-              <h2 className="text-2xl sm:text-3xl font-medium text-white mb-2">
+              <h2 className="text-2xl sm:text-3xl font-semibold serif-heading mb-2">
                 Welcome, {data.clientName}
               </h2>
               <p className="text-muted-foreground text-sm">
@@ -163,17 +165,17 @@ export default function IntakePage() {
                       setResponses({});
                     }}
                     className={cn(
-                      "w-full text-left p-4 rounded-2xl border transition-all duration-200 backdrop-blur-xl",
+                      "w-full text-left p-4 rounded-xl border transition-all duration-200",
                       "flex items-center gap-4",
                       done
-                        ? "border-white/20 bg-white/5 cursor-default"
-                        : "border-white/12 bg-card hover:border-white/30 active:scale-[0.99]"
+                        ? "border-primary/20 bg-primary/5 cursor-default"
+                        : "border-border bg-card hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 active:scale-[0.99]"
                     )}
                   >
                     <div
                       className={cn(
                         "h-10 w-10 rounded-lg flex items-center justify-center shrink-0",
-                        done ? "bg-white/15" : "bg-white/[0.08]"
+                        done ? "bg-primary/15" : "bg-secondary"
                       )}
                     >
                       {done ? (
@@ -225,7 +227,7 @@ export default function IntakePage() {
             </button>
 
             <div className="mb-6">
-              <h2 className="text-xl sm:text-2xl font-medium text-white mb-1">
+              <h2 className="text-xl sm:text-2xl font-semibold serif-heading mb-1">
                 {currentTemplate.name}
               </h2>
               {currentTemplate.description && (
@@ -237,7 +239,7 @@ export default function IntakePage() {
               {currentTemplate.fields.map((field) => {
                 if (field.type === "heading") {
                   return (
-                    <h3 key={field.id} className="text-sm font-medium text-white pt-3 border-t border-white/[0.08] mt-2">
+                    <h3 key={field.id} className="text-sm font-semibold pt-3 border-t mt-2">
                       {field.label}
                     </h3>
                   );
@@ -280,10 +282,10 @@ export default function IntakePage() {
                             key={opt}
                             onClick={() => setResponses({ ...responses, [field.id]: opt })}
                             className={cn(
-                              "px-3.5 py-1.5 rounded-full text-sm border transition-all",
+                              "px-3 py-1.5 rounded-lg text-sm border transition-all",
                               responses[field.id] === opt
-                                ? "border-white bg-white text-black font-medium"
-                                : "border-white/[0.18] text-white/80 hover:border-white/35 hover:text-white"
+                                ? "border-primary bg-primary/10 text-primary font-medium"
+                                : "border-border hover:border-primary/30"
                             )}
                           >
                             {opt}
@@ -312,7 +314,7 @@ export default function IntakePage() {
                 }
                 if (field.type === "signature") {
                   return (
-                    <div key={field.id} className="bg-white/[0.05] border border-white/10 rounded-2xl p-4">
+                    <div key={field.id} className="bg-secondary/50 rounded-xl p-4">
                       <Label className="text-sm font-medium mb-2 block">
                         {field.label}
                         {field.required && <span className="text-destructive ml-0.5">*</span>}
@@ -321,7 +323,7 @@ export default function IntakePage() {
                         placeholder="Type your full legal name as signature"
                         value={(responses[field.id] as string) ?? ""}
                         onChange={(e) => setResponses({ ...responses, [field.id]: e.target.value })}
-                        className="h-11"
+                        className="h-11 bg-card"
                       />
                       <p className="text-xs text-muted-foreground mt-2">
                         By typing your name above, you acknowledge this as your electronic signature.
@@ -350,7 +352,7 @@ export default function IntakePage() {
             </div>
 
             {/* Submit */}
-            <div className="mt-8 pt-6 border-t border-white/[0.08]">
+            <div className="mt-8 pt-6 border-t">
               <Button
                 onClick={() => {
                   submitMutation.mutate({
@@ -385,6 +387,9 @@ export default function IntakePage() {
         )}
       </AnimatePresence>
 
+      <style>{`
+        .serif-heading { font-family: 'Cormorant Garamond', Georgia, serif; }
+      `}</style>
     </IntakeShell>
   );
 }
@@ -392,20 +397,29 @@ export default function IntakePage() {
 // ─── Shell ──────────────────────────────────────────────────────────────────
 function IntakeShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
-        <div className="max-w-lg mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <span className="text-[17px] font-medium tracking-[0.01em] text-white">
-            Yessie's Bodywork
-          </span>
-          <FileText className="h-4 w-4 text-white/45" />
+    <div className="min-h-screen bg-background">
+      <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" />
+      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
+        <div className="max-w-lg mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Leaf className="h-4 w-4 text-primary" />
+            </div>
+            <span className="font-semibold text-sm" style={{ fontFamily: "'Cormorant Garamond', serif" }}>
+              Yessenia's Massage Therapy
+            </span>
+          </div>
+          <FileText className="h-4 w-4 text-muted-foreground" />
         </div>
       </header>
-      <div className="max-w-lg mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 flex-1">{children}</div>
-      <footer className="border-t border-white/[0.08] mt-auto">
-        <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 flex items-center justify-between text-xs text-white/40">
-          <p>© {new Date().getFullYear()} Yessie's Bodywork</p>
-          <p>Private &amp; secure</p>
+      <div className="max-w-lg mx-auto px-4 sm:px-6 py-8 sm:py-12">{children}</div>
+      <footer className="border-t mt-auto">
+        <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 flex items-center justify-between text-xs text-muted-foreground">
+          <p>© {new Date().getFullYear()} Yessenia's Massage Therapy</p>
+          <p className="flex items-center gap-1.5">
+            <Sparkles className="h-3 w-3" />
+            Powered by Yessenia AI
+          </p>
         </div>
       </footer>
     </div>

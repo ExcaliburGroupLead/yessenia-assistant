@@ -36,9 +36,9 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 
 const STATUS_CONFIG = {
-  active: { label: "Active", className: "bg-emerald-500/15 text-emerald-300 border-emerald-500/25" },
-  vip: { label: "VIP", className: "bg-amber-500/15 text-amber-300 border-amber-500/25" },
-  blocked: { label: "Blocked", className: "bg-red-500/15 text-red-300 border-red-500/25" },
+  active: { label: "Active", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  vip: { label: "VIP", className: "bg-amber-50 text-amber-700 border-amber-200" },
+  blocked: { label: "Blocked", className: "bg-red-50 text-red-700 border-red-200" },
 };
 
 export default function Clients() {
@@ -239,7 +239,7 @@ export default function Clients() {
                             {statusCfg.label}
                           </Badge>
                           {client.isFlagged && (
-                            <Badge variant="outline" className="text-xs px-2 py-0 h-5 bg-red-500/15 text-red-300 border-red-500/25">
+                            <Badge variant="outline" className="text-xs px-2 py-0 h-5 bg-red-50 text-red-600 border-red-200">
                               <AlertTriangle className="h-2.5 w-2.5 mr-1" />
                               Flagged
                             </Badge>

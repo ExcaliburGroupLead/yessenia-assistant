@@ -50,9 +50,9 @@ import { useLocation, useParams } from "wouter";
 import { toast } from "sonner";
 
 const APPT_STATUS_CONFIG = {
-  scheduled: { label: "Scheduled", icon: Clock, className: "text-blue-300" },
-  confirmed: { label: "Confirmed", icon: CheckCircle2, className: "text-emerald-300" },
-  completed: { label: "Completed", icon: CheckCircle2, className: "text-white/45" },
+  scheduled: { label: "Scheduled", icon: Clock, className: "text-blue-600" },
+  confirmed: { label: "Confirmed", icon: CheckCircle2, className: "text-emerald-600" },
+  completed: { label: "Completed", icon: CheckCircle2, className: "text-slate-500" },
   cancelled: { label: "Cancelled", icon: XCircle, className: "text-red-500" },
   no_show: { label: "No Show", icon: AlertTriangle, className: "text-amber-500" },
 };
@@ -170,7 +170,7 @@ export default function ClientDetail() {
                     {client?.name}
                   </h2>
                   {client?.status === "vip" && (
-                    <Badge className="text-xs px-1.5 py-0 h-5 bg-amber-500/15 text-amber-300 border-amber-500/25">
+                    <Badge className="text-xs px-1.5 py-0 h-5 bg-amber-100 text-amber-700 border-amber-200">
                       <Star className="h-2.5 w-2.5 mr-1" />VIP
                     </Badge>
                   )}
@@ -408,12 +408,12 @@ export default function ClientDetail() {
                           {client?.isFlagged && client.flagReason && (
                             <>
                               <Separator />
-                              <div className="bg-red-500/15 rounded-lg p-3 border border-red-500/25">
-                                <p className="text-xs font-medium text-red-300 mb-1 flex items-center gap-1.5">
+                              <div className="bg-red-50 rounded-lg p-3 border border-red-200">
+                                <p className="text-xs font-medium text-red-700 mb-1 flex items-center gap-1.5">
                                   <AlertTriangle className="h-3.5 w-3.5" />
                                   Flag Reason
                                 </p>
-                                <p className="text-sm text-red-300">{client.flagReason}</p>
+                                <p className="text-sm text-red-600">{client.flagReason}</p>
                               </div>
                             </>
                           )}
@@ -453,9 +453,9 @@ export default function ClientDetail() {
                       ) : (client as any)?.contraindications || (client as any)?.injuries || (client as any)?.healthNotes ? (
                         <div className="space-y-3 text-sm">
                           {(client as any)?.contraindications && (
-                            <div className="bg-amber-500/15 border border-amber-500/25 rounded-lg p-3">
-                              <p className="text-xs font-medium text-amber-300 mb-1">Contraindications</p>
-                              <p className="text-amber-200">{(client as any).contraindications}</p>
+                            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                              <p className="text-xs font-medium text-amber-700 mb-1">Contraindications</p>
+                              <p className="text-amber-900">{(client as any).contraindications}</p>
                             </div>
                           )}
                           {(client as any)?.injuries && (
@@ -591,7 +591,7 @@ export default function ClientDetail() {
                           <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
                             msg.direction === "outbound"
                               ? msg.senderType === "ai"
-                                ? "bg-emerald-500/15 text-emerald-200"
+                                ? "bg-emerald-100 text-emerald-900"
                                 : "bg-primary/10 text-primary"
                               : "bg-card border border-border"
                           }`}>
@@ -742,10 +742,10 @@ export default function ClientDetail() {
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  medical: "bg-red-500/15 text-red-300 border-red-500/25",
-  waiver: "bg-amber-500/15 text-amber-300 border-amber-500/25",
-  preferences: "bg-blue-500/15 text-blue-300 border-blue-500/25",
-  emergency: "bg-emerald-500/15 text-emerald-300 border-emerald-500/25",
+  medical: "bg-red-50 text-red-700 border-red-200",
+  waiver: "bg-amber-50 text-amber-700 border-amber-200",
+  preferences: "bg-blue-50 text-blue-700 border-blue-200",
+  emergency: "bg-emerald-50 text-emerald-700 border-emerald-200",
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
