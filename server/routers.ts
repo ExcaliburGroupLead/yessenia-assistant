@@ -86,7 +86,7 @@ import {
 } from "./db";
 import { notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey } from "./_core/time";
-import { processMessage, buildSystemInfo, getEffectiveAgentMode, resolveAction } from "./aiAgent";
+import { processMessage, buildSystemInfo, buildClientSummary, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
 import { sendAppointmentConfirmation, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
@@ -162,6 +162,9 @@ const clientsRouter = router({
         noShowCount: z.number().optional(),
         rescheduleCount: z.number().optional(),
         humanOnly: z.boolean().optional(),
+        contraindications: z.string().optional(),
+        injuries: z.string().optional(),
+        healthNotes: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -505,7 +508,7 @@ const messagesRouter = router({
         message: input.body,
         senderType: input.senderType,
         lastMessages: Array.isArray(client.lastMessages) ? client.lastMessages : [],
-        clientSummary: client.summary ?? `Client: ${client.name}`,
+        clientSummary: buildClientSummary(client),
         systemInfo,
         clientFlags: {
           noShowCount: client.noShowCount,

@@ -61,7 +61,7 @@ import {
 } from "./db";
 import { isResendConfigured, sendResendEmail } from "./integrations/resend";
 import { isQuietHours } from "./_core/time";
-import { processMessage, getEffectiveAgentMode, resolveAction } from "./aiAgent";
+import { processMessage, getEffectiveAgentMode, resolveAction, buildClientSummary } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
 import { clients } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
@@ -248,7 +248,7 @@ async function ingestAndProcess(opts: {
     message: body,
     senderType: "client",
     lastMessages: Array.isArray(client.lastMessages) ? client.lastMessages as string[] : [],
-    clientSummary: client.summary ?? `Client: ${client.name}`,
+    clientSummary: buildClientSummary(client),
     systemInfo,
     clientFlags: {
       noShowCount: client.noShowCount,

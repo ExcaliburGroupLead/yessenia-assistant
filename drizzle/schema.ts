@@ -67,6 +67,12 @@ export const clients = mysqlTable("clients", {
   // Memory / context
   preferences: text("preferences"),
   summary: text("summary"),
+  // Structured clinical fields — deliberately separate from summary/messages so
+  // the 90-day conversation purge/summarizer can NEVER be the only place
+  // clinical information lives. Exempt from any retention job.
+  contraindications: text("contraindications"),
+  injuries: text("injuries"),
+  healthNotes: text("healthNotes"),
   // Rolling last-10 messages stored as JSON array of strings
   lastMessages: json("lastMessages").$type<string[]>().default([]),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

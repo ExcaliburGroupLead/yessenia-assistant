@@ -133,6 +133,9 @@ export default function ClientDetail() {
       status: client?.status,
       preferences: client?.preferences ?? "",
       summary: client?.summary ?? "",
+      contraindications: (client as any)?.contraindications ?? "",
+      injuries: (client as any)?.injuries ?? "",
+      healthNotes: (client as any)?.healthNotes ?? "",
     });
     setEditing(true);
   };
@@ -415,6 +418,65 @@ export default function ClientDetail() {
                             </>
                           )}
                         </div>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  {/* Health & Safety — structured clinical fields, exempt from
+                      the 90-day conversation purge, fed to the AI agent. */}
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-sm font-medium flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                        Health &amp; Safety
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {editing ? (
+                        <div className="space-y-3">
+                          {([
+                            { key: "contraindications", label: "Contraindications", ph: "e.g. blood thinners — no deep tissue; pregnancy" },
+                            { key: "injuries", label: "Injuries", ph: "e.g. torn right rotator cuff (2025), lower-back strain" },
+                            { key: "healthNotes", label: "Other health notes", ph: "e.g. latex allergy, prefers light pressure on neck" },
+                          ] as const).map((f) => (
+                            <div key={f.key} className="space-y-1.5">
+                              <Label className="text-xs">{f.label}</Label>
+                              <Textarea
+                                value={editData[f.key] ?? ""}
+                                onChange={(e) => setEditData({ ...editData, [f.key]: e.target.value })}
+                                placeholder={f.ph}
+                                className="resize-none min-h-[64px]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (client as any)?.contraindications || (client as any)?.injuries || (client as any)?.healthNotes ? (
+                        <div className="space-y-3 text-sm">
+                          {(client as any)?.contraindications && (
+                            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                              <p className="text-xs font-medium text-amber-700 mb-1">Contraindications</p>
+                              <p className="text-amber-900">{(client as any).contraindications}</p>
+                            </div>
+                          )}
+                          {(client as any)?.injuries && (
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-1">Injuries</p>
+                              <p>{(client as any).injuries}</p>
+                            </div>
+                          )}
+                          {(client as any)?.healthNotes && (
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-1">Other health notes</p>
+                              <p>{(client as any).healthNotes}</p>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Nothing recorded. Use Edit to add contraindications, injuries, or other clinical notes —
+                          these are kept permanently (never purged with old messages) and the AI factors them into
+                          booking suggestions.
+                        </p>
                       )}
                     </CardContent>
                   </Card>

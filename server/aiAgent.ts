@@ -233,6 +233,31 @@ Return ONLY the JSON object, no markdown, no explanation.`;
   }
 }
 
+/**
+ * Client context for the agent, including the structured clinical fields —
+ * these live in dedicated columns (never only in the purgeable summary), and
+ * surfacing them here is what lets the agent avoid contraindicated bookings.
+ */
+export function buildClientSummary(client: {
+  name: string;
+  summary: string | null;
+  contraindications?: string | null;
+  injuries?: string | null;
+  healthNotes?: string | null;
+}): string {
+  const parts = [client.summary ?? `Client: ${client.name}`];
+  const clinical: string[] = [];
+  if (client.contraindications) clinical.push(`Contraindications: ${client.contraindications}`);
+  if (client.injuries) clinical.push(`Injuries: ${client.injuries}`);
+  if (client.healthNotes) clinical.push(`Health notes: ${client.healthNotes}`);
+  if (clinical.length > 0) {
+    parts.push(
+      `CLINICAL INFO (factor into any booking/service suggestion; hand off anything medical): ${clinical.join(" | ")}`
+    );
+  }
+  return parts.join("\n");
+}
+
 export function buildSystemInfo(settings: BusinessSettings) {
   // Prices/policies/hours must come only from config — never invent a fallback
   // service list, or the agent could quote prices that don't exist.
