@@ -8,12 +8,13 @@ Each service turns itself on automatically the moment its keys are filled in —
 there are no separate "enable" switches to flip. Until then those features stay
 safely dormant. `RUNBOOK.md` and `.env.example` walk through every step.
 
-## 1. Build work (in progress)
+## 1. Build work
 
-- [ ] **UI overhaul** — restyle the booking page, dashboard, `/account`, and `/shop`
-      to match `design/yessies-shop-design-guide.html`
-- [ ] *(Optional)* Clean up 14 pre-existing TypeScript errors (cosmetic; nothing
-      broken at runtime)
+- [x] **UI overhaul** — booking page, dashboard, `/account`, and `/shop` restyled
+      to match `design/yessies-shop-design-guide.html` (warm charcoal theme,
+      frosted cards, pill buttons; shop rebuilt with a real multi-item cart)
+- [x] TypeScript cleanup — `tsc` now compiles with zero errors (also fixed a
+      latent bug in AI receipt parsing found during the cleanup)
 
 ## 2. Account setup (owner — follow RUNBOOK.md)
 
