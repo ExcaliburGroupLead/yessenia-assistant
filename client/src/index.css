@@ -4,10 +4,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: "Helvetica Neue", Helvetica, Arial, ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 8px);
+  --radius-md: calc(var(--radius) - 6px);
+  --radius-lg: calc(var(--radius) - 4px);
+  --radius-xl: var(--radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -42,88 +43,114 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/*
+ * Yessie's Bodywork — warm charcoal studio theme.
+ * Source of truth: design/yessies-shop-design-guide.html
+ * Base #161513, frosted panels, white pill CTAs, warm sienna/olive ambient glows.
+ * The app is dark-only: :root and .dark carry the same palette.
+ */
 :root {
-  /* Elegant Spa — Warm ivory, deep sage, gold accent */
-  --radius: 0.625rem;
-  --background: oklch(0.98 0.008 75);
-  --foreground: oklch(0.22 0.02 60);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.02 60);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.02 60);
-  /* Deep sage green — primary */
-  --primary: oklch(0.38 0.07 165);
-  --primary-foreground: oklch(0.98 0.005 80);
-  --secondary: oklch(0.94 0.012 75);
-  --secondary-foreground: oklch(0.35 0.03 60);
-  --muted: oklch(0.95 0.008 75);
-  --muted-foreground: oklch(0.55 0.02 60);
-  /* Gold accent */
-  --accent: oklch(0.72 0.12 75);
-  --accent-foreground: oklch(0.22 0.02 60);
-  --destructive: oklch(0.55 0.22 25);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.88 0.01 75);
-  --input: oklch(0.92 0.008 75);
-  --ring: oklch(0.38 0.07 165);
-  /* Charts */
-  --chart-1: oklch(0.38 0.07 165);
-  --chart-2: oklch(0.72 0.12 75);
-  --chart-3: oklch(0.58 0.10 200);
-  --chart-4: oklch(0.65 0.14 50);
-  --chart-5: oklch(0.50 0.08 300);
-  /* Sidebar — deep sage */
-  --sidebar: oklch(0.25 0.04 165);
-  --sidebar-foreground: oklch(0.92 0.01 80);
-  --sidebar-primary: oklch(0.72 0.12 75);
-  --sidebar-primary-foreground: oklch(0.22 0.02 60);
-  --sidebar-accent: oklch(0.32 0.05 165);
-  --sidebar-accent-foreground: oklch(0.92 0.01 80);
-  --sidebar-border: oklch(0.30 0.04 165);
-  --sidebar-ring: oklch(0.72 0.12 75);
+  color-scheme: dark;
+  --radius: 1rem;
+  --background: rgb(22 21 19);
+  --foreground: rgb(242 240 237);
+  --card: rgb(28 26 23 / 0.66);
+  --card-foreground: rgb(242 240 237);
+  --popover: rgb(31 29 26);
+  --popover-foreground: rgb(242 240 237);
+  /* Primary action: white pill, near-black text */
+  --primary: rgb(255 255 255);
+  --primary-foreground: rgb(17 16 14);
+  --secondary: rgb(255 255 255 / 0.08);
+  --secondary-foreground: rgb(255 255 255 / 0.85);
+  --muted: rgb(255 255 255 / 0.06);
+  --muted-foreground: rgb(255 255 255 / 0.55);
+  /* Accent doubles as the subtle hover surface (shadcn convention) */
+  --accent: rgb(255 255 255 / 0.08);
+  --accent-foreground: rgb(255 255 255 / 0.9);
+  --destructive: rgb(202 82 60);
+  --destructive-foreground: rgb(255 245 242);
+  --border: rgb(255 255 255 / 0.12);
+  --input: rgb(255 255 255 / 0.16);
+  --ring: rgb(255 255 255 / 0.35);
+  /* Warm earth family for charts */
+  --chart-1: rgb(196 129 79);
+  --chart-2: rgb(141 152 94);
+  --chart-3: rgb(173 116 88);
+  --chart-4: rgb(214 178 129);
+  --chart-5: rgb(122 139 135);
+  /* Sidebar: slightly deeper than the page */
+  --sidebar: rgb(18 17 15 / 0.85);
+  --sidebar-foreground: rgb(242 240 237);
+  --sidebar-primary: rgb(255 255 255);
+  --sidebar-primary-foreground: rgb(17 16 14);
+  --sidebar-accent: rgb(255 255 255 / 0.08);
+  --sidebar-accent-foreground: rgb(255 255 255 / 0.9);
+  --sidebar-border: rgb(255 255 255 / 0.1);
+  --sidebar-ring: rgb(255 255 255 / 0.35);
 }
 
 .dark {
-  --background: oklch(0.15 0.02 165);
-  --foreground: oklch(0.93 0.01 80);
-  --card: oklch(0.19 0.025 165);
-  --card-foreground: oklch(0.93 0.01 80);
-  --popover: oklch(0.19 0.025 165);
-  --popover-foreground: oklch(0.93 0.01 80);
-  --primary: oklch(0.72 0.12 75);
-  --primary-foreground: oklch(0.22 0.02 60);
-  --secondary: oklch(0.22 0.03 165);
-  --secondary-foreground: oklch(0.88 0.01 80);
-  --muted: oklch(0.22 0.03 165);
-  --muted-foreground: oklch(0.60 0.02 80);
-  --accent: oklch(0.72 0.12 75);
-  --accent-foreground: oklch(0.22 0.02 60);
-  --destructive: oklch(0.55 0.22 25);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.28 0.03 165);
-  --input: oklch(0.25 0.03 165);
-  --ring: oklch(0.72 0.12 75);
-  --chart-1: oklch(0.72 0.12 75);
-  --chart-2: oklch(0.58 0.10 165);
-  --chart-3: oklch(0.65 0.14 50);
-  --chart-4: oklch(0.55 0.10 200);
-  --chart-5: oklch(0.50 0.08 300);
-  --sidebar: oklch(0.13 0.02 165);
-  --sidebar-foreground: oklch(0.92 0.01 80);
-  --sidebar-primary: oklch(0.72 0.12 75);
-  --sidebar-primary-foreground: oklch(0.22 0.02 60);
-  --sidebar-accent: oklch(0.19 0.025 165);
-  --sidebar-accent-foreground: oklch(0.92 0.01 80);
-  --sidebar-border: oklch(0.22 0.03 165);
-  --sidebar-ring: oklch(0.72 0.12 75);
+  color-scheme: dark;
+  --background: rgb(22 21 19);
+  --foreground: rgb(242 240 237);
+  --card: rgb(28 26 23 / 0.66);
+  --card-foreground: rgb(242 240 237);
+  --popover: rgb(31 29 26);
+  --popover-foreground: rgb(242 240 237);
+  --primary: rgb(255 255 255);
+  --primary-foreground: rgb(17 16 14);
+  --secondary: rgb(255 255 255 / 0.08);
+  --secondary-foreground: rgb(255 255 255 / 0.85);
+  --muted: rgb(255 255 255 / 0.06);
+  --muted-foreground: rgb(255 255 255 / 0.55);
+  --accent: rgb(255 255 255 / 0.08);
+  --accent-foreground: rgb(255 255 255 / 0.9);
+  --destructive: rgb(202 82 60);
+  --destructive-foreground: rgb(255 245 242);
+  --border: rgb(255 255 255 / 0.12);
+  --input: rgb(255 255 255 / 0.16);
+  --ring: rgb(255 255 255 / 0.35);
+  --chart-1: rgb(196 129 79);
+  --chart-2: rgb(141 152 94);
+  --chart-3: rgb(173 116 88);
+  --chart-4: rgb(214 178 129);
+  --chart-5: rgb(122 139 135);
+  --sidebar: rgb(18 17 15 / 0.85);
+  --sidebar-foreground: rgb(242 240 237);
+  --sidebar-primary: rgb(255 255 255);
+  --sidebar-primary-foreground: rgb(17 16 14);
+  --sidebar-accent: rgb(255 255 255 / 0.08);
+  --sidebar-accent-foreground: rgb(255 255 255 / 0.9);
+  --sidebar-border: rgb(255 255 255 / 0.1);
+  --sidebar-ring: rgb(255 255 255 / 0.35);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    background-color: rgb(22 21 19);
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  /* Ambient studio glow — fixed warm radial washes behind every page */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 18% 20%, rgb(150 94 54 / 0.2), transparent 55%),
+      radial-gradient(circle at 82% 12%, rgb(96 105 62 / 0.16), transparent 55%),
+      radial-gradient(circle at 70% 85%, rgb(173 116 88 / 0.12), transparent 60%),
+      radial-gradient(at 50% 28%, transparent 50%, rgb(10 9 8 / 0.6) 100%);
+  }
+  ::selection {
+    background: rgb(196 129 79 / 0.4);
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -163,6 +190,26 @@
   .flex {
     min-height: 0;
     min-width: 0;
+  }
+
+  /* Letter-spaced uppercase micro-label (design-guide eyebrow / category) */
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.45);
+  }
+  .microlabel {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.4);
+  }
+  /* Frosted panel — nav bars, drawers, floating surfaces */
+  .frost {
+    background: rgb(22 21 19 / 0.6);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   @media (min-width: 640px) {

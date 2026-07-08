@@ -413,11 +413,32 @@ export async function updateAppointment(id: number, data: Partial<Appointment>) 
 }
 
 // ─── Business Settings ────────────────────────────────────────────────────────
+/**
+ * JSON columns come back pre-parsed on MySQL but as raw strings on MariaDB
+ * (where JSON is an alias for LONGTEXT). Normalize so callers always get
+ * real objects regardless of which server backs DATABASE_URL.
+ */
+function parseJsonColumn<T>(value: T | string | null | undefined): T | null {
+  if (value == null) return null;
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function getBusinessSettings(): Promise<BusinessSettings | undefined> {
   const db = await getDb();
   if (!db) return undefined;
   const result = await db.select().from(businessSettings).limit(1);
-  return result[0];
+  const row = result[0];
+  if (!row) return undefined;
+  return {
+    ...row,
+    services: parseJsonColumn(row.services),
+    businessHours: parseJsonColumn(row.businessHours),
+  };
 }
 
 export async function upsertBusinessSettings(data: Partial<BusinessSettings>) {

@@ -685,6 +685,71 @@ export function registerWebhooks(app: Express): void {
           return res.status(200).json({ received: true });
         }
 
+        // Multi-item shop cart — one order row per line item, recorded here so
+        // abandoned sessions leave nothing behind. cartItems metadata carries
+        // "productId:qty:unitCents,…" captured at session creation, so the rows
+        // reflect the prices the buyer actually paid.
+        if (session.metadata?.type === "cart_order") {
+          const existing = await getOrderByCheckoutSession(session.id);
+          if (existing) return res.status(200).json({ received: true }); // webhook retry
+          const parsed = (session.metadata?.cartItems ?? "")
+            .split(",")
+            .map((part: string) => {
+              const [productId, quantity, unitCents] = part.split(":").map(Number);
+              return { productId, quantity, unitCents };
+            })
+            .filter((i: { productId: number; quantity: number; unitCents: number }) =>
+              Number.isFinite(i.productId) && i.productId > 0 &&
+              Number.isFinite(i.quantity) && i.quantity > 0 &&
+              Number.isFinite(i.unitCents) && i.unitCents >= 0
+            );
+          if (parsed.length === 0) {
+            console.error(`[Webhook] cart_order session ${session.id} had no parseable cartItems`);
+            return res.status(200).json({ received: true });
+          }
+          const email: string | null = session.customer_details?.email ?? null;
+          const buyerName: string | null = session.customer_details?.name ?? null;
+          const shipping =
+            session.collected_information?.shipping_details ?? session.shipping_details ?? null;
+          const client = email ? await findClientByEmailOrPhone(email) : undefined;
+          const summaryParts: string[] = [];
+          for (const item of parsed) {
+            const product = await getProductById(item.productId);
+            await createOrder({
+              productId: item.productId,
+              clientId: client?.id ?? null,
+              quantity: item.quantity,
+              amountCents: item.unitCents * item.quantity,
+              customerEmail: email,
+              customerName: buyerName,
+              shippingAddress: shipping,
+              status: "paid",
+              stripeCheckoutSessionId: session.id,
+              stripePaymentIntentId:
+                typeof session.payment_intent === "string" ? session.payment_intent : null,
+            });
+            summaryParts.push(`${product?.name ?? `product #${item.productId}`} ×${item.quantity}`);
+          }
+          const totalCents =
+            session.amount_total ?? parsed.reduce((sum: number, i: { quantity: number; unitCents: number }) => sum + i.unitCents * i.quantity, 0);
+          await createNotification({
+            type: "custom",
+            recipient: "yessenia",
+            clientId: client?.id ?? null,
+            appointmentId: null,
+            messageId: null,
+            channel: "push",
+            body: `New order: ${summaryParts.join(", ")} — $${(totalCents / 100).toFixed(2)} (${email ?? "no email"})`,
+            status: "sent",
+            sentAt: new Date(),
+          });
+          await notifyOwner({
+            title: `🛒 New order (${parsed.length} item${parsed.length === 1 ? "" : "s"})`,
+            content: `${summaryParts.join("\n")}\nTotal $${(totalCents / 100).toFixed(2)}\nBuyer: ${buyerName ?? "?"} <${email ?? "?"}>`,
+          });
+          return res.status(200).json({ received: true });
+        }
+
         // Shop product purchase — the order row is created here, not at
         // checkout time, so abandoned sessions leave nothing behind.
         if (session.metadata?.type === "product_order") {

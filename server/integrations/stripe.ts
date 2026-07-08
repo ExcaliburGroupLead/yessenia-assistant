@@ -256,6 +256,59 @@ export async function createProductCheckoutSession(
   return { url: session.url, sessionId: session.id };
 }
 
+export interface CartCheckoutItem {
+  productId: number;
+  productName: string;
+  priceCents: number;
+  imageUrl?: string | null;
+  quantity: number;
+}
+
+/**
+ * Checkout session for a multi-item shop cart. Quantities are fixed to what
+ * the cart holds (chosen in our UI, priced from our DB). The webhook records
+ * one order row per line item on checkout.session.completed, reading the
+ * compact `cartItems` metadata ("productId:qty:unitCents,…") so abandoned
+ * sessions leave no residue and price changes mid-checkout can't skew rows.
+ */
+export async function createCartCheckoutSession(args: {
+  items: CartCheckoutItem[];
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<{ url: string; sessionId: string } | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  // Stripe metadata values cap at 500 chars; router caps distinct items at 20,
+  // and "id:qty:cents," stays well under that.
+  const cartItems = args.items
+    .map((i) => `${i.productId}:${i.quantity}:${i.priceCents}`)
+    .join(",");
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    payment_method_types: ["card"],
+    line_items: args.items.map((i) => ({
+      quantity: i.quantity,
+      price_data: {
+        currency: "usd",
+        unit_amount: i.priceCents,
+        product_data: {
+          name: i.productName,
+          ...(i.imageUrl ? { images: [i.imageUrl] } : {}),
+        },
+      },
+    })),
+    shipping_address_collection: { allowed_countries: ["US"] },
+    success_url: args.successUrl,
+    cancel_url: args.cancelUrl,
+    metadata: { type: "cart_order", cartItems },
+    payment_intent_data: {
+      metadata: { type: "cart_order", cartItems },
+    },
+  });
+  if (!session.url) return null;
+  return { url: session.url, sessionId: session.id };
+}
+
 /** Authoritative purchased quantity for a completed Checkout session. */
 export async function getCheckoutSessionQuantity(sessionId: string): Promise<number | null> {
   const stripe = getStripe();

@@ -1769,6 +1769,8 @@ const shopRouter = router({
       description: p.description,
       priceCents: p.priceCents,
       imageUrl: p.imageUrl,
+      category: p.category,
+      badge: p.badge,
     }));
   }),
 
@@ -1801,6 +1803,62 @@ const shopRouter = router({
       return { success: true as const, url: session.url, reason: null };
     }),
 
+  /**
+   * Public: start a Stripe Checkout for a whole cart. Prices always come from
+   * the DB — the client only says which products and how many.
+   */
+  checkoutCart: publicProcedure
+    .input(
+      z.object({
+        items: z
+          .array(
+            z.object({
+              productId: z.number().int().positive(),
+              quantity: z.number().int().min(1).max(10),
+            })
+          )
+          .min(1)
+          .max(20),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const { isStripeConfigured, createCartCheckoutSession } = await import("./integrations/stripe");
+      if (!isStripeConfigured()) {
+        return { success: false as const, reason: "not_configured" as const, url: null };
+      }
+      // Merge duplicate product lines, then price each from the DB.
+      const wanted = new Map<number, number>();
+      for (const item of input.items) {
+        wanted.set(item.productId, Math.min((wanted.get(item.productId) ?? 0) + item.quantity, 10));
+      }
+      const lines = [];
+      for (const [productId, quantity] of Array.from(wanted.entries())) {
+        const product = await getProductById(productId);
+        if (!product || !product.isActive) {
+          return { success: false as const, reason: "not_found" as const, url: null };
+        }
+        lines.push({
+          productId: product.id,
+          productName: product.name,
+          priceCents: product.priceCents,
+          imageUrl: product.imageUrl,
+          quantity,
+        });
+      }
+      const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
+      const host = ctx.req.headers.host || "localhost:3000";
+      const base = process.env.PUBLIC_BASE_URL || `${proto}://${host}`;
+      const session = await createCartCheckoutSession({
+        items: lines,
+        successUrl: `${base}/shop?purchase=success`,
+        cancelUrl: `${base}/shop?purchase=cancelled`,
+      });
+      if (!session) {
+        return { success: false as const, reason: "stripe_error" as const, url: null };
+      }
+      return { success: true as const, url: session.url, reason: null };
+    }),
+
   /** Admin: all products, including inactive. */
   adminProducts: adminProcedure.query(async () => listProducts(false)),
 
@@ -1811,6 +1869,8 @@ const shopRouter = router({
         description: z.string().optional(),
         priceCents: z.number().int().positive(),
         imageUrl: z.string().url().optional(),
+        category: z.string().max(64).optional(),
+        badge: z.string().max(64).optional(),
         isActive: z.boolean().default(true),
         sortOrder: z.number().int().default(0),
       })
@@ -1821,6 +1881,8 @@ const shopRouter = router({
         description: input.description ?? null,
         priceCents: input.priceCents,
         imageUrl: input.imageUrl ?? null,
+        category: input.category?.trim() || null,
+        badge: input.badge?.trim() || null,
         isActive: input.isActive,
         sortOrder: input.sortOrder,
       });
@@ -1835,6 +1897,8 @@ const shopRouter = router({
         description: z.string().nullable().optional(),
         priceCents: z.number().int().positive().optional(),
         imageUrl: z.string().url().nullable().optional(),
+        category: z.string().max(64).nullable().optional(),
+        badge: z.string().max(64).nullable().optional(),
         isActive: z.boolean().optional(),
         sortOrder: z.number().int().optional(),
       })

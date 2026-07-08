@@ -437,6 +437,10 @@ export const products = mysqlTable("products", {
   /** Price in cents (money is always integer cents, like appointment deposits). */
   priceCents: int("priceCents").notNull(),
   imageUrl: text("imageUrl"),
+  /** Optional shelf grouping shown as filter pills on /shop (e.g. "Topicals"). */
+  category: varchar("category", { length: 64 }),
+  /** Optional card badge (e.g. "Studio favorite", "Save $16"). */
+  badge: varchar("badge", { length: 64 }),
   isActive: boolean("isActive").default(true).notNull(),
   sortOrder: int("sortOrder").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
