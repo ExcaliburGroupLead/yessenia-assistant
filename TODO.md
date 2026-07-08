@@ -10,10 +10,13 @@ safely dormant. `RUNBOOK.md` and `.env.example` walk through every step.
 
 ## 1. Build work
 
-- [x] **UI overhaul** — booking page, dashboard, `/account`, and `/shop` restyled
-      to match `design/yessies-shop-design-guide.html` (warm charcoal theme,
-      frosted cards, pill buttons; shop rebuilt with a real multi-item cart)
-- [x] TypeScript cleanup — `tsc` now compiles with zero errors (also fixed a
+- [ ] **UI overhaul** — waiting on the full design export. The design is a
+      9-page document, but `design/yessies-shop-design-guide.html` only
+      contains the shop page; the first overhaul attempt (built from that one
+      page) was reverted. Need the remaining pages exported from the design
+      tool (or full-page screenshots of each), then rebuild to match exactly.
+      The multi-item cart backend from that attempt was kept and is ready.
+- [x] TypeScript cleanup — `tsc` compiles with zero errors (also fixed a
       latent bug in AI receipt parsing found during the cleanup)
 
 ## 2. Account setup (owner — follow RUNBOOK.md)
