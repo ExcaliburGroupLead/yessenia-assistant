@@ -187,7 +187,7 @@ describe("buildSystemInfo", () => {
     expect(info.bookingBufferMinutes).toBe(15);
   });
 
-  it("uses defaults when services is null", async () => {
+  it("never invents services when services is null (config-only prices)", async () => {
     const { buildSystemInfo } = await import("./aiAgent");
 
     const mockSettings = {
@@ -209,7 +209,8 @@ describe("buildSystemInfo", () => {
 
     const info = buildSystemInfo(mockSettings as any);
 
-    expect(info.services.length).toBeGreaterThan(0);
+    // No fallback price list — the agent must not quote prices that don't exist.
+    expect(info.services).toEqual([]);
     expect(info.cancellationPolicy).toBeTruthy();
     expect(info.bookingBufferMinutes).toBe(15);
   });

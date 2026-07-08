@@ -6,6 +6,7 @@
  */
 
 import twilio from "twilio";
+import { formatCentralDate, formatCentralTime } from "../_core/time";
 
 // ─── Client factory (lazy, so the server boots even without credentials) ──────
 
@@ -39,6 +40,16 @@ export interface SendSmsResult {
   error?: string;
 }
 
+/**
+ * Absolute URL Twilio should POST delivery status updates to. Requires
+ * PUBLIC_BASE_URL; returns undefined otherwise (so local sends still work).
+ */
+export function getStatusCallbackUrl(): string | undefined {
+  const base = process.env.PUBLIC_BASE_URL;
+  if (!base) return undefined;
+  return `${base.replace(/\/$/, "")}/api/webhooks/twilio/status`;
+}
+
 export async function sendSms(to: string, body: string): Promise<SendSmsResult> {
   const client = getTwilioClient();
   const from = getTwilioPhone();
@@ -49,7 +60,13 @@ export async function sendSms(to: string, body: string): Promise<SendSmsResult> 
   }
 
   try {
-    const msg = await client.messages.create({ to, from, body });
+    const statusCallback = getStatusCallbackUrl();
+    const msg = await client.messages.create({
+      to,
+      from,
+      body,
+      ...(statusCallback ? { statusCallback } : {}),
+    });
     console.log(`[Twilio] SMS sent to ${to} — SID: ${msg.sid}`);
     return { success: true, sid: msg.sid };
   } catch (err: unknown) {
@@ -57,6 +74,30 @@ export async function sendSms(to: string, body: string): Promise<SendSmsResult> 
     console.error("[Twilio] Failed to send SMS:", message);
     return { success: false, error: message };
   }
+}
+
+// ─── Delivery status callback parser ──────────────────────────────────────────
+
+export interface StatusCallbackPayload {
+  messageSid: string;
+  /** queued | sent | delivered | undelivered | failed | … */
+  messageStatus: string;
+  errorCode: string | null;
+  to: string;
+}
+
+export function parseStatusCallback(body: Record<string, string>): StatusCallbackPayload {
+  return {
+    messageSid: body.MessageSid ?? body.SmsSid ?? "",
+    messageStatus: (body.MessageStatus ?? body.SmsStatus ?? "").toLowerCase(),
+    errorCode: body.ErrorCode ?? null,
+    to: body.To ?? "",
+  };
+}
+
+/** Twilio statuses that mean the message did not reach the handset. */
+export function isFailedStatus(status: string): boolean {
+  return status === "undelivered" || status === "failed";
 }
 
 // ─── Webhook signature validation ─────────────────────────────────────────────
@@ -101,20 +142,15 @@ export function buildConfirmationSms(
   clientName: string,
   serviceType: string,
   startTime: Date,
-  businessName: string
+  businessName: string,
+  cancellationPolicy?: string
 ): string {
-  const dateStr = startTime.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-  const timeStr = startTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const dateStr = formatCentralDate(startTime);
+  const timeStr = formatCentralTime(startTime);
+  const policy = cancellationPolicy?.trim() || "24hr cancellation notice required.";
   return (
     `Hi ${clientName}! Your ${serviceType} appointment at ${businessName} is confirmed ` +
-    `for ${dateStr} at ${timeStr}. Reply CANCEL to cancel (24hr notice required). See you soon! 💆`
+    `for ${dateStr} at ${timeStr}. ${policy} Reply CANCEL to cancel. See you soon! 💆`
   );
 }
 
@@ -122,14 +158,13 @@ export function buildReminderSms(
   clientName: string,
   serviceType: string,
   startTime: Date,
-  businessName: string
+  businessName: string,
+  cancellationPolicy?: string
 ): string {
-  const timeStr = startTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const timeStr = formatCentralTime(startTime);
+  const policy = cancellationPolicy?.trim() || "24hr cancellation notice required.";
   return (
     `Hi ${clientName}! Just a reminder — your ${serviceType} appointment at ${businessName} ` +
-    `is tomorrow at ${timeStr}. Reply CANCEL if you need to cancel (24hr notice required). See you then! 💆`
+    `is tomorrow at ${timeStr}. ${policy} Reply CANCEL if you need to cancel. See you then! 💆`
   );
 }

@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   Appointment,
+  AuditLog,
   BusinessSettings,
   Campaign,
   Client,
@@ -15,9 +16,14 @@ import {
   Invoice,
   Message,
   NotificationLog,
+  Order,
+  Product,
   Referral,
   Review,
+  User,
+  WaitlistEntry,
   appointments,
+  auditLog,
   businessSettings,
   campaigns,
   clientNotes,
@@ -29,9 +35,16 @@ import {
   invoices,
   messages,
   notificationLog,
+  orders,
+  products,
   referrals,
   reviews,
   users,
+  waitlistEntries,
+  packages,
+  clientPackages,
+  type Package,
+  type ClientPackage,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -99,6 +112,23 @@ export async function updateUserRole(userId: number, role: "user" | "admin") {
   await db.update(users).set({ role }).where(eq(users.id, userId));
 }
 
+/**
+ * Ensure the login account is linked to its CRM client record. Returns the
+ * linked clientId (existing or newly matched by the account's verified email),
+ * or null when there is nothing to link. Email matching is safe because the
+ * email comes from Google OAuth, which verifies ownership.
+ */
+export async function ensureUserClientLink(user: User): Promise<number | null> {
+  if (user.clientId) return user.clientId;
+  if (!user.email) return null;
+  const client = await findClientByEmailOrPhone(user.email);
+  if (!client) return null;
+  const db = await getDb();
+  if (!db) return null;
+  await db.update(users).set({ clientId: client.id }).where(eq(users.id, user.id));
+  return client.id;
+}
+
 // ─── Clients ──────────────────────────────────────────────────────────────────
 export async function listClients(): Promise<Client[]> {
   const db = await getDb();
@@ -113,17 +143,52 @@ export async function getClientById(id: number): Promise<Client | undefined> {
   return result[0];
 }
 
-export async function createClient(data: Omit<Client, "id" | "createdAt" | "updatedAt">) {
+export async function createClient(data: typeof clients.$inferInsert) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   const result = await db.insert(clients).values(data);
   return result[0];
 }
 
+/** Whether we may send SMS to this client: not blocked and not opted out. */
+export function canSendSmsTo(client: Pick<Client, "status" | "smsOptOutAt">): boolean {
+  return client.status !== "blocked" && client.smsOptOutAt == null;
+}
+
 export async function updateClient(id: number, data: Partial<Client>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(clients).set(data).where(eq(clients.id, id));
+}
+
+/**
+ * Record a client-initiated cancellation on the client record. Tracks total and
+ * late (inside-policy-window) counts, and auto-flags repeat offenders so the AI
+ * hands their messages off and the pattern is visible to Yessenia. Returns the
+ * updated tallies. Never throws into the cancellation flow.
+ */
+const AUTO_FLAG_STRIKES = 3; // late-cancels + no-shows before auto-flagging
+export async function recordClientCancellation(
+  clientId: number,
+  opts: { late: boolean },
+): Promise<{ cancellationCount: number; lateCancellationCount: number; flagged: boolean }> {
+  const client = await getClientById(clientId);
+  if (!client) return { cancellationCount: 0, lateCancellationCount: 0, flagged: false };
+  const cancellationCount = client.cancellationCount + 1;
+  const lateCancellationCount = client.lateCancellationCount + (opts.late ? 1 : 0);
+  const strikes = lateCancellationCount + client.noShowCount;
+  const shouldFlag = !client.isFlagged && strikes >= AUTO_FLAG_STRIKES;
+  const patch: Partial<Client> = { cancellationCount, lateCancellationCount };
+  if (shouldFlag) {
+    patch.isFlagged = true;
+    patch.flagReason = `Auto-flagged: ${lateCancellationCount} late cancellation(s) + ${client.noShowCount} no-show(s)`;
+  }
+  try {
+    await updateClient(clientId, patch);
+  } catch (err) {
+    console.error("[cancellation] failed to record on client:", err);
+  }
+  return { cancellationCount, lateCancellationCount, flagged: shouldFlag };
 }
 
 export async function appendClientMessage(clientId: number, messageText: string) {
@@ -279,11 +344,70 @@ export async function getAppointmentById(id: number): Promise<Appointment | unde
   return result[0];
 }
 
-export async function createAppointment(data: Omit<Appointment, "id" | "createdAt" | "updatedAt">) {
+export async function createAppointment(data: typeof appointments.$inferInsert) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const result = await db.insert(appointments).values(data as any);
+  const result = await db.insert(appointments).values(data);
   return result[0];
+}
+
+/** Find an appointment by its Stripe Checkout session id (deposit webhook). */
+export async function getAppointmentByCheckoutSession(sessionId: string): Promise<Appointment | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(appointments)
+    .where(eq(appointments.stripeCheckoutSessionId, sessionId))
+    .limit(1);
+  return rows[0];
+}
+
+/** Thrown by createAppointmentChecked when the slot overlaps an existing booking. */
+export class SlotTakenError extends Error {
+  constructor() {
+    super("SLOT_TAKEN");
+    this.name = "SlotTakenError";
+  }
+}
+
+/**
+ * Create an appointment with a transactional overlap guard. Inside one
+ * transaction we SELECT ... FOR UPDATE the appointments overlapping the new
+ * window — the gap lock on the startTime index blocks a concurrent request for
+ * the same slot until we commit, so two simultaneous bookings can never both
+ * succeed. Throws SlotTakenError on conflict.
+ */
+export async function createAppointmentChecked(
+  data: typeof appointments.$inferInsert,
+): Promise<{ insertId: number }> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const start = data.startTime instanceof Date ? data.startTime : new Date(data.startTime as any);
+  const end = data.endTime instanceof Date ? data.endTime : new Date(data.endTime as any);
+  // Bound the locked range: any appointment overlapping [start,end) must start
+  // within 6h before `start` (longer than any service), so this is sufficient.
+  const lookbackStart = new Date(start.getTime() - 6 * 60 * 60 * 1000);
+
+  return db.transaction(async (tx) => {
+    const conflicts = await tx
+      .select({ id: appointments.id })
+      .from(appointments)
+      .where(
+        and(
+          gte(appointments.startTime, lookbackStart),
+          lt(appointments.startTime, end),
+          gt(appointments.endTime, start),
+          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
+        ),
+      )
+      .for("update");
+
+    if (conflicts.length > 0) throw new SlotTakenError();
+
+    const res = await tx.insert(appointments).values(data as any);
+    return { insertId: (res as any).insertId as number };
+  });
 }
 
 export async function updateAppointment(id: number, data: Partial<Appointment>) {
@@ -293,11 +417,32 @@ export async function updateAppointment(id: number, data: Partial<Appointment>) 
 }
 
 // ─── Business Settings ────────────────────────────────────────────────────────
+/**
+ * JSON columns come back pre-parsed on MySQL but as raw strings on MariaDB
+ * (where JSON is an alias for LONGTEXT). Normalize so callers always get
+ * real objects regardless of which server backs DATABASE_URL.
+ */
+function parseJsonColumn<T>(value: T | string | null | undefined): T | null {
+  if (value == null) return null;
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function getBusinessSettings(): Promise<BusinessSettings | undefined> {
   const db = await getDb();
   if (!db) return undefined;
   const result = await db.select().from(businessSettings).limit(1);
-  return result[0];
+  const row = result[0];
+  if (!row) return undefined;
+  return {
+    ...row,
+    services: parseJsonColumn(row.services),
+    businessHours: parseJsonColumn(row.businessHours),
+  };
 }
 
 export async function upsertBusinessSettings(data: Partial<BusinessSettings>) {
@@ -318,10 +463,67 @@ export async function listNotifications(limit = 50): Promise<NotificationLog[]> 
   return db.select().from(notificationLog).orderBy(desc(notificationLog.createdAt)).limit(limit);
 }
 
-export async function createNotification(data: Omit<NotificationLog, "id" | "createdAt">) {
+export async function createNotification(
+  data: Omit<NotificationLog, "id" | "createdAt" | "twilioSid" | "deliveryStatus"> &
+    Partial<Pick<NotificationLog, "twilioSid" | "deliveryStatus">>,
+) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.insert(notificationLog).values(data as any);
+}
+
+// ─── Audit Log ────────────────────────────────────────────────────────────────
+export async function createAuditLog(data: typeof auditLog.$inferInsert) {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    await db.insert(auditLog).values(data as any);
+  } catch (err) {
+    // Auditing must never break the request path.
+    console.error("[audit] failed to write audit log:", err);
+  }
+}
+
+export async function listAuditLog(limit = 100): Promise<AuditLog[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit);
+}
+
+/** Failed/undelivered sends in a window (for the daily digest). */
+export async function listFailedNotificationsBetween(
+  from: Date,
+  to: Date,
+): Promise<NotificationLog[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(notificationLog)
+    .where(
+      and(
+        gte(notificationLog.createdAt, from),
+        lte(notificationLog.createdAt, to),
+        sql`(${notificationLog.status} = 'failed' OR ${notificationLog.deliveryStatus} IN ('failed','undelivered'))`
+      )
+    )
+    .orderBy(desc(notificationLog.createdAt));
+}
+
+/** Update the logged notification matching a Twilio message SID (delivery callback). */
+export async function updateNotificationByTwilioSid(
+  twilioSid: string,
+  data: Partial<NotificationLog>,
+): Promise<NotificationLog | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  await db.update(notificationLog).set(data as any).where(eq(notificationLog.twilioSid, twilioSid));
+  const rows = await db
+    .select()
+    .from(notificationLog)
+    .where(eq(notificationLog.twilioSid, twilioSid))
+    .limit(1);
+  return rows[0];
 }
 
 // ─── Analytics ────────────────────────────────────────────────────────────────
@@ -694,6 +896,182 @@ export async function getNextInvoiceNumber(): Promise<string> {
   return `INV-${String(n + 1).padStart(4, "0")}`;
 }
 
+// ─── Products (shop) ─────────────────────────────────────────────────────────
+export async function listProducts(activeOnly = false): Promise<Product[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const q = db.select().from(products).orderBy(products.sortOrder, products.id);
+  if (activeOnly) return q.where(eq(products.isActive, true));
+  return q;
+}
+
+export async function getProductById(id: number): Promise<Product | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(products).where(eq(products.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function createProduct(data: typeof products.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(products).values(data);
+}
+
+export async function updateProduct(id: number, data: Partial<Product>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(products).set(data as any).where(eq(products.id, id));
+}
+
+export async function deleteProduct(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(products).where(eq(products.id, id));
+}
+
+// ─── Orders (shop) ───────────────────────────────────────────────────────────
+export async function createOrder(data: typeof orders.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(orders).values(data);
+}
+
+export async function updateOrder(id: number, data: Partial<Order>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(orders).set(data as any).where(eq(orders.id, id));
+}
+
+export async function getOrderByCheckoutSession(sessionId: string): Promise<Order | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.stripeCheckoutSessionId, sessionId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function listOrdersByClient(clientId: number): Promise<(Order & { productName: string | null })[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      id: orders.id, productId: orders.productId, clientId: orders.clientId,
+      quantity: orders.quantity, amountCents: orders.amountCents,
+      customerEmail: orders.customerEmail, customerName: orders.customerName,
+      shippingAddress: orders.shippingAddress, status: orders.status,
+      stripeCheckoutSessionId: orders.stripeCheckoutSessionId,
+      stripePaymentIntentId: orders.stripePaymentIntentId,
+      createdAt: orders.createdAt, updatedAt: orders.updatedAt,
+      productName: products.name,
+    })
+    .from(orders)
+    .leftJoin(products, eq(orders.productId, products.id))
+    .where(eq(orders.clientId, clientId))
+    .orderBy(desc(orders.createdAt));
+  return rows as any;
+}
+
+export async function listOrders(limit = 100): Promise<(Order & { productName: string | null })[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      id: orders.id, productId: orders.productId, clientId: orders.clientId,
+      quantity: orders.quantity, amountCents: orders.amountCents,
+      customerEmail: orders.customerEmail, customerName: orders.customerName,
+      shippingAddress: orders.shippingAddress, status: orders.status,
+      stripeCheckoutSessionId: orders.stripeCheckoutSessionId,
+      stripePaymentIntentId: orders.stripePaymentIntentId,
+      createdAt: orders.createdAt, updatedAt: orders.updatedAt,
+      productName: products.name,
+    })
+    .from(orders)
+    .leftJoin(products, eq(orders.productId, products.id))
+    .orderBy(desc(orders.createdAt))
+    .limit(limit);
+  return rows as any;
+}
+
+// ─── Waitlist ────────────────────────────────────────────────────────────────
+export async function createWaitlistEntry(data: typeof waitlistEntries.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(waitlistEntries).values(data);
+}
+
+export async function getWaitlistEntry(id: number): Promise<WaitlistEntry | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(waitlistEntries).where(eq(waitlistEntries.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function updateWaitlistEntry(id: number, data: Partial<WaitlistEntry>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(waitlistEntries).set(data as any).where(eq(waitlistEntries.id, id));
+}
+
+/** Admin: all entries, newest first (optionally only active waiting/notified). */
+export async function listWaitlistEntries(activeOnly = false): Promise<WaitlistEntry[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const q = db.select().from(waitlistEntries).orderBy(desc(waitlistEntries.createdAt));
+  if (activeOnly) {
+    return q.where(sql`${waitlistEntries.status} IN ('waiting','notified')`);
+  }
+  return q;
+}
+
+export async function listWaitlistByClient(clientId: number): Promise<WaitlistEntry[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(waitlistEntries)
+    .where(eq(waitlistEntries.clientId, clientId))
+    .orderBy(desc(waitlistEntries.createdAt));
+}
+
+/**
+ * Entries still waiting for a given Central date (or any-date entries),
+ * oldest first (fair ordering). Used to notify when a slot frees up.
+ */
+export async function listWaitingForDate(dateKey: string): Promise<WaitlistEntry[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(waitlistEntries)
+    .where(
+      and(
+        eq(waitlistEntries.status, "waiting"),
+        sql`(${waitlistEntries.preferredDate} = ${dateKey} OR ${waitlistEntries.preferredDate} IS NULL)`
+      )
+    )
+    .orderBy(waitlistEntries.createdAt);
+}
+
+/** Mark this client's open waitlist entries for a date as booked (loop closed). */
+export async function markWaitlistBooked(clientId: number, dateKey: string, appointmentId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(waitlistEntries)
+    .set({ status: "booked", bookedAppointmentId: appointmentId })
+    .where(
+      and(
+        eq(waitlistEntries.clientId, clientId),
+        sql`${waitlistEntries.status} IN ('waiting','notified')`,
+        sql`(${waitlistEntries.preferredDate} = ${dateKey} OR ${waitlistEntries.preferredDate} IS NULL)`
+      )
+    );
+}
+
 // ─── Campaigns ───────────────────────────────────────────────────────────────
 export async function listCampaigns(): Promise<Campaign[]> {
   const db = await getDb();
@@ -711,4 +1089,98 @@ export async function updateCampaign(id: number, data: Partial<Campaign>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(campaigns).set(data as any).where(eq(campaigns.id, id));
+}
+
+// ─── Packages (multi-session blocks) ─────────────────────────────────────────
+export async function listPackages(activeOnly = false): Promise<Package[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const q = db.select().from(packages).orderBy(packages.sortOrder, packages.id);
+  if (activeOnly) return q.where(eq(packages.isActive, true));
+  return q;
+}
+
+export async function getPackageById(id: number): Promise<Package | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(packages).where(eq(packages.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function createClientPackage(data: typeof clientPackages.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(clientPackages).values(data);
+}
+
+export async function getClientPackageById(id: number): Promise<ClientPackage | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(clientPackages).where(eq(clientPackages.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function getClientPackageByCheckout(sessionId: string): Promise<ClientPackage | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(clientPackages)
+    .where(eq(clientPackages.stripeCheckoutSessionId, sessionId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function listClientPackages(clientId: number): Promise<ClientPackage[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(clientPackages)
+    .where(eq(clientPackages.clientId, clientId))
+    .orderBy(desc(clientPackages.purchasedAt));
+}
+
+export async function updateClientPackage(id: number, data: Partial<ClientPackage>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(clientPackages).set(data as any).where(eq(clientPackages.id, id));
+}
+
+/**
+ * Atomically draw one session from an active package with sessions left.
+ * Returns true when the draw succeeded; flips status to completed on the last
+ * session. The WHERE guard makes concurrent double-draws impossible.
+ */
+export async function drawPackageSession(id: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db
+    .update(clientPackages)
+    .set({ sessionsUsed: sql`sessionsUsed + 1` })
+    .where(
+      and(
+        eq(clientPackages.id, id),
+        eq(clientPackages.status, "active"),
+        sql`sessionsUsed < sessionsTotal`
+      )
+    );
+  const drew = ((result as any)?.affectedRows ?? 0) > 0;
+  if (drew) {
+    await db
+      .update(clientPackages)
+      .set({ status: "completed" })
+      .where(and(eq(clientPackages.id, id), sql`sessionsUsed >= sessionsTotal`));
+  }
+  return drew;
+}
+
+/** Give a drawn session back (booking cancelled). Reactivates if needed. */
+export async function returnPackageSession(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db
+    .update(clientPackages)
+    .set({ sessionsUsed: sql`GREATEST(sessionsUsed - 1, 0)`, status: "active" })
+    .where(and(eq(clientPackages.id, id), sql`sessionsUsed > 0`));
 }

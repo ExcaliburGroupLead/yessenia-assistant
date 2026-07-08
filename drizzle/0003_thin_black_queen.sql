@@ -1,0 +1,2 @@
+ALTER TABLE `business_settings` ADD `agentMode` enum('auto','handoff_all','paused') DEFAULT 'handoff_all' NOT NULL;--> statement-breakpoint
+ALTER TABLE `clients` ADD `humanOnly` boolean DEFAULT false NOT NULL;

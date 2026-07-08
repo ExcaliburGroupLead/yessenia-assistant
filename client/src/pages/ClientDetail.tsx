@@ -2,6 +2,13 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -25,6 +32,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  DollarSign,
   Edit3,
   ExternalLink,
   FileText,
@@ -60,6 +68,25 @@ export default function ClientDetail() {
   const [editing, setEditing] = useState(false);
   const [editData, setEditData] = useState<any>({});
   const [newNote, setNewNote] = useState("");
+
+  // Charge card-on-file fee
+  const [chargeOpen, setChargeOpen] = useState(false);
+  const [chargeAmount, setChargeAmount] = useState("");
+  const [chargeReason, setChargeReason] = useState<"no_show" | "late_cancellation" | "other">("no_show");
+  const [chargeNote, setChargeNote] = useState("");
+  const chargeFeeMutation = trpc.clients.chargeFee.useMutation({
+    onSuccess: (res) => {
+      if (res.success) {
+        setChargeOpen(false);
+        setChargeAmount("");
+        setChargeNote("");
+        toast.success(`Charged — recorded as invoice ${res.invoiceNumber}`);
+      } else {
+        toast.error(res.error ?? "Charge failed");
+      }
+    },
+    onError: (e) => toast.error(e.message || "Charge failed"),
+  });
 
   const updateMutation = trpc.clients.update.useMutation({
     onSuccess: () => {
@@ -106,6 +133,9 @@ export default function ClientDetail() {
       status: client?.status,
       preferences: client?.preferences ?? "",
       summary: client?.summary ?? "",
+      contraindications: (client as any)?.contraindications ?? "",
+      injuries: (client as any)?.injuries ?? "",
+      healthNotes: (client as any)?.healthNotes ?? "",
     });
     setEditing(true);
   };
@@ -163,6 +193,20 @@ export default function ClientDetail() {
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
                   Message
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-xs"
+                  onClick={() => setChargeOpen(true)}
+                  title={
+                    (client as any)?.stripePaymentMethodId
+                      ? "Charge the card on file"
+                      : "No card on file for this client"
+                  }
+                >
+                  <DollarSign className="h-3.5 w-3.5" />
+                  Charge fee
                 </Button>
                 {!editing ? (
                   <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={startEdit}>
@@ -377,6 +421,65 @@ export default function ClientDetail() {
                       )}
                     </CardContent>
                   </Card>
+
+                  {/* Health & Safety — structured clinical fields, exempt from
+                      the 90-day conversation purge, fed to the AI agent. */}
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-sm font-medium flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                        Health &amp; Safety
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {editing ? (
+                        <div className="space-y-3">
+                          {([
+                            { key: "contraindications", label: "Contraindications", ph: "e.g. blood thinners — no deep tissue; pregnancy" },
+                            { key: "injuries", label: "Injuries", ph: "e.g. torn right rotator cuff (2025), lower-back strain" },
+                            { key: "healthNotes", label: "Other health notes", ph: "e.g. latex allergy, prefers light pressure on neck" },
+                          ] as const).map((f) => (
+                            <div key={f.key} className="space-y-1.5">
+                              <Label className="text-xs">{f.label}</Label>
+                              <Textarea
+                                value={editData[f.key] ?? ""}
+                                onChange={(e) => setEditData({ ...editData, [f.key]: e.target.value })}
+                                placeholder={f.ph}
+                                className="resize-none min-h-[64px]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ) : (client as any)?.contraindications || (client as any)?.injuries || (client as any)?.healthNotes ? (
+                        <div className="space-y-3 text-sm">
+                          {(client as any)?.contraindications && (
+                            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                              <p className="text-xs font-medium text-amber-700 mb-1">Contraindications</p>
+                              <p className="text-amber-900">{(client as any).contraindications}</p>
+                            </div>
+                          )}
+                          {(client as any)?.injuries && (
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-1">Injuries</p>
+                              <p>{(client as any).injuries}</p>
+                            </div>
+                          )}
+                          {(client as any)?.healthNotes && (
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-1">Other health notes</p>
+                              <p>{(client as any).healthNotes}</p>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Nothing recorded. Use Edit to add contraindications, injuries, or other clinical notes —
+                          these are kept permanently (never purged with old messages) and the AI factors them into
+                          booking suggestions.
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
                 </TabsContent>
 
                 {/* Appointments Tab */}
@@ -554,6 +657,86 @@ export default function ClientDetail() {
           )}
         </div>
       </div>
+
+      {/* Charge card-on-file dialog */}
+      <Dialog open={chargeOpen} onOpenChange={setChargeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Charge {client?.name ?? "client"}</DialogTitle>
+            <DialogDescription>
+              {(client as any)?.stripePaymentMethodId
+                ? `Charges the ${(client as any)?.cardBrand ?? "card"} •••• ${(client as any)?.cardLast4 ?? "????"} on file and records a paid invoice.`
+                : "This client has no card on file — they can save one from their account page, or it's saved automatically when they pay a deposit."}
+            </DialogDescription>
+          </DialogHeader>
+          {(client as any)?.stripePaymentMethodId && (
+            <div className="space-y-4 pt-1">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="fee-amount">Amount (USD)</Label>
+                  <Input
+                    id="fee-amount"
+                    className="mt-1.5"
+                    type="number"
+                    min="0.50"
+                    max="500"
+                    step="0.01"
+                    placeholder="25.00"
+                    value={chargeAmount}
+                    onChange={(e) => setChargeAmount(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Reason</Label>
+                  <Select value={chargeReason} onValueChange={(v) => setChargeReason(v as any)}>
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="no_show">No-show fee</SelectItem>
+                      <SelectItem value="late_cancellation">Late cancellation fee</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="fee-note">Note (optional, shown on the invoice)</Label>
+                <Input
+                  id="fee-note"
+                  className="mt-1.5"
+                  maxLength={200}
+                  value={chargeNote}
+                  onChange={(e) => setChargeNote(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="ghost" onClick={() => setChargeOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  disabled={chargeFeeMutation.isPending}
+                  onClick={() => {
+                    const cents = Math.round(parseFloat(chargeAmount) * 100);
+                    if (!Number.isFinite(cents) || cents < 50 || cents > 50_000) {
+                      toast.error("Enter an amount between $0.50 and $500");
+                      return;
+                    }
+                    chargeFeeMutation.mutate({
+                      clientId,
+                      amountCents: cents,
+                      reason: chargeReason,
+                      note: chargeNote.trim() || undefined,
+                    });
+                  }}
+                >
+                  {chargeFeeMutation.isPending ? "Charging…" : "Charge card"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

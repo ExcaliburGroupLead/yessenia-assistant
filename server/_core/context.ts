@@ -23,7 +23,7 @@ export async function createContext(
     const session = await verifySessionToken(sessionCookie);
 
     if (session) {
-      user = await db.getUserByOpenId(session.openId);
+      user = (await db.getUserByOpenId(session.openId)) ?? null;
     }
   } catch (error) {
     // Authentication is optional for public procedures.

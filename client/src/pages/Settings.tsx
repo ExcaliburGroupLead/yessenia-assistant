@@ -79,6 +79,11 @@ export default function Settings() {
   const [cancellationPolicy, setCancellationPolicy] = useState("");
   const [autoReplyThreshold, setAutoReplyThreshold] = useState(0.8);
   const [handOffThreshold, setHandOffThreshold] = useState(0.5);
+  const [agentMode, setAgentMode] = useState<"auto" | "handoff_all" | "paused">("handoff_all");
+  const [requireDeposit, setRequireDeposit] = useState(true);
+  const [requireIntakeSigned, setRequireIntakeSigned] = useState(true);
+  const [rebookRemindersEnabled, setRebookRemindersEnabled] = useState(false);
+  const [rebookAfterDays, setRebookAfterDays] = useState(45);
   const [hours, setHours] = useState<Record<string, { open: string; close: string; enabled: boolean }>>(DEFAULT_HOURS);
   const [services, setServices] = useState(DEFAULT_SERVICES);
   const [newService, setNewService] = useState({ name: "", durationMinutes: 60, price: 0, description: "" });
@@ -112,6 +117,11 @@ export default function Settings() {
       setCancellationPolicy(settings.cancellationPolicy ?? "");
       setAutoReplyThreshold(settings.autoReplyThreshold ?? 0.8);
       setHandOffThreshold(settings.handOffThreshold ?? 0.5);
+      setAgentMode(settings.agentMode ?? "handoff_all");
+      setRequireDeposit(settings.requireDeposit ?? true);
+      setRequireIntakeSigned(settings.requireIntakeSigned ?? true);
+      setRebookRemindersEnabled(settings.rebookRemindersEnabled ?? false);
+      setRebookAfterDays(settings.rebookAfterDays ?? 45);
       setHours((settings.businessHours as any) ?? DEFAULT_HOURS);
       setServices((settings.services as any[]) ?? DEFAULT_SERVICES);
     }
@@ -124,6 +134,10 @@ export default function Settings() {
       phone: businessPhone,
       email: businessEmail,
       cancellationPolicy,
+      requireDeposit,
+      requireIntakeSigned,
+      rebookRemindersEnabled,
+      rebookAfterDays,
     });
   };
 
@@ -131,6 +145,7 @@ export default function Settings() {
     updateMutation.mutate({
       autoReplyThreshold,
       handOffThreshold,
+      agentMode,
     });
   };
 
@@ -247,8 +262,68 @@ export default function Settings() {
                         placeholder="e.g. 24-hour cancellation notice required. Late cancellations may be charged 50% of service fee."
                         className="resize-none min-h-[80px] text-sm"
                       />
+                      <p className="text-xs text-muted-foreground">
+                        Shown on the booking page and included in every confirmation and reminder.
+                      </p>
                     </div>
                   </div>
+
+                  {/* Booking requirements */}
+                  <div className="pt-4 border-t space-y-4">
+                    <div>
+                      <p className="text-sm font-medium">Booking Requirements</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Appointments stay "scheduled" until every requirement below is met, then flip to "confirmed" automatically.
+                      </p>
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm">Require a deposit</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Clients pay the deposit at booking (only applies once Stripe is connected).
+                        </p>
+                      </div>
+                      <Switch checked={requireDeposit} onCheckedChange={setRequireDeposit} />
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm">Require signed consent &amp; intake forms</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          The appointment isn't confirmed until the client signs their forms (link is sent with the confirmation).
+                        </p>
+                      </div>
+                      <Switch checked={requireIntakeSigned} onCheckedChange={setRequireIntakeSigned} />
+                    </div>
+                  </div>
+
+                  {/* Rebooking reminders */}
+                  <div className="pt-4 border-t space-y-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm font-medium">Rebooking reminders</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          A gentle "ready for another session?" text to lapsed clients who gave SMS consent.
+                          Off by default — this is promotional, so turn it on only when you want it.
+                        </p>
+                      </div>
+                      <Switch checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
+                    </div>
+                    {rebookRemindersEnabled && (
+                      <div className="flex items-center gap-3">
+                        <Label className="text-xs whitespace-nowrap">Consider a client lapsed after</Label>
+                        <Input
+                          type="number"
+                          min={7}
+                          max={365}
+                          className="w-24"
+                          value={rebookAfterDays}
+                          onChange={(e) => setRebookAfterDays(parseInt(e.target.value) || 45)}
+                        />
+                        <span className="text-xs text-muted-foreground">days without a visit</span>
+                      </div>
+                    )}
+                  </div>
+
                   <Button onClick={handleSaveBusiness} disabled={updateMutation.isPending} className="gap-2">
                     <Save className="h-4 w-4" />
                     Save Business Info
@@ -259,6 +334,61 @@ export default function Settings() {
 
             {/* AI Tab */}
             <TabsContent value="ai" className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Agent Mode</CardTitle>
+                  <CardDescription>
+                    Controls what the AI agent is allowed to do with client messages. This is your kill switch.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {([
+                    {
+                      value: "auto" as const,
+                      label: "Auto",
+                      description: "Agent replies to clients on its own when confident. Uncertain or sensitive messages still come to you.",
+                    },
+                    {
+                      value: "handoff_all" as const,
+                      label: "Review everything",
+                      description: "Agent drafts replies, but nothing is sent until you approve it. Recommended while building trust.",
+                    },
+                    {
+                      value: "paused" as const,
+                      label: "Paused",
+                      description: "Agent is off. Incoming messages are logged and sent straight to you — no AI processing at all.",
+                    },
+                  ]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setAgentMode(opt.value)}
+                      className={`w-full text-left rounded-lg border p-3 transition-colors ${
+                        agentMode === opt.value
+                          ? opt.value === "paused"
+                            ? "border-destructive bg-destructive/5"
+                            : "border-primary bg-primary/5"
+                          : "hover:bg-muted/50"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`h-3 w-3 rounded-full border-2 ${
+                            agentMode === opt.value
+                              ? opt.value === "paused"
+                                ? "border-destructive bg-destructive"
+                                : "border-primary bg-primary"
+                              : "border-muted-foreground/40"
+                          }`}
+                        />
+                        <span className="text-sm font-medium">{opt.label}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1 ml-5">{opt.description}</p>
+                    </button>
+                  ))}
+                </CardContent>
+              </Card>
+
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">AI Confidence Thresholds</CardTitle>
@@ -476,6 +606,21 @@ export default function Settings() {
                   <Button onClick={handleSaveServices} disabled={updateMutation.isPending} className="gap-2">
                     <Save className="h-4 w-4" />
                     Save Services
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Products &amp; Merch</CardTitle>
+                  <CardDescription>
+                    Items sold in the online shop (like the CBD recovery topical) are managed on the Shop page.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button variant="outline" size="sm" className="gap-2" onClick={() => (window.location.href = "/products")}>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Manage products in Shop
                   </Button>
                 </CardContent>
               </Card>

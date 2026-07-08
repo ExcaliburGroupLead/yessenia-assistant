@@ -1,0 +1,124 @@
+# RUNBOOK — Yessie's Bodywork Assistant
+
+Plain-language operations guide. Written so anyone (Yessenia or a stand-in)
+can keep the system healthy without the developer. Commands are one per line —
+copy and paste them exactly, in order.
+
+The app runs on **Railway** (one web service + one MySQL database). The AI
+texting agent, booking site, shop, and dashboard are all the same service.
+
+---
+
+## 1. Emergency: STOP the AI from texting clients
+
+Three options, strongest first — use the first one that works for you.
+
+**A. From the dashboard (normal way)**
+1. Log in at the website → **Settings** → **AI** tab.
+2. Under **Agent Mode**, pick **Paused** (the red option).
+3. Click **Save AI Settings**.
+4. Result: the AI stops entirely. Incoming texts are still logged and
+   forwarded to Yessenia's phone; nothing is auto-answered.
+
+**B. If the dashboard is unreachable (environment override)**
+1. Open the Railway project → the app service → **Variables**.
+2. Add a variable: name `AGENT_MODE_OVERRIDE`, value `paused`
+   (exact spelling — `AGENT_MODE` alone does nothing).
+3. Railway redeploys automatically; this beats whatever is saved in Settings.
+   Remove the variable later to return to normal.
+
+**C. Nuclear option: stop the whole app**
+1. Railway → the app service → **Settings** → **Remove deployment**
+   (or scale replicas to 0).
+2. Booking site, dashboard, and all texting stop until you redeploy.
+
+To silence texts for **one person only**: **Clients** → open the client →
+turn on **Human only** (agent always hands the conversation to Yessenia) or
+set status to **Blocked** (no sends of any kind).
+
+## 2. Restart the app
+
+1. Railway → the app service → **Deployments** tab.
+2. Open the ⋮ menu on the latest deployment → **Restart**.
+3. Wait about a minute, then visit `https://<your-domain>/api/health` and
+   confirm it shows `{"status":"ok"}`.
+
+Database migrations run automatically every time the app starts — never run
+them by hand.
+
+## 3. Find the logs
+
+1. Railway → the app service → **Logs** tab (live tail).
+2. Useful search words: `[Twilio]` (texting), `[Stripe]` (payments),
+   `[Calendar]` (Google Calendar sync), `[Reminders]` (scheduler),
+   `[Auth]` (logins), or just `error`.
+3. If Sentry is connected (the `SENTRY_DSN` variable is set), errors also
+   appear at sentry.io under this project — that view is easier to search
+   and groups repeated errors together.
+
+## 4. Manage environment variables (secrets and settings)
+
+1. Railway → the app service → **Variables** tab.
+2. Add, edit, or remove a value, then click the check mark.
+3. The app redeploys automatically after any variable change.
+4. `.env.example` in the repo lists every variable the app reads and what
+   each one does — use it as the reference when adding something new.
+5. Never paste a real secret into a chat, a commit, or a support ticket.
+
+## 5. Restore the database from a backup
+
+Do this only when data is actually lost or corrupted — it is a destructive
+action if done wrong, so slow down and double check the target.
+
+1. Railway → the MySQL database service → **Backups** (or **Data** →
+   **Backups**, depending on the current Railway UI).
+2. Pick the backup dated just before the problem occurred.
+3. Restore to a **new** database service first if Railway offers that option,
+   not directly over the live one — that way you can check it before
+   switching the app over to it.
+4. Point `DATABASE_URL` (Variables tab) at the restored database, then
+   restart the app (§2) and confirm `/api/health` is OK and a few real
+   clients/appointments show up correctly.
+5. **Do one practice restore before you ever need this for real**, and write
+   down here exactly what you clicked — Railway's backup UI changes over
+   time and these steps may drift.
+
+## 6. Common situations
+
+**A client says they never got a confirmation text or email.**
+- Dashboard → **Clients** → open the client → check their phone/email are
+  correct and their status isn't **Blocked**.
+- Check the client's message thread / notification history for a "failed"
+  delivery status.
+- Check logs (§3) for `[Twilio]` or `[Resend]` errors around that time.
+
+**Two people got booked into the same slot.**
+- This should not happen — the booking system locks the slot inside a
+  database transaction before confirming. If it ever does, screenshot both
+  appointments and the times, then contact the developer; this is a bug to
+  fix at the code level, not something to work around.
+
+**The AI sent something wrong or embarrassing.**
+1. Pause the agent immediately (§1A or §1B).
+2. Dashboard → **Analytics** → look for the audit log entry for that message
+   (shows exactly what the client sent, what the AI decided, and why).
+3. Message the client to correct it if needed.
+4. Consider raising the **Agent Mode** to "Review everything" for a while
+   before going back to full **Auto**.
+
+**A client wants their SMS/email stopped.**
+- They can text **STOP** to opt out automatically, or you can turn off
+  **Appointment texts** from their side, or you (Yessenia) can set their
+  status to **Blocked** from the Clients page. All three suppress every
+  future send to that client.
+
+## 7. Who to call
+
+- Hosting / deployment issues → Railway support (railway.app) or the
+  developer.
+- Payment issues (charges, refunds, disputes) → Stripe dashboard first
+  (stripe.com/dashboard), then the developer if something looks wrong in
+  the app itself.
+- Texting/SMS delivery issues → Twilio console (twilio.com/console), then
+  the developer.
+- Anything else → the developer.

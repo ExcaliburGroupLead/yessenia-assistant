@@ -39,10 +39,14 @@ export function getSessionCookieOptions(
   //       ? hostname
   //       : undefined;
 
+  const secure = isSecureRequest(req);
   return {
     httpOnly: true,
     path: "/",
-    sameSite: "none",
-    secure: isSecureRequest(req),
+    // Browsers reject SameSite=None cookies that aren't Secure, which would
+    // make sign-in silently fail on plain-http localhost — fall back to Lax
+    // there. Production (https) keeps None+Secure for the OAuth redirect.
+    sameSite: secure ? "none" : "lax",
+    secure,
   };
 }

@@ -55,7 +55,7 @@ export default function IntakePage() {
   const submitMutation = trpc.intakePublic.submit.useMutation({
     onSuccess: (result) => {
       if (activeTemplate !== null) {
-        setCompletedIds((prev) => new Set([...prev, activeTemplate]));
+        setCompletedIds((prev) => new Set([...Array.from(prev), activeTemplate]));
       }
       setActiveTemplate(null);
       setResponses({});

@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { getLoginUrl } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,7 @@ import {
   BarChart3,
   Bell,
   Calendar,
+  CalendarClock,
   DollarSign,
   FileText,
   Gift,
@@ -36,6 +38,7 @@ import {
   PanelLeft,
   Receipt,
   Settings,
+  ShoppingBag,
   Sparkles,
   Star,
   Users,
@@ -48,10 +51,12 @@ const menuItems = [
   { icon: Inbox, label: "Inbox", path: "/inbox" },
   { icon: Users, label: "Clients", path: "/clients" },
   { icon: Calendar, label: "Calendar", path: "/calendar" },
+  { icon: CalendarClock, label: "Waitlist", path: "/waitlist" },
   { icon: Star, label: "Reviews", path: "/reviews" },
   { icon: Gift, label: "Referrals", path: "/referrals" },
   { icon: Receipt, label: "Expenses", path: "/expenses" },
   { icon: FileText, label: "Invoices", path: "/invoices" },
+  { icon: ShoppingBag, label: "Shop", path: "/products" },
   { icon: Megaphone, label: "Marketing", path: "/marketing" },
   { icon: BarChart3, label: "Analytics", path: "/analytics" },
   { icon: Settings, label: "Settings", path: "/settings" },
@@ -73,7 +78,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
   }, [sidebarWidth]);
 
+  // Customers never see the admin shell — the API already rejects them
+  // (adminProcedure), this just routes them to their own page.
+  useEffect(() => {
+    if (!loading && user && user.role !== "admin") {
+      window.location.replace("/account");
+    }
+  }, [loading, user]);
+
   if (loading) return <DashboardLayoutSkeleton />;
+
+  if (user && user.role !== "admin") return <DashboardLayoutSkeleton />;
 
   if (!user) {
     return (
