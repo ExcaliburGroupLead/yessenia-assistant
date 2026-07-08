@@ -14,10 +14,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-  pending: { label: "Pending", className: "bg-amber-50 text-amber-700 border-amber-200" },
-  booked: { label: "Booked", className: "bg-blue-50 text-blue-700 border-blue-200" },
-  completed: { label: "Completed", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  rewarded: { label: "Rewarded", className: "bg-purple-50 text-purple-700 border-purple-200" },
+  pending: { label: "Pending", className: "bg-amber-500/15 text-amber-300 border-amber-500/25" },
+  booked: { label: "Booked", className: "bg-blue-500/15 text-blue-300 border-blue-500/25" },
+  completed: { label: "Completed", className: "bg-emerald-500/15 text-emerald-300 border-emerald-500/25" },
+  rewarded: { label: "Rewarded", className: "bg-purple-500/15 text-purple-300 border-purple-500/25" },
 };
 
 export default function Referrals() {

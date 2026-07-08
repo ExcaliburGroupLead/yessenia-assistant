@@ -22,11 +22,11 @@ const CATEGORIES = [
 ];
 
 const CATEGORY_COLORS: Record<string, string> = {
-  supplies: "bg-blue-50 text-blue-700", equipment: "bg-purple-50 text-purple-700",
-  rent: "bg-amber-50 text-amber-700", insurance: "bg-emerald-50 text-emerald-700",
-  marketing: "bg-pink-50 text-pink-700", software: "bg-cyan-50 text-cyan-700",
-  education: "bg-indigo-50 text-indigo-700", travel: "bg-orange-50 text-orange-700",
-  utilities: "bg-slate-50 text-slate-700", other: "bg-gray-50 text-gray-700",
+  supplies: "bg-blue-500/15 text-blue-300", equipment: "bg-purple-500/15 text-purple-300",
+  rent: "bg-amber-500/15 text-amber-300", insurance: "bg-emerald-500/15 text-emerald-300",
+  marketing: "bg-pink-500/15 text-pink-300", software: "bg-cyan-500/15 text-cyan-300",
+  education: "bg-indigo-500/15 text-indigo-300", travel: "bg-orange-500/15 text-orange-300",
+  utilities: "bg-white/10 text-white/60", other: "bg-white/10 text-white/60",
 };
 
 export default function Expenses() {

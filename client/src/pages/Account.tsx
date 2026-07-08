@@ -23,7 +23,6 @@ import {
   CheckCircle2,
   Clock,
   FileText,
-  Leaf,
   LayoutDashboard,
   LogOut,
   Package,
@@ -55,8 +54,8 @@ function fmtTime(d: Date | string) {
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  scheduled: "bg-primary/10 text-primary",
-  confirmed: "bg-primary/10 text-primary",
+  scheduled: "bg-white/10 text-white/85",
+  confirmed: "bg-white/10 text-white/85",
   completed: "bg-muted text-muted-foreground",
   cancelled: "bg-destructive/10 text-destructive",
   no_show: "bg-destructive/10 text-destructive",
@@ -95,8 +94,8 @@ function AppointmentCard({
   return (
     <div
       className={cn(
-        "rounded-xl border p-4 sm:p-5 bg-card",
-        emphasized && "border-primary/30 shadow-md shadow-primary/5"
+        "rounded-2xl border p-4 sm:p-5 bg-card backdrop-blur-xl",
+        emphasized && "border-white/30"
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -286,22 +285,12 @@ export default function Account() {
   if (!user) return null; // useAuth redirects to login
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" />
-
+    <div className="min-h-screen flex flex-col">
       {/* Header */}
-      <header className="border-b bg-card/50 backdrop-blur-sm">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <a href="/" className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Leaf className="h-4 w-4 text-primary" />
-            </div>
-            <span
-              className="font-semibold text-sm"
-              style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1rem" }}
-            >
-              {businessName}
-            </span>
+      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+          <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white truncate">
+            {businessName}
           </a>
           <div className="flex items-center gap-1">
             {me?.user.role === "admin" && (
@@ -327,10 +316,8 @@ export default function Account() {
       <main className="flex-1">
         <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
           <div className="mb-8">
-            <h1
-              className="text-2xl sm:text-3xl font-semibold tracking-tight"
-              style={{ fontFamily: "'Cormorant Garamond', serif" }}
-            >
+            <p className="eyebrow mb-3">Your account</p>
+            <h1 className="text-2xl sm:text-3xl font-medium text-white">
               {firstName ? `Welcome back, ${firstName}` : "Welcome back"}
             </h1>
             <p className="text-sm text-muted-foreground mt-1.5">
@@ -341,9 +328,9 @@ export default function Account() {
           {/* Consent & intake forms needing signature */}
           {pendingForms.length > 0 && (
             <section className="mb-8">
-              <div className="rounded-xl border border-amber-300/60 bg-amber-50/60 p-4 sm:p-5">
+              <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 backdrop-blur-xl p-4 sm:p-5">
                 <div className="flex items-start gap-3">
-                  <FileText className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                  <FileText className="h-4 w-4 text-amber-300/90 mt-0.5 shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium">Forms that need your signature</p>
                     <p className="text-xs text-muted-foreground mt-1">
@@ -388,7 +375,7 @@ export default function Account() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-xl border border-dashed p-8 text-center">
+              <div className="rounded-2xl border border-dashed border-white/15 p-8 text-center">
                 <Sparkles className="h-6 w-6 text-muted-foreground/40 mx-auto mb-3" />
                 <p className="text-sm text-muted-foreground mb-4">
                   {me?.client
@@ -423,7 +410,7 @@ export default function Account() {
               </h2>
               <div className="space-y-3">
                 {myWaitlist.map((w) => (
-                  <div key={w.id} className="rounded-xl border bg-card p-4 flex items-center justify-between gap-3">
+                  <div key={w.id} className="rounded-2xl border bg-card backdrop-blur-xl p-4 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{w.serviceName}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
@@ -461,7 +448,7 @@ export default function Account() {
               </h2>
               <div className="space-y-3">
                 {orders.map((o) => (
-                  <div key={o.id} className="rounded-xl border bg-card p-4 flex items-center justify-between gap-3">
+                  <div key={o.id} className="rounded-2xl border bg-card backdrop-blur-xl p-4 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">
                         {o.productName ?? "Product"} ×{o.quantity}
@@ -490,7 +477,7 @@ export default function Account() {
           {me?.client && (
             <section className="mb-10">
               <h2 className="text-sm font-medium text-muted-foreground mb-3">Your details</h2>
-              <div className="rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+              <div className="rounded-2xl border bg-card backdrop-blur-xl p-4 sm:p-5 space-y-4">
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="acct-name" className="text-xs">Name</Label>

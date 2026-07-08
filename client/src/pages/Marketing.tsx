@@ -21,11 +21,11 @@ const CHANNEL_ICONS: Record<string, typeof Mail> = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: "bg-slate-100 text-slate-600",
-  scheduled: "bg-blue-50 text-blue-600",
-  sending: "bg-amber-50 text-amber-600",
-  sent: "bg-emerald-50 text-emerald-600",
-  cancelled: "bg-gray-100 text-gray-500",
+  draft: "bg-white/10 text-white/60",
+  scheduled: "bg-blue-500/15 text-blue-300",
+  sending: "bg-amber-500/15 text-amber-300",
+  sent: "bg-emerald-500/15 text-emerald-300",
+  cancelled: "bg-white/10 text-white/45",
 };
 
 export default function Marketing() {

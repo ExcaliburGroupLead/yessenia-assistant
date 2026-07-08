@@ -49,11 +49,11 @@ import { useState, useMemo } from "react";
 import { toast } from "sonner";
 
 const STATUS_COLORS = {
-  scheduled: "bg-blue-100 text-blue-700 border-blue-200",
-  confirmed: "bg-emerald-100 text-emerald-700 border-emerald-200",
-  completed: "bg-slate-100 text-slate-600 border-slate-200",
-  cancelled: "bg-red-100 text-red-600 border-red-200",
-  no_show: "bg-amber-100 text-amber-700 border-amber-200",
+  scheduled: "bg-blue-500/15 text-blue-300 border-blue-500/25",
+  confirmed: "bg-emerald-500/15 text-emerald-300 border-emerald-500/25",
+  completed: "bg-white/10 text-white/60 border-white/15",
+  cancelled: "bg-red-500/15 text-red-300 border-red-500/25",
+  no_show: "bg-amber-500/15 text-amber-300 border-amber-500/25",
 };
 
 const STATUS_ICONS = {
@@ -411,7 +411,7 @@ export default function Calendar() {
                       <Card key={appt.id} className="overflow-hidden">
                         <div className={`h-1 ${
                           appt.status === "confirmed" ? "bg-emerald-500" :
-                          appt.status === "completed" ? "bg-slate-400" :
+                          appt.status === "completed" ? "bg-white/40" :
                           appt.status === "cancelled" ? "bg-red-400" :
                           appt.status === "no_show" ? "bg-amber-400" :
                           "bg-blue-400"

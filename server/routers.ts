@@ -1339,7 +1339,7 @@ const intakePublicRouter = router({
       z.object({
         token: z.string(),
         templateId: z.number(),
-        responses: z.record(z.unknown()),
+        responses: z.record(z.string(), z.unknown()),
         isSigned: z.boolean().optional(),
       })
     )
@@ -1609,7 +1609,9 @@ Always return valid JSON.`,
       });
 
       try {
-        const text = result.content?.replace(/```json\n?|\n?```/g, "").trim() ?? "{}";
+        const raw = result.choices?.[0]?.message?.content;
+        const text =
+          (typeof raw === "string" ? raw : "").replace(/```json\n?|\n?```/g, "").trim() || "{}";
         const parsed = JSON.parse(text);
         return {
           success: true,
@@ -1653,7 +1655,9 @@ Always return valid JSON, no markdown.`,
       });
 
       try {
-        const text = result.content?.replace(/```json\n?|\n?```/g, "").trim() ?? "{}";
+        const raw = result.choices?.[0]?.message?.content;
+        const text =
+          (typeof raw === "string" ? raw : "").replace(/```json\n?|\n?```/g, "").trim() || "{}";
         const parsed = JSON.parse(text);
         // Auto-create the expense
         const expenseData = {
