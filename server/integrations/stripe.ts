@@ -309,6 +309,43 @@ export async function createCartCheckoutSession(args: {
   return { url: session.url, sessionId: session.id };
 }
 
+/**
+ * Checkout session for a multi-session package. The client_packages row is
+ * created by the webhook on completion, keyed to the buyer's checkout email.
+ */
+export async function createPackageCheckoutSession(args: {
+  packageId: number;
+  packageName: string;
+  priceCents: number;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<{ url: string; sessionId: string } | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    payment_method_types: ["card"],
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: args.priceCents,
+          product_data: { name: args.packageName },
+        },
+      },
+    ],
+    success_url: args.successUrl,
+    cancel_url: args.cancelUrl,
+    metadata: { type: "package_purchase", packageId: String(args.packageId) },
+    payment_intent_data: {
+      metadata: { type: "package_purchase", packageId: String(args.packageId) },
+    },
+  });
+  if (!session.url) return null;
+  return { url: session.url, sessionId: session.id };
+}
+
 /** Authoritative purchased quantity for a completed Checkout session. */
 export async function getCheckoutSessionQuantity(sessionId: string): Promise<number | null> {
   const stripe = getStripe();

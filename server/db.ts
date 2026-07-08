@@ -41,6 +41,10 @@ import {
   reviews,
   users,
   waitlistEntries,
+  packages,
+  clientPackages,
+  type Package,
+  type ClientPackage,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1085,4 +1089,98 @@ export async function updateCampaign(id: number, data: Partial<Campaign>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(campaigns).set(data as any).where(eq(campaigns.id, id));
+}
+
+// ─── Packages (multi-session blocks) ─────────────────────────────────────────
+export async function listPackages(activeOnly = false): Promise<Package[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const q = db.select().from(packages).orderBy(packages.sortOrder, packages.id);
+  if (activeOnly) return q.where(eq(packages.isActive, true));
+  return q;
+}
+
+export async function getPackageById(id: number): Promise<Package | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(packages).where(eq(packages.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function createClientPackage(data: typeof clientPackages.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(clientPackages).values(data);
+}
+
+export async function getClientPackageById(id: number): Promise<ClientPackage | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(clientPackages).where(eq(clientPackages.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function getClientPackageByCheckout(sessionId: string): Promise<ClientPackage | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(clientPackages)
+    .where(eq(clientPackages.stripeCheckoutSessionId, sessionId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function listClientPackages(clientId: number): Promise<ClientPackage[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(clientPackages)
+    .where(eq(clientPackages.clientId, clientId))
+    .orderBy(desc(clientPackages.purchasedAt));
+}
+
+export async function updateClientPackage(id: number, data: Partial<ClientPackage>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(clientPackages).set(data as any).where(eq(clientPackages.id, id));
+}
+
+/**
+ * Atomically draw one session from an active package with sessions left.
+ * Returns true when the draw succeeded; flips status to completed on the last
+ * session. The WHERE guard makes concurrent double-draws impossible.
+ */
+export async function drawPackageSession(id: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db
+    .update(clientPackages)
+    .set({ sessionsUsed: sql`sessionsUsed + 1` })
+    .where(
+      and(
+        eq(clientPackages.id, id),
+        eq(clientPackages.status, "active"),
+        sql`sessionsUsed < sessionsTotal`
+      )
+    );
+  const drew = ((result as any)?.affectedRows ?? 0) > 0;
+  if (drew) {
+    await db
+      .update(clientPackages)
+      .set({ status: "completed" })
+      .where(and(eq(clientPackages.id, id), sql`sessionsUsed >= sessionsTotal`));
+  }
+  return drew;
+}
+
+/** Give a drawn session back (booking cancelled). Reactivates if needed. */
+export async function returnPackageSession(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db
+    .update(clientPackages)
+    .set({ sessionsUsed: sql`GREATEST(sessionsUsed - 1, 0)`, status: "active" })
+    .where(and(eq(clientPackages.id, id), sql`sessionsUsed > 0`));
 }

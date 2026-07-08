@@ -149,6 +149,8 @@ export const appointments = mysqlTable("appointments", {
   depositStatus: mysqlEnum("depositStatus", ["none", "pending", "paid", "refunded", "failed"]).default("none").notNull(),
   stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 256 }),
   stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 256 }),
+  /** Set when this session draws down a purchased package. */
+  clientPackageId: int("clientPackageId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => ({
@@ -448,6 +450,51 @@ export const products = mysqlTable("products", {
 });
 
 export type Product = typeof products.$inferSelect;
+
+// ─── Packages (multi-session blocks, per the design brief) ───────────────────
+export const packages = mysqlTable("packages", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  /** Shelf label shown as the card eyebrow, e.g. "Rehab Protocol". */
+  category: varchar("category", { length: 64 }),
+  tagline: text("tagline"),
+  priceCents: int("priceCents").notNull(),
+  sessionsTotal: int("sessionsTotal").notNull(),
+  /** vs. paying per session — shown as the "SAVE $70" pill. */
+  savingsCents: int("savingsCents").default(0).notNull(),
+  bullets: json("bullets").$type<string[]>(),
+  kind: mysqlEnum("kind", ["package", "membership"]).default("package").notNull(),
+  expiresMonths: int("expiresMonths").default(6).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Package = typeof packages.$inferSelect;
+
+/** A package a client owns; sessions draw down as they book. */
+export const clientPackages = mysqlTable("client_packages", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId").notNull(),
+  packageId: int("packageId").notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  sessionsTotal: int("sessionsTotal").notNull(),
+  sessionsUsed: int("sessionsUsed").default(0).notNull(),
+  amountCents: int("amountCents").notNull(),
+  status: mysqlEnum("status", ["active", "completed", "expired", "cancelled"]).default("active").notNull(),
+  purchasedAt: timestamp("purchasedAt").defaultNow().notNull(),
+  expiresAt: timestamp("expiresAt"),
+  stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 256 }),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 256 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  clientIdx: index("idx_client_packages_client").on(t.clientId),
+  checkoutIdx: index("idx_client_packages_checkout").on(t.stripeCheckoutSessionId),
+}));
+
+export type ClientPackage = typeof clientPackages.$inferSelect;
 
 // ─── Orders (shop purchases, recorded from the Stripe webhook) ───────────────
 export const orders = mysqlTable("orders", {

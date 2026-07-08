@@ -685,6 +685,60 @@ export function registerWebhooks(app: Express): void {
           return res.status(200).json({ received: true });
         }
 
+        // Package purchase — create the owned-package row (idempotent on retry).
+        if (session.metadata?.type === "package_purchase") {
+          const { getClientPackageByCheckout, getPackageById: getPkg, createClientPackage, createClient } =
+            await import("./db");
+          const existing = await getClientPackageByCheckout(session.id);
+          if (existing) return res.status(200).json({ received: true }); // webhook retry
+          const packageId = Number(session.metadata?.packageId) || 0;
+          const pkg = packageId ? await getPkg(packageId) : undefined;
+          if (!pkg) {
+            console.error(`[Webhook] package_purchase for unknown package ${packageId}`);
+            return res.status(200).json({ received: true });
+          }
+          const email: string | null = session.customer_details?.email ?? null;
+          const buyerName: string | null = session.customer_details?.name ?? null;
+          let client = email ? await findClientByEmailOrPhone(email) : undefined;
+          if (!client && email) {
+            const created = await createClient({
+              name: buyerName ?? email,
+              phone: "",
+              email,
+              channel: "both",
+              status: "active",
+              summary: `Bought the ${pkg.name} package online`,
+              lastMessages: [],
+            });
+            client = await getClientById((created as any).insertId);
+          }
+          if (!client) {
+            console.error(`[Webhook] package_purchase without resolvable client (session ${session.id})`);
+            return res.status(200).json({ received: true });
+          }
+          const expiresAt = new Date();
+          expiresAt.setMonth(expiresAt.getMonth() + (pkg.expiresMonths ?? 6));
+          await createClientPackage({
+            clientId: client.id,
+            packageId: pkg.id,
+            name: pkg.name,
+            sessionsTotal: pkg.sessionsTotal,
+            sessionsUsed: 0,
+            amountCents: session.amount_total ?? pkg.priceCents,
+            status: "active",
+            purchasedAt: new Date(),
+            expiresAt,
+            stripeCheckoutSessionId: session.id,
+            stripePaymentIntentId:
+              typeof session.payment_intent === "string" ? session.payment_intent : null,
+          });
+          await notifyOwner({
+            title: `📦 Package sold: ${pkg.name}`,
+            content: `$${((session.amount_total ?? pkg.priceCents) / 100).toFixed(2)} — ${buyerName ?? "?"} <${email ?? "?"}>\n${pkg.sessionsTotal} sessions, expires ${expiresAt.toLocaleDateString()}`,
+          });
+          return res.status(200).json({ received: true });
+        }
+
         // Multi-item shop cart — one order row per line item, recorded here so
         // abandoned sessions leave nothing behind. cartItems metadata carries
         // "productId:qty:unitCents,…" captured at session creation, so the rows

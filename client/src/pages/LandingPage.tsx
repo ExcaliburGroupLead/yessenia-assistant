@@ -1,236 +1,102 @@
 import { Button } from "@/components/ui/button";
+import { NavLink, PublicNav } from "@/components/PublicShell";
 import { useAuth } from "@/_core/hooks/useAuth";
-import {
-  ArrowRight,
-  Calendar,
-  Clock,
-  Leaf,
-  MapPin,
-  MessageSquare,
-  Phone,
-  Sparkles,
-  Star,
-} from "lucide-react";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
-import { trpc } from "@/lib/trpc";
+
+/**
+ * Landing page per the design brief: a single-viewport, three-panel hero with
+ * giant vertical display text — Recover / Restore / Perform — each panel
+ * linking deeper into the site. Panels show moody warm washes by default and
+ * automatically pick up real photography if images are dropped at
+ * client/public/landing/{recover,restore,perform}.jpg.
+ */
+
+const PANELS = [
+  {
+    word: "Recover",
+    href: "/book",
+    cta: "Book a Session",
+    image: "/landing/recover.jpg",
+    wash: "radial-gradient(ellipse 120% 80% at 30% 40%, rgb(122 76 42 / 0.45), transparent 70%)",
+  },
+  {
+    word: "Restore",
+    href: "/shop",
+    cta: "The Studio Shop",
+    image: "/landing/restore.jpg",
+    wash: "radial-gradient(ellipse 120% 80% at 50% 60%, rgb(94 66 40 / 0.5), transparent 70%)",
+  },
+  {
+    word: "Perform",
+    href: "/packages",
+    cta: "Training Packages",
+    image: "/landing/perform.jpg",
+    wash: "radial-gradient(ellipse 120% 80% at 70% 35%, rgb(107 84 48 / 0.45), transparent 70%)",
+  },
+];
 
 export default function LandingPage() {
   const [, setLocation] = useLocation();
   const { user, loading } = useAuth();
 
-  // If logged in, go straight to dashboard
+  // Signed-in users land on their own page: admin → console, customer → account
   useEffect(() => {
     if (!loading && user) {
-      setLocation("/inbox");
+      setLocation(user.role === "admin" ? "/inbox" : "/account");
     }
   }, [loading, user, setLocation]);
 
-  // Pull public business info
-  const { data: info } = trpc.booking.info.useQuery();
-
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      {/* Top accent bar */}
-      <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" />
+    <div className="h-screen flex flex-col overflow-hidden">
+      <PublicNav
+        right={
+          <>
+            <NavLink href="/book">Services</NavLink>
+            <NavLink href="/shop">Shop</NavLink>
+            <Button size="sm" asChild>
+              <a href="/login">Sign In</a>
+            </Button>
+          </>
+        }
+      />
 
-      {/* Nav */}
-      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Leaf className="h-4 w-4 text-primary" />
-            </div>
+      {/* Three-panel hero */}
+      <main className="flex-1 grid grid-cols-1 md:grid-cols-3 min-h-0">
+        {PANELS.map((panel) => (
+          <a
+            key={panel.word}
+            href={panel.href}
+            className="group relative overflow-hidden border-r border-white/[0.06] last:border-r-0 border-b md:border-b-0 min-h-0"
+          >
+            {/* Warm wash base; real photo takes over when present */}
+            <div className="absolute inset-0" style={{ background: panel.wash }} />
+            <img
+              src={panel.image}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-[1.03]"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).style.display = "none";
+              }}
+            />
+            {/* Legibility vignette */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/25" />
+
+            {/* Giant vertical word */}
             <span
-              className="font-semibold text-sm"
-              style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1rem" }}
+              className="absolute left-1 top-1/2 -translate-y-1/2 md:left-2 select-none text-white font-medium leading-none tracking-tight text-[19vw] md:text-[7.5vw]"
+              style={{ writingMode: "vertical-rl", transform: "translateY(-50%) rotate(180deg)" }}
             >
-              {info?.businessName ?? "Yessenia's Massage Therapy"}
+              {panel.word}
             </span>
-          </div>
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" asChild>
-              <a href="/login">Sign in</a>
-            </Button>
-            <Button size="sm" className="gap-1.5" asChild>
-              <a href="/book">
-                <Calendar className="h-3.5 w-3.5" />
-                Book now
-              </a>
-            </Button>
-          </div>
-        </div>
-      </header>
 
-      {/* Hero */}
-      <section className="py-20 sm:py-28 px-4">
-        <div className="max-w-2xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-medium mb-6">
-            <Sparkles className="h-3 w-3" />
-            Now accepting online bookings
-          </div>
-          <h1
-            className="text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.15]"
-            style={{ fontFamily: "'Cormorant Garamond', serif" }}
-          >
-            Relax. Restore.{" "}
-            <span className="text-primary">Renew.</span>
-          </h1>
-          <p className="text-muted-foreground mt-5 text-base sm:text-lg leading-relaxed max-w-lg mx-auto">
-            Professional massage therapy tailored to your body's needs. 
-            Book your appointment in seconds.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-8">
-            <Button size="lg" className="gap-2 h-12 px-8" asChild>
-              <a href="/book">
-                Book an Appointment
-                <ArrowRight className="h-4 w-4" />
-              </a>
-            </Button>
-            {info?.phone && (
-              <Button variant="outline" size="lg" className="gap-2 h-12" asChild>
-                <a href={`tel:${info.phone}`}>
-                  <Phone className="h-4 w-4" />
-                  {info.phone}
-                </a>
-              </Button>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Services */}
-      {info?.services && info.services.length > 0 && (
-        <section className="py-16 px-4 bg-card border-y">
-          <div className="max-w-4xl mx-auto">
-            <div className="text-center mb-10">
-              <h2
-                className="text-2xl sm:text-3xl font-semibold tracking-tight"
-                style={{ fontFamily: "'Cormorant Garamond', serif" }}
-              >
-                Our Services
-              </h2>
-              <p className="text-muted-foreground mt-2 text-sm">
-                Every session is customized to your unique needs
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {info.services.map((s: any) => (
-                <div key={s.name} className="p-5 rounded-xl border bg-background hover:shadow-md hover:shadow-primary/5 transition-shadow">
-                  <div className="flex items-start justify-between mb-3">
-                    <h3 className="font-medium text-sm">{s.name}</h3>
-                    <span className="font-semibold text-primary text-sm">${s.price}</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed mb-3">
-                    {s.description}
-                  </p>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Clock className="h-3 w-3" />
-                    {s.durationMinutes} minutes
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="text-center mt-8">
-              <Button variant="outline" className="gap-2" asChild>
-                <a href="/book">
-                  View availability & book
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </a>
-              </Button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Hours */}
-      {info?.businessHours && (
-        <section className="py-16 px-4">
-          <div className="max-w-md mx-auto">
-            <div className="text-center mb-8">
-              <h2
-                className="text-2xl font-semibold tracking-tight"
-                style={{ fontFamily: "'Cormorant Garamond', serif" }}
-              >
-                Business Hours
-              </h2>
-            </div>
-            <div className="bg-card rounded-xl border p-5">
-              {Object.entries(info.businessHours as Record<string, { open: string; close: string; enabled: boolean }>).map(
-                ([day, config]) => (
-                  <div
-                    key={day}
-                    className="flex items-center justify-between py-2.5 border-b last:border-b-0 text-sm"
-                  >
-                    <span className="capitalize font-medium">{day}</span>
-                    {config.enabled ? (
-                      <span className="text-muted-foreground">
-                        {(() => {
-                          const fmt = (t: string) => {
-                            const [h, m] = t.split(":").map(Number);
-                            const ampm = h >= 12 ? "PM" : "AM";
-                            const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-                            return m === 0 ? `${h12} ${ampm}` : `${h12}:${m.toString().padStart(2, "0")} ${ampm}`;
-                          };
-                          return `${fmt(config.open)} – ${fmt(config.close)}`;
-                        })()}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground/50 text-xs">Closed</span>
-                    )}
-                  </div>
-                )
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* CTA */}
-      <section className="py-16 px-4 bg-primary/5 border-t">
-        <div className="max-w-lg mx-auto text-center">
-          <h2
-            className="text-2xl font-semibold tracking-tight"
-            style={{ fontFamily: "'Cormorant Garamond', serif" }}
-          >
-            Ready to feel your best?
-          </h2>
-          <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-            Book online in under a minute. No account required — just pick your 
-            service, choose a time, and you're set.
-          </p>
-          <Button size="lg" className="gap-2 mt-6" asChild>
-            <a href="/book">
-              Book Your Session
-              <ArrowRight className="h-4 w-4" />
-            </a>
-          </Button>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t py-8 px-4">
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <Leaf className="h-3.5 w-3.5 text-primary" />
-            <span>© {new Date().getFullYear()} {info?.businessName ?? "Yessenia's Massage Therapy"}</span>
-          </div>
-          <div className="flex items-center gap-4">
-            {info?.phone && (
-              <a href={`tel:${info.phone}`} className="hover:text-foreground transition-colors flex items-center gap-1">
-                <Phone className="h-3 w-3" />
-                {info.phone}
-              </a>
-            )}
-            {info?.email && (
-              <a href={`mailto:${info.email}`} className="hover:text-foreground transition-colors flex items-center gap-1">
-                <MessageSquare className="h-3 w-3" />
-                {info.email}
-              </a>
-            )}
-          </div>
-        </div>
-      </footer>
+            {/* Hover CTA */}
+            <span className="absolute bottom-8 right-8 inline-flex items-center rounded-full border border-white/30 bg-black/40 backdrop-blur-md px-5 py-2.5 text-sm text-white opacity-0 translate-y-2 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0">
+              {panel.cta} →
+            </span>
+          </a>
+        ))}
+      </main>
     </div>
   );
 }

@@ -18,6 +18,8 @@ import Shop from "./pages/Shop";
 import ShopAdmin from "./pages/ShopAdmin";
 import WaitlistAdmin from "./pages/WaitlistAdmin";
 import BookingPage from "./pages/BookingPage";
+import Packages from "./pages/Packages";
+import MeetYessie from "./pages/MeetYessie";
 import IntakePage from "./pages/IntakePage";
 import ReviewPage from "./pages/ReviewPage";
 import Reviews from "./pages/Reviews";
@@ -34,6 +36,8 @@ function Router() {
       <Route path="/login" component={Login} />
       <Route path="/book" component={BookingPage} />
       <Route path="/shop" component={Shop} />
+      <Route path="/packages" component={Packages} />
+      <Route path="/meet" component={MeetYessie} />
       <Route path="/intake/:token" component={IntakePage} />
       <Route path="/review/:token" component={ReviewPage} />
 

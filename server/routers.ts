@@ -83,6 +83,12 @@ import {
   listWaitlistByClient,
   markWaitlistBooked,
   recordClientCancellation,
+  listPackages,
+  getPackageById,
+  getClientPackageById,
+  listClientPackages,
+  drawPackageSession,
+  returnPackageSession,
 } from "./db";
 import { notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey } from "./_core/time";
@@ -928,6 +934,43 @@ const seedRouter = router({
 });
 
 // ─── Public Booking (no auth required) ────────────────────────────────────────
+
+/**
+ * Group the flat services list into the design's booking-flow shape: one card
+ * per base service with duration variants in a dropdown, plus short add-on
+ * "enhancements" (≤15 min) that can ride along on any session.
+ */
+type FlatService = { name: string; durationMinutes: number; price: number; description: string };
+function groupServicesForBooking(flat: FlatService[]) {
+  const groups: Array<{
+    name: string;
+    description: string;
+    variants: Array<{ minutes: number; price: number }>;
+  }> = [];
+  const enhancements: Array<{ name: string; description: string; price: number; minutes: number }> = [];
+  for (const svc of flat) {
+    if (svc.durationMinutes <= 15) {
+      enhancements.push({
+        name: svc.name,
+        description: svc.description,
+        price: svc.price,
+        minutes: svc.durationMinutes,
+      });
+      continue;
+    }
+    const m = /^(.*?)\s+—\s+\d+\s*Min$/i.exec(svc.name);
+    const base = m ? m[1] : svc.name;
+    let group = groups.find((g) => g.name === base);
+    if (!group) {
+      group = { name: base, description: svc.description, variants: [] };
+      groups.push(group);
+    }
+    group.variants.push({ minutes: svc.durationMinutes, price: svc.price });
+  }
+  for (const g of groups) g.variants.sort((a, b) => a.minutes - b.minutes);
+  return { groups, enhancements };
+}
+
 const bookingRouter = router({
   /** Get public business info: name, services, hours */
   info: publicProcedure.query(async () => {
@@ -941,6 +984,7 @@ const bookingRouter = router({
       phone: settings.phone,
       email: settings.email,
       services: settings.services ?? [],
+      ...groupServicesForBooking((settings.services ?? []) as FlatService[]),
       businessHours: settings.businessHours ?? {},
       cancellationPolicy: settings.cancellationPolicy ?? "",
       bookingBufferMinutes: settings.bookingBufferMinutes,
@@ -1012,6 +1056,8 @@ const bookingRouter = router({
         startTime: z.string(), // ISO string
         notes: z.string().optional(),
         smsConsent: z.boolean().default(false),
+        /** Draw this session from a purchased package (must belong to the booking client). */
+        clientPackageId: z.number().int().positive().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -1051,13 +1097,31 @@ const bookingRouter = router({
       const startTime = new Date(input.startTime);
       const endTime = new Date(startTime.getTime() + input.durationMinutes * 60 * 1000);
 
+      // Package draw-down: validate ownership and pull one session atomically
+      // before the slot is taken; give it back if the booking fails.
+      let usedPackage = false;
+      let effectivePrice = input.price;
+      if (input.clientPackageId) {
+        const pkg = await getClientPackageById(input.clientPackageId);
+        if (!pkg || pkg.clientId !== clientId) {
+          throw new Error("That package doesn't belong to this account.");
+        }
+        if (pkg.status !== "active" || (pkg.expiresAt && pkg.expiresAt < new Date())) {
+          throw new Error("That package is no longer active.");
+        }
+        const drew = await drawPackageSession(pkg.id);
+        if (!drew) throw new Error("That package has no sessions left.");
+        usedPackage = true;
+        effectivePrice = 0; // session is covered by the package
+      }
+
       let apptId: number;
       try {
         const apptResult = await createAppointmentChecked({
           clientId,
           serviceType: input.serviceName,
           durationMinutes: input.durationMinutes,
-          price: input.price,
+          price: effectivePrice,
           startTime,
           endTime,
           status: "scheduled",
@@ -1065,9 +1129,13 @@ const bookingRouter = router({
           notes: input.notes ?? null,
           reminderSentAt: null,
           confirmationSentAt: null,
+          clientPackageId: input.clientPackageId ?? null,
         });
         apptId = apptResult.insertId;
       } catch (err) {
+        if (usedPackage && input.clientPackageId) {
+          await returnPackageSession(input.clientPackageId).catch(() => undefined);
+        }
         if (err instanceof SlotTakenError) {
           throw new Error("Sorry, that time was just booked. Please choose another slot.");
         }
@@ -1150,7 +1218,7 @@ const bookingRouter = router({
       const { isStripeConfigured, getDepositAmountCents, createDepositCheckoutSession } =
         await import("./integrations/stripe");
       const depositBaseUrl = process.env.PUBLIC_BASE_URL;
-      if ((settings?.requireDeposit ?? true) && isStripeConfigured() && depositBaseUrl) {
+      if (!usedPackage && (settings?.requireDeposit ?? true) && isStripeConfigured() && depositBaseUrl) {
         const amountCents = getDepositAmountCents();
         const session = await createDepositCheckoutSession({
           appointmentId: apptId,
@@ -1935,6 +2003,63 @@ const shopRouter = router({
     }),
 });
 
+// ─── Packages (multi-session blocks) ─────────────────────────────────────────
+const packagesRouter = router({
+  /** Public: active packages for the /packages page. */
+  list: publicProcedure.query(async () => {
+    const all = await listPackages(true);
+    return all.map((p) => ({
+      id: p.id,
+      name: p.name,
+      category: p.category,
+      tagline: p.tagline,
+      priceCents: p.priceCents,
+      sessionsTotal: p.sessionsTotal,
+      savingsCents: p.savingsCents,
+      // MariaDB returns JSON columns as strings; MySQL returns them parsed.
+      bullets: (Array.isArray(p.bullets)
+        ? p.bullets
+        : typeof p.bullets === "string"
+          ? (() => { try { return JSON.parse(p.bullets); } catch { return []; } })()
+          : []) as string[],
+      kind: p.kind,
+      expiresMonths: p.expiresMonths,
+    }));
+  }),
+
+  /**
+   * Public: buy a package through Stripe Checkout. The client_packages row is
+   * created by the webhook (buyer identified by the checkout email), so
+   * abandoned checkouts leave nothing behind.
+   */
+  purchase: publicProcedure
+    .input(z.object({ packageId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      const { isStripeConfigured, createPackageCheckoutSession } = await import("./integrations/stripe");
+      if (!isStripeConfigured()) {
+        return { success: false as const, reason: "not_configured" as const, url: null };
+      }
+      const pkg = await getPackageById(input.packageId);
+      if (!pkg || !pkg.isActive) {
+        return { success: false as const, reason: "not_found" as const, url: null };
+      }
+      const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
+      const host = ctx.req.headers.host || "localhost:3000";
+      const base = process.env.PUBLIC_BASE_URL || `${proto}://${host}`;
+      const session = await createPackageCheckoutSession({
+        packageId: pkg.id,
+        packageName: `${pkg.name} — package`,
+        priceCents: pkg.priceCents,
+        successUrl: `${base}/packages?purchase=success`,
+        cancelUrl: `${base}/packages?purchase=cancelled`,
+      });
+      if (!session) {
+        return { success: false as const, reason: "stripe_error" as const, url: null };
+      }
+      return { success: true as const, url: session.url, reason: null };
+    }),
+});
+
 // ─── Waitlist (auto-fill cancellations) ──────────────────────────────────────
 const waitlistRouter = router({
   /** Public: join the waitlist. Find-or-creates the client and records consent. */
@@ -2359,6 +2484,7 @@ export const appRouter = router({
   integrations: integrationsRouter,
   booking: bookingRouter,
   shop: shopRouter,
+  packages: packagesRouter,
   waitlist: waitlistRouter,
   intake: intakeRouter,
   intakePublic: intakePublicRouter,

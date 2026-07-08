@@ -15,6 +15,7 @@ import {
   notificationLog,
   referrals,
   reviews,
+  packages,
 } from "../drizzle/schema";
 
 export async function seedDatabase() {
@@ -503,6 +504,34 @@ export async function seedDatabase() {
         { id: "e4", type: "text" as const, label: "Secondary contact (optional)", required: false, placeholder: "Full name" },
         { id: "e5", type: "text" as const, label: "Secondary phone (optional)", required: false, placeholder: "(555) 123-4567" },
       ],
+    },
+  ]);
+
+  // ─── Packages (multi-session blocks, from the design brief) ───────────────
+  await db.insert(packages).values([
+    {
+      name: "Shoulder Rehab — 6 Sessions", category: "Rehab Protocol",
+      tagline: "For cranky rotator cuffs, bench-press shoulders, and overhead athletes.",
+      priceCents: 62000, sessionsTotal: 6, savingsCents: 7000, sortOrder: 1,
+      bullets: ["6 × 60-min deep tissue, shoulder-focused protocol", "Cupping or scraping included where it helps", "Mobility homework after every session"],
+    },
+    {
+      name: "Knee Rehabilitation — 6 Sessions", category: "Rehab Protocol",
+      tagline: "Post-training knee pain support, once you're cleared to train.",
+      priceCents: 58500, sessionsTotal: 6, savingsCents: 6500, sortOrder: 2,
+      bullets: ["4 × deep tissue 60 + 2 × assisted stretching 60", "Quad, calf and hip chain focus", "Progress check-ins at sessions 3 and 6"],
+    },
+    {
+      name: "Fight Camp Recovery — 8 Sessions", category: "Performance Block",
+      tagline: "Eight weeks of structured recovery for a full camp.",
+      priceCents: 99900, sessionsTotal: 8, savingsCents: 14100, sortOrder: 3,
+      bullets: ["4 × sports massage 90 + 4 × assisted stretching 60", "Scheduled around your camp — weigh-in week included", "Neck, shoulders and hips kept loose as volume climbs"],
+    },
+    {
+      name: "The Tune-Up — 4 Sessions", category: "Flexible",
+      tagline: "No protocol — just regular maintenance on your terms.",
+      priceCents: 42000, sessionsTotal: 4, savingsCents: 4000, sortOrder: 4,
+      bullets: ["4 × any 60-minute service", "Mix deep tissue and stretching freely", "Perfect between training blocks"],
     },
   ]);
 
