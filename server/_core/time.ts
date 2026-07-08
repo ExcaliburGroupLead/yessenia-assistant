@@ -64,6 +64,16 @@ export function formatCentralTime(date: Date): string {
   }).format(date);
 }
 
+/** YYYY-MM-DD key for an instant in BUSINESS_TIMEZONE (for "same Central day" checks). */
+export function centralDateKey(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: BUSINESS_TIMEZONE,
+  }).format(date);
+}
+
 /** Hour-of-day (0–23) for an instant, in BUSINESS_TIMEZONE. */
 export function centralHour(date: Date): number {
   const parts = new Intl.DateTimeFormat("en-US", {

@@ -234,6 +234,46 @@ export async function cancelCalendarEvent(
   }
 }
 
+// ─── Get single event (for reconciliation) ──────────────────────────────────
+
+export interface CalendarEventSnapshot {
+  exists: boolean;
+  status?: string;
+  start?: string | null;
+  end?: string | null;
+}
+
+/** Fetch one event's live state; exists=false when deleted/cancelled/404. */
+export async function getCalendarEvent(
+  refreshToken: string | null,
+  calendarId: string | null,
+  eventId: string
+): Promise<CalendarEventSnapshot | null> {
+  const calendar = getCalendarClient(refreshToken);
+  if (!calendar) return null;
+  try {
+    const res = await calendar.events.get({
+      calendarId: resolveCalendarId(calendarId),
+      eventId,
+    });
+    const ev = res.data;
+    if (!ev || ev.status === "cancelled") return { exists: false, status: ev?.status ?? undefined };
+    return {
+      exists: true,
+      status: ev.status ?? undefined,
+      start: ev.start?.dateTime ?? null,
+      end: ev.end?.dateTime ?? null,
+    };
+  } catch (err: any) {
+    if (err?.code === 404 || err?.response?.status === 404) {
+      return { exists: false };
+    }
+    // Transient API failure — caller should skip, not alert.
+    console.warn(`[Calendar] events.get failed for ${eventId}:`, err?.message ?? err);
+    return null;
+  }
+}
+
 // ─── Get Busy Times (for availability checking) ────────────────────────────
 
 export interface BusySlot {
