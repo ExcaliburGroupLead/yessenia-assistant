@@ -13,6 +13,7 @@ import {
   sendPendingReminders,
   reconcileCalendar,
   maybeSendDailyDigest,
+  sendRebookReminders,
 } from "../webhooks";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -116,6 +117,7 @@ async function startServer() {
         await sendPendingReminders();
         await reconcileCalendar();
         await maybeSendDailyDigest();
+        await sendRebookReminders();
         await pingHeartbeat("success");
       } catch (err) {
         console.error(err);

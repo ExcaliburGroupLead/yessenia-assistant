@@ -82,6 +82,8 @@ export default function Settings() {
   const [agentMode, setAgentMode] = useState<"auto" | "handoff_all" | "paused">("handoff_all");
   const [requireDeposit, setRequireDeposit] = useState(true);
   const [requireIntakeSigned, setRequireIntakeSigned] = useState(true);
+  const [rebookRemindersEnabled, setRebookRemindersEnabled] = useState(false);
+  const [rebookAfterDays, setRebookAfterDays] = useState(45);
   const [hours, setHours] = useState<Record<string, { open: string; close: string; enabled: boolean }>>(DEFAULT_HOURS);
   const [services, setServices] = useState(DEFAULT_SERVICES);
   const [newService, setNewService] = useState({ name: "", durationMinutes: 60, price: 0, description: "" });
@@ -118,6 +120,8 @@ export default function Settings() {
       setAgentMode(settings.agentMode ?? "handoff_all");
       setRequireDeposit(settings.requireDeposit ?? true);
       setRequireIntakeSigned(settings.requireIntakeSigned ?? true);
+      setRebookRemindersEnabled(settings.rebookRemindersEnabled ?? false);
+      setRebookAfterDays(settings.rebookAfterDays ?? 45);
       setHours((settings.businessHours as any) ?? DEFAULT_HOURS);
       setServices((settings.services as any[]) ?? DEFAULT_SERVICES);
     }
@@ -132,6 +136,8 @@ export default function Settings() {
       cancellationPolicy,
       requireDeposit,
       requireIntakeSigned,
+      rebookRemindersEnabled,
+      rebookAfterDays,
     });
   };
 
@@ -288,6 +294,34 @@ export default function Settings() {
                       </div>
                       <Switch checked={requireIntakeSigned} onCheckedChange={setRequireIntakeSigned} />
                     </div>
+                  </div>
+
+                  {/* Rebooking reminders */}
+                  <div className="pt-4 border-t space-y-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm font-medium">Rebooking reminders</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          A gentle "ready for another session?" text to lapsed clients who gave SMS consent.
+                          Off by default — this is promotional, so turn it on only when you want it.
+                        </p>
+                      </div>
+                      <Switch checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
+                    </div>
+                    {rebookRemindersEnabled && (
+                      <div className="flex items-center gap-3">
+                        <Label className="text-xs whitespace-nowrap">Consider a client lapsed after</Label>
+                        <Input
+                          type="number"
+                          min={7}
+                          max={365}
+                          className="w-24"
+                          value={rebookAfterDays}
+                          onChange={(e) => setRebookAfterDays(parseInt(e.target.value) || 45)}
+                        />
+                        <span className="text-xs text-muted-foreground">days without a visit</span>
+                      </div>
+                    )}
                   </div>
 
                   <Button onClick={handleSaveBusiness} disabled={updateMutation.isPending} className="gap-2">

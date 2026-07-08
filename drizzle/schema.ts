@@ -56,6 +56,8 @@ export const clients = mysqlTable("clients", {
   smsConsent: boolean("smsConsent").default(false).notNull(),
   smsConsentAt: timestamp("smsConsentAt"),
   smsOptOutAt: timestamp("smsOptOutAt"),
+  /** Last win-back nudge, so a lapsed client is never nagged repeatedly. */
+  lastRebookReminderAt: timestamp("lastRebookReminderAt"),
   // Card on file — Stripe-tokenized ONLY. We never store card numbers/CVC
   // (that would put us in PCI SAQ-D scope); these ids are useless outside
   // our own Stripe account. brand/last4 are for display.
@@ -184,6 +186,10 @@ export const businessSettings = mysqlTable("business_settings", {
   // requireDeposit only applies while Stripe is configured.
   requireDeposit: boolean("requireDeposit").default(true).notNull(),
   requireIntakeSigned: boolean("requireIntakeSigned").default(true).notNull(),
+  // Win-back nudges to lapsed clients. Default OFF: this is closer to
+  // marketing than transactional, so Yessenia must opt in deliberately.
+  rebookRemindersEnabled: boolean("rebookRemindersEnabled").default(false).notNull(),
+  rebookAfterDays: int("rebookAfterDays").default(45).notNull(),
   // Google Calendar
   googleCalendarId: varchar("googleCalendarId", { length: 256 }),
   googleRefreshToken: text("googleRefreshToken"),

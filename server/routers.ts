@@ -494,6 +494,8 @@ const messagesRouter = router({
           bookingBufferMinutes: 15,
           requireDeposit: true,
           requireIntakeSigned: true,
+          rebookRemindersEnabled: false,
+          rebookAfterDays: 45,
           googleCalendarId: null,
           googleRefreshToken: null,
           googleBusinessAccountId: null,
@@ -826,6 +828,8 @@ const settingsRouter = router({
         agentMode: z.enum(["auto", "handoff_all", "paused"]).optional(),
         requireDeposit: z.boolean().optional(),
         requireIntakeSigned: z.boolean().optional(),
+        rebookRemindersEnabled: z.boolean().optional(),
+        rebookAfterDays: z.number().int().min(7).max(365).optional(),
       })
     )
     .mutation(async ({ input }) => {

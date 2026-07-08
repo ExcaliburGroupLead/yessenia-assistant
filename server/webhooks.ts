@@ -1098,6 +1098,91 @@ export async function maybeSendDailyDigest(now: Date = new Date()): Promise<bool
   }
 }
 
+// ─── Win-back reminders for lapsed clients ────────────────────────────────────
+
+const REBOOK_RESEND_COOLDOWN_DAYS = 60; // never nag the same client more often
+const REBOOK_MAX_PER_DAY = 10;
+
+/**
+ * Gentle "time for another session?" nudge to lapsed clients. OFF by default
+ * (Settings toggle) because it is promotional rather than transactional; only
+ * clients with affirmative SMS consent (and no opt-out) are ever texted.
+ * Runs during the 10am Central hour; per-client lastRebookReminderAt plus a
+ * 60-day cooldown keep it duplicate-free across restarts.
+ */
+export async function sendRebookReminders(now: Date = new Date()): Promise<number> {
+  try {
+    const settings = await getBusinessSettings();
+    if (!settings?.rebookRemindersEnabled) return 0;
+
+    const { centralHour } = await import("./_core/time");
+    if (centralHour(now) !== 10) return 0;
+
+    const { listClients: lc, listAppointments } = await import("./db");
+    const clients = await lc();
+    const lapsedCutoff = new Date(
+      now.getTime() - (settings.rebookAfterDays ?? 45) * 24 * 60 * 60 * 1000
+    );
+    const cooldownCutoff = new Date(
+      now.getTime() - REBOOK_RESEND_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
+    );
+    const base = process.env.PUBLIC_BASE_URL?.replace(/\/$/, "") ?? "";
+    const businessName = settings.businessName ?? "Yessie's Bodywork";
+
+    let sent = 0;
+    for (const client of clients) {
+      if (sent >= REBOOK_MAX_PER_DAY) break;
+      if (client.status !== "active") continue;
+      if (!client.smsConsent || !canSendSmsTo(client)) continue;
+      if (client.lastRebookReminderAt && client.lastRebookReminderAt > cooldownCutoff) continue;
+
+      const appts = await listAppointments({ clientId: client.id });
+      const completed = appts.filter((a) => a.status === "completed");
+      if (completed.length === 0) continue; // never visited — not a win-back
+      const lastVisit = completed[completed.length - 1];
+      if (lastVisit.startTime > lapsedCutoff) continue; // not lapsed yet
+      const hasUpcoming = appts.some(
+        (a) =>
+          a.startTime > now && (a.status === "scheduled" || a.status === "confirmed")
+      );
+      if (hasUpcoming) continue;
+
+      const first = client.name.split(" ")[0];
+      const body =
+        `Hi ${first}! It's been a little while since your last ${lastVisit.serviceType} at ${businessName}. ` +
+        `Ready for a reset?` +
+        (base ? ` Book anytime: ${base}/book` : " Reply to book.") +
+        ` Reply STOP to opt out.`;
+
+      if (client.phone && isTwilioConfigured()) {
+        const result = await sendSms(client.phone, body);
+        if (result.success) {
+          await createNotification({
+            type: "custom",
+            recipient: "client",
+            clientId: client.id,
+            messageId: null,
+            appointmentId: null,
+            channel: "sms",
+            body,
+            status: "sent",
+            sentAt: new Date(),
+            twilioSid: result.sid ?? null,
+            deliveryStatus: "queued",
+          });
+          await updateClient(client.id, { lastRebookReminderAt: new Date() });
+          sent++;
+        }
+      }
+    }
+    if (sent > 0) console.log(`[Rebook] sent ${sent} win-back reminder(s)`);
+    return sent;
+  } catch (err) {
+    console.error("[Rebook] failed:", err);
+    return 0;
+  }
+}
+
 // ─── Hourly DB ↔ Google Calendar reconciliation ──────────────────────────────
 
 // Re-alert only when the mismatch set changes or 6h have passed — an unfixed
