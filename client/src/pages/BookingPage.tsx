@@ -1,9 +1,17 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import {
@@ -131,6 +139,46 @@ export default function BookingPage() {
       setStep("success");
     }
   }, []);
+
+  // Waitlist (offered when a chosen date has no open times)
+  const [showWaitlist, setShowWaitlist] = useState(false);
+  const [waitlistJoined, setWaitlistJoined] = useState(false);
+  const waitlistMutation = trpc.waitlist.join.useMutation({
+    onSuccess: () => {
+      setShowWaitlist(false);
+      setWaitlistJoined(true);
+      toast.success("You're on the waitlist — we'll text or email you if a spot opens.");
+    },
+    onError: () => toast.error("Couldn't join the waitlist. Please try again."),
+  });
+
+  // A new date selection clears any prior "joined" state.
+  useEffect(() => {
+    setWaitlistJoined(false);
+  }, [selectedDate]);
+
+  const submitWaitlist = () => {
+    if (!selectedService || !selectedDate) return;
+    if (!contactInfo.name.trim() || !contactInfo.phone.trim() || !contactInfo.email.includes("@")) {
+      toast.error("Please enter your name, phone, and email");
+      return;
+    }
+    if (!smsConsent) {
+      toast.error("Please agree to receive texts so we can notify you");
+      return;
+    }
+    waitlistMutation.mutate({
+      name: contactInfo.name,
+      phone: contactInfo.phone,
+      email: contactInfo.email,
+      serviceName: selectedService.name,
+      durationMinutes: selectedService.durationMinutes,
+      price: selectedService.price,
+      preferredDate: selectedDate,
+      notes: contactInfo.notes || undefined,
+      smsConsent,
+    });
+  };
 
   const stepIndex = STEP_ORDER.indexOf(step);
 
@@ -395,8 +443,23 @@ export default function BookingPage() {
                     ))}
                   </div>
                 ) : !availability?.slots.length ? (
-                  <div className="text-center py-8 text-sm text-muted-foreground bg-muted/30 rounded-xl">
-                    No available slots on this date. Please try another day.
+                  <div className="text-center py-8 px-4 bg-muted/30 rounded-xl">
+                    <p className="text-sm text-muted-foreground">
+                      No open times on this date.
+                    </p>
+                    {!waitlistJoined ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowWaitlist(true)}
+                        className="mt-2 text-sm font-medium text-primary hover:underline underline-offset-2"
+                      >
+                        Join the waitlist — we'll text you if a spot opens →
+                      </button>
+                    ) : (
+                      <p className="mt-2 text-sm text-primary font-medium">
+                        ✓ You're on the waitlist for this date. We'll be in touch!
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -709,6 +772,76 @@ export default function BookingPage() {
           Something went wrong. Please try again.
         </motion.p>
       )}
+
+      {/* Waitlist join dialog */}
+      <Dialog open={showWaitlist} onOpenChange={setShowWaitlist}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Join the waitlist</DialogTitle>
+            <DialogDescription>
+              {selectedService?.name}
+              {selectedDate &&
+                ` · ${new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })}`}
+              . If a spot opens that day, we'll text and email you a booking link — first come, first served.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 pt-1">
+            <div>
+              <Label htmlFor="wl-name" className="text-xs">Full name</Label>
+              <Input
+                id="wl-name"
+                className="mt-1"
+                value={contactInfo.name}
+                onChange={(e) => setContactInfo({ ...contactInfo, name: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="wl-phone" className="text-xs">Phone</Label>
+                <Input
+                  id="wl-phone"
+                  type="tel"
+                  className="mt-1"
+                  value={contactInfo.phone}
+                  onChange={(e) => setContactInfo({ ...contactInfo, phone: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label htmlFor="wl-email" className="text-xs">Email</Label>
+                <Input
+                  id="wl-email"
+                  type="email"
+                  className="mt-1"
+                  value={contactInfo.email}
+                  onChange={(e) => setContactInfo({ ...contactInfo, email: e.target.value })}
+                />
+              </div>
+            </div>
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={smsConsent}
+                onChange={(e) => setSmsConsent(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-primary"
+              />
+              <span className="text-xs text-muted-foreground leading-relaxed">
+                Text me if a spot opens. Msg &amp; data rates may apply; reply STOP to opt out.
+              </span>
+            </label>
+            <Button
+              className="w-full"
+              onClick={submitWaitlist}
+              disabled={waitlistMutation.isPending}
+            >
+              {waitlistMutation.isPending ? "Joining…" : "Join waitlist"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </BookingShell>
   );
 }

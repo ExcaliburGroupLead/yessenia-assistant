@@ -160,7 +160,16 @@ export default function Account() {
     enabled: !!user,
   });
   const { data: orders } = trpc.account.orders.useQuery(undefined, { enabled: !!user });
+  const { data: myWaitlist } = trpc.account.waitlist.useQuery(undefined, { enabled: !!user });
   const { data: forms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
+
+  const leaveWaitlistMutation = trpc.account.leaveWaitlist.useMutation({
+    onSuccess: () => {
+      utils.account.waitlist.invalidate();
+      toast.success("Removed from the waitlist");
+    },
+    onError: () => toast.error("Couldn't update the waitlist"),
+  });
   const { data: info } = trpc.booking.info.useQuery();
 
   const intakeLinkMutation = trpc.account.getIntakeLink.useMutation({
@@ -368,6 +377,44 @@ export default function Account() {
               <div className="space-y-3">
                 {appts.past.map((a) => (
                   <AppointmentCard key={a.id} appt={a as CustomerAppointment} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Waitlist */}
+          {myWaitlist && myWaitlist.length > 0 && (
+            <section className="mb-10">
+              <h2 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" />
+                On the waitlist
+              </h2>
+              <div className="space-y-3">
+                {myWaitlist.map((w) => (
+                  <div key={w.id} className="rounded-xl border bg-card p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{w.serviceName}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {w.preferredDate
+                          ? new Date(w.preferredDate + "T12:00:00").toLocaleDateString("en-US", {
+                              weekday: "long",
+                              month: "long",
+                              day: "numeric",
+                            })
+                          : "Any date"}
+                        {w.status === "notified" && " · a spot was offered — book soon!"}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-destructive hover:text-destructive shrink-0"
+                      onClick={() => leaveWaitlistMutation.mutate({ id: w.id })}
+                      disabled={leaveWaitlistMutation.isPending}
+                    >
+                      Leave
+                    </Button>
+                  </div>
                 ))}
               </div>
             </section>

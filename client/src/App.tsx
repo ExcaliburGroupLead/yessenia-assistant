@@ -16,6 +16,7 @@ import Login from "./pages/Login";
 import Account from "./pages/Account";
 import Shop from "./pages/Shop";
 import ShopAdmin from "./pages/ShopAdmin";
+import WaitlistAdmin from "./pages/WaitlistAdmin";
 import BookingPage from "./pages/BookingPage";
 import IntakePage from "./pages/IntakePage";
 import ReviewPage from "./pages/ReviewPage";
@@ -45,6 +46,7 @@ function Router() {
       <Route path="/clients" component={Clients} />
       <Route path="/clients/:id" component={ClientDetail} />
       <Route path="/calendar" component={Calendar} />
+      <Route path="/waitlist" component={WaitlistAdmin} />
       <Route path="/reviews" component={Reviews} />
       <Route path="/referrals" component={Referrals} />
       <Route path="/expenses" component={Expenses} />
