@@ -100,6 +100,17 @@ describe("admin gate on dashboard routers", () => {
     await expect(admin.shop.adminProducts()).resolves.toEqual([]);
   });
 
+  it("gates waitlist admin but allows public join and own management", async () => {
+    // Admin-only management
+    await expect(customer.waitlist.list()).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+    await expect(customer.waitlist.remove({ id: 1 })).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+    await expect(customer.waitlist.notifyDate({ date: "2026-07-10" })).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+    await expect(admin.waitlist.list()).resolves.toEqual([]);
+    // Customer sees only their own (empty w/o DB link) and anon can't
+    await expect(customer.account.waitlist()).resolves.toEqual([]);
+    await expect(anon.account.waitlist()).rejects.toThrow();
+  });
+
   it("shop checkout degrades gracefully when Stripe is not configured", async () => {
     // No STRIPE_SECRET_KEY in the test env → flagged off, no DB touched.
     await expect(anon.shop.checkout({ productId: 1 })).resolves.toEqual({

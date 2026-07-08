@@ -76,7 +76,16 @@ import {
   listOrders,
   listOrdersByClient,
   updateOrder,
+  createWaitlistEntry,
+  getWaitlistEntry,
+  updateWaitlistEntry,
+  listWaitlistEntries,
+  listWaitlistByClient,
+  markWaitlistBooked,
+  recordClientCancellation,
 } from "./db";
+import { notifyWaitlistForFreedSlot } from "./waitlist";
+import { centralDateKey } from "./_core/time";
 import { processMessage, buildSystemInfo, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
@@ -691,6 +700,16 @@ const appointmentsRouter = router({
         }
       }
 
+      // A future slot freed by cancellation → offer it to the waitlist.
+      if (
+        existing &&
+        input.status === "cancelled" &&
+        existing.status !== "cancelled" &&
+        existing.startTime.getTime() > Date.now()
+      ) {
+        await notifyWaitlistForFreedSlot(existing).catch(() => undefined);
+      }
+
       return { success: true };
     }),
 });
@@ -968,6 +987,13 @@ const bookingRouter = router({
           throw new Error("Sorry, that time was just booked. Please choose another slot.");
         }
         throw err;
+      }
+
+      // If this client was waiting for this date, close out their entry.
+      try {
+        await markWaitlistBooked(clientId, centralDateKey(startTime), apptId);
+      } catch {
+        /* non-critical */
       }
 
       // Sync to Google Calendar if configured (service account or OAuth token)
@@ -1748,6 +1774,88 @@ const shopRouter = router({
     }),
 });
 
+// ─── Waitlist (auto-fill cancellations) ──────────────────────────────────────
+const waitlistRouter = router({
+  /** Public: join the waitlist. Find-or-creates the client and records consent. */
+  join: publicProcedure
+    .input(
+      z.object({
+        name: z.string().min(1),
+        phone: z.string().min(1),
+        email: z.string().email(),
+        serviceName: z.string().min(1),
+        durationMinutes: z.number(),
+        price: z.number().optional(),
+        preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        notes: z.string().optional(),
+        smsConsent: z.boolean().default(false),
+      })
+    )
+    .mutation(async ({ input }) => {
+      let client = await findClientByEmailOrPhone(input.email, input.phone);
+      let clientId: number;
+      if (client) {
+        clientId = client.id;
+        if (input.smsConsent) {
+          await updateClient(clientId, { smsConsent: true, smsConsentAt: new Date(), smsOptOutAt: null });
+        }
+      } else {
+        const result = await createClient({
+          name: input.name,
+          phone: input.phone,
+          email: input.email,
+          channel: "both",
+          status: "active",
+          summary: `Joined waitlist: ${input.serviceName}`,
+          lastMessages: [],
+          smsConsent: input.smsConsent,
+          smsConsentAt: input.smsConsent ? new Date() : null,
+        });
+        clientId = (result as any).insertId;
+      }
+      await createWaitlistEntry({
+        clientId,
+        name: input.name,
+        phone: input.phone,
+        email: input.email,
+        serviceName: input.serviceName,
+        durationMinutes: input.durationMinutes,
+        price: input.price ?? null,
+        preferredDate: input.preferredDate ?? null,
+        notes: input.notes ?? null,
+        status: "waiting",
+      });
+      await notifyOwner({
+        title: `📝 Waitlist join: ${input.name}`,
+        content: `${input.serviceName}${input.preferredDate ? ` — wants ${input.preferredDate}` : ""}`,
+      });
+      return { success: true };
+    }),
+
+  /** Admin: list entries (all, or only active). */
+  list: adminProcedure
+    .input(z.object({ activeOnly: z.boolean().optional() }).optional())
+    .query(async ({ input }) => listWaitlistEntries(input?.activeOnly ?? false)),
+
+  /** Admin: remove an entry. */
+  remove: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await updateWaitlistEntry(input.id, { status: "cancelled" });
+      return { success: true };
+    }),
+
+  /** Admin: manually offer a date to everyone waiting for it. */
+  notifyDate: adminProcedure
+    .input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
+    .mutation(async ({ input }) => {
+      const notified = await notifyWaitlistForFreedSlot({
+        startTime: new Date(`${input.date}T12:00:00Z`),
+      });
+      return { success: true, notified };
+    }),
+});
+
 // ─── Account (customer self-service — any authenticated user) ────────────────
 
 /** Fields a customer may see about their own appointment (no internal notes). */
@@ -1882,6 +1990,11 @@ const accountRouter = router({
         }
       }
 
+      // Cancellation-policy bookkeeping (counts + auto-flag repeat offenders)
+      // and offer the freed slot to anyone on the waitlist.
+      await recordClientCancellation(clientId, { late: !withinFreeWindow });
+      await notifyWaitlistForFreedSlot(appt).catch(() => undefined);
+
       const client = await getClientById(clientId);
       const when = `${formatCentralDate(appt.startTime)} at ${formatCentralTime(appt.startTime)}`;
       const depositNote = refunded
@@ -1944,6 +2057,35 @@ const accountRouter = router({
     return { path: `/intake/${token}` };
   }),
 
+  /** The customer's own active waitlist entries. */
+  waitlist: protectedProcedure.query(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) return [];
+    const rows = await listWaitlistByClient(clientId);
+    return rows
+      .filter((w) => w.status === "waiting" || w.status === "notified")
+      .map((w) => ({
+        id: w.id,
+        serviceName: w.serviceName,
+        preferredDate: w.preferredDate,
+        status: w.status,
+        createdAt: w.createdAt,
+      }));
+  }),
+
+  /** Leave a waitlist entry the customer owns. */
+  leaveWaitlist: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const clientId = await resolveOwnClientId(ctx.user);
+      const entry = await getWaitlistEntry(input.id);
+      if (!clientId || !entry || entry.clientId !== clientId) {
+        throw new Error("Waitlist entry not found");
+      }
+      await updateWaitlistEntry(input.id, { status: "cancelled" });
+      return { success: true };
+    }),
+
   /** The customer's own shop orders. */
   orders: protectedProcedure.query(async ({ ctx }) => {
     const clientId = await resolveOwnClientId(ctx.user);
@@ -1991,6 +2133,7 @@ export const appRouter = router({
   integrations: integrationsRouter,
   booking: bookingRouter,
   shop: shopRouter,
+  waitlist: waitlistRouter,
   intake: intakeRouter,
   intakePublic: intakePublicRouter,
   reviews: reviewsRouter,

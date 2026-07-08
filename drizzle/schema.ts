@@ -43,6 +43,10 @@ export const clients = mysqlTable("clients", {
   // Flags
   noShowCount: int("noShowCount").default(0).notNull(),
   rescheduleCount: int("rescheduleCount").default(0).notNull(),
+  // Cancellation policy tracking (client-initiated). "late" = inside the
+  // penalty window (deposit retained). Extreme repeat behavior auto-flags.
+  cancellationCount: int("cancellationCount").default(0).notNull(),
+  lateCancellationCount: int("lateCancellationCount").default(0).notNull(),
   isFlagged: boolean("isFlagged").default(false).notNull(),
   flagReason: text("flagReason"),
   // When true, the agent never auto-replies to this client — always hand_off.
@@ -370,6 +374,36 @@ export const invoices = mysqlTable("invoices", {
 });
 
 export type Invoice = typeof invoices.$inferSelect;
+
+// ─── Waitlist (auto-fill last-minute cancellations) ──────────────────────────
+export const waitlistEntries = mysqlTable("waitlist_entries", {
+  id: int("id").autoincrement().primaryKey(),
+  /** Linked CRM client (find-or-created on join, like booking). */
+  clientId: int("clientId"),
+  // Contact snapshot at join time.
+  name: varchar("name", { length: 255 }).notNull(),
+  phone: varchar("phone", { length: 32 }),
+  email: varchar("email", { length: 320 }),
+  // What they want to book.
+  serviceName: varchar("serviceName", { length: 128 }).notNull(),
+  durationMinutes: int("durationMinutes").notNull(),
+  price: float("price"),
+  /** Preferred Central calendar date (YYYY-MM-DD). Null = any date. */
+  preferredDate: varchar("preferredDate", { length: 10 }),
+  notes: text("notes"),
+  status: mysqlEnum("status", ["waiting", "notified", "booked", "cancelled", "expired"])
+    .default("waiting")
+    .notNull(),
+  notifiedAt: timestamp("notifiedAt"),
+  bookedAppointmentId: int("bookedAppointmentId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  statusDateIdx: index("idx_waitlist_status_date").on(t.status, t.preferredDate),
+  clientIdx: index("idx_waitlist_client").on(t.clientId),
+}));
+
+export type WaitlistEntry = typeof waitlistEntries.$inferSelect;
 
 // ─── Products (shop / merch) ─────────────────────────────────────────────────
 export const products = mysqlTable("products", {

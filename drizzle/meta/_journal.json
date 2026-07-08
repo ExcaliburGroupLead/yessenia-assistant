@@ -64,6 +64,13 @@
       "when": 1783464291614,
       "tag": "0008_smart_moonstone",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1783477884672,
+      "tag": "0009_curvy_boom_boom",
+      "breakpoints": true
     }
   ]
 }

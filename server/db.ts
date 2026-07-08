@@ -21,6 +21,7 @@ import {
   Referral,
   Review,
   User,
+  WaitlistEntry,
   appointments,
   auditLog,
   businessSettings,
@@ -39,6 +40,7 @@ import {
   referrals,
   reviews,
   users,
+  waitlistEntries,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -153,6 +155,36 @@ export async function updateClient(id: number, data: Partial<Client>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(clients).set(data).where(eq(clients.id, id));
+}
+
+/**
+ * Record a client-initiated cancellation on the client record. Tracks total and
+ * late (inside-policy-window) counts, and auto-flags repeat offenders so the AI
+ * hands their messages off and the pattern is visible to Yessenia. Returns the
+ * updated tallies. Never throws into the cancellation flow.
+ */
+const AUTO_FLAG_STRIKES = 3; // late-cancels + no-shows before auto-flagging
+export async function recordClientCancellation(
+  clientId: number,
+  opts: { late: boolean },
+): Promise<{ cancellationCount: number; lateCancellationCount: number; flagged: boolean }> {
+  const client = await getClientById(clientId);
+  if (!client) return { cancellationCount: 0, lateCancellationCount: 0, flagged: false };
+  const cancellationCount = client.cancellationCount + 1;
+  const lateCancellationCount = client.lateCancellationCount + (opts.late ? 1 : 0);
+  const strikes = lateCancellationCount + client.noShowCount;
+  const shouldFlag = !client.isFlagged && strikes >= AUTO_FLAG_STRIKES;
+  const patch: Partial<Client> = { cancellationCount, lateCancellationCount };
+  if (shouldFlag) {
+    patch.isFlagged = true;
+    patch.flagReason = `Auto-flagged: ${lateCancellationCount} late cancellation(s) + ${client.noShowCount} no-show(s)`;
+  }
+  try {
+    await updateClient(clientId, patch);
+  } catch (err) {
+    console.error("[cancellation] failed to record on client:", err);
+  }
+  return { cancellationCount, lateCancellationCount, flagged: shouldFlag };
 }
 
 export async function appendClientMessage(clientId: number, messageText: string) {
@@ -917,6 +949,82 @@ export async function listOrders(limit = 100): Promise<(Order & { productName: s
     .orderBy(desc(orders.createdAt))
     .limit(limit);
   return rows as any;
+}
+
+// ─── Waitlist ────────────────────────────────────────────────────────────────
+export async function createWaitlistEntry(data: typeof waitlistEntries.$inferInsert) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.insert(waitlistEntries).values(data);
+}
+
+export async function getWaitlistEntry(id: number): Promise<WaitlistEntry | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(waitlistEntries).where(eq(waitlistEntries.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function updateWaitlistEntry(id: number, data: Partial<WaitlistEntry>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(waitlistEntries).set(data as any).where(eq(waitlistEntries.id, id));
+}
+
+/** Admin: all entries, newest first (optionally only active waiting/notified). */
+export async function listWaitlistEntries(activeOnly = false): Promise<WaitlistEntry[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const q = db.select().from(waitlistEntries).orderBy(desc(waitlistEntries.createdAt));
+  if (activeOnly) {
+    return q.where(sql`${waitlistEntries.status} IN ('waiting','notified')`);
+  }
+  return q;
+}
+
+export async function listWaitlistByClient(clientId: number): Promise<WaitlistEntry[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(waitlistEntries)
+    .where(eq(waitlistEntries.clientId, clientId))
+    .orderBy(desc(waitlistEntries.createdAt));
+}
+
+/**
+ * Entries still waiting for a given Central date (or any-date entries),
+ * oldest first (fair ordering). Used to notify when a slot frees up.
+ */
+export async function listWaitingForDate(dateKey: string): Promise<WaitlistEntry[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(waitlistEntries)
+    .where(
+      and(
+        eq(waitlistEntries.status, "waiting"),
+        sql`(${waitlistEntries.preferredDate} = ${dateKey} OR ${waitlistEntries.preferredDate} IS NULL)`
+      )
+    )
+    .orderBy(waitlistEntries.createdAt);
+}
+
+/** Mark this client's open waitlist entries for a date as booked (loop closed). */
+export async function markWaitlistBooked(clientId: number, dateKey: string, appointmentId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(waitlistEntries)
+    .set({ status: "booked", bookedAppointmentId: appointmentId })
+    .where(
+      and(
+        eq(waitlistEntries.clientId, clientId),
+        sql`${waitlistEntries.status} IN ('waiting','notified')`,
+        sql`(${waitlistEntries.preferredDate} = ${dateKey} OR ${waitlistEntries.preferredDate} IS NULL)`
+      )
+    );
 }
 
 // ─── Campaigns ───────────────────────────────────────────────────────────────
