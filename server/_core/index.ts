@@ -8,7 +8,12 @@ import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { registerWebhooks, sendPendingReminders } from "../webhooks";
+import {
+  registerWebhooks,
+  sendPendingReminders,
+  reconcileCalendar,
+  maybeSendDailyDigest,
+} from "../webhooks";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -103,11 +108,14 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
-    // Run reminder check immediately, then every hour. Each pass ends with a
+    // Hourly scheduled jobs: reminders (quiet-hours aware), DB↔calendar
+    // reconciliation, and the once-a-day 8am digest. Each pass ends with a
     // heartbeat ping so a silently-dead scheduler is detected within the hour.
-    const runReminders = async () => {
+    const runScheduledJobs = async () => {
       try {
         await sendPendingReminders();
+        await reconcileCalendar();
+        await maybeSendDailyDigest();
         await pingHeartbeat("success");
       } catch (err) {
         console.error(err);
@@ -115,8 +123,8 @@ async function startServer() {
         await pingHeartbeat("fail");
       }
     };
-    void runReminders();
-    setInterval(() => void runReminders(), 60 * 60 * 1000);
+    void runScheduledJobs();
+    setInterval(() => void runScheduledJobs(), 60 * 60 * 1000);
   });
 }
 

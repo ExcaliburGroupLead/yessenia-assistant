@@ -929,11 +929,16 @@ export async function sendPendingReminders(): Promise<void> {
     return;
   }
 
-  const in25h = new Date(now.getTime() + 25 * 60 * 60 * 1000);
-  const in23h = new Date(now.getTime() + 23 * 60 * 60 * 1000);
+  // Wide catch-up window (1h–26h out) instead of a razor-thin 23–25h slice:
+  // anything missed while quiet hours suppressed a pass is picked up by the
+  // next daytime run. Idempotency: reminderSentAt is only set on a successful
+  // send and checked below, so reruns never double-text and transient send
+  // failures retry on the next hourly pass.
+  const windowStart = new Date(now.getTime() + 1 * 60 * 60 * 1000);
+  const windowEnd = new Date(now.getTime() + 26 * 60 * 60 * 1000);
 
   const { listAppointments, updateAppointment } = await import("./db");
-  const upcoming = await listAppointments({ from: in23h, to: in25h });
+  const upcoming = await listAppointments({ from: windowStart, to: windowEnd });
 
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
@@ -1010,4 +1015,159 @@ export async function sendPendingReminders(): Promise<void> {
 async function updateAppointment(id: number, data: Record<string, unknown>) {
   const { updateAppointment: ua } = await import("./db");
   return ua(id, data as any);
+}
+
+// ─── Daily 8am digest ─────────────────────────────────────────────────────────
+
+/**
+ * Once per Central day, at the 8am hour, text Yessenia the day ahead: today's
+ * schedule, hand_offs awaiting review, and yesterday's failed sends. The
+ * hourly scheduler calls this every pass; the hour check + a notification_log
+ * lookback make it fire exactly once per day, surviving restarts.
+ */
+export async function maybeSendDailyDigest(now: Date = new Date()): Promise<boolean> {
+  try {
+    const { centralHour, centralDateKey, centralWallClock, formatCentralTime } =
+      await import("./_core/time");
+    if (centralHour(now) !== 8) return false;
+
+    const [y, m, d] = centralDateKey(now).split("-").map(Number);
+    const dayStart = centralWallClock(y, m, d, 0, 0);
+    const dayEnd = centralWallClock(y, m, d, 23, 59, 59, 999);
+    const yesterdayStart = new Date(dayStart.getTime() - 24 * 60 * 60 * 1000);
+
+    // Already sent today? (survives restarts — checked against the DB log)
+    const { listNotifications, listAppointments, listMessages, listFailedNotificationsBetween, getClientById: gcb } =
+      await import("./db");
+    const recent = await listNotifications(100);
+    const alreadySent = recent.some(
+      (n) => n.body.startsWith("Daily digest") && n.createdAt >= dayStart
+    );
+    if (alreadySent) return false;
+
+    const todays = (await listAppointments({ from: dayStart, to: dayEnd }))
+      .filter((a) => a.status !== "cancelled" && a.status !== "no_show");
+    const pendingReview = await listMessages({ status: "pending_review" });
+    const failures = await listFailedNotificationsBetween(yesterdayStart, dayStart);
+
+    const lines: string[] = [];
+    if (todays.length === 0) {
+      lines.push("No appointments today.");
+    } else {
+      const listed = await Promise.all(
+        todays.slice(0, 5).map(async (a) => {
+          const c = await gcb(a.clientId);
+          const first = (c?.name ?? "client").split(" ")[0];
+          return `${formatCentralTime(a.startTime)} ${first} (${a.serviceType})`;
+        })
+      );
+      lines.push(
+        `${todays.length} appt${todays.length === 1 ? "" : "s"}: ${listed.join(", ")}${todays.length > 5 ? ", …" : ""}`
+      );
+    }
+    lines.push(
+      pendingReview.length > 0
+        ? `${pendingReview.length} message${pendingReview.length === 1 ? "" : "s"} awaiting your review.`
+        : "Inbox clear."
+    );
+    if (failures.length > 0) {
+      lines.push(`⚠️ ${failures.length} failed send${failures.length === 1 ? "" : "s"} yesterday — check the dashboard.`);
+    }
+
+    const body = `Daily digest — ${lines.join(" ")}`;
+    await alertOwnerSms(body);
+    await notifyOwner({ title: "☀️ Daily digest", content: lines.join("\n") });
+    // alertOwnerSms logs an SMS entry only when Twilio is live; this row is the
+    // idempotency marker, so write it unconditionally.
+    await createNotification({
+      type: "custom",
+      recipient: "yessenia",
+      clientId: null,
+      messageId: null,
+      appointmentId: null,
+      channel: "push",
+      body,
+      status: "sent",
+      sentAt: new Date(),
+    });
+    console.log("[Digest] sent");
+    return true;
+  } catch (err) {
+    console.error("[Digest] failed:", err);
+    return false;
+  }
+}
+
+// ─── Hourly DB ↔ Google Calendar reconciliation ──────────────────────────────
+
+// Re-alert only when the mismatch set changes or 6h have passed — an unfixed
+// mismatch shouldn't text Yessenia every hour.
+let lastReconcileAlert = { signature: "", at: 0 };
+
+/**
+ * Detect drift between the appointment book (source of truth) and Google
+ * Calendar before it causes a double-book: events deleted/moved on the
+ * calendar side, or appointments that never synced. Alerts Yessenia with an
+ * aggregate; per the launch plan it alerts rather than silently mutating.
+ */
+export async function reconcileCalendar(): Promise<void> {
+  try {
+    const { isCalendarConfigured, getCalendarEvent } = await import("./integrations/googleCalendar");
+    const settings = await getBusinessSettings();
+    if (!settings || !isCalendarConfigured(settings.googleRefreshToken)) return;
+
+    const { listAppointments } = await import("./db");
+    const now = new Date();
+    const horizon = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const upcoming = (await listAppointments({ from: now, to: horizon }))
+      .filter((a) => a.status === "scheduled" || a.status === "confirmed");
+
+    const problems: string[] = [];
+    let unsynced = 0;
+
+    for (const appt of upcoming) {
+      if (!appt.googleEventId) {
+        unsynced++;
+        continue;
+      }
+      const ev = await getCalendarEvent(
+        settings.googleRefreshToken ?? null,
+        settings.googleCalendarId ?? null,
+        appt.googleEventId
+      );
+      if (ev === null) continue; // transient API error — skip, don't false-alarm
+      if (!ev.exists) {
+        problems.push(`#${appt.id} ${appt.serviceType}: calendar event missing/cancelled`);
+        continue;
+      }
+      if (ev.start) {
+        const drift = Math.abs(new Date(ev.start).getTime() - appt.startTime.getTime());
+        if (drift > 60_000) {
+          problems.push(`#${appt.id} ${appt.serviceType}: calendar time differs from the book`);
+        }
+      }
+    }
+    if (unsynced > 0) {
+      problems.push(`${unsynced} upcoming appointment(s) have no calendar event`);
+    }
+
+    if (problems.length > 0) {
+      const signature = problems.join("|");
+      const stale = Date.now() - lastReconcileAlert.at > 6 * 60 * 60 * 1000;
+      if (signature === lastReconcileAlert.signature && !stale) return;
+      lastReconcileAlert = { signature, at: Date.now() };
+
+      const summary = problems.slice(0, 5).join("; ") + (problems.length > 5 ? "; …" : "");
+      console.warn("[Reconcile] mismatches:", summary);
+      await notifyOwner({
+        title: "⚠️ Calendar out of sync",
+        content: problems.join("\n"),
+      });
+      await alertOwnerSms(`Yessie AI: calendar out of sync — ${summary}. The appointment book is correct; fix the calendar side.`);
+    } else {
+      lastReconcileAlert = { signature: "", at: 0 };
+    }
+  } catch (err) {
+    console.error("[Reconcile] failed:", err);
+  }
 }

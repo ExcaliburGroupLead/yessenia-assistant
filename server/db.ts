@@ -465,6 +465,26 @@ export async function listAuditLog(limit = 100): Promise<AuditLog[]> {
   return db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit);
 }
 
+/** Failed/undelivered sends in a window (for the daily digest). */
+export async function listFailedNotificationsBetween(
+  from: Date,
+  to: Date,
+): Promise<NotificationLog[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(notificationLog)
+    .where(
+      and(
+        gte(notificationLog.createdAt, from),
+        lte(notificationLog.createdAt, to),
+        sql`(${notificationLog.status} = 'failed' OR ${notificationLog.deliveryStatus} IN ('failed','undelivered'))`
+      )
+    )
+    .orderBy(desc(notificationLog.createdAt));
+}
+
 /** Update the logged notification matching a Twilio message SID (delivery callback). */
 export async function updateNotificationByTwilioSid(
   twilioSid: string,
