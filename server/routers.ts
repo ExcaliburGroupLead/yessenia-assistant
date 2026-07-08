@@ -89,7 +89,7 @@ import { centralDateKey } from "./_core/time";
 import { processMessage, buildSystemInfo, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
-import { sendAppointmentConfirmation, alertOwnerSms } from "./webhooks";
+import { sendAppointmentConfirmation, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
 import { generateDaySlots, type DayHours } from "./_core/availability";
 import { centralWallClock, formatCentralDate, formatCentralTime } from "./_core/time";
 
@@ -489,6 +489,8 @@ const messagesRouter = router({
           services: null,
           cancellationPolicy: "24-hour cancellation notice required.",
           bookingBufferMinutes: 15,
+          requireDeposit: true,
+          requireIntakeSigned: true,
           googleCalendarId: null,
           googleRefreshToken: null,
           googleBusinessAccountId: null,
@@ -819,6 +821,8 @@ const settingsRouter = router({
         bookingBufferMinutes: z.number().optional(),
         googleCalendarId: z.string().optional(),
         agentMode: z.enum(["auto", "handoff_all", "paused"]).optional(),
+        requireDeposit: z.boolean().optional(),
+        requireIntakeSigned: z.boolean().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -1133,12 +1137,13 @@ const bookingRouter = router({
         });
       }
 
-      // Deposit (Stripe Checkout, confirm-before-charge) when enabled. The
-      // client's confirmation is deferred until the deposit clears (webhook).
+      // Deposit (Stripe Checkout, confirm-before-charge) when enabled AND the
+      // "require deposit" booking rule is on. The client's confirmation is
+      // deferred until the deposit clears (webhook).
       const { isStripeConfigured, getDepositAmountCents, createDepositCheckoutSession } =
         await import("./integrations/stripe");
       const depositBaseUrl = process.env.PUBLIC_BASE_URL;
-      if (isStripeConfigured() && depositBaseUrl) {
+      if ((settings?.requireDeposit ?? true) && isStripeConfigured() && depositBaseUrl) {
         const amountCents = getDepositAmountCents();
         const session = await createDepositCheckoutSession({
           appointmentId: apptId,
@@ -1173,6 +1178,9 @@ const bookingRouter = router({
       } catch (err) {
         console.error("[booking.create] confirmation send failed:", err);
       }
+
+      // No deposit gate on this path — confirm now if the intake gate passes too.
+      await maybeConfirmAppointment(apptId).catch(() => undefined);
 
       return {
         success: true,
@@ -1346,9 +1354,13 @@ const intakePublicRouter = router({
         templates.map((t) => hasClientCompletedTemplate(tokenRecord.clientId, t.id))
       );
 
-      // If all done, mark token as used
+      // If all done, mark token as used and re-check the booking gates for the
+      // linked appointment (intake requirement may now be satisfied).
       if (allDone.every(Boolean)) {
         await markIntakeTokenUsed(input.token);
+        if (tokenRecord.appointmentId) {
+          await maybeConfirmAppointment(tokenRecord.appointmentId).catch(() => undefined);
+        }
       }
 
       return { success: true, allCompleted: allDone.every(Boolean) };

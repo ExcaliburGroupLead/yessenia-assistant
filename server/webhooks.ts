@@ -394,6 +394,47 @@ export async function alertOwnerSms(
 }
 
 /**
+ * Booking requirements: move a "scheduled" appointment to "confirmed" once the
+ * configured gates (deposit paid, intake signed) are satisfied. Called after
+ * booking, after a deposit clears, and after intake forms are submitted.
+ */
+export async function maybeConfirmAppointment(appointmentId: number): Promise<boolean> {
+  try {
+    const appt = await getAppointmentById(appointmentId);
+    if (!appt || appt.status !== "scheduled") return false;
+    const settings = await getBusinessSettings();
+    const { isStripeConfigured } = await import("./integrations/stripe");
+    const { listIntakeTemplates, hasClientCompletedTemplate, updateAppointment: ua } =
+      await import("./db");
+    const { isBookingConfirmable } = await import("./_core/bookingRules");
+
+    const templates = await listIntakeTemplates(true);
+    let intakeComplete = true;
+    for (const t of templates) {
+      if (!(await hasClientCompletedTemplate(appt.clientId, t.id))) {
+        intakeComplete = false;
+        break;
+      }
+    }
+
+    const ok = isBookingConfirmable({
+      requireDeposit: settings?.requireDeposit ?? true,
+      stripeConfigured: isStripeConfigured(),
+      depositStatus: appt.depositStatus,
+      requireIntakeSigned: settings?.requireIntakeSigned ?? true,
+      intakeComplete,
+    });
+    if (ok) {
+      await ua(appointmentId, { status: "confirmed" });
+    }
+    return ok;
+  } catch (err) {
+    console.error("[bookingRules] confirm check failed:", err);
+    return false;
+  }
+}
+
+/**
  * Persist tokenized card-on-file references on a client after Stripe saves a
  * payment method (via setup-mode Checkout or a deposit with future usage).
  * Stores only Stripe ids + brand/last4 — never raw card data.
@@ -728,6 +769,8 @@ export function registerWebhooks(app: Express): void {
 
           // The client's confirmation was deferred until the deposit cleared.
           await sendAppointmentConfirmation(appt.id);
+          // Deposit gate satisfied — confirm if intake is also satisfied.
+          await maybeConfirmAppointment(appt.id);
         }
       } else if (
         event.type === "checkout.session.expired" ||

@@ -80,6 +80,8 @@ export default function Settings() {
   const [autoReplyThreshold, setAutoReplyThreshold] = useState(0.8);
   const [handOffThreshold, setHandOffThreshold] = useState(0.5);
   const [agentMode, setAgentMode] = useState<"auto" | "handoff_all" | "paused">("handoff_all");
+  const [requireDeposit, setRequireDeposit] = useState(true);
+  const [requireIntakeSigned, setRequireIntakeSigned] = useState(true);
   const [hours, setHours] = useState<Record<string, { open: string; close: string; enabled: boolean }>>(DEFAULT_HOURS);
   const [services, setServices] = useState(DEFAULT_SERVICES);
   const [newService, setNewService] = useState({ name: "", durationMinutes: 60, price: 0, description: "" });
@@ -114,6 +116,8 @@ export default function Settings() {
       setAutoReplyThreshold(settings.autoReplyThreshold ?? 0.8);
       setHandOffThreshold(settings.handOffThreshold ?? 0.5);
       setAgentMode(settings.agentMode ?? "handoff_all");
+      setRequireDeposit(settings.requireDeposit ?? true);
+      setRequireIntakeSigned(settings.requireIntakeSigned ?? true);
       setHours((settings.businessHours as any) ?? DEFAULT_HOURS);
       setServices((settings.services as any[]) ?? DEFAULT_SERVICES);
     }
@@ -126,6 +130,8 @@ export default function Settings() {
       phone: businessPhone,
       email: businessEmail,
       cancellationPolicy,
+      requireDeposit,
+      requireIntakeSigned,
     });
   };
 
@@ -250,8 +256,40 @@ export default function Settings() {
                         placeholder="e.g. 24-hour cancellation notice required. Late cancellations may be charged 50% of service fee."
                         className="resize-none min-h-[80px] text-sm"
                       />
+                      <p className="text-xs text-muted-foreground">
+                        Shown on the booking page and included in every confirmation and reminder.
+                      </p>
                     </div>
                   </div>
+
+                  {/* Booking requirements */}
+                  <div className="pt-4 border-t space-y-4">
+                    <div>
+                      <p className="text-sm font-medium">Booking Requirements</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Appointments stay "scheduled" until every requirement below is met, then flip to "confirmed" automatically.
+                      </p>
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm">Require a deposit</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Clients pay the deposit at booking (only applies once Stripe is connected).
+                        </p>
+                      </div>
+                      <Switch checked={requireDeposit} onCheckedChange={setRequireDeposit} />
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="text-sm">Require signed consent &amp; intake forms</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          The appointment isn't confirmed until the client signs their forms (link is sent with the confirmation).
+                        </p>
+                      </div>
+                      <Switch checked={requireIntakeSigned} onCheckedChange={setRequireIntakeSigned} />
+                    </div>
+                  </div>
+
                   <Button onClick={handleSaveBusiness} disabled={updateMutation.isPending} className="gap-2">
                     <Save className="h-4 w-4" />
                     Save Business Info

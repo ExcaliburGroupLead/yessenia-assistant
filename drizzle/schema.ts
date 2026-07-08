@@ -174,6 +174,10 @@ export const businessSettings = mysqlTable("business_settings", {
   // Cancellation policy
   cancellationPolicy: text("cancellationPolicy").default("24-hour cancellation notice required."),
   bookingBufferMinutes: int("bookingBufferMinutes").default(15).notNull(),
+  // Booking requirements: gates on the way to a CONFIRMED appointment.
+  // requireDeposit only applies while Stripe is configured.
+  requireDeposit: boolean("requireDeposit").default(true).notNull(),
+  requireIntakeSigned: boolean("requireIntakeSigned").default(true).notNull(),
   // Google Calendar
   googleCalendarId: varchar("googleCalendarId", { length: 256 }),
   googleRefreshToken: text("googleRefreshToken"),
