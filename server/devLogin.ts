@@ -34,8 +34,8 @@ devRouter.get("/api/dev-login", async (req, res) => {
     const cookieOptions = getSessionCookieOptions(req);
     res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: ONE_YEAR_MS });
 
-    console.log("[Dev] Dev login successful — redirecting to /inbox");
-    res.redirect("/inbox");
+    console.log("[Dev] Dev login successful — redirecting to /overview");
+    res.redirect("/overview");
   } catch (error) {
     console.error("[Dev] Dev login failed:", error);
     res.status(500).json({ error: "Dev login failed" });

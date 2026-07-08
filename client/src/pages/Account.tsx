@@ -225,7 +225,7 @@ export default function Account() {
       const base = a.serviceType.split(" — ")[0];
       byService.set(base, (byService.get(base) ?? 0) + 1);
     }
-    const favorite = [...byService.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const favorite = Array.from(byService.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
     return {
       sessions: thisYear.length,
       hours: Math.round(totalMinutes / 60),

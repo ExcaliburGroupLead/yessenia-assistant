@@ -1,0 +1,318 @@
+import DashboardLayout from "@/components/DashboardLayout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { trpc } from "@/lib/trpc";
+import { X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
+import { toast } from "sonner";
+
+/**
+ * Forms & Waivers editor per the design brief: each template is a panel with a
+ * Required (active) toggle, signature stats, an editable field grid with type
+ * dropdowns, Add Field / Add Form, and an awaiting-signature footer.
+ */
+
+type Field = {
+  id: string;
+  type: "text" | "textarea" | "checkbox" | "select" | "radio" | "date" | "signature" | "heading" | "paragraph";
+  label: string;
+  required: boolean;
+  options?: string[];
+  placeholder?: string;
+};
+
+type EditableTemplate = {
+  id: number | null; // null = new, unsaved
+  name: string;
+  description: string;
+  category: "medical" | "waiver" | "preferences" | "emergency";
+  isActive: boolean;
+  fields: Field[];
+  dirty: boolean;
+};
+
+const FIELD_TYPES: Array<{ value: Field["type"]; label: string }> = [
+  { value: "text", label: "Text" },
+  { value: "textarea", label: "Long text" },
+  { value: "checkbox", label: "Checkbox" },
+  { value: "date", label: "Date" },
+  { value: "signature", label: "Signature" },
+  { value: "heading", label: "Heading" },
+  { value: "paragraph", label: "Paragraph" },
+];
+
+let fieldCounter = 0;
+const newFieldId = () => `field_${++fieldCounter}_${Math.random().toString(36).slice(2, 7)}`;
+
+export default function Forms() {
+  const [, setLocation] = useLocation();
+  const utils = trpc.useUtils();
+  const { data: templates, isLoading } = trpc.intake.templates.useQuery();
+  const { data: stats } = trpc.intake.formStats.useQuery();
+
+  const [drafts, setDrafts] = useState<EditableTemplate[]>([]);
+  useEffect(() => {
+    if (templates) {
+      setDrafts(
+        templates.map((t: any) => ({
+          id: t.id,
+          name: t.name,
+          description: t.description ?? "",
+          category: t.category,
+          isActive: t.isActive,
+          fields: Array.isArray(t.fields) ? t.fields : [],
+          dirty: false,
+        }))
+      );
+    }
+  }, [templates]);
+
+  const createMutation = trpc.intake.createTemplate.useMutation({
+    onError: (e) => toast.error(e.message || "Couldn't create the form"),
+  });
+  const updateMutation = trpc.intake.updateTemplate.useMutation({
+    onError: (e) => toast.error(e.message || "Couldn't save the form"),
+  });
+  const deleteMutation = trpc.intake.deleteTemplate.useMutation({
+    onSuccess: () => {
+      utils.intake.templates.invalidate();
+      toast.success("Form removed");
+    },
+    onError: (e) => toast.error(e.message || "Couldn't remove the form"),
+  });
+
+  const patchDraft = (idx: number, patch: Partial<EditableTemplate>) =>
+    setDrafts((prev) => prev.map((d, i) => (i === idx ? { ...d, ...patch, dirty: true } : d)));
+
+  const patchField = (tIdx: number, fIdx: number, patch: Partial<Field>) =>
+    setDrafts((prev) =>
+      prev.map((d, i) =>
+        i === tIdx
+          ? { ...d, dirty: true, fields: d.fields.map((f, j) => (j === fIdx ? { ...f, ...patch } : f)) }
+          : d
+      )
+    );
+
+  const saveAll = async () => {
+    const dirty = drafts.filter((d) => d.dirty);
+    if (dirty.length === 0) {
+      toast.info("Nothing to save");
+      return;
+    }
+    for (const d of dirty) {
+      if (!d.name.trim()) {
+        toast.error("Every form needs a name");
+        return;
+      }
+      if (d.id == null) {
+        await createMutation.mutateAsync({
+          name: d.name.trim(),
+          description: d.description.trim() || undefined,
+          category: d.category,
+          fields: d.fields,
+        });
+      } else {
+        await updateMutation.mutateAsync({
+          id: d.id,
+          name: d.name.trim(),
+          description: d.description.trim() || undefined,
+          fields: d.fields,
+          isActive: d.isActive,
+        } as any);
+      }
+    }
+    await utils.intake.templates.invalidate();
+    await utils.intake.formStats.invalidate();
+    toast.success("Forms saved");
+  };
+
+  return (
+    <DashboardLayout>
+      <div className="px-5 sm:px-8 py-8 max-w-5xl">
+        <p className="eyebrow mb-3">Forms &amp; Waivers</p>
+        <h1 className="text-3xl sm:text-[36px] font-medium text-white">Intake forms &amp; waivers</h1>
+        <p className="text-[15px] text-white/55 mt-3 max-w-2xl leading-relaxed">
+          What clients read, fill, and sign — and how often. Required forms block booking
+          confirmation until they're in.
+        </p>
+
+        {isLoading ? (
+          <Skeleton className="h-72 rounded-2xl bg-white/[0.06] mt-8" />
+        ) : (
+          <div className="space-y-6 mt-8">
+            {drafts.map((tpl, tIdx) => {
+              const stat = stats?.find((s: any) => s.templateId === tpl.id);
+              return (
+                <div
+                  key={tpl.id ?? `new-${tIdx}`}
+                  className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6"
+                >
+                  {/* Header row */}
+                  <div className="flex items-center justify-between gap-4 mb-4">
+                    <Input
+                      className="text-[17px] font-medium bg-transparent border-transparent hover:border-white/15 focus-visible:border-white/40 px-2 -ml-2 max-w-sm"
+                      value={tpl.name}
+                      placeholder="Form name"
+                      onChange={(e) => patchDraft(tIdx, { name: e.target.value })}
+                    />
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={tpl.isActive}
+                          onCheckedChange={(v) => patchDraft(tIdx, { isActive: v })}
+                        />
+                        <span className="text-[13px] text-white/60">Required</span>
+                      </div>
+                      <button
+                        onClick={() => {
+                          if (tpl.id == null) {
+                            setDrafts((prev) => prev.filter((_, i) => i !== tIdx));
+                          } else if (
+                            confirm(`Remove "${tpl.name}"? Past submissions keep their records.`)
+                          ) {
+                            deleteMutation.mutate({ id: tpl.id });
+                          }
+                        }}
+                        className="text-white/40 hover:text-white transition-colors"
+                        aria-label="Remove form"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Stats row */}
+                  <div className="flex items-center gap-4 mb-6">
+                    <span className="rounded-full border border-white/[0.18] px-4 py-1.5 text-[13px] text-white/70">
+                      Once per client
+                    </span>
+                    {stat && (
+                      <p className="text-[13px] text-white/50">
+                        {stat.signed === stat.totalClients
+                          ? `All ${stat.totalClients} clients complete`
+                          : `${stat.signed} of ${stat.totalClients} signed · ${stat.totalClients - stat.signed} pending`}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Fields grid */}
+                  <p className="microlabel mb-3">Fields</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {tpl.fields.map((field, fIdx) => (
+                      <div
+                        key={field.id}
+                        className="flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.03] pl-4 pr-2 py-2"
+                      >
+                        <Input
+                          className="flex-1 bg-transparent border-transparent hover:border-white/15 focus-visible:border-white/40 h-8 px-1 text-[14px]"
+                          value={field.label}
+                          onChange={(e) => patchField(tIdx, fIdx, { label: e.target.value })}
+                        />
+                        <Select
+                          value={field.type}
+                          onValueChange={(v) => patchField(tIdx, fIdx, { type: v as Field["type"] })}
+                        >
+                          <SelectTrigger className="h-8 w-28 rounded-lg text-[12.5px] shrink-0">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {FIELD_TYPES.map((ft) => (
+                              <SelectItem key={ft.value} value={ft.value}>
+                                {ft.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <button
+                          onClick={() =>
+                            patchDraft(tIdx, { fields: tpl.fields.filter((_, j) => j !== fIdx) })
+                          }
+                          className="text-white/35 hover:text-white p-1 shrink-0"
+                          aria-label={`Remove ${field.label}`}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      onClick={() =>
+                        patchDraft(tIdx, {
+                          fields: [
+                            ...tpl.fields,
+                            { id: newFieldId(), type: "text", label: "New field", required: false },
+                          ],
+                        })
+                      }
+                      className="rounded-xl border border-dashed border-white/25 text-white/60 hover:text-white hover:border-white/40 px-4 py-2.5 text-sm text-left transition-colors"
+                    >
+                      + Add Field
+                    </button>
+                  </div>
+
+                  {/* Awaiting signatures */}
+                  {stat && stat.awaiting.length > 0 && (
+                    <div className="border-t border-white/[0.08] mt-6 pt-4 flex items-center gap-3 flex-wrap">
+                      <p className="text-[13px] text-[#d9b98a]">
+                        Awaiting signature:{" "}
+                        {stat.awaiting.map((a: { clientId: number; name: string }) => a.name).join(", ")}
+                      </p>
+                      <button
+                        onClick={() => setLocation(`/clients/${stat.awaiting[0].clientId}`)}
+                        className="text-[13px] text-white underline underline-offset-4 hover:text-white/75"
+                      >
+                        Send Reminder
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Add form + save */}
+            <button
+              onClick={() =>
+                setDrafts((prev) => [
+                  ...prev,
+                  {
+                    id: null,
+                    name: "New Form",
+                    description: "",
+                    category: "waiver",
+                    isActive: true,
+                    fields: [
+                      { id: newFieldId(), type: "text", label: "Full Name", required: true },
+                      { id: newFieldId(), type: "signature", label: "Signature", required: true },
+                    ],
+                    dirty: true,
+                  },
+                ])
+              }
+              className="rounded-full border border-dashed border-white/25 text-white/70 hover:text-white hover:border-white/40 px-5 py-2 text-sm transition-colors"
+            >
+              + Add Form
+            </button>
+
+            <div>
+              <Button
+                onClick={saveAll}
+                disabled={createMutation.isPending || updateMutation.isPending}
+              >
+                {createMutation.isPending || updateMutation.isPending ? "Saving…" : "Save Changes"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </DashboardLayout>
+  );
+}

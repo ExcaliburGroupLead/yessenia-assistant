@@ -93,9 +93,10 @@ import {
   getUnpaidInvoiceForClient,
   getInvoiceById,
   listReferralsByReferrer,
+  getAppointmentsForDate,
 } from "./db";
 import { notifyWaitlistForFreedSlot } from "./waitlist";
-import { centralDateKey } from "./_core/time";
+import { centralDateKey , centralWeekday, centralHour } from "./_core/time";
 import { processMessage, buildSystemInfo, buildClientSummary, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
@@ -923,6 +924,238 @@ const analyticsRouter = router({
   }),
 });
 
+// ─── Admin console aggregates (Overview + Insights, per the design brief) ────
+
+/** Monday 00:00 Central for the week containing `ref`, as a UTC Date. */
+function centralWeekStart(ref: Date): Date {
+  const dayKey = centralDateKey(ref); // YYYY-MM-DD in Central
+  const weekday = centralWeekday(ref).toLowerCase();
+  const offsets: Record<string, number> = {
+    monday: 0, tuesday: 1, wednesday: 2, thursday: 3, friday: 4, saturday: 5, sunday: 6,
+  };
+  const [y, mo, d] = dayKey.split("-").map(Number);
+  const noonUtc = new Date(Date.UTC(y, mo - 1, d, 12));
+  noonUtc.setUTCDate(noonUtc.getUTCDate() - (offsets[weekday] ?? 0));
+  // Central midnight is UTC-5 (CDT) or UTC-6 (CST): pick the candidate whose
+  // Central rendering is actually midnight.
+  const base = noonUtc.toISOString().slice(0, 10);
+  for (const off of ["-05:00", "-06:00"]) {
+    const candidate = new Date(`${base}T00:00:00${off}`);
+    if (centralHour(candidate) === 0) return candidate;
+  }
+  return new Date(`${base}T00:00:00-06:00`);
+}
+
+const SESSION_STATUSES = ["scheduled", "confirmed", "completed"] as const;
+const isRealSession = (a: Appointment) => (SESSION_STATUSES as readonly string[]).includes(a.status);
+const baseServiceOf = (serviceType: string) => serviceType.split(" — ")[0].split(" · ")[0];
+
+const adminRouter = router({
+  /** Everything the Overview screen needs, in one query. */
+  overview: adminProcedure.query(async () => {
+    const now = new Date();
+    const todayAppts = (await getAppointmentsForDate(now)).filter((a: Appointment) => isRealSession(a));
+    const clientsById = new Map((await listClients()).map((c) => [c.id, c]));
+
+    const schedule = await Promise.all(
+      todayAppts.map(async (a) => {
+        let packageNote: string | null = null;
+        if (a.clientPackageId) {
+          const pkg = await getClientPackageById(a.clientPackageId);
+          if (pkg) packageNote = `${pkg.name.split(" — ")[0]} package · session ${pkg.sessionsUsed} of ${pkg.sessionsTotal}`;
+        }
+        return {
+          id: a.id,
+          clientId: a.clientId,
+          clientName: clientsById.get(a.clientId)?.name ?? "Client",
+          serviceType: a.serviceType,
+          startTime: a.startTime,
+          endTime: a.endTime,
+          status: a.status,
+          packageNote,
+          notes: a.notes,
+        };
+      })
+    );
+
+    // Needs attention: unsigned required forms for clients booked in the next
+    // 7 days, open invoices, and packages running low or expiring soon.
+    const attention: Array<{
+      kind: "waiver" | "invoice" | "package";
+      title: string;
+      detail: string;
+      clientId: number | null;
+      href: string;
+    }> = [];
+
+    const soon = new Date(now.getTime() + 7 * 86_400_000);
+    const upcomingAppts = (await listAppointments({ from: now, to: soon })).filter(isRealSession);
+    const requiredTemplates = await listIntakeTemplates(true);
+    const checkedClients = new Set<number>();
+    for (const appt of upcomingAppts) {
+      if (checkedClients.has(appt.clientId)) continue;
+      checkedClients.add(appt.clientId);
+      for (const t of requiredTemplates) {
+        if (!(await hasClientCompletedTemplate(appt.clientId, t.id))) {
+          const c = clientsById.get(appt.clientId);
+          attention.push({
+            kind: "waiver",
+            title: `${c?.name ?? "Client"} — ${t.name.toLowerCase()} unsigned`,
+            detail: `Booked ${centralWeekday(appt.startTime).slice(0, 3)} ${formatCentralTime(appt.startTime)} · not signed yet`,
+            clientId: appt.clientId,
+            href: `/clients/${appt.clientId}`,
+          });
+          break;
+        }
+      }
+    }
+
+    const openInvoices = (await listInvoices()).filter((i) => i.status === "sent" || i.status === "overdue");
+    for (const inv of openInvoices.slice(0, 3)) {
+      const daysOut = Math.max(0, Math.floor((now.getTime() - inv.createdAt.getTime()) / 86_400_000));
+      attention.push({
+        kind: "invoice",
+        title: `Invoice ${inv.invoiceNumber} — $${inv.total.toFixed(0)} ${inv.status === "overdue" ? "overdue" : "open"}`,
+        detail: `${(inv as any).clientName ?? "Client"} · ${daysOut} days out`,
+        clientId: inv.clientId,
+        href: "/invoices",
+      });
+    }
+
+    const dbi = await import("./db");
+    const allClients = Array.from(clientsById.values());
+    for (const c of allClients) {
+      const pkgs = await dbi.listClientPackages(c.id);
+      for (const pkg of pkgs) {
+        if (pkg.status !== "active") continue;
+        const remaining = pkg.sessionsTotal - pkg.sessionsUsed;
+        const expiringSoon = pkg.expiresAt && pkg.expiresAt.getTime() - now.getTime() < 30 * 86_400_000;
+        if (remaining <= 2 || expiringSoon) {
+          attention.push({
+            kind: "package",
+            title: `${c.name} — package ${expiringSoon ? "expiring" : "running low"}`,
+            detail: `${pkg.name.split(" — ")[0]} · ${remaining} session${remaining === 1 ? "" : "s"} left${pkg.expiresAt ? ` · expires ${formatCentralDate(pkg.expiresAt)}` : ""}`,
+            clientId: c.id,
+            href: `/clients/${c.id}`,
+          });
+        }
+      }
+      if (attention.length > 8) break;
+    }
+
+    // Week revenue vs last week at the same point.
+    const weekStart = centralWeekStart(now);
+    const lastWeekStart = new Date(weekStart.getTime() - 7 * 86_400_000);
+    const weekAppts = (await listAppointments({ from: weekStart, to: new Date(weekStart.getTime() + 7 * 86_400_000) })).filter(isRealSession);
+    const lastWeekAppts = (await listAppointments({ from: lastWeekStart, to: new Date(lastWeekStart.getTime() + (now.getTime() - weekStart.getTime())) })).filter(isRealSession);
+    const sum = (rows: Appointment[]) => rows.reduce((n, a) => n + (a.price ?? 0), 0);
+    const weekRevenue = sum(weekAppts);
+    const lastWeekRevenue = sum(lastWeekAppts);
+
+    return {
+      todayKey: centralDateKey(now),
+      schedule,
+      attention: attention.slice(0, 6),
+      week: {
+        revenue: weekRevenue,
+        delta: weekRevenue - lastWeekRevenue,
+        sessions: weekAppts.length,
+        start: weekStart,
+      },
+    };
+  }),
+
+  /** Everything the Insights screen needs for a given range. */
+  insights: adminProcedure
+    .input(z.object({ range: z.enum(["thisWeek", "lastWeek", "fourWeek"]).default("thisWeek") }))
+    .query(async ({ input }) => {
+      const now = new Date();
+      const thisWeekStart = centralWeekStart(now);
+      const weeks = input.range === "fourWeek" ? 4 : 1;
+      const start =
+        input.range === "thisWeek"
+          ? thisWeekStart
+          : input.range === "lastWeek"
+            ? new Date(thisWeekStart.getTime() - 7 * 86_400_000)
+            : new Date(thisWeekStart.getTime() - 3 * 7 * 86_400_000);
+      const end =
+        input.range === "lastWeek" ? thisWeekStart : new Date(thisWeekStart.getTime() + 7 * 86_400_000);
+
+      const appts = (await listAppointments({ from: start, to: end })).filter(isRealSession);
+      const priorStart = new Date(start.getTime() - weeks * 7 * 86_400_000);
+      const priorAppts = (await listAppointments({ from: priorStart, to: start })).filter(isRealSession);
+
+      const revenue = appts.reduce((n, a) => n + (a.price ?? 0), 0);
+      const priorRevenue = priorAppts.reduce((n, a) => n + (a.price ?? 0), 0);
+
+      // Daily bars, Monday-first; completed vs booked kept separate so the
+      // UI can render booked-but-not-done as faint.
+      const days = Array.from({ length: 7 }, (_, i) => ({ completed: 0, booked: 0 }));
+      for (const a of appts) {
+        const dayIdx = Math.min(6, Math.max(0, Math.floor((a.startTime.getTime() - start.getTime()) / 86_400_000) % 7));
+        if (a.status === "completed") days[dayIdx].completed += a.price ?? 0;
+        else days[dayIdx].booked += a.price ?? 0;
+      }
+
+      const mixMap = new Map<string, number>();
+      for (const a of appts) {
+        const base = baseServiceOf(a.serviceType);
+        mixMap.set(base, (mixMap.get(base) ?? 0) + (a.price ?? 0));
+      }
+      const serviceMix = Array.from(mixMap.entries())
+        .map(([name, rev]) => ({ name, pct: revenue > 0 ? Math.round((rev / revenue) * 100) : 0 }))
+        .sort((a, b) => b.pct - a.pct)
+        .slice(0, 5);
+
+      const tableMinutes = appts.reduce((n, a) => n + a.durationMinutes, 0);
+      const settings = await getBusinessSettings();
+      let bookableMinutes = 0;
+      const hours = (settings?.businessHours ?? {}) as Record<string, { open: string; close: string; enabled: boolean }>;
+      for (const cfg of Object.values(hours)) {
+        if (!cfg?.enabled) continue;
+        const [oh, om] = cfg.open.split(":").map(Number);
+        const [ch, cm] = cfg.close.split(":").map(Number);
+        bookableMinutes += Math.max(0, ch * 60 + cm - (oh * 60 + om));
+      }
+      bookableMinutes *= weeks;
+
+      const allClients = await listClients();
+      const newClients = allClients.filter((c) => c.createdAt >= start && c.createdAt < end);
+
+      // Rebook rate: completed sessions in range whose client has another
+      // appointment after it.
+      const completed = appts.filter((a) => a.status === "completed");
+      let rebooked = 0;
+      for (const a of completed) {
+        const later = await listAppointments({ clientId: a.clientId, from: a.endTime });
+        if (later.some((l) => l.id !== a.id && isRealSession(l))) rebooked++;
+      }
+
+      const orders = (await listOrders()).filter((o: any) => o.createdAt >= start && o.createdAt < end && o.status !== "cancelled");
+      const shopSales = orders.reduce((n: number, o: any) => n + o.amountCents, 0) / 100;
+
+      return {
+        range: input.range,
+        start,
+        end,
+        revenue,
+        revenueDelta: revenue - priorRevenue,
+        days,
+        serviceMix,
+        sessions: appts.length,
+        sessionsDelta: appts.length - priorAppts.length,
+        tableHours: Math.round(tableMinutes / 60),
+        bookableHours: Math.round(bookableMinutes / 60),
+        avgTicket: appts.length > 0 ? Math.round(revenue / appts.length) : 0,
+        newClients: newClients.map((c) => c.name),
+        rebookRate: completed.length > 0 ? Math.round((rebooked / completed.length) * 100) : null,
+        rebookDetail: completed.length > 0 ? `${rebooked} of ${completed.length} rebooked` : null,
+        shopSales,
+        shopOrders: orders.length,
+      };
+    }),
+});
+
 // ─── Seed ─────────────────────────────────────────────────────────────────────
 const seedRouter = router({
   run: adminProcedure.mutation(async () => {
@@ -1368,6 +1601,38 @@ const intakeRouter = router({
     }),
 
   /** Get submissions for a client */
+  /** Per-template signature stats for the Forms & Waivers screen. */
+  formStats: adminProcedure.query(async () => {
+    const templates = await listIntakeTemplates(false);
+    const allClients = await listClients();
+    const active = allClients.filter((c) => c.status !== "blocked");
+    const now = new Date();
+    const soon = new Date(now.getTime() + 14 * 86_400_000);
+    const upcoming = (await listAppointments({ from: now, to: soon }))
+      .filter((a) => a.status === "scheduled" || a.status === "confirmed");
+    const upcomingClientIds = Array.from(new Set(upcoming.map((a) => a.clientId)));
+
+    return Promise.all(
+      templates.map(async (t) => {
+        let signed = 0;
+        const awaiting: Array<{ clientId: number; name: string }> = [];
+        for (const c of active) {
+          const done = await hasClientCompletedTemplate(c.id, t.id);
+          if (done) signed++;
+          else if (upcomingClientIds.includes(c.id)) {
+            awaiting.push({ clientId: c.id, name: c.name });
+          }
+        }
+        return {
+          templateId: t.id,
+          totalClients: active.length,
+          signed,
+          awaiting: awaiting.slice(0, 5),
+        };
+      })
+    );
+  }),
+
   clientSubmissions: adminProcedure
     .input(z.object({ clientId: z.number() }))
     .query(async ({ input }) => {
@@ -2670,6 +2935,7 @@ export const appRouter = router({
   appointments: appointmentsRouter,
   settings: settingsRouter,
   analytics: analyticsRouter,
+  admin: adminRouter,
   integrations: integrationsRouter,
   booking: bookingRouter,
   shop: shopRouter,

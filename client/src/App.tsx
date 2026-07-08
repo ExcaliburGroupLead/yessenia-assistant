@@ -5,6 +5,9 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Inbox from "./pages/Inbox";
+import Overview from "./pages/Overview";
+import Insights from "./pages/Insights";
+import Forms from "./pages/Forms";
 import Conversation from "./pages/Conversation";
 import Clients from "./pages/Clients";
 import ClientDetail from "./pages/ClientDetail";
@@ -45,6 +48,9 @@ function Router() {
       <Route path="/account" component={Account} />
 
       {/* Dashboard routes — auth handled inside DashboardLayout */}
+      <Route path="/overview" component={Overview} />
+      <Route path="/insights" component={Insights} />
+      <Route path="/forms" component={Forms} />
       <Route path="/inbox" component={Inbox} />
       <Route path="/inbox/:clientId" component={Conversation} />
       <Route path="/clients" component={Clients} />

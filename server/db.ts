@@ -602,15 +602,18 @@ export async function listIntakeTemplates(activeOnly = false): Promise<IntakeFor
   const db = await getDb();
   if (!db) return [];
   const q = db.select().from(intakeFormTemplates).orderBy(intakeFormTemplates.sortOrder);
-  if (activeOnly) return q.where(eq(intakeFormTemplates.isActive, true));
-  return q;
+  const rows = activeOnly ? await q.where(eq(intakeFormTemplates.isActive, true)) : await q;
+  // JSON columns arrive as strings on MariaDB — normalize like business settings.
+  return rows.map((t) => ({ ...t, fields: parseJsonColumn(t.fields) ?? [] }));
 }
 
 export async function getIntakeTemplate(id: number): Promise<IntakeFormTemplate | undefined> {
   const db = await getDb();
   if (!db) return undefined;
   const result = await db.select().from(intakeFormTemplates).where(eq(intakeFormTemplates.id, id)).limit(1);
-  return result[0];
+  const row = result[0];
+  if (!row) return undefined;
+  return { ...row, fields: parseJsonColumn(row.fields) ?? [] };
 }
 
 export async function createIntakeTemplate(data: Omit<InsertIntakeFormTemplate, "id" | "createdAt" | "updatedAt">) {

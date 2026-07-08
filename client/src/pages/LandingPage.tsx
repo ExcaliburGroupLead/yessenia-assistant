@@ -43,7 +43,7 @@ export default function LandingPage() {
   // Signed-in users land on their own page: admin → console, customer → account
   useEffect(() => {
     if (!loading && user) {
-      setLocation(user.role === "admin" ? "/inbox" : "/account");
+      setLocation(user.role === "admin" ? "/overview" : "/account");
     }
   }, [loading, user, setLocation]);
 

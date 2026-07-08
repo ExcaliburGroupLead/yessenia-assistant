@@ -5,62 +5,52 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { formatDistanceToNow } from "date-fns";
-import {
-  AlertCircle,
-  Bot,
-  CheckCircle2,
-  Clock,
-  Inbox as InboxIcon,
-  Mail,
-  MessageSquare,
-  RefreshCw,
-  Search,
-  Sparkles,
-} from "lucide-react";
+import { Inbox as InboxIcon, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
 import { useLocation } from "wouter";
+import { toast } from "sonner";
 
 type StatusFilter = "all" | "new" | "pending_review" | "ai_replied" | "sent" | "archived";
 
-const STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; className: string }> = {
-  new: { label: "New", icon: Clock, className: "bg-blue-50 text-blue-700 border-blue-200" },
-  processing: { label: "Processing", icon: Sparkles, className: "bg-purple-50 text-purple-700 border-purple-200" },
-  ai_replied: { label: "AI Replied", icon: Bot, className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  pending_review: { label: "Pending Review", icon: AlertCircle, className: "bg-amber-50 text-amber-700 border-amber-200" },
-  sent: { label: "Sent", icon: CheckCircle2, className: "bg-slate-50 text-slate-600 border-slate-200" },
-  archived: { label: "Archived", icon: InboxIcon, className: "bg-gray-50 text-gray-500 border-gray-200" },
+const STATUS_CHIP: Record<string, { label: string; variant: "olive" | "amber" | "secondary"; className?: string }> = {
+  new: { label: "New", variant: "amber" },
+  processing: { label: "Processing", variant: "secondary" },
+  ai_replied: { label: "Replied", variant: "olive" },
+  pending_review: { label: "Draft ready", variant: "amber" },
+  sent: { label: "Replied", variant: "olive" },
+  archived: { label: "No reply needed", variant: "olive", className: "opacity-70" },
 };
 
-const INTENT_LABELS: Record<string, string> = {
-  booking: "Booking",
-  reschedule: "Reschedule",
-  cancel: "Cancellation",
-  inquiry: "Inquiry",
-  yessenia_directive: "Directive",
-  other: "Other",
+const FILTER_LABELS: Record<StatusFilter, string> = {
+  all: "All",
+  new: "New",
+  pending_review: "Draft ready",
+  ai_replied: "AI replied",
+  sent: "Sent",
+  archived: "Archived",
 };
-
-function ConfidenceBar({ value }: { value: number | null }) {
-  if (value === null) return null;
-  const pct = Math.round(value * 100);
-  const color = pct >= 85 ? "bg-emerald-500" : pct >= 65 ? "bg-amber-400" : "bg-red-400";
-  return (
-    <div className="flex items-center gap-1.5">
-      <div className="h-1.5 w-16 bg-muted rounded-full overflow-hidden">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
-      </div>
-      <span className="text-xs text-muted-foreground">{pct}%</span>
-    </div>
-  );
-}
 
 export default function Inbox() {
   const [, setLocation] = useLocation();
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
 
+  const utils = trpc.useUtils();
+
   const { data: messages, isLoading, refetch } = trpc.messages.inbox.useQuery(undefined, {
     refetchInterval: 15000,
+  });
+
+  const sendReplyMutation = trpc.messages.sendReply.useMutation({
+    onSuccess: (res) => {
+      utils.messages.inbox.invalidate();
+      if (res.delivered) {
+        toast.success("Reply sent");
+      } else {
+        toast.warning(`Saved to thread, but not delivered: ${res.deliveryError ?? "unknown error"}`);
+      }
+    },
+    onError: () => toast.error("Failed to send reply"),
   });
 
   const filtered = messages?.filter((m) => {
@@ -87,139 +77,160 @@ export default function Inbox() {
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col h-screen overflow-hidden">
+      <div className="px-5 sm:px-8 py-8 max-w-5xl">
         {/* Header */}
-        <div className="px-6 py-5 border-b bg-background">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h1
-                className="text-2xl font-semibold text-foreground"
-                style={{ fontFamily: "'Cormorant Garamond', serif" }}
-              >
-                Client Inbox
-              </h1>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                {counts.pending_review > 0
-                  ? `${counts.pending_review} message${counts.pending_review > 1 ? "s" : ""} awaiting your review`
-                  : "All messages up to date"}
-              </p>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-2">
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
-            </Button>
-          </div>
+        <p className="eyebrow mb-3">Inbox</p>
+        <h1 className="text-3xl sm:text-[36px] font-medium text-white">All messages</h1>
+        <p className="mt-3 max-w-2xl text-white/55">
+          Every client message in one place. Where a reply is needed, one is drafted for you —
+          nothing sends without your approval.
+        </p>
 
-          {/* Search */}
-          <div className="relative mb-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        {/* Search + refresh */}
+        <div className="mt-8 flex items-center gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-white/40" />
             <Input
               placeholder="Search clients or messages..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 bg-muted/40 border-0 focus-visible:ring-1"
+              className="pl-9 rounded-full bg-white/[0.06] border-white/12 text-white placeholder:text-white/40"
             />
           </div>
-
-          {/* Filters */}
-          <div className="flex gap-1.5 flex-wrap">
-            {(["all", "new", "pending_review", "ai_replied", "sent", "archived"] as StatusFilter[]).map((s) => (
-              <button
-                key={s}
-                onClick={() => setFilter(s)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors border ${
-                  filter === s
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
-                }`}
-              >
-                {s === "all" ? "All" : STATUS_CONFIG[s]?.label ?? s}
-                {counts[s] > 0 && (
-                  <span className={`ml-1.5 ${filter === s ? "opacity-80" : "opacity-60"}`}>
-                    {counts[s]}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-2 shrink-0">
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </Button>
         </div>
 
-        {/* Message List */}
-        <div className="flex-1 overflow-y-auto">
+        {/* Filters */}
+        <div className="mt-4 flex gap-2 flex-wrap">
+          {(["all", "new", "pending_review", "ai_replied", "sent", "archived"] as StatusFilter[]).map((s) => (
+            <button
+              key={s}
+              onClick={() => setFilter(s)}
+              className={`px-3.5 py-1.5 rounded-full text-xs tracking-wide transition-colors border ${
+                filter === s
+                  ? "bg-white text-black border-white"
+                  : "bg-transparent border-white/[0.18] text-white/80 hover:border-white/40 hover:text-white"
+              }`}
+            >
+              {FILTER_LABELS[s]}
+              {counts[s] > 0 && (
+                <span className={`ml-1.5 ${filter === s ? "text-black/60" : "text-white/45"}`}>
+                  {counts[s]}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* Message list */}
+        <div className="mt-8">
           {isLoading ? (
-            <div className="p-4 space-y-3">
+            <div className="space-y-4">
               {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-24 w-full rounded-xl" />
+                <Skeleton key={i} className="h-36 w-full rounded-2xl" />
               ))}
             </div>
           ) : filtered?.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-64 gap-3 text-muted-foreground">
-              <InboxIcon className="h-10 w-10 opacity-30" />
-              <p className="text-sm">No messages found</p>
+            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl flex flex-col items-center justify-center gap-3 py-16">
+              <InboxIcon className="h-9 w-9 text-white/25" />
+              <p className="text-sm text-white/55">No messages found</p>
             </div>
           ) : (
-            <div className="divide-y divide-border/50">
+            <div className="space-y-4">
               {filtered?.map((msg) => {
-                const statusCfg = STATUS_CONFIG[msg.status] ?? STATUS_CONFIG.new;
-                const StatusIcon = statusCfg.icon;
-                const isUrgent = msg.status === "pending_review";
-                const isNew = msg.status === "new";
+                const chip = STATUS_CHIP[msg.status] ?? STATUS_CHIP.new;
+                const hasDraft = !!msg.draftReplyToClient;
+                const isActionable =
+                  hasDraft && (msg.status === "pending_review" || msg.status === "new");
+                const channelLabel = msg.channel === "email" ? "Email" : "SMS";
 
                 return (
-                  <button
+                  <div
                     key={msg.id}
                     onClick={() => setLocation(`/inbox/${msg.clientId}`)}
-                    className={`w-full text-left px-6 py-4 hover:bg-muted/40 transition-colors group ${
-                      isUrgent ? "border-l-2 border-l-amber-400" : isNew ? "border-l-2 border-l-blue-400" : ""
-                    }`}
+                    className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl px-6 py-5 cursor-pointer transition-colors hover:border-white/20"
                   >
-                    <div className="flex items-start gap-3">
-                      {/* Avatar */}
-                      <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                        <span className="text-sm font-semibold text-primary">
-                          {msg.clientName?.charAt(0).toUpperCase() ?? "?"}
+                    {/* Top row: name + status chip, channel · time */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="font-medium text-white truncate">
+                          {msg.clientName ?? "Unknown"}
                         </span>
+                        <Badge variant={chip.variant} className={chip.className}>
+                          {chip.label}
+                        </Badge>
                       </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-medium text-sm text-foreground truncate">
-                              {msg.clientName ?? "Unknown"}
-                            </span>
-                            {msg.channel === "email" ? (
-                              <Mail className="h-3 w-3 text-muted-foreground shrink-0" />
-                            ) : (
-                              <MessageSquare className="h-3 w-3 text-muted-foreground shrink-0" />
-                            )}
-                          </div>
-                          <span className="text-xs text-muted-foreground shrink-0">
-                            {formatDistanceToNow(new Date(msg.createdAt), { addSuffix: true })}
-                          </span>
-                        </div>
-
-                        <p className="text-sm text-muted-foreground truncate mb-2">{msg.body}</p>
-
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge variant="outline" className={`text-xs px-2 py-0 h-5 ${statusCfg.className}`}>
-                            <StatusIcon className="h-3 w-3 mr-1" />
-                            {statusCfg.label}
-                          </Badge>
-                          {msg.intent && msg.intent !== "other" && (
-                            <Badge variant="outline" className="text-xs px-2 py-0 h-5 bg-secondary text-secondary-foreground border-border">
-                              {INTENT_LABELS[msg.intent] ?? msg.intent}
-                            </Badge>
-                          )}
-                          {msg.confidence !== null && (
-                            <ConfidenceBar value={msg.confidence} />
-                          )}
-                          {isUrgent && (
-                            <span className="text-xs text-amber-600 font-medium">Review needed</span>
-                          )}
-                        </div>
-                      </div>
+                      <span className="text-xs text-white/45 shrink-0 mt-1">
+                        {channelLabel} · {formatDistanceToNow(new Date(msg.createdAt), { addSuffix: true })}
+                      </span>
                     </div>
-                  </button>
+
+                    {/* Client message */}
+                    <p className="mt-3 text-sm text-white/70 line-clamp-2">
+                      &ldquo;{msg.body}&rdquo;
+                    </p>
+
+                    {/* Draft / sent reply block */}
+                    {hasDraft && (
+                      <div className="mt-4 border-l-2 border-white/15 pl-4">
+                        <p className="microlabel">
+                          {isActionable
+                            ? "Drafted reply"
+                            : `Your reply · ${formatDistanceToNow(
+                                new Date(msg.sentAt ?? msg.updatedAt),
+                                { addSuffix: true }
+                              )}`}
+                        </p>
+                        <p className="mt-1.5 text-sm text-white/80">{msg.draftReplyToClient}</p>
+                      </div>
+                    )}
+
+                    {/* Actions */}
+                    {isActionable ? (
+                      <div className="mt-4 flex items-center gap-5">
+                        <Button
+                          size="sm"
+                          disabled={sendReplyMutation.isPending}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!msg.draftReplyToClient) return;
+                            sendReplyMutation.mutate({
+                              clientId: msg.clientId,
+                              body: msg.draftReplyToClient,
+                              channel: msg.channel,
+                              originalMessageId: msg.id,
+                            });
+                          }}
+                        >
+                          Approve &amp; Send
+                        </Button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLocation(`/inbox/${msg.clientId}`);
+                          }}
+                          className="text-sm underline underline-offset-4 text-white/50 hover:text-white transition-colors"
+                        >
+                          Edit First
+                        </button>
+                      </div>
+                    ) : (
+                      !hasDraft && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLocation(`/inbox/${msg.clientId}`);
+                          }}
+                          className="mt-4 text-sm underline underline-offset-4 text-white/50 hover:text-white transition-colors"
+                        >
+                          Write a Reply
+                        </button>
+                      )
+                    )}
+                  </div>
                 );
               })}
             </div>
