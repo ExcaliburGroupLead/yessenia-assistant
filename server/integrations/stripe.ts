@@ -59,10 +59,152 @@ export async function createDepositCheckoutSession(
     success_url: args.successUrl,
     cancel_url: args.cancelUrl,
     metadata: { appointmentId: String(args.appointmentId) },
-    payment_intent_data: { metadata: { appointmentId: String(args.appointmentId) } },
+    // Save the card for later (no-show / late-cancel fees) — tokenized on
+    // Stripe's side; we only ever store the customer/payment-method ids.
+    customer_creation: "always",
+    payment_intent_data: {
+      metadata: { appointmentId: String(args.appointmentId) },
+      setup_future_usage: "off_session",
+    },
   });
   if (!session.url) return null;
   return { url: session.url, sessionId: session.id };
+}
+
+// ─── Card on file (tokenized — we never see or store raw card data) ──────────
+
+/** Find-or-create the Stripe Customer for a client; returns its id. */
+export async function getOrCreateStripeCustomer(args: {
+  existingCustomerId?: string | null;
+  email?: string | null;
+  name?: string | null;
+  clientId: number;
+}): Promise<string | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  if (args.existingCustomerId) return args.existingCustomerId;
+  const customer = await stripe.customers.create({
+    ...(args.email ? { email: args.email } : {}),
+    ...(args.name ? { name: args.name } : {}),
+    metadata: { clientId: String(args.clientId) },
+  });
+  return customer.id;
+}
+
+/**
+ * Stripe-hosted page that saves a card to the customer WITHOUT charging
+ * (Checkout in setup mode). The webhook stores the resulting payment method.
+ */
+export async function createCardSetupSession(args: {
+  customerId: string;
+  clientId: number;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<{ url: string; sessionId: string } | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  const session = await stripe.checkout.sessions.create({
+    mode: "setup",
+    customer: args.customerId,
+    payment_method_types: ["card"],
+    success_url: args.successUrl,
+    cancel_url: args.cancelUrl,
+    metadata: { type: "card_setup", clientId: String(args.clientId) },
+  });
+  if (!session.url) return null;
+  return { url: session.url, sessionId: session.id };
+}
+
+/** Display details (brand + last4) for a saved payment method. */
+export async function getPaymentMethodDetails(
+  paymentMethodId: string,
+): Promise<{ brand: string | null; last4: string | null } | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  try {
+    const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
+    return { brand: pm.card?.brand ?? null, last4: pm.card?.last4 ?? null };
+  } catch (err) {
+    console.warn("[Stripe] paymentMethods.retrieve failed:", err);
+    return null;
+  }
+}
+
+/** The payment method saved by a completed SetupIntent. */
+export async function getSetupIntentPaymentMethod(
+  setupIntentId: string,
+): Promise<string | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  try {
+    const si = await stripe.setupIntents.retrieve(setupIntentId);
+    return typeof si.payment_method === "string" ? si.payment_method : null;
+  } catch (err) {
+    console.warn("[Stripe] setupIntents.retrieve failed:", err);
+    return null;
+  }
+}
+
+/** The payment method used by a PaymentIntent (deposit card-save). */
+export async function getPaymentIntentPaymentMethod(
+  paymentIntentId: string,
+): Promise<string | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  try {
+    const pi = await stripe.paymentIntents.retrieve(paymentIntentId);
+    return typeof pi.payment_method === "string" ? pi.payment_method : null;
+  } catch (err) {
+    console.warn("[Stripe] paymentIntents.retrieve failed:", err);
+    return null;
+  }
+}
+
+/** Detach a saved card from its customer (customer removed their card). */
+export async function detachPaymentMethod(paymentMethodId: string): Promise<boolean> {
+  const stripe = getStripe();
+  if (!stripe) return false;
+  try {
+    await stripe.paymentMethods.detach(paymentMethodId);
+    return true;
+  } catch (err) {
+    console.warn("[Stripe] paymentMethods.detach failed:", err);
+    return false;
+  }
+}
+
+/**
+ * Charge a saved card off-session (no-show / late-cancellation fee).
+ * Fails cleanly on declines or when the bank demands authentication.
+ */
+export async function chargeSavedCard(args: {
+  customerId: string;
+  paymentMethodId: string;
+  amountCents: number;
+  description: string;
+  metadata?: Record<string, string>;
+}): Promise<{ success: boolean; paymentIntentId?: string; error?: string }> {
+  const stripe = getStripe();
+  if (!stripe) return { success: false, error: "Stripe not configured" };
+  try {
+    const intent = await stripe.paymentIntents.create({
+      amount: args.amountCents,
+      currency: "usd",
+      customer: args.customerId,
+      payment_method: args.paymentMethodId,
+      off_session: true,
+      confirm: true,
+      description: args.description,
+      ...(args.metadata ? { metadata: args.metadata } : {}),
+    });
+    if (intent.status === "succeeded") {
+      return { success: true, paymentIntentId: intent.id };
+    }
+    return { success: false, paymentIntentId: intent.id, error: `Payment status: ${intent.status}` };
+  } catch (err: any) {
+    const message = err?.raw?.message ?? (err instanceof Error ? err.message : String(err));
+    return { success: false, error: message };
+  }
 }
 
 export interface ProductCheckoutArgs {

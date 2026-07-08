@@ -2,6 +2,13 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -25,6 +32,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  DollarSign,
   Edit3,
   ExternalLink,
   FileText,
@@ -60,6 +68,25 @@ export default function ClientDetail() {
   const [editing, setEditing] = useState(false);
   const [editData, setEditData] = useState<any>({});
   const [newNote, setNewNote] = useState("");
+
+  // Charge card-on-file fee
+  const [chargeOpen, setChargeOpen] = useState(false);
+  const [chargeAmount, setChargeAmount] = useState("");
+  const [chargeReason, setChargeReason] = useState<"no_show" | "late_cancellation" | "other">("no_show");
+  const [chargeNote, setChargeNote] = useState("");
+  const chargeFeeMutation = trpc.clients.chargeFee.useMutation({
+    onSuccess: (res) => {
+      if (res.success) {
+        setChargeOpen(false);
+        setChargeAmount("");
+        setChargeNote("");
+        toast.success(`Charged — recorded as invoice ${res.invoiceNumber}`);
+      } else {
+        toast.error(res.error ?? "Charge failed");
+      }
+    },
+    onError: (e) => toast.error(e.message || "Charge failed"),
+  });
 
   const updateMutation = trpc.clients.update.useMutation({
     onSuccess: () => {
@@ -163,6 +190,20 @@ export default function ClientDetail() {
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
                   Message
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 text-xs"
+                  onClick={() => setChargeOpen(true)}
+                  title={
+                    (client as any)?.stripePaymentMethodId
+                      ? "Charge the card on file"
+                      : "No card on file for this client"
+                  }
+                >
+                  <DollarSign className="h-3.5 w-3.5" />
+                  Charge fee
                 </Button>
                 {!editing ? (
                   <Button size="sm" variant="outline" className="gap-1.5 text-xs" onClick={startEdit}>
@@ -554,6 +595,86 @@ export default function ClientDetail() {
           )}
         </div>
       </div>
+
+      {/* Charge card-on-file dialog */}
+      <Dialog open={chargeOpen} onOpenChange={setChargeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Charge {client?.name ?? "client"}</DialogTitle>
+            <DialogDescription>
+              {(client as any)?.stripePaymentMethodId
+                ? `Charges the ${(client as any)?.cardBrand ?? "card"} •••• ${(client as any)?.cardLast4 ?? "????"} on file and records a paid invoice.`
+                : "This client has no card on file — they can save one from their account page, or it's saved automatically when they pay a deposit."}
+            </DialogDescription>
+          </DialogHeader>
+          {(client as any)?.stripePaymentMethodId && (
+            <div className="space-y-4 pt-1">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="fee-amount">Amount (USD)</Label>
+                  <Input
+                    id="fee-amount"
+                    className="mt-1.5"
+                    type="number"
+                    min="0.50"
+                    max="500"
+                    step="0.01"
+                    placeholder="25.00"
+                    value={chargeAmount}
+                    onChange={(e) => setChargeAmount(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label>Reason</Label>
+                  <Select value={chargeReason} onValueChange={(v) => setChargeReason(v as any)}>
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="no_show">No-show fee</SelectItem>
+                      <SelectItem value="late_cancellation">Late cancellation fee</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="fee-note">Note (optional, shown on the invoice)</Label>
+                <Input
+                  id="fee-note"
+                  className="mt-1.5"
+                  maxLength={200}
+                  value={chargeNote}
+                  onChange={(e) => setChargeNote(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="ghost" onClick={() => setChargeOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  disabled={chargeFeeMutation.isPending}
+                  onClick={() => {
+                    const cents = Math.round(parseFloat(chargeAmount) * 100);
+                    if (!Number.isFinite(cents) || cents < 50 || cents > 50_000) {
+                      toast.error("Enter an amount between $0.50 and $500");
+                      return;
+                    }
+                    chargeFeeMutation.mutate({
+                      clientId,
+                      amountCents: cents,
+                      reason: chargeReason,
+                      note: chargeNote.trim() || undefined,
+                    });
+                  }}
+                >
+                  {chargeFeeMutation.isPending ? "Charging…" : "Charge card"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

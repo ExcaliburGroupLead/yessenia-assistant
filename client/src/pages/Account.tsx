@@ -178,6 +178,38 @@ export default function Account() {
   });
   const pendingForms = forms?.filter((f) => !f.completed) ?? [];
 
+  // Card on file (Stripe-hosted save; we never touch card numbers)
+  const cardSetupMutation = trpc.account.getCardSetupLink.useMutation({
+    onSuccess: (res) => {
+      if (res.success && res.url) {
+        window.location.href = res.url;
+      } else {
+        toast.error("Card saving isn't available yet — ask us at your next visit.");
+      }
+    },
+    onError: (e) => toast.error(e.message || "Couldn't start card setup"),
+  });
+  const removeCardMutation = trpc.account.removeCard.useMutation({
+    onSuccess: () => {
+      utils.account.me.invalidate();
+      toast.success("Card removed");
+    },
+    onError: () => toast.error("Couldn't remove the card"),
+  });
+
+  // Returning from the Stripe card-save page
+  useEffect(() => {
+    const cardResult = new URLSearchParams(window.location.search).get("card");
+    if (cardResult === "saved") {
+      toast.success("Card saved securely — thank you!");
+      utils.account.me.invalidate();
+      window.history.replaceState({}, "", "/account");
+    } else if (cardResult === "cancelled") {
+      window.history.replaceState({}, "", "/account");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [cancelTarget, setCancelTarget] = useState<CustomerAppointment | null>(null);
   const cancelMutation = trpc.account.cancelAppointment.useMutation({
     onSuccess: (res) => {
@@ -501,6 +533,39 @@ export default function Account() {
                     </Button>
                   </div>
                 )}
+
+                {/* Card on file */}
+                <div className="flex items-start justify-between gap-4 pt-3 border-t">
+                  <div>
+                    <p className="text-sm font-medium">Card on file</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {me.client.hasCardOnFile
+                        ? `${(me.client.cardBrand ?? "Card").replace(/^\w/, (c) => c.toUpperCase())} •••• ${me.client.cardLast4 ?? "????"} — stored securely by Stripe.`
+                        : "Save a card for faster checkout. Stored securely by Stripe — we never see the number."}
+                    </p>
+                  </div>
+                  {me.client.hasCardOnFile ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs text-destructive hover:text-destructive shrink-0"
+                      onClick={() => removeCardMutation.mutate()}
+                      disabled={removeCardMutation.isPending}
+                    >
+                      Remove
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs shrink-0"
+                      onClick={() => cardSetupMutation.mutate()}
+                      disabled={cardSetupMutation.isPending}
+                    >
+                      {cardSetupMutation.isPending ? "Opening…" : "Save a card"}
+                    </Button>
+                  )}
+                </div>
               </div>
             </section>
           )}

@@ -100,6 +100,21 @@ describe("admin gate on dashboard routers", () => {
     await expect(admin.shop.adminProducts()).resolves.toEqual([]);
   });
 
+  it("gates fee charging to admins and card setup degrades without Stripe", async () => {
+    await expect(
+      customer.clients.chargeFee({ clientId: 1, amountCents: 2500, reason: "no_show" })
+    ).rejects.toThrow(NOT_ADMIN_ERR_MSG);
+    // Admin path exists but Stripe is off in tests → clean failure, no throw
+    await expect(
+      admin.clients.chargeFee({ clientId: 1, amountCents: 2500, reason: "no_show" })
+    ).resolves.toMatchObject({ success: false });
+    // Customer card setup: Stripe off → graceful not_configured
+    await expect(customer.account.getCardSetupLink()).resolves.toMatchObject({
+      success: false,
+      reason: "not_configured",
+    });
+  });
+
   it("gates waitlist admin but allows public join and own management", async () => {
     // Admin-only management
     await expect(customer.waitlist.list()).rejects.toThrow(NOT_ADMIN_ERR_MSG);

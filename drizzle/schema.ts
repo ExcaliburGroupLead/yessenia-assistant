@@ -56,6 +56,14 @@ export const clients = mysqlTable("clients", {
   smsConsent: boolean("smsConsent").default(false).notNull(),
   smsConsentAt: timestamp("smsConsentAt"),
   smsOptOutAt: timestamp("smsOptOutAt"),
+  // Card on file — Stripe-tokenized ONLY. We never store card numbers/CVC
+  // (that would put us in PCI SAQ-D scope); these ids are useless outside
+  // our own Stripe account. brand/last4 are for display.
+  stripeCustomerId: varchar("stripeCustomerId", { length: 256 }),
+  stripePaymentMethodId: varchar("stripePaymentMethodId", { length: 256 }),
+  cardBrand: varchar("cardBrand", { length: 32 }),
+  cardLast4: varchar("cardLast4", { length: 8 }),
+  cardSavedAt: timestamp("cardSavedAt"),
   // Memory / context
   preferences: text("preferences"),
   summary: text("summary"),

@@ -393,6 +393,32 @@ export async function alertOwnerSms(
   }
 }
 
+/**
+ * Persist tokenized card-on-file references on a client after Stripe saves a
+ * payment method (via setup-mode Checkout or a deposit with future usage).
+ * Stores only Stripe ids + brand/last4 — never raw card data.
+ */
+async function saveCardOnClient(
+  clientId: number,
+  customerId: string | null,
+  paymentMethodId: string,
+): Promise<void> {
+  try {
+    const { getPaymentMethodDetails } = await import("./integrations/stripe");
+    const details = await getPaymentMethodDetails(paymentMethodId);
+    await updateClient(clientId, {
+      ...(customerId ? { stripeCustomerId: customerId } : {}),
+      stripePaymentMethodId: paymentMethodId,
+      cardBrand: details?.brand ?? null,
+      cardLast4: details?.last4 ?? null,
+      cardSavedAt: new Date(),
+    });
+    console.log(`[Stripe] Card on file saved for client ${clientId} (${details?.brand ?? "card"} •••• ${details?.last4 ?? "????"})`);
+  } catch (err) {
+    console.error("[Stripe] saveCardOnClient failed:", err);
+  }
+}
+
 // ─── Register all webhook routes ──────────────────────────────────────────────
 
 export function registerWebhooks(app: Express): void {
@@ -602,6 +628,22 @@ export function registerWebhooks(app: Express): void {
       if (event.type === "checkout.session.completed") {
         const session = event.data.object as any;
 
+        // Card-on-file save (Checkout in setup mode — no charge).
+        if (session.metadata?.type === "card_setup") {
+          const clientId = Number(session.metadata?.clientId) || 0;
+          const setupIntentId =
+            typeof session.setup_intent === "string" ? session.setup_intent : null;
+          const customerId = typeof session.customer === "string" ? session.customer : null;
+          if (clientId && setupIntentId) {
+            const { getSetupIntentPaymentMethod } = await import("./integrations/stripe");
+            const pmId = await getSetupIntentPaymentMethod(setupIntentId);
+            if (pmId) {
+              await saveCardOnClient(clientId, customerId, pmId);
+            }
+          }
+          return res.status(200).json({ received: true });
+        }
+
         // Shop product purchase — the order row is created here, not at
         // checkout time, so abandoned sessions leave nothing behind.
         if (session.metadata?.type === "product_order") {
@@ -672,6 +714,18 @@ export function registerWebhooks(app: Express): void {
             status: "sent",
             sentAt: new Date(),
           });
+          // The deposit checkout also saved the card for future use
+          // (setup_future_usage) — store the tokenized references.
+          const piId = typeof session.payment_intent === "string" ? session.payment_intent : null;
+          const customerId = typeof session.customer === "string" ? session.customer : null;
+          if (piId) {
+            const { getPaymentIntentPaymentMethod } = await import("./integrations/stripe");
+            const pmId = await getPaymentIntentPaymentMethod(piId);
+            if (pmId) {
+              await saveCardOnClient(appt.clientId, customerId, pmId).catch(() => undefined);
+            }
+          }
+
           // The client's confirmation was deferred until the deposit cleared.
           await sendAppointmentConfirmation(appt.id);
         }

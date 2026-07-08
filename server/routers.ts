@@ -182,6 +182,80 @@ const clientsRouter = router({
       await addClientNote(input.clientId, input.note, input.createdBy);
       return { success: true };
     }),
+
+  /**
+   * Charge the client's card on file (no-show / late-cancellation fee).
+   * Off-session Stripe charge against the saved payment method; a paid
+   * invoice records the money trail. $0.50–$500 guardrails.
+   */
+  chargeFee: adminProcedure
+    .input(
+      z.object({
+        clientId: z.number(),
+        amountCents: z.number().int().min(50).max(50_000),
+        reason: z.enum(["no_show", "late_cancellation", "other"]),
+        note: z.string().max(200).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { isStripeConfigured, chargeSavedCard } = await import("./integrations/stripe");
+      if (!isStripeConfigured()) {
+        return { success: false, error: "Stripe is not configured" };
+      }
+      const client = await getClientById(input.clientId);
+      if (!client) throw new Error("Client not found");
+      if (!client.stripeCustomerId || !client.stripePaymentMethodId) {
+        return { success: false, error: "No card on file for this client" };
+      }
+
+      const reasonLabel =
+        input.reason === "no_show"
+          ? "No-show fee"
+          : input.reason === "late_cancellation"
+            ? "Late cancellation fee"
+            : "Fee";
+      const description = `${reasonLabel} — ${client.name}${input.note ? ` (${input.note})` : ""}`;
+
+      const result = await chargeSavedCard({
+        customerId: client.stripeCustomerId,
+        paymentMethodId: client.stripePaymentMethodId,
+        amountCents: input.amountCents,
+        description,
+        metadata: { clientId: String(input.clientId), reason: input.reason },
+      });
+
+      if (result.success) {
+        // Money trail: a paid invoice visible on the Invoices page.
+        const invoiceNumber = await getNextInvoiceNumber();
+        const amount = input.amountCents / 100;
+        await createInvoice({
+          clientId: input.clientId,
+          invoiceNumber,
+          lineItems: [{ description: reasonLabel, quantity: 1, unitPrice: amount, total: amount }],
+          subtotal: amount,
+          tax: 0,
+          discount: 0,
+          total: amount,
+          status: "paid",
+          stripePaymentIntentId: result.paymentIntentId ?? null,
+          paidAt: new Date(),
+          notes: input.note ?? null,
+        });
+        await createNotification({
+          type: "custom",
+          recipient: "yessenia",
+          clientId: input.clientId,
+          messageId: null,
+          appointmentId: null,
+          channel: "push",
+          body: `Charged ${client.name} $${amount.toFixed(2)} (${reasonLabel}) — ${invoiceNumber}`,
+          status: "sent",
+          sentAt: new Date(),
+        });
+        return { success: true, invoiceNumber, error: null };
+      }
+      return { success: false, error: result.error ?? "Charge failed" };
+    }),
 });
 
 // ─── Messages ─────────────────────────────────────────────────────────────────
@@ -1899,9 +1973,74 @@ const accountRouter = router({
             phone: client.phone,
             email: client.email,
             smsConsent: client.smsConsent,
+            cardBrand: client.cardBrand,
+            cardLast4: client.cardLast4,
+            hasCardOnFile: Boolean(client.stripePaymentMethodId),
           }
         : null,
     };
+  }),
+
+  /**
+   * Start a Stripe-hosted card-save (setup mode — nothing is charged).
+   * We store only tokenized references; raw card data never touches us.
+   */
+  getCardSetupLink: protectedProcedure.mutation(async ({ ctx }) => {
+    const { isStripeConfigured, getOrCreateStripeCustomer, createCardSetupSession } =
+      await import("./integrations/stripe");
+    if (!isStripeConfigured()) {
+      return { success: false as const, url: null, reason: "not_configured" as const };
+    }
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) {
+      throw new Error("No client profile is linked to this account yet — book a session first.");
+    }
+    const client = await getClientById(clientId);
+    if (!client) throw new Error("Client not found");
+
+    const customerId = await getOrCreateStripeCustomer({
+      existingCustomerId: client.stripeCustomerId,
+      email: client.email,
+      name: client.name,
+      clientId,
+    });
+    if (!customerId) {
+      return { success: false as const, url: null, reason: "stripe_error" as const };
+    }
+    if (!client.stripeCustomerId) {
+      await updateClient(clientId, { stripeCustomerId: customerId });
+    }
+
+    const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
+    const host = ctx.req.headers.host || "localhost:3000";
+    const base = process.env.PUBLIC_BASE_URL || `${proto}://${host}`;
+    const session = await createCardSetupSession({
+      customerId,
+      clientId,
+      successUrl: `${base}/account?card=saved`,
+      cancelUrl: `${base}/account?card=cancelled`,
+    });
+    if (!session) {
+      return { success: false as const, url: null, reason: "stripe_error" as const };
+    }
+    return { success: true as const, url: session.url, reason: null };
+  }),
+
+  /** Remove the customer's saved card (detaches it in Stripe too). */
+  removeCard: protectedProcedure.mutation(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) throw new Error("No client profile is linked to this account yet.");
+    const client = await getClientById(clientId);
+    if (!client?.stripePaymentMethodId) return { success: true };
+    const { detachPaymentMethod } = await import("./integrations/stripe");
+    await detachPaymentMethod(client.stripePaymentMethodId);
+    await updateClient(clientId, {
+      stripePaymentMethodId: null,
+      cardBrand: null,
+      cardLast4: null,
+      cardSavedAt: null,
+    });
+    return { success: true };
   }),
 
   /** Update the customer's own contact details and SMS consent. */
