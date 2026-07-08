@@ -715,6 +715,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
   const businessPhone = settings?.phone ?? null;
+  const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
 
   // If the client still has consent/intake forms to sign, include a signing
   // link so the waiver is completed before the visit. Needs PUBLIC_BASE_URL
@@ -748,7 +749,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   // SMS confirmation
   if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
     const smsBody =
-      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName) +
+      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) +
       (intakeUrl ? ` Please complete your intake & consent forms before your visit: ${intakeUrl}` : "");
     const result = await sendSms(client.phone, smsBody);
     if (result.success) {
@@ -779,7 +780,8 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
       appt.durationMinutes,
       appt.price ?? null,
       businessName,
-      businessPhone
+      businessPhone,
+      cancellationPolicy
     );
     const subject = built.subject;
     const body =
@@ -839,6 +841,7 @@ export async function sendPendingReminders(): Promise<void> {
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
   const businessPhone = settings?.phone ?? null;
+  const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
 
   for (const appt of upcoming) {
     if (appt.reminderSentAt) continue; // Already sent
@@ -849,7 +852,7 @@ export async function sendPendingReminders(): Promise<void> {
 
     // SMS reminder
     if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
-      const smsBody = buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName);
+      const smsBody = buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy);
       const result = await sendSms(client.phone, smsBody);
       if (result.success) {
         await updateAppointment(appt.id, { reminderSentAt: new Date() });
@@ -877,7 +880,8 @@ export async function sendPendingReminders(): Promise<void> {
         appt.startTime,
         appt.durationMinutes,
         businessName,
-        businessPhone
+        businessPhone,
+        cancellationPolicy
       );
       let sent = false;
       if (isResendConfigured()) {

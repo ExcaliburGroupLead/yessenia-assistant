@@ -142,13 +142,15 @@ export function buildConfirmationSms(
   clientName: string,
   serviceType: string,
   startTime: Date,
-  businessName: string
+  businessName: string,
+  cancellationPolicy?: string
 ): string {
   const dateStr = formatCentralDate(startTime);
   const timeStr = formatCentralTime(startTime);
+  const policy = cancellationPolicy?.trim() || "24hr cancellation notice required.";
   return (
     `Hi ${clientName}! Your ${serviceType} appointment at ${businessName} is confirmed ` +
-    `for ${dateStr} at ${timeStr}. Reply CANCEL to cancel (24hr notice required). See you soon! 💆`
+    `for ${dateStr} at ${timeStr}. ${policy} Reply CANCEL to cancel. See you soon! 💆`
   );
 }
 
@@ -156,11 +158,13 @@ export function buildReminderSms(
   clientName: string,
   serviceType: string,
   startTime: Date,
-  businessName: string
+  businessName: string,
+  cancellationPolicy?: string
 ): string {
   const timeStr = formatCentralTime(startTime);
+  const policy = cancellationPolicy?.trim() || "24hr cancellation notice required.";
   return (
     `Hi ${clientName}! Just a reminder — your ${serviceType} appointment at ${businessName} ` +
-    `is tomorrow at ${timeStr}. Reply CANCEL if you need to cancel (24hr notice required). See you then! 💆`
+    `is tomorrow at ${timeStr}. ${policy} Reply CANCEL if you need to cancel. See you then! 💆`
   );
 }
