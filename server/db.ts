@@ -1184,3 +1184,65 @@ export async function returnPackageSession(id: number) {
     .set({ sessionsUsed: sql`GREATEST(sessionsUsed - 1, 0)`, status: "active" })
     .where(and(eq(clientPackages.id, id), sql`sessionsUsed > 0`));
 }
+
+/**
+ * Atomically move an appointment to a new slot with the same overlap guard as
+ * createAppointmentChecked (excluding the appointment itself). Resets the
+ * reminder so the new time gets its own reminder pass.
+ */
+export async function rescheduleAppointmentChecked(
+  id: number,
+  start: Date,
+  end: Date,
+): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const lookbackStart = new Date(start.getTime() - 6 * 60 * 60 * 1000);
+  await db.transaction(async (tx) => {
+    const conflicts = await tx
+      .select({ id: appointments.id })
+      .from(appointments)
+      .where(
+        and(
+          gte(appointments.startTime, lookbackStart),
+          lt(appointments.startTime, end),
+          gt(appointments.endTime, start),
+          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
+          sql`${appointments.id} != ${id}`,
+        ),
+      )
+      .for("update");
+    if (conflicts.length > 0) throw new SlotTakenError();
+    await tx
+      .update(appointments)
+      .set({ startTime: start, endTime: end, reminderSentAt: null })
+      .where(eq(appointments.id, id));
+  });
+}
+
+/** Latest unpaid (sent/overdue) invoice for a client, if any. */
+export async function getUnpaidInvoiceForClient(clientId: number): Promise<Invoice | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.clientId, clientId), sql`${invoices.status} IN ('sent','overdue')`))
+    .orderBy(desc(invoices.createdAt))
+    .limit(1);
+  return rows[0];
+}
+
+export async function getInvoiceById(id: number): Promise<Invoice | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+  return rows[0];
+}
+
+/** A client's referral rows (they are the referrer). */
+export async function listReferralsByReferrer(clientId: number): Promise<Referral[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(referrals).where(eq(referrals.referrerId, clientId)).orderBy(desc(referrals.createdAt));
+}

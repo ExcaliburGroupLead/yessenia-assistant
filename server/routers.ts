@@ -89,6 +89,10 @@ import {
   listClientPackages,
   drawPackageSession,
   returnPackageSession,
+  rescheduleAppointmentChecked,
+  getUnpaidInvoiceForClient,
+  getInvoiceById,
+  listReferralsByReferrer,
 } from "./db";
 import { notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey } from "./_core/time";
@@ -1058,6 +1062,8 @@ const bookingRouter = router({
         smsConsent: z.boolean().default(false),
         /** Draw this session from a purchased package (must belong to the booking client). */
         clientPackageId: z.number().int().positive().optional(),
+        /** Referral code from a share link (/book?ref=YB…). */
+        ref: z.string().max(32).optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -1092,6 +1098,26 @@ const bookingRouter = router({
           smsConsentAt: input.smsConsent ? new Date() : null,
         });
         clientId = (result as any).insertId;
+
+        // Referral capture: a brand-new client arriving through a share link
+        // credits the referrer (codes are YB + clientId in base36).
+        if (input.ref?.toUpperCase().startsWith("YB")) {
+          const referrerId = parseInt(input.ref.slice(2), 36);
+          if (Number.isFinite(referrerId) && referrerId > 0 && referrerId !== clientId) {
+            const referrer = await getClientById(referrerId);
+            if (referrer) {
+              await createReferral({
+                referrerId,
+                referredClientId: clientId,
+                referredName: input.name,
+                referredPhone: input.phone,
+                referredEmail: input.email,
+                code: `${input.ref.toUpperCase()}-${clientId.toString(36)}`,
+                status: "booked",
+              }).catch(() => undefined);
+            }
+          }
+        }
       }
 
       const startTime = new Date(input.startTime);
@@ -2329,6 +2355,11 @@ const accountRouter = router({
         ...(refunded ? { depositStatus: "refunded" as const } : {}),
       });
 
+      // A cancelled package session goes back on the balance.
+      if (appt.clientPackageId) {
+        await returnPackageSession(appt.clientPackageId).catch(() => undefined);
+      }
+
       // Remove the calendar event so the slot reopens everywhere.
       if (appt.googleEventId) {
         const settings = await getBusinessSettings();
@@ -2377,6 +2408,164 @@ const accountRouter = router({
 
       return { success: true, refunded, withinFreeWindow, refundError };
     }),
+
+  /** The customer's own packages and membership, with draw-down progress. */
+  packages: protectedProcedure.query(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) return { packages: [], membership: null };
+    const { listClientPackages } = await import("./db");
+    const rows = await listClientPackages(clientId);
+    const shaped = rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      sessionsTotal: p.sessionsTotal,
+      sessionsUsed: p.sessionsUsed,
+      status: p.status,
+      expiresAt: p.expiresAt,
+      purchasedAt: p.purchasedAt,
+    }));
+    const pkgIds = rows.map((r) => r.packageId);
+    const catalog = await listPackages(false);
+    const membershipIds = new Set(catalog.filter((c) => c.kind === "membership").map((c) => c.id));
+    return {
+      packages: shaped.filter((_, i) => !membershipIds.has(pkgIds[i])),
+      membership: shaped.find((_, i) => membershipIds.has(pkgIds[i]) && rows[i].status === "active") ?? null,
+    };
+  }),
+
+  /**
+   * Move the customer's own upcoming appointment to a new slot. Same overlap
+   * guard as booking; the calendar event and reminders follow the new time.
+   */
+  reschedule: protectedProcedure
+    .input(z.object({ appointmentId: z.number(), startTime: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const clientId = await resolveOwnClientId(ctx.user);
+      if (!clientId) throw new Error("No client profile is linked to this account yet.");
+      const appt = await getAppointmentById(input.appointmentId);
+      if (!appt || appt.clientId !== clientId) throw new Error("Appointment not found");
+      if (appt.status === "cancelled" || appt.status === "completed" || appt.status === "no_show") {
+        throw new Error("This appointment can no longer be rescheduled online.");
+      }
+      if (appt.startTime.getTime() <= Date.now()) {
+        throw new Error("This appointment has already started.");
+      }
+      const start = new Date(input.startTime);
+      if (Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) {
+        throw new Error("Please pick a future time.");
+      }
+      const end = new Date(start.getTime() + appt.durationMinutes * 60 * 1000);
+      try {
+        await rescheduleAppointmentChecked(appt.id, start, end);
+      } catch (err) {
+        if (err instanceof SlotTakenError) {
+          throw new Error("Sorry, that time was just booked. Please choose another slot.");
+        }
+        throw err;
+      }
+
+      // Move the calendar event with the appointment.
+      const settings = await getBusinessSettings();
+      if (appt.googleEventId && settings && isCalendarConfigured(settings.googleRefreshToken)) {
+        await cancelCalendarEvent(
+          settings.googleRefreshToken ?? null,
+          settings.googleCalendarId ?? null,
+          appt.googleEventId
+        ).catch(() => undefined);
+      }
+      const client = await getClientById(clientId);
+      if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
+        const eventId = await syncAppointmentToCalendar({
+          refreshToken: settings.googleRefreshToken ?? null,
+          calendarId: settings.googleCalendarId ?? null,
+          clientName: client?.name ?? "Client",
+          clientEmail: client?.email ?? undefined,
+          serviceType: appt.serviceType,
+          startTime: start,
+          endTime: end,
+          notes: appt.notes ?? undefined,
+          businessName: settings.businessName,
+        });
+        await updateAppointment(appt.id, { googleEventId: eventId ?? null });
+      }
+
+      const when = `${formatCentralDate(start)} at ${formatCentralTime(start)}`;
+      await notifyOwner({
+        title: `🔁 Rescheduled: ${client?.name ?? "Client"}`,
+        content: `${appt.serviceType} moved to ${when}`,
+      });
+      await createNotification({
+        type: "custom",
+        recipient: "yessenia",
+        clientId,
+        appointmentId: appt.id,
+        messageId: null,
+        channel: "push",
+        body: `Client rescheduled: ${appt.serviceType} → ${when}`,
+        status: "sent",
+        sentAt: new Date(),
+      });
+      return { success: true };
+    }),
+
+  /** The customer's outstanding balance (latest unpaid invoice), if any. */
+  balance: protectedProcedure.query(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) return null;
+    const invoice = await getUnpaidInvoiceForClient(clientId);
+    if (!invoice) return null;
+    const daysOut = Math.max(0, Math.floor((Date.now() - invoice.createdAt.getTime()) / 86_400_000));
+    return {
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      total: invoice.total,
+      status: invoice.status,
+      daysOut,
+      description: invoice.lineItems?.[0]?.description ?? null,
+    };
+  }),
+
+  /** Pay an open invoice through Stripe Checkout (flag-gated on keys). */
+  payInvoice: protectedProcedure
+    .input(z.object({ invoiceId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const { isStripeConfigured, createInvoiceCheckoutSession } = await import("./integrations/stripe");
+      if (!isStripeConfigured()) {
+        return { success: false as const, reason: "not_configured" as const, url: null };
+      }
+      const clientId = await resolveOwnClientId(ctx.user);
+      if (!clientId) throw new Error("No client profile is linked to this account yet.");
+      const invoice = await getInvoiceById(input.invoiceId);
+      if (!invoice || invoice.clientId !== clientId) throw new Error("Invoice not found");
+      if (invoice.status !== "sent" && invoice.status !== "overdue") {
+        throw new Error("This invoice isn't payable online.");
+      }
+      const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
+      const host = ctx.req.headers.host || "localhost:3000";
+      const base = process.env.PUBLIC_BASE_URL || `${proto}://${host}`;
+      const session = await createInvoiceCheckoutSession({
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        amountCents: Math.round(invoice.total * 100),
+        clientEmail: ctx.user.email,
+        successUrl: `${base}/account?invoice=paid`,
+        cancelUrl: `${base}/account?invoice=cancelled`,
+      });
+      if (!session) {
+        return { success: false as const, reason: "stripe_error" as const, url: null };
+      }
+      return { success: true as const, url: session.url, reason: null };
+    }),
+
+  /** Referral share link + progress toward the free-session reward. */
+  referralInfo: protectedProcedure.query(async ({ ctx }) => {
+    const clientId = await resolveOwnClientId(ctx.user);
+    if (!clientId) return null;
+    const code = `YB${clientId.toString(36).toUpperCase()}`;
+    const rows = await listReferralsByReferrer(clientId);
+    const credited = rows.filter((r) => r.status !== "pending").length;
+    return { code, path: `/book?ref=${code}`, credited, target: 3 };
+  }),
 
   /** Active intake/consent forms and whether the customer has completed each. */
   intakeForms: protectedProcedure.query(async ({ ctx }) => {

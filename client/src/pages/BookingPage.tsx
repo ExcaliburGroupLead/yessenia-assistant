@@ -129,6 +129,16 @@ export default function BookingPage() {
     }
   }, []);
 
+  // Share-link referral code and package draw-down context from the URL.
+  const [urlContext] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pkg = Number(params.get("pkg"));
+    return {
+      ref: params.get("ref") ?? undefined,
+      clientPackageId: Number.isFinite(pkg) && pkg > 0 ? pkg : undefined,
+    };
+  });
+
   // Waitlist (offered when a chosen date has no open times)
   const [showWaitlist, setShowWaitlist] = useState(false);
   const [waitlistJoined, setWaitlistJoined] = useState(false);
@@ -193,6 +203,8 @@ export default function BookingPage() {
         startTime: selectedSlot.time,
         notes: contactInfo.notes || undefined,
         smsConsent,
+        ref: urlContext.ref,
+        clientPackageId: urlContext.clientPackageId,
       });
       return;
     }
@@ -638,6 +650,11 @@ export default function BookingPage() {
                   A ${(info.depositAmountCents / 100).toFixed(2)} deposit is required to confirm
                   your booking — you'll be taken to a secure checkout next. It's refundable if you
                   cancel at least 48 hours before your appointment.
+                </p>
+              )}
+              {urlContext.clientPackageId && (
+                <p className="text-xs text-[#c6cf9d] mt-4 leading-relaxed">
+                  This session will be drawn from your package — no payment needed today.
                 </p>
               )}
               {info.cancellationPolicy && (

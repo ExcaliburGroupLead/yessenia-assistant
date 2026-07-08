@@ -685,6 +685,26 @@ export function registerWebhooks(app: Express): void {
           return res.status(200).json({ received: true });
         }
 
+        // Invoice payment — mark the invoice paid (idempotent: skips if already).
+        if (session.metadata?.type === "invoice_payment") {
+          const { getInvoiceById, updateInvoice } = await import("./db");
+          const invoiceId = Number(session.metadata?.invoiceId) || 0;
+          const invoice = invoiceId ? await getInvoiceById(invoiceId) : undefined;
+          if (invoice && invoice.status !== "paid") {
+            await updateInvoice(invoice.id, {
+              status: "paid",
+              paidAt: new Date(),
+              stripePaymentIntentId:
+                typeof session.payment_intent === "string" ? session.payment_intent : null,
+            });
+            await notifyOwner({
+              title: `💵 Invoice paid: ${invoice.invoiceNumber}`,
+              content: `$${invoice.total.toFixed(2)} paid online by ${session.customer_details?.name ?? "client"}`,
+            });
+          }
+          return res.status(200).json({ received: true });
+        }
+
         // Package purchase — create the owned-package row (idempotent on retry).
         if (session.metadata?.type === "package_purchase") {
           const { getClientPackageByCheckout, getPackageById: getPkg, createClientPackage, createClient } =

@@ -346,6 +346,42 @@ export async function createPackageCheckoutSession(args: {
   return { url: session.url, sessionId: session.id };
 }
 
+/** Checkout session for an open invoice; the webhook marks it paid. */
+export async function createInvoiceCheckoutSession(args: {
+  invoiceId: number;
+  invoiceNumber: string;
+  amountCents: number;
+  clientEmail?: string | null;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<{ url: string; sessionId: string } | null> {
+  const stripe = getStripe();
+  if (!stripe) return null;
+  const session = await stripe.checkout.sessions.create({
+    mode: "payment",
+    payment_method_types: ["card"],
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: args.amountCents,
+          product_data: { name: `Invoice ${args.invoiceNumber}` },
+        },
+      },
+    ],
+    ...(args.clientEmail ? { customer_email: args.clientEmail } : {}),
+    success_url: args.successUrl,
+    cancel_url: args.cancelUrl,
+    metadata: { type: "invoice_payment", invoiceId: String(args.invoiceId) },
+    payment_intent_data: {
+      metadata: { type: "invoice_payment", invoiceId: String(args.invoiceId) },
+    },
+  });
+  if (!session.url) return null;
+  return { url: session.url, sessionId: session.id };
+}
+
 /** Authoritative purchased quantity for a completed Checkout session. */
 export async function getCheckoutSessionQuantity(sessionId: string): Promise<number | null> {
   const stripe = getStripe();
