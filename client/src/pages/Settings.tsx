@@ -1,46 +1,49 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
 import {
   AlertTriangle,
   Bot,
   Building2,
   Calendar,
-  CheckCircle2,
   Clock,
   Copy,
   DollarSign,
   ExternalLink,
   Mail,
   MessageSquare,
-  Plus,
   RotateCcw,
-  Save,
-  Trash2,
-  XCircle,
+  X,
   Zap,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+// ─── Design language ─────────────────────────────────────────────────────────
+const PANEL = "rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6";
+const DASHED_PILL =
+  "rounded-full border border-dashed border-white/25 text-white/70 hover:text-white hover:border-white/40 px-5 py-2 text-sm transition-colors";
+const NUMBER_INPUT_RESET =
+  "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
+
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const DAY_LABELS: Record<string, string> = {
-  monday: "Monday",
-  tuesday: "Tuesday",
-  wednesday: "Wednesday",
-  thursday: "Thursday",
-  friday: "Friday",
-  saturday: "Saturday",
-  sunday: "Sunday",
+const DAY_SHORT: Record<string, string> = {
+  monday: "Mon",
+  tuesday: "Tue",
+  wednesday: "Wed",
+  thursday: "Thu",
+  friday: "Fri",
+  saturday: "Sat",
+  sunday: "Sun",
 };
 
 const DEFAULT_HOURS: Record<string, { open: string; close: string; enabled: boolean }> = {
@@ -53,7 +56,9 @@ const DEFAULT_HOURS: Record<string, { open: string; close: string; enabled: bool
   sunday: { open: "10:00", close: "14:00", enabled: false },
 };
 
-const DEFAULT_SERVICES = [
+type FlatService = { name: string; durationMinutes: number; price: number; description: string };
+
+const DEFAULT_SERVICES: FlatService[] = [
   { name: "Swedish Massage", durationMinutes: 60, price: 90, description: "Gentle, relaxing full-body massage" },
   { name: "Deep Tissue Massage", durationMinutes: 60, price: 110, description: "Targets deep muscle layers for tension relief" },
   { name: "Hot Stone Massage", durationMinutes: 90, price: 140, description: "Heated stones for deep relaxation" },
@@ -61,6 +66,91 @@ const DEFAULT_SERVICES = [
   { name: "Sports Massage", durationMinutes: 75, price: 120, description: "Focused on athletic performance and recovery" },
 ];
 
+// Matches names like "Deep Tissue Massage — 60 Min" (same rule the backend uses
+// to group the flat list into the booking flow's service cards).
+const SERVICE_SUFFIX_RE = /^(.*?)\s*—\s*(\d+)\s*Min$/i;
+function serviceBaseName(name: string): string {
+  const m = SERVICE_SUFFIX_RE.exec(name);
+  return m ? m[1] : name;
+}
+
+type ServiceGroup = {
+  base: string;
+  description: string;
+  slots: Array<{ index: number; durationMinutes: number; price: number }>;
+};
+
+// ─── Blur-commit inputs ───────────────────────────────────────────────────────
+// Duration and name edits regroup rows, so they commit on blur/Enter instead of
+// per keystroke — otherwise a row could jump sections mid-typing.
+function CommitTextInput({
+  value,
+  onCommit,
+  className,
+  placeholder,
+  disabled,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  className?: string;
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <input
+      value={draft}
+      placeholder={placeholder}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        const trimmed = draft.trim();
+        if (trimmed && trimmed !== value) onCommit(trimmed);
+        else setDraft(value);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+      className={className}
+    />
+  );
+}
+
+function CommitNumberInput({
+  value,
+  onCommit,
+  className,
+  disabled,
+}: {
+  value: number;
+  onCommit: (v: number) => void;
+  className?: string;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  return (
+    <input
+      type="number"
+      inputMode="decimal"
+      value={draft}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        const parsed = parseFloat(draft);
+        if (Number.isFinite(parsed) && parsed !== value) onCommit(parsed);
+        else setDraft(String(value));
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+      className={cn(NUMBER_INPUT_RESET, className)}
+    />
+  );
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
 export default function Settings() {
   const utils = trpc.useUtils();
   const { data: settings, isLoading } = trpc.settings.get.useQuery();
@@ -85,8 +175,9 @@ export default function Settings() {
   const [rebookRemindersEnabled, setRebookRemindersEnabled] = useState(false);
   const [rebookAfterDays, setRebookAfterDays] = useState(45);
   const [hours, setHours] = useState<Record<string, { open: string; close: string; enabled: boolean }>>(DEFAULT_HOURS);
-  const [services, setServices] = useState(DEFAULT_SERVICES);
-  const [newService, setNewService] = useState({ name: "", durationMinutes: 60, price: 0, description: "" });
+  const [services, setServices] = useState<FlatService[]>(DEFAULT_SERVICES);
+  // Groups toggled off are excluded from the services array when you save.
+  const [inactiveBases, setInactiveBases] = useState<Set<string>>(new Set());
 
   // Integrations
   const { data: integrationStatus, refetch: refetchIntegrations } = trpc.integrations.status.useQuery();
@@ -97,15 +188,18 @@ export default function Settings() {
   const [testEmailBody, setTestEmailBody] = useState("Hello! This is a test email from Yessenia's assistant.");
 
   const testSmsMutation = trpc.integrations.testSms.useMutation({
-    onSuccess: (res) => res.success ? toast.success("SMS sent successfully!") : toast.error(`SMS failed: ${res.error}`),
+    onSuccess: (res) => (res.success ? toast.success("SMS sent successfully!") : toast.error(`SMS failed: ${res.error}`)),
     onError: () => toast.error("Failed to send test SMS"),
   });
   const testEmailMutation = trpc.integrations.testEmail.useMutation({
-    onSuccess: (res) => res.success ? toast.success("Email sent successfully!") : toast.error(`Email failed: ${res.error}`),
+    onSuccess: (res) => (res.success ? toast.success("Email sent successfully!") : toast.error(`Email failed: ${res.error}`)),
     onError: () => toast.error("Failed to send test email"),
   });
   const disconnectGmailMutation = trpc.integrations.disconnectGmail.useMutation({
-    onSuccess: () => { toast.success("Gmail disconnected"); refetchIntegrations(); },
+    onSuccess: () => {
+      toast.success("Gmail disconnected");
+      refetchIntegrations();
+    },
   });
 
   useEffect(() => {
@@ -123,10 +217,129 @@ export default function Settings() {
       setRebookRemindersEnabled(settings.rebookRemindersEnabled ?? false);
       setRebookAfterDays(settings.rebookAfterDays ?? 45);
       setHours((settings.businessHours as any) ?? DEFAULT_HOURS);
-      setServices((settings.services as any[]) ?? DEFAULT_SERVICES);
+      setServices(((settings.services as any[]) ?? DEFAULT_SERVICES) as FlatService[]);
+      setInactiveBases(new Set());
     }
   }, [settings]);
 
+  // ── Grouped services (mirrors the backend's booking-flow grouping) ──────────
+  const { groups, enhancements } = useMemo(() => {
+    const groups: ServiceGroup[] = [];
+    const enhancements: Array<{ index: number; svc: FlatService }> = [];
+    services.forEach((svc, index) => {
+      if (svc.durationMinutes <= 15) {
+        enhancements.push({ index, svc });
+        return;
+      }
+      const base = serviceBaseName(svc.name);
+      let group = groups.find((g) => g.base === base);
+      if (!group) {
+        group = { base, description: svc.description, slots: [] };
+        groups.push(group);
+      }
+      group.slots.push({ index, durationMinutes: svc.durationMinutes, price: svc.price });
+    });
+    return { groups, enhancements };
+  }, [services]);
+
+  const updateServiceEntry = (index: number, patch: Partial<FlatService>) => {
+    setServices((prev) =>
+      prev.map((svc, i) => {
+        if (i !== index) return svc;
+        const next = { ...svc, ...patch };
+        if (patch.durationMinutes !== undefined) {
+          next.durationMinutes = Math.max(1, Math.round(patch.durationMinutes));
+          // Keep the "<base> — <N> Min" name suffix in sync with the duration.
+          if (SERVICE_SUFFIX_RE.test(svc.name)) {
+            next.name = `${serviceBaseName(svc.name)} — ${next.durationMinutes} Min`;
+          }
+        }
+        if (patch.price !== undefined) next.price = Math.max(0, patch.price);
+        return next;
+      })
+    );
+  };
+
+  const removeServiceEntry = (index: number) => {
+    setServices((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const renameGroup = (group: ServiceGroup, newBase: string) => {
+    if (!newBase || newBase === group.base) return;
+    const indices = new Set(group.slots.map((s) => s.index));
+    setServices((prev) =>
+      prev.map((svc, i) => {
+        if (!indices.has(i)) return svc;
+        return {
+          ...svc,
+          name: SERVICE_SUFFIX_RE.test(svc.name) ? `${newBase} — ${svc.durationMinutes} Min` : newBase,
+        };
+      })
+    );
+    setInactiveBases((prev) => {
+      if (!prev.has(group.base)) return prev;
+      const next = new Set(prev);
+      next.delete(group.base);
+      next.add(newBase);
+      return next;
+    });
+  };
+
+  const removeGroup = (group: ServiceGroup) => {
+    const indices = new Set(group.slots.map((s) => s.index));
+    setServices((prev) => prev.filter((_, i) => !indices.has(i)));
+    setInactiveBases((prev) => {
+      if (!prev.has(group.base)) return prev;
+      const next = new Set(prev);
+      next.delete(group.base);
+      return next;
+    });
+  };
+
+  const toggleGroupActive = (group: ServiceGroup, active: boolean) => {
+    setInactiveBases((prev) => {
+      const next = new Set(prev);
+      if (active) next.delete(group.base);
+      else next.add(group.base);
+      return next;
+    });
+  };
+
+  const addTimeSlot = (group: ServiceGroup) => {
+    const maxDuration = Math.max(...group.slots.map((s) => s.durationMinutes));
+    const duration = maxDuration + 30;
+    const lastIndex = Math.max(...group.slots.map((s) => s.index));
+    const entry: FlatService = {
+      name: `${group.base} — ${duration} Min`,
+      durationMinutes: duration,
+      price: 0,
+      description: group.description,
+    };
+    setServices((prev) => [...prev.slice(0, lastIndex + 1), entry, ...prev.slice(lastIndex + 1)]);
+  };
+
+  const addServiceGroup = () => {
+    const name = window.prompt("New service name (e.g. Deep Tissue Massage):");
+    if (!name?.trim()) return;
+    const description = window.prompt("Short description (shown in the booking flow):") ?? "";
+    const base = serviceBaseName(name.trim());
+    setServices((prev) => [
+      ...prev,
+      { name: `${base} — 60 Min`, durationMinutes: 60, price: 0, description: description.trim() },
+    ]);
+  };
+
+  const addEnhancement = () => {
+    const name = window.prompt("New enhancement name (e.g. Cupping Add-On):");
+    if (!name?.trim()) return;
+    const description = window.prompt("Short description:") ?? "";
+    setServices((prev) => [
+      ...prev,
+      { name: name.trim(), durationMinutes: 15, price: 0, description: description.trim() },
+    ]);
+  };
+
+  // ── Save handlers (same payload shapes the backend already expects) ─────────
   const handleSaveBusiness = () => {
     updateMutation.mutate({
       businessName,
@@ -154,15 +367,18 @@ export default function Settings() {
   };
 
   const handleSaveServices = () => {
-    updateMutation.mutate({ services });
+    const payload = services.filter(
+      (svc) => svc.durationMinutes <= 15 || !inactiveBases.has(serviceBaseName(svc.name))
+    );
+    updateMutation.mutate({ services: payload });
   };
 
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="p-6 space-y-4">
+        <div className="px-5 sm:px-8 py-8 max-w-5xl space-y-4">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-40 rounded-xl" />
+            <Skeleton key={i} className="h-40 rounded-2xl" />
           ))}
         </div>
       </DashboardLayout>
@@ -171,758 +387,877 @@ export default function Settings() {
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col h-screen overflow-hidden">
+      <div className="px-5 sm:px-8 py-8 max-w-5xl">
         {/* Header */}
-        <div className="px-6 py-5 border-b bg-background shrink-0">
-          <h1
-            className="text-2xl font-semibold"
-            style={{ fontFamily: "'Cormorant Garamond', serif" }}
-          >
-            Settings
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Configure your business, AI behavior, and scheduling
-          </p>
-        </div>
+        <p className="eyebrow">Settings</p>
+        <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">Services, hours &amp; products</h1>
+        <p className="mt-2 text-sm text-white/55">What you change here drives the booking flow and the shop.</p>
 
-        <div className="flex-1 overflow-y-auto p-6">
-          <Tabs defaultValue="business" className="space-y-6">
-            <TabsList className="flex-wrap">
-              <TabsTrigger value="business" className="gap-2">
-                <Building2 className="h-3.5 w-3.5" />
-                Business
-              </TabsTrigger>
-              <TabsTrigger value="ai" className="gap-2">
-                <Bot className="h-3.5 w-3.5" />
-                AI Agent
-              </TabsTrigger>
-              <TabsTrigger value="hours" className="gap-2">
-                <Clock className="h-3.5 w-3.5" />
-                Hours
-              </TabsTrigger>
-              <TabsTrigger value="services" className="gap-2">
-                <DollarSign className="h-3.5 w-3.5" />
-                Services
-              </TabsTrigger>
-              <TabsTrigger value="integrations" className="gap-2">
-                <Zap className="h-3.5 w-3.5" />
-                Integrations
-              </TabsTrigger>
-            </TabsList>
+        <Tabs defaultValue="business" className="mt-8 gap-6">
+          <TabsList className="h-auto flex-wrap">
+            <TabsTrigger value="business" className="gap-2">
+              <Building2 className="h-3.5 w-3.5" />
+              Business
+            </TabsTrigger>
+            <TabsTrigger value="ai" className="gap-2">
+              <Bot className="h-3.5 w-3.5" />
+              AI Agent
+            </TabsTrigger>
+            <TabsTrigger value="hours" className="gap-2">
+              <Clock className="h-3.5 w-3.5" />
+              Hours
+            </TabsTrigger>
+            <TabsTrigger value="services" className="gap-2">
+              <DollarSign className="h-3.5 w-3.5" />
+              Services
+            </TabsTrigger>
+            <TabsTrigger value="integrations" className="gap-2">
+              <Zap className="h-3.5 w-3.5" />
+              Integrations
+            </TabsTrigger>
+          </TabsList>
 
-            {/* Business Tab */}
-            <TabsContent value="business">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Business Information</CardTitle>
-                  <CardDescription>
-                    This information is used by the AI to represent your business in client communications.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <Label>Business Name</Label>
-                      <Input
-                        value={businessName}
-                        onChange={(e) => setBusinessName(e.target.value)}
-                        placeholder="e.g. Serenity Massage Studio"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Owner Name</Label>
-                      <Input
-                        value={ownerName}
-                        onChange={(e) => setOwnerName(e.target.value)}
-                        placeholder="Your name"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Business Phone</Label>
-                      <Input
-                        value={businessPhone}
-                        onChange={(e) => setBusinessPhone(e.target.value)}
-                        placeholder="+1 (555) 000-0000"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Business Email</Label>
-                      <Input
-                        value={businessEmail}
-                        onChange={(e) => setBusinessEmail(e.target.value)}
-                        placeholder="hello@yourbusiness.com"
-                        type="email"
-                      />
-                    </div>
-                    <div className="col-span-2 space-y-1.5">
-                      <Label>Cancellation Policy</Label>
-                      <Textarea
-                        value={cancellationPolicy}
-                        onChange={(e) => setCancellationPolicy(e.target.value)}
-                        placeholder="e.g. 24-hour cancellation notice required. Late cancellations may be charged 50% of service fee."
-                        className="resize-none min-h-[80px] text-sm"
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Shown on the booking page and included in every confirmation and reminder.
-                      </p>
-                    </div>
+          {/* ── Business Tab ─────────────────────────────────────────────── */}
+          <TabsContent value="business" className="space-y-6">
+            <section className={PANEL}>
+              <p className="microlabel">Business Profile</p>
+              <p className="mt-1 text-xs text-white/45">
+                Used by the AI to represent your business in client communications.
+              </p>
+              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/60">Business Name</Label>
+                  <Input
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    placeholder="e.g. Serenity Massage Studio"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/60">Owner Name</Label>
+                  <Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Your name" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/60">Business Phone</Label>
+                  <Input
+                    value={businessPhone}
+                    onChange={(e) => setBusinessPhone(e.target.value)}
+                    placeholder="+1 (555) 000-0000"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-white/60">Business Email</Label>
+                  <Input
+                    value={businessEmail}
+                    onChange={(e) => setBusinessEmail(e.target.value)}
+                    placeholder="hello@yourbusiness.com"
+                    type="email"
+                  />
+                </div>
+                <div className="sm:col-span-2 space-y-1.5">
+                  <Label className="text-xs text-white/60">Cancellation Policy</Label>
+                  <Textarea
+                    value={cancellationPolicy}
+                    onChange={(e) => setCancellationPolicy(e.target.value)}
+                    placeholder="e.g. 24-hour cancellation notice required. Late cancellations may be charged 50% of service fee."
+                    className="resize-none min-h-[80px] text-sm"
+                  />
+                  <p className="text-xs text-white/40">
+                    Shown on the booking page and included in every confirmation and reminder.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section className={PANEL}>
+              <p className="microlabel">Booking Requirements</p>
+              <p className="mt-1 text-xs text-white/45">
+                Appointments stay "scheduled" until every requirement below is met, then flip to "confirmed"
+                automatically.
+              </p>
+              <div className="mt-5 space-y-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm text-white/85">Require a deposit</p>
+                    <p className="mt-0.5 text-xs text-white/45">
+                      Clients pay the deposit at booking (only applies once Stripe is connected).
+                    </p>
                   </div>
-
-                  {/* Booking requirements */}
-                  <div className="pt-4 border-t space-y-4">
-                    <div>
-                      <p className="text-sm font-medium">Booking Requirements</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Appointments stay "scheduled" until every requirement below is met, then flip to "confirmed" automatically.
-                      </p>
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-sm">Require a deposit</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          Clients pay the deposit at booking (only applies once Stripe is connected).
-                        </p>
-                      </div>
-                      <Switch checked={requireDeposit} onCheckedChange={setRequireDeposit} />
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-sm">Require signed consent &amp; intake forms</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          The appointment isn't confirmed until the client signs their forms (link is sent with the confirmation).
-                        </p>
-                      </div>
-                      <Switch checked={requireIntakeSigned} onCheckedChange={setRequireIntakeSigned} />
-                    </div>
+                  <Switch checked={requireDeposit} onCheckedChange={setRequireDeposit} />
+                </div>
+                <div className="flex items-start justify-between gap-4 border-t border-white/[0.07] pt-5">
+                  <div>
+                    <p className="text-sm text-white/85">Require signed consent &amp; intake forms</p>
+                    <p className="mt-0.5 text-xs text-white/45">
+                      The appointment isn't confirmed until the client signs their forms (link is sent with the
+                      confirmation).
+                    </p>
                   </div>
+                  <Switch checked={requireIntakeSigned} onCheckedChange={setRequireIntakeSigned} />
+                </div>
+              </div>
+            </section>
 
-                  {/* Rebooking reminders */}
-                  <div className="pt-4 border-t space-y-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-sm font-medium">Rebooking reminders</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          A gentle "ready for another session?" text to lapsed clients who gave SMS consent.
-                          Off by default — this is promotional, so turn it on only when you want it.
-                        </p>
-                      </div>
-                      <Switch checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
-                    </div>
-                    {rebookRemindersEnabled && (
-                      <div className="flex items-center gap-3">
-                        <Label className="text-xs whitespace-nowrap">Consider a client lapsed after</Label>
-                        <Input
-                          type="number"
-                          min={7}
-                          max={365}
-                          className="w-24"
-                          value={rebookAfterDays}
-                          onChange={(e) => setRebookAfterDays(parseInt(e.target.value) || 45)}
-                        />
-                        <span className="text-xs text-muted-foreground">days without a visit</span>
-                      </div>
-                    )}
-                  </div>
+            <section className={PANEL}>
+              <p className="microlabel">Rebooking Reminders</p>
+              <div className="mt-4 flex items-start justify-between gap-4">
+                <p className="text-xs text-white/45 max-w-lg">
+                  A gentle "ready for another session?" text to lapsed clients who gave SMS consent. Off by default —
+                  this is promotional, so turn it on only when you want it.
+                </p>
+                <Switch checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
+              </div>
+              {rebookRemindersEnabled && (
+                <div className="mt-4 flex items-center gap-3 border-t border-white/[0.07] pt-4">
+                  <Label className="text-xs text-white/55 whitespace-nowrap">Consider a client lapsed after</Label>
+                  <Input
+                    type="number"
+                    min={7}
+                    max={365}
+                    className="w-24"
+                    value={rebookAfterDays}
+                    onChange={(e) => setRebookAfterDays(parseInt(e.target.value) || 45)}
+                  />
+                  <span className="text-xs text-white/45">days without a visit</span>
+                </div>
+              )}
+            </section>
 
-                  <Button onClick={handleSaveBusiness} disabled={updateMutation.isPending} className="gap-2">
-                    <Save className="h-4 w-4" />
-                    Save Business Info
-                  </Button>
-                </CardContent>
-              </Card>
-            </TabsContent>
+            <Button onClick={handleSaveBusiness} disabled={updateMutation.isPending}>
+              Save Changes
+            </Button>
+          </TabsContent>
 
-            {/* AI Tab */}
-            <TabsContent value="ai" className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Agent Mode</CardTitle>
-                  <CardDescription>
-                    Controls what the AI agent is allowed to do with client messages. This is your kill switch.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {([
+          {/* ── AI Tab ───────────────────────────────────────────────────── */}
+          <TabsContent value="ai" className="space-y-6">
+            <section className={PANEL}>
+              <p className="microlabel">Agent Mode</p>
+              <p className="mt-1 text-xs text-white/45">
+                Controls what the AI agent is allowed to do with client messages. This is your kill switch.
+              </p>
+              <div className="mt-5 space-y-2.5">
+                {(
+                  [
                     {
                       value: "auto" as const,
                       label: "Auto",
-                      description: "Agent replies to clients on its own when confident. Uncertain or sensitive messages still come to you.",
+                      description:
+                        "Agent replies to clients on its own when confident. Uncertain or sensitive messages still come to you.",
                     },
                     {
                       value: "handoff_all" as const,
                       label: "Review everything",
-                      description: "Agent drafts replies, but nothing is sent until you approve it. Recommended while building trust.",
+                      description:
+                        "Agent drafts replies, but nothing is sent until you approve it. Recommended while building trust.",
                     },
                     {
                       value: "paused" as const,
                       label: "Paused",
-                      description: "Agent is off. Incoming messages are logged and sent straight to you — no AI processing at all.",
+                      description:
+                        "Agent is off. Incoming messages are logged and sent straight to you — no AI processing at all.",
                     },
-                  ]).map((opt) => (
+                  ]
+                ).map((opt) => {
+                  const selected = agentMode === opt.value;
+                  const paused = opt.value === "paused";
+                  return (
                     <button
                       key={opt.value}
                       type="button"
                       onClick={() => setAgentMode(opt.value)}
-                      className={`w-full text-left rounded-lg border p-3 transition-colors ${
-                        agentMode === opt.value
-                          ? opt.value === "paused"
-                            ? "border-destructive bg-destructive/5"
-                            : "border-primary bg-primary/5"
-                          : "hover:bg-muted/50"
-                      }`}
+                      className={cn(
+                        "w-full text-left rounded-xl border p-4 transition-colors",
+                        selected
+                          ? paused
+                            ? "border-[#5a4326] bg-[#3d2f1a]/40"
+                            : "border-white/40 bg-white/[0.07]"
+                          : "border-white/10 hover:border-white/25 hover:bg-white/[0.03]"
+                      )}
                     >
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={`h-3 w-3 rounded-full border-2 ${
-                            agentMode === opt.value
-                              ? opt.value === "paused"
-                                ? "border-destructive bg-destructive"
-                                : "border-primary bg-primary"
-                              : "border-muted-foreground/40"
-                          }`}
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={cn(
+                            "h-2.5 w-2.5 rounded-full shrink-0",
+                            selected ? (paused ? "bg-[#d9b98a]" : "bg-white") : "border border-white/30"
+                          )}
                         />
-                        <span className="text-sm font-medium">{opt.label}</span>
+                        <span className="text-sm text-white">{opt.label}</span>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1 ml-5">{opt.description}</p>
+                      <p className="mt-1.5 ml-5 text-xs text-white/50">{opt.description}</p>
                     </button>
-                  ))}
-                </CardContent>
-              </Card>
+                  );
+                })}
+              </div>
+            </section>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">AI Confidence Thresholds</CardTitle>
-                  <CardDescription>
-                    Auto-reply threshold: AI sends automatically above this level. Hand-off threshold: below this, always flag for review.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <Label>Auto-Reply Threshold</Label>
-                      <span className="text-sm font-semibold text-primary">
-                        {Math.round(autoReplyThreshold * 100)}%
-                      </span>
+            <section className={PANEL}>
+              <p className="microlabel">Confidence Thresholds</p>
+              <p className="mt-1 text-xs text-white/45">
+                Auto-reply threshold: AI sends automatically above this level. Hand-off threshold: below this, always
+                flag for review.
+              </p>
+
+              <div className="mt-6 space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm text-white/85">Auto-Reply Threshold</Label>
+                  <span className="text-sm font-medium text-white">{Math.round(autoReplyThreshold * 100)}%</span>
+                </div>
+                <Slider
+                  value={[autoReplyThreshold * 100]}
+                  onValueChange={([v]) => setAutoReplyThreshold(v / 100)}
+                  min={50}
+                  max={99}
+                  step={1}
+                  className="w-full"
+                />
+                <div className="flex justify-between text-xs text-white/45">
+                  <span>50% — More auto-replies</span>
+                  <span>99% — Fewer auto-replies</span>
+                </div>
+              </div>
+
+              <div className="my-6 border-t border-white/[0.08]" />
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm text-white/85">Hand-Off Threshold (always review below)</Label>
+                  <span className="text-sm font-medium text-[#d9b98a]">{Math.round(handOffThreshold * 100)}%</span>
+                </div>
+                <Slider
+                  value={[handOffThreshold * 100]}
+                  onValueChange={([v]) => setHandOffThreshold(v / 100)}
+                  min={10}
+                  max={80}
+                  step={1}
+                  className="w-full"
+                />
+                <div className="flex justify-between text-xs text-white/45">
+                  <span>10% — Rarely flag</span>
+                  <span>80% — Flag most messages</span>
+                </div>
+              </div>
+            </section>
+
+            <Button onClick={handleSaveAI} disabled={updateMutation.isPending}>
+              Save Changes
+            </Button>
+          </TabsContent>
+
+          {/* ── Hours Tab ────────────────────────────────────────────────── */}
+          <TabsContent value="hours" className="space-y-6">
+            <section className={PANEL}>
+              <p className="microlabel">Booking Hours</p>
+              <p className="mt-1 text-xs text-white/45">
+                The AI uses these hours to schedule appointments and set client expectations.
+              </p>
+              <div className="mt-3">
+                {DAYS.map((day) => {
+                  const h = hours[day] ?? { open: "09:00", close: "18:00", enabled: true };
+                  return (
+                    <div
+                      key={day}
+                      className="flex items-center gap-4 py-3 border-b border-white/[0.06] last:border-0"
+                    >
+                      <span className="w-10 text-sm text-white/70">{DAY_SHORT[day]}</span>
+                      <Switch
+                        checked={h.enabled}
+                        onCheckedChange={(v) => setHours({ ...hours, [day]: { ...h, enabled: v } })}
+                      />
+                      {h.enabled ? (
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="time"
+                            value={h.open}
+                            onChange={(e) => setHours({ ...hours, [day]: { ...h, open: e.target.value } })}
+                            className="h-8 w-28 text-sm"
+                          />
+                          <span className="text-xs text-white/45">to</span>
+                          <Input
+                            type="time"
+                            value={h.close}
+                            onChange={(e) => setHours({ ...hours, [day]: { ...h, close: e.target.value } })}
+                            className="h-8 w-28 text-sm"
+                          />
+                        </div>
+                      ) : (
+                        <span className="text-sm text-white/45">Closed</span>
+                      )}
                     </div>
-                    <Slider
-                      value={[autoReplyThreshold * 100]}
-                      onValueChange={([v]) => setAutoReplyThreshold(v / 100)}
-                      min={50}
-                      max={99}
-                      step={1}
-                      className="w-full"
-                    />
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>50% — More auto-replies</span>
-                      <span>99% — Fewer auto-replies</span>
-                    </div>
-                  </div>
+                  );
+                })}
+              </div>
+            </section>
 
-                  <Separator />
+            <Button onClick={handleSaveHours} disabled={updateMutation.isPending}>
+              Save Changes
+            </Button>
+          </TabsContent>
 
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <Label>Hand-Off Threshold (always review below)</Label>
-                      <span className="text-sm font-semibold text-amber-600">
-                        {Math.round(handOffThreshold * 100)}%
-                      </span>
-                    </div>
-                    <Slider
-                      value={[handOffThreshold * 100]}
-                      onValueChange={([v]) => setHandOffThreshold(v / 100)}
-                      min={10}
-                      max={80}
-                      step={1}
-                      className="w-full"
-                    />
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>10% — Rarely flag</span>
-                      <span>80% — Flag most messages</span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+          {/* ── Services Tab ─────────────────────────────────────────────── */}
+          <TabsContent value="services" className="space-y-6">
+            <section className={PANEL}>
+              <p className="microlabel">Services &amp; Pricing</p>
+              <p className="mt-1 text-xs text-white/45">
+                Grouped by service — each time slot is a bookable duration. Toggling a service off removes it from the
+                booking flow when you save.
+              </p>
 
-              <Button onClick={handleSaveAI} disabled={updateMutation.isPending} className="gap-2">
-                <Save className="h-4 w-4" />
-                Save AI Settings
-              </Button>
-            </TabsContent>
-
-            {/* Hours Tab */}
-            <TabsContent value="hours">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Business Hours</CardTitle>
-                  <CardDescription>
-                    The AI uses these hours to schedule appointments and set client expectations.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {DAYS.map((day) => {
-                    const h = hours[day] ?? { open: "09:00", close: "18:00", enabled: true };
-                    return (
-                      <div key={day} className="flex items-center gap-4">
-                        <div className="w-24 text-sm font-medium">{DAY_LABELS[day]}</div>
-                        <Switch
-                          checked={h.enabled}
-                          onCheckedChange={(v) =>
-                            setHours({ ...hours, [day]: { ...h, enabled: v } })
-                          }
+              <div className="mt-5 divide-y divide-white/[0.07]">
+                {groups.map((group) => {
+                  const inactive = inactiveBases.has(group.base);
+                  return (
+                    <div key={group.base} className="py-5 first:pt-0 last:pb-0">
+                      <div className="flex items-center gap-3">
+                        <CommitTextInput
+                          value={group.base}
+                          onCommit={(v) => renameGroup(group, v)}
+                          placeholder="Service name"
+                          className={cn(
+                            "min-w-0 flex-1 bg-transparent text-[15px] font-medium outline-none placeholder:text-white/35 border-b border-transparent focus:border-white/25 transition-colors",
+                            inactive ? "text-white/45" : "text-white"
+                          )}
                         />
-                        {h.enabled ? (
-                          <div className="flex items-center gap-2 flex-1">
-                            <Input
-                              type="time"
-                              value={h.open}
-                              onChange={(e) =>
-                                setHours({ ...hours, [day]: { ...h, open: e.target.value } })
-                              }
-                              className="w-32"
-                            />
-                            <span className="text-muted-foreground text-sm">to</span>
-                            <Input
-                              type="time"
-                              value={h.close}
-                              onChange={(e) =>
-                                setHours({ ...hours, [day]: { ...h, close: e.target.value } })
-                              }
-                              className="w-32"
-                            />
-                          </div>
-                        ) : (
-                          <span className="text-sm text-muted-foreground">Closed — not available</span>
-                        )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Switch checked={!inactive} onCheckedChange={(v) => toggleGroupActive(group, v)} />
+                          <span className={cn("text-xs", inactive ? "text-white/40" : "text-white/70")}>
+                            {inactive ? "Off" : "Active"}
+                          </span>
+                          <button
+                            type="button"
+                            title="Remove service"
+                            onClick={() => removeGroup(group)}
+                            className="ml-1 p-1 text-white/35 hover:text-white transition-colors"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
-                    );
-                  })}
-                  <Separator className="my-2" />
-                  <Button onClick={handleSaveHours} disabled={updateMutation.isPending} className="gap-2">
-                    <Save className="h-4 w-4" />
-                    Save Hours
-                  </Button>
-                </CardContent>
-              </Card>
-            </TabsContent>
 
-            {/* Services Tab */}
-            <TabsContent value="services" className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Service Menu</CardTitle>
-                  <CardDescription>
-                    Services offered, durations, and pricing. The AI uses this to answer booking inquiries.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {services.map((svc, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <Input
-                        value={svc.name}
-                        onChange={(e) => {
-                          const updated = [...services];
-                          updated[i] = { ...svc, name: e.target.value };
-                          setServices(updated);
-                        }}
-                        placeholder="Service name"
-                        className="flex-1"
-                      />
-                      <Input
-                        type="number"
+                      <div
+                        className={cn(
+                          "mt-3 flex flex-wrap items-center gap-3",
+                          inactive && "opacity-40 pointer-events-none"
+                        )}
+                      >
+                        {group.slots.map((slot) => (
+                          <div
+                            key={slot.index}
+                            className="flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] pl-3 pr-1.5 py-1.5"
+                          >
+                            <CommitNumberInput
+                              value={slot.durationMinutes}
+                              onCommit={(v) => updateServiceEntry(slot.index, { durationMinutes: v })}
+                              className="w-10 bg-transparent text-right text-sm text-white outline-none"
+                            />
+                            <span className="text-xs text-white/45">min</span>
+                            <span className="pl-2 text-xs text-white/45">$</span>
+                            <CommitNumberInput
+                              value={slot.price}
+                              onCommit={(v) => updateServiceEntry(slot.index, { price: v })}
+                              className="w-12 bg-transparent text-sm text-white outline-none"
+                            />
+                            <button
+                              type="button"
+                              title="Remove time slot"
+                              onClick={() => removeServiceEntry(slot.index)}
+                              className="p-1 text-white/35 hover:text-white transition-colors"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => addTimeSlot(group)}
+                          className={cn(DASHED_PILL, "px-4 py-1.5 text-[13px]")}
+                        >
+                          + Add Time Slot
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {groups.length === 0 && (
+                  <p className="py-5 text-sm text-white/45">No services yet — add your first one below.</p>
+                )}
+              </div>
+
+              <div className="mt-5 border-t border-white/[0.07] pt-5">
+                <button type="button" onClick={addServiceGroup} className={DASHED_PILL}>
+                  + Add Service
+                </button>
+              </div>
+            </section>
+
+            <section className={PANEL}>
+              <p className="microlabel">Enhancements — Optional Add-Ons</p>
+              <p className="mt-1 text-xs text-white/45">
+                Short add-ons (15 minutes or less) clients can attach to any session.
+              </p>
+
+              <div className="mt-3">
+                {enhancements.map(({ index, svc }) => (
+                  <div
+                    key={index}
+                    className="flex flex-wrap items-center gap-3 py-3 border-b border-white/[0.06] last:border-0"
+                  >
+                    <CommitTextInput
+                      value={svc.name}
+                      onCommit={(v) => updateServiceEntry(index, { name: v })}
+                      placeholder="Enhancement name"
+                      className="min-w-[160px] flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/35 border-b border-transparent focus:border-white/25 transition-colors"
+                    />
+                    <div className="flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] pl-3 pr-1.5 py-1.5">
+                      <CommitNumberInput
                         value={svc.durationMinutes}
-                        onChange={(e) => {
-                          const updated = [...services];
-                          updated[i] = { ...svc, durationMinutes: parseInt(e.target.value) };
-                          setServices(updated);
-                        }}
-                        className="w-20"
-                        placeholder="min"
+                        onCommit={(v) => updateServiceEntry(index, { durationMinutes: v })}
+                        className="w-10 bg-transparent text-right text-sm text-white outline-none"
                       />
-                      <Input
-                        type="number"
+                      <span className="text-xs text-white/45">min</span>
+                      <span className="pl-2 text-xs text-white/45">$</span>
+                      <CommitNumberInput
                         value={svc.price}
-                        onChange={(e) => {
-                          const updated = [...services];
-                          updated[i] = { ...svc, price: parseFloat(e.target.value) };
-                          setServices(updated);
-                        }}
-                        className="w-24"
-                        placeholder="$"
+                        onCommit={(v) => updateServiceEntry(index, { price: v })}
+                        className="w-12 bg-transparent text-sm text-white outline-none"
                       />
+                      <button
+                        type="button"
+                        title="Remove enhancement"
+                        onClick={() => removeServiceEntry(index)}
+                        className="p-1 text-white/35 hover:text-white transition-colors"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {enhancements.length === 0 && (
+                  <p className="py-3 text-sm text-white/45">No enhancements yet.</p>
+                )}
+              </div>
+
+              <div className="mt-4">
+                <button type="button" onClick={addEnhancement} className={cn(DASHED_PILL, "px-4 py-1.5 text-[13px]")}>
+                  + Add Enhancement
+                </button>
+              </div>
+            </section>
+
+            <ShopProductsPanel />
+
+            <Button onClick={handleSaveServices} disabled={updateMutation.isPending}>
+              Save Changes
+            </Button>
+          </TabsContent>
+
+          {/* ── Integrations Tab ─────────────────────────────────────────── */}
+          <TabsContent value="integrations" className="space-y-6">
+            {/* Twilio SMS */}
+            <section className={PANEL}>
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/70">
+                    <MessageSquare className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-[15px] font-medium text-white">Twilio SMS</p>
+                    <p className="text-xs text-white/50">Send and receive SMS messages from clients</p>
+                  </div>
+                </div>
+                {integrationStatus?.twilio.configured ? (
+                  <Badge variant="olive">Connected</Badge>
+                ) : (
+                  <Badge variant="secondary">Not configured</Badge>
+                )}
+              </div>
+              <div className="mt-5 space-y-4">
+                {integrationStatus?.twilio.configured ? (
+                  <>
+                    <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-white/55">Phone Number</span>
+                        <span className="font-mono text-white/85">{integrationStatus.twilio.phoneNumber}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-white/55">Inbound Webhook URL</span>
+                        <div className="flex items-center gap-2">
+                          <span className="max-w-[260px] truncate font-mono text-xs text-white/70">
+                            {window.location.origin}
+                            {integrationStatus.twilio.webhookUrl}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-white/60 hover:text-white"
+                            onClick={() => {
+                              navigator.clipboard.writeText(
+                                `${window.location.origin}${integrationStatus.twilio.webhookUrl}`
+                              );
+                              toast.success("Copied!");
+                            }}
+                          >
+                            <Copy className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="border-t border-white/[0.08] pt-4 space-y-3">
+                      <p className="text-sm text-white/85">Send Test SMS</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Input
+                          value={testSmsTo}
+                          onChange={(e) => setTestSmsTo(e.target.value)}
+                          placeholder="+1 (555) 000-0000"
+                          className="w-48"
+                        />
+                        <Input
+                          value={testSmsMsg}
+                          onChange={(e) => setTestSmsMsg(e.target.value)}
+                          placeholder="Test message"
+                          className="min-w-[200px] flex-1"
+                        />
+                        <Button
+                          onClick={() => testSmsMutation.mutate({ to: testSmsTo, message: testSmsMsg })}
+                          disabled={!testSmsTo || testSmsMutation.isPending}
+                          className="gap-2"
+                        >
+                          <MessageSquare className="h-4 w-4" />
+                          Send
+                        </Button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-dashed border-white/20 p-5 text-sm text-white/55">
+                    <p>To enable SMS, add the following secrets to your project:</p>
+                    <div className="space-y-1 rounded-lg border border-white/10 bg-black/30 p-3 font-mono text-xs text-white/70">
+                      <div>TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</div>
+                      <div>TWILIO_AUTH_TOKEN=your_auth_token</div>
+                      <div>TWILIO_PHONE_NUMBER=+15551234567</div>
+                    </div>
+                    <p>Then set your Twilio webhook URL to:</p>
+                    <div className="flex items-center justify-between rounded-lg border border-white/10 bg-black/30 p-2 font-mono text-xs text-white/70">
+                      <span>{window.location.origin}/api/webhooks/twilio/inbound</span>
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-9 w-9 text-destructive hover:text-destructive"
-                        onClick={() => setServices(services.filter((_, j) => j !== i))}
+                        className="h-6 w-6 text-white/60 hover:text-white"
+                        onClick={() => {
+                          navigator.clipboard.writeText(`${window.location.origin}/api/webhooks/twilio/inbound`);
+                          toast.success("Copied!");
+                        }}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Copy className="h-3 w-3" />
                       </Button>
                     </div>
-                  ))}
-
-                  <div className="flex items-center gap-3 pt-2 border-t">
-                    <Input
-                      value={newService.name}
-                      onChange={(e) => setNewService({ ...newService, name: e.target.value })}
-                      placeholder="New service name"
-                      className="flex-1"
-                    />
-                    <Input
-                      type="number"
-                      value={newService.durationMinutes}
-                      onChange={(e) =>
-                        setNewService({ ...newService, durationMinutes: parseInt(e.target.value) })
-                      }
-                      className="w-20"
-                      placeholder="min"
-                    />
-                    <Input
-                      type="number"
-                      value={newService.price}
-                      onChange={(e) =>
-                        setNewService({ ...newService, price: parseFloat(e.target.value) })
-                      }
-                      className="w-24"
-                      placeholder="$"
-                    />
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-9 w-9"
-                      onClick={() => {
-                        if (!newService.name) return;
-                        setServices([...services, newService]);
-                        setNewService({ name: "", durationMinutes: 60, price: 0, description: "" });
-                      }}
+                    <a
+                      href="https://console.twilio.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-white/80 hover:text-white underline underline-offset-4"
                     >
-                      <Plus className="h-4 w-4" />
-                    </Button>
+                      Open Twilio Console <ExternalLink className="h-3 w-3" />
+                    </a>
                   </div>
+                )}
+              </div>
+            </section>
 
-                  <div className="text-xs text-muted-foreground">
-                    Format: Name · Duration (minutes) · Price ($)
+            {/* Gmail */}
+            <section className={PANEL}>
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/70">
+                    <Mail className="h-4 w-4" />
                   </div>
-
-                  <Button onClick={handleSaveServices} disabled={updateMutation.isPending} className="gap-2">
-                    <Save className="h-4 w-4" />
-                    Save Services
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Products &amp; Merch</CardTitle>
-                  <CardDescription>
-                    Items sold in the online shop (like the CBD recovery topical) are managed on the Shop page.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button variant="outline" size="sm" className="gap-2" onClick={() => (window.location.href = "/products")}>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Manage products in Shop
-                  </Button>
-                </CardContent>
-              </Card>
-            </TabsContent>
-            {/* Integrations Tab */}
-            <TabsContent value="integrations" className="space-y-6">
-
-              {/* Twilio SMS Card */}
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-lg bg-red-50 flex items-center justify-center">
-                        <MessageSquare className="h-4.5 w-4.5 text-red-600" />
-                      </div>
-                      <div>
-                        <CardTitle className="text-base">Twilio SMS</CardTitle>
-                        <CardDescription>Send and receive SMS messages from clients</CardDescription>
-                      </div>
-                    </div>
-                    {integrationStatus?.twilio.configured ? (
-                      <div className="flex items-center gap-1.5 text-sm text-emerald-600 font-medium">
-                        <CheckCircle2 className="h-4 w-4" />
-                        Connected
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <XCircle className="h-4 w-4" />
-                        Not configured
-                      </div>
-                    )}
+                  <div>
+                    <p className="text-[15px] font-medium text-white">Gmail</p>
+                    <p className="text-xs text-white/50">Send and receive emails via your Gmail account</p>
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {integrationStatus?.twilio.configured ? (
-                    <>
-                      <div className="rounded-lg bg-muted/50 p-3 space-y-2 text-sm">
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">Phone Number</span>
-                          <span className="font-mono font-medium">{integrationStatus.twilio.phoneNumber}</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">Inbound Webhook URL</span>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs truncate max-w-[260px]">{window.location.origin}{integrationStatus.twilio.webhookUrl}</span>
-                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}${integrationStatus.twilio.webhookUrl}`); toast.success("Copied!"); }}>
-                              <Copy className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </div>
+                </div>
+                {integrationStatus?.gmail.connected ? (
+                  <Badge variant="olive">Connected</Badge>
+                ) : integrationStatus?.gmail.configured ? (
+                  <Badge variant="amber">Not authorized</Badge>
+                ) : (
+                  <Badge variant="secondary">Not configured</Badge>
+                )}
+              </div>
+              <div className="mt-5 space-y-4">
+                {integrationStatus?.gmail.connected ? (
+                  <>
+                    <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span className="text-white/55">Connected Account</span>
+                        <span className="text-white/85">{integrationStatus.gmail.connectedEmail}</span>
                       </div>
-                      <Separator />
-                      <div className="space-y-3">
-                        <p className="text-sm font-medium">Send Test SMS</p>
-                        <div className="flex gap-2">
-                          <Input value={testSmsTo} onChange={(e) => setTestSmsTo(e.target.value)} placeholder="+1 (555) 000-0000" className="w-48" />
-                          <Input value={testSmsMsg} onChange={(e) => setTestSmsMsg(e.target.value)} placeholder="Test message" className="flex-1" />
-                          <Button onClick={() => testSmsMutation.mutate({ to: testSmsTo, message: testSmsMsg })} disabled={!testSmsTo || testSmsMutation.isPending} className="gap-2">
-                            <MessageSquare className="h-4 w-4" />
-                            Send
+                      <div className="flex items-center justify-between">
+                        <span className="text-white/55">Push Webhook URL</span>
+                        <div className="flex items-center gap-2">
+                          <span className="max-w-[260px] truncate font-mono text-xs text-white/70">
+                            {window.location.origin}
+                            {integrationStatus.gmail.webhookUrl}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 text-white/60 hover:text-white"
+                            onClick={() => {
+                              navigator.clipboard.writeText(
+                                `${window.location.origin}${integrationStatus.gmail.webhookUrl}`
+                              );
+                              toast.success("Copied!");
+                            }}
+                          >
+                            <Copy className="h-3 w-3" />
                           </Button>
                         </div>
                       </div>
-                    </>
-                  ) : (
-                    <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground space-y-3">
-                      <p>To enable SMS, add the following secrets to your project:</p>
-                      <div className="font-mono text-xs space-y-1 bg-muted/50 rounded p-3">
-                        <div>TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</div>
-                        <div>TWILIO_AUTH_TOKEN=your_auth_token</div>
-                        <div>TWILIO_PHONE_NUMBER=+15551234567</div>
+                    </div>
+                    <div className="border-t border-white/[0.08] pt-4 space-y-3">
+                      <p className="text-sm text-white/85">Send Test Email</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Input
+                          value={testEmailTo}
+                          onChange={(e) => setTestEmailTo(e.target.value)}
+                          placeholder="recipient@example.com"
+                        />
+                        <Input
+                          value={testEmailSubject}
+                          onChange={(e) => setTestEmailSubject(e.target.value)}
+                          placeholder="Subject"
+                        />
                       </div>
-                      <p>Then set your Twilio webhook URL to:</p>
-                      <div className="font-mono text-xs bg-muted/50 rounded p-2 flex items-center justify-between">
-                        <span>{window.location.origin}/api/webhooks/twilio/inbound</span>
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/api/webhooks/twilio/inbound`); toast.success("Copied!"); }}>
-                          <Copy className="h-3 w-3" />
+                      <div className="flex flex-wrap gap-2">
+                        <Input
+                          value={testEmailBody}
+                          onChange={(e) => setTestEmailBody(e.target.value)}
+                          placeholder="Email body"
+                          className="min-w-[200px] flex-1"
+                        />
+                        <Button
+                          onClick={() =>
+                            testEmailMutation.mutate({ to: testEmailTo, subject: testEmailSubject, body: testEmailBody })
+                          }
+                          disabled={!testEmailTo || testEmailMutation.isPending}
+                          className="gap-2"
+                        >
+                          <Mail className="h-4 w-4" />
+                          Send
                         </Button>
                       </div>
-                      <a href="https://console.twilio.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline text-xs">
-                        Open Twilio Console <ExternalLink className="h-3 w-3" />
-                      </a>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Gmail Card */}
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center">
-                        <Mail className="h-4.5 w-4.5 text-blue-600" />
-                      </div>
-                      <div>
-                        <CardTitle className="text-base">Gmail</CardTitle>
-                        <CardDescription>Send and receive emails via your Gmail account</CardDescription>
-                      </div>
-                    </div>
-                    {integrationStatus?.gmail.connected ? (
-                      <div className="flex items-center gap-1.5 text-sm text-emerald-600 font-medium">
-                        <CheckCircle2 className="h-4 w-4" />
-                        Connected
-                      </div>
-                    ) : integrationStatus?.gmail.configured ? (
-                      <div className="flex items-center gap-1.5 text-sm text-amber-600">
-                        <XCircle className="h-4 w-4" />
-                        Not authorized
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <XCircle className="h-4 w-4" />
-                        Not configured
-                      </div>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {integrationStatus?.gmail.connected ? (
-                    <>
-                      <div className="rounded-lg bg-muted/50 p-3 space-y-2 text-sm">
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">Connected Account</span>
-                          <span className="font-medium">{integrationStatus.gmail.connectedEmail}</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">Push Webhook URL</span>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs truncate max-w-[260px]">{window.location.origin}{integrationStatus.gmail.webhookUrl}</span>
-                            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => { navigator.clipboard.writeText(`${window.location.origin}${integrationStatus.gmail.webhookUrl}`); toast.success("Copied!"); }}>
-                              <Copy className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                      <Separator />
-                      <div className="space-y-3">
-                        <p className="text-sm font-medium">Send Test Email</p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <Input value={testEmailTo} onChange={(e) => setTestEmailTo(e.target.value)} placeholder="recipient@example.com" />
-                          <Input value={testEmailSubject} onChange={(e) => setTestEmailSubject(e.target.value)} placeholder="Subject" />
-                        </div>
-                        <div className="flex gap-2">
-                          <Input value={testEmailBody} onChange={(e) => setTestEmailBody(e.target.value)} placeholder="Email body" className="flex-1" />
-                          <Button onClick={() => testEmailMutation.mutate({ to: testEmailTo, subject: testEmailSubject, body: testEmailBody })} disabled={!testEmailTo || testEmailMutation.isPending} className="gap-2">
-                            <Mail className="h-4 w-4" />
-                            Send
-                          </Button>
-                        </div>
-                      </div>
-                      <Separator />
-                      <Button variant="outline" size="sm" className="text-destructive hover:text-destructive gap-2" onClick={() => disconnectGmailMutation.mutate()} disabled={disconnectGmailMutation.isPending}>
-                        <XCircle className="h-4 w-4" />
+                    <div className="border-t border-white/[0.08] pt-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-2 border-red-400/30 text-red-300 hover:border-red-400/50 hover:bg-red-400/10 hover:text-red-200"
+                        onClick={() => disconnectGmailMutation.mutate()}
+                        disabled={disconnectGmailMutation.isPending}
+                      >
+                        <X className="h-4 w-4" />
                         Disconnect Gmail
                       </Button>
-                    </>
-                  ) : integrationStatus?.gmail.configured ? (
-                    <div className="space-y-4">
-                      <p className="text-sm text-muted-foreground">
-                        Google OAuth is configured. Click below to authorize access to your Gmail account.
-                      </p>
-                      <Button asChild className="gap-2">
-                        <a href={`/api/oauth/google/start?origin=${encodeURIComponent(window.location.origin)}`}>
-                          <Mail className="h-4 w-4" />
-                          Connect Gmail Account
-                        </a>
-                      </Button>
                     </div>
-                  ) : (
-                    <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground space-y-3">
-                      <p>To enable Gmail, add the following secrets to your project:</p>
-                      <div className="font-mono text-xs space-y-1 bg-muted/50 rounded p-3">
-                        <div>GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com</div>
-                        <div>GOOGLE_CLIENT_SECRET=your_client_secret</div>
-                      </div>
-                      <p className="text-xs">Create credentials in the <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-0.5">Google Cloud Console <ExternalLink className="h-3 w-3" /></a>. Enable the Gmail API and add your domain as an authorized redirect URI:</p>
-                      <div className="font-mono text-xs bg-muted/50 rounded p-2">
-                        {window.location.origin}/api/oauth/google/callback
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Google Calendar Card */}
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center">
-                        <Calendar className="h-4.5 w-4.5 text-blue-600" />
-                      </div>
-                      <div>
-                        <CardTitle className="text-base">Google Calendar</CardTitle>
-                        <CardDescription>Sync appointments to your calendar automatically</CardDescription>
-                      </div>
-                    </div>
-                    {integrationStatus?.gmail.connected ? (
-                      <div className="flex items-center gap-1.5 text-sm text-emerald-600 font-medium">
-                        <CheckCircle2 className="h-4 w-4" />
-                        Syncing
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <XCircle className="h-4 w-4" />
-                        Not connected
-                      </div>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {integrationStatus?.gmail.connected ? (
-                    <>
-                      <div className="text-sm text-muted-foreground">
-                        Appointments will automatically sync to your Google Calendar when created, updated, or cancelled.
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-sm">Calendar ID <span className="text-muted-foreground font-normal">(optional — defaults to primary)</span></Label>
-                        <div className="flex gap-2">
-                          <Input
-                            placeholder="primary"
-                            value={settings?.googleCalendarId ?? ""}
-                            onChange={(e) => {
-                              updateMutation.mutate({ googleCalendarId: e.target.value || undefined });
-                            }}
-                            className="h-9 text-sm"
-                          />
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="text-sm text-muted-foreground">
-                      Connect your Gmail account above to enable Google Calendar sync. The same OAuth connection powers both email and calendar features.
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Public Booking Link */}
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                      <ExternalLink className="h-4.5 w-4.5 text-primary" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-base">Online Booking</CardTitle>
-                      <CardDescription>Share this link so clients can book appointments directly</CardDescription>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex gap-2">
-                    <Input readOnly value={`${window.location.origin}/book`} className="h-9 text-sm font-mono" />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="shrink-0 gap-1.5"
-                      onClick={() => {
-                        navigator.clipboard.writeText(`${window.location.origin}/book`);
-                        toast.success("Booking link copied!");
-                      }}
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Copy
+                  </>
+                ) : integrationStatus?.gmail.configured ? (
+                  <div className="space-y-4">
+                    <p className="text-sm text-white/55">
+                      Google OAuth is configured. Click below to authorize access to your Gmail account.
+                    </p>
+                    <Button asChild className="gap-2">
+                      <a href={`/api/oauth/google/start?origin=${encodeURIComponent(window.location.origin)}`}>
+                        <Mail className="h-4 w-4" />
+                        Connect Gmail Account
+                      </a>
                     </Button>
                   </div>
-                  <Button variant="outline" size="sm" className="gap-1.5" asChild>
-                    <a href="/book" target="_blank" rel="noopener noreferrer">
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Preview booking page
-                    </a>
+                ) : (
+                  <div className="space-y-3 rounded-xl border border-dashed border-white/20 p-5 text-sm text-white/55">
+                    <p>To enable Gmail, add the following secrets to your project:</p>
+                    <div className="space-y-1 rounded-lg border border-white/10 bg-black/30 p-3 font-mono text-xs text-white/70">
+                      <div>GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com</div>
+                      <div>GOOGLE_CLIENT_SECRET=your_client_secret</div>
+                    </div>
+                    <p className="text-xs">
+                      Create credentials in the{" "}
+                      <a
+                        href="https://console.cloud.google.com/apis/credentials"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 text-white/80 hover:text-white underline underline-offset-4"
+                      >
+                        Google Cloud Console <ExternalLink className="h-3 w-3" />
+                      </a>
+                      . Enable the Gmail API and add your domain as an authorized redirect URI:
+                    </p>
+                    <div className="rounded-lg border border-white/10 bg-black/30 p-2 font-mono text-xs text-white/70">
+                      {window.location.origin}/api/oauth/google/callback
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Google Calendar */}
+            <section className={PANEL}>
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/70">
+                    <Calendar className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-[15px] font-medium text-white">Google Calendar</p>
+                    <p className="text-xs text-white/50">Sync appointments to your calendar automatically</p>
+                  </div>
+                </div>
+                {integrationStatus?.gmail.connected ? (
+                  <Badge variant="olive">Syncing</Badge>
+                ) : (
+                  <Badge variant="secondary">Not connected</Badge>
+                )}
+              </div>
+              <div className="mt-5 space-y-4">
+                {integrationStatus?.gmail.connected ? (
+                  <>
+                    <p className="text-sm text-white/55">
+                      Appointments will automatically sync to your Google Calendar when created, updated, or cancelled.
+                    </p>
+                    <div className="space-y-2">
+                      <Label className="text-sm text-white/85">
+                        Calendar ID <span className="font-normal text-white/45">(optional — defaults to primary)</span>
+                      </Label>
+                      <Input
+                        placeholder="primary"
+                        value={settings?.googleCalendarId ?? ""}
+                        onChange={(e) => {
+                          updateMutation.mutate({ googleCalendarId: e.target.value || undefined });
+                        }}
+                        className="h-9 text-sm"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-sm text-white/55">
+                    Connect your Gmail account above to enable Google Calendar sync. The same OAuth connection powers
+                    both email and calendar features.
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* Public Booking Link */}
+            <section className={PANEL}>
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-white/70">
+                  <ExternalLink className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-[15px] font-medium text-white">Online Booking</p>
+                  <p className="text-xs text-white/50">Share this link so clients can book appointments directly</p>
+                </div>
+              </div>
+              <div className="mt-5 space-y-3">
+                <div className="flex gap-2">
+                  <Input readOnly value={`${window.location.origin}/book`} className="h-9 font-mono text-sm" />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 gap-1.5"
+                    onClick={() => {
+                      navigator.clipboard.writeText(`${window.location.origin}/book`);
+                      toast.success("Booking link copied!");
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
                   </Button>
-                </CardContent>
-              </Card>
+                </div>
+                <Button variant="outline" size="sm" className="gap-1.5" asChild>
+                  <a href="/book" target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Preview booking page
+                  </a>
+                </Button>
+              </div>
+            </section>
 
-              {/* Reset Data */}
-              <ResetDataCard />
+            {/* Reset Data */}
+            <ResetDataPanel />
 
-              {/* How it works */}
-              <Card className="bg-muted/30">
-                <CardHeader>
-                  <CardTitle className="text-sm">How the integrations work</CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm text-muted-foreground space-y-2">
-                  <p><strong>Inbound SMS:</strong> When a client texts your Twilio number, Twilio forwards the message to your webhook. The AI agent processes it and either auto-replies or flags it for your review.</p>
-                  <p><strong>Inbound Email:</strong> Gmail push notifications (via Google Cloud Pub/Sub) alert your server when a new email arrives. The AI processes it the same way as SMS.</p>
-                  <p><strong>Outbound:</strong> When the AI auto-replies or you send a manual reply, it goes out via the client's preferred channel (SMS or email). Appointment confirmations and 24-hour reminders are sent automatically.</p>
-                </CardContent>
-              </Card>
-
-            </TabsContent>
-
-          </Tabs>
-        </div>
+            {/* How it works */}
+            <section className={cn(PANEL, "bg-[rgb(28_26_23/0.4)]")}>
+              <p className="microlabel">How The Integrations Work</p>
+              <div className="mt-4 space-y-2 text-sm text-white/55">
+                <p>
+                  <strong className="font-medium text-white/80">Inbound SMS:</strong> When a client texts your Twilio
+                  number, Twilio forwards the message to your webhook. The AI agent processes it and either auto-replies
+                  or flags it for your review.
+                </p>
+                <p>
+                  <strong className="font-medium text-white/80">Inbound Email:</strong> Gmail push notifications (via
+                  Google Cloud Pub/Sub) alert your server when a new email arrives. The AI processes it the same way as
+                  SMS.
+                </p>
+                <p>
+                  <strong className="font-medium text-white/80">Outbound:</strong> When the AI auto-replies or you send
+                  a manual reply, it goes out via the client's preferred channel (SMS or email). Appointment
+                  confirmations and 24-hour reminders are sent automatically.
+                </p>
+              </div>
+            </section>
+          </TabsContent>
+        </Tabs>
       </div>
     </DashboardLayout>
   );
 }
 
-function ResetDataCard() {
+// ─── Shop products (read-only glance — CRUD lives on /products) ──────────────
+function ShopProductsPanel() {
+  const { data: products, isLoading } = trpc.shop.adminProducts.useQuery();
+
+  return (
+    <section className={PANEL}>
+      <div className="flex items-center justify-between gap-4">
+        <p className="microlabel">Shop Products</p>
+        <Button variant="outline" size="sm" asChild>
+          <a href="/products">Manage in Shop →</a>
+        </Button>
+      </div>
+      <p className="mt-1 text-xs text-white/45">
+        A quick look at what's on the shelf. Prices, photos, and stock are managed on the Shop page.
+      </p>
+
+      {isLoading ? (
+        <div className="mt-4 space-y-2">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-9 rounded-lg" />
+          ))}
+        </div>
+      ) : products && products.length > 0 ? (
+        <div className="mt-3 divide-y divide-white/[0.06]">
+          {products.map((p) => (
+            <div key={p.id} className="flex items-center justify-between gap-4 py-2.5">
+              <p className={cn("truncate text-sm", p.isActive ? "text-white/85" : "text-white/40")}>{p.name}</p>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className={cn("text-sm tabular-nums", p.isActive ? "text-white/70" : "text-white/35")}>
+                  ${(p.priceCents / 100).toFixed(p.priceCents % 100 === 0 ? 0 : 2)}
+                </span>
+                <Badge variant={p.isActive ? "olive" : "secondary"}>{p.isActive ? "In Stock" : "Hidden"}</Badge>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-white/45">No products yet — add your first one on the Shop page.</p>
+      )}
+    </section>
+  );
+}
+
+// ─── Reset demo data ──────────────────────────────────────────────────────────
+function ResetDataPanel() {
   const [confirming, setConfirming] = useState(false);
   const utils = trpc.useUtils();
   const resetMutation = trpc.seed.reset.useMutation({
@@ -936,23 +1271,22 @@ function ResetDataCard() {
   });
 
   return (
-    <Card className="border-destructive/30">
-      <CardHeader>
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-destructive/10 flex items-center justify-center">
-            <AlertTriangle className="h-4.5 w-4.5 text-destructive" />
-          </div>
-          <div>
-            <CardTitle className="text-base">Reset Demo Data</CardTitle>
-            <CardDescription>Delete all data and re-seed with fresh demo content</CardDescription>
-          </div>
+    <section className={cn(PANEL, "border-red-400/20")}>
+      <div className="flex items-center gap-3">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-red-400/20 bg-red-400/10 text-red-300">
+          <AlertTriangle className="h-4 w-4" />
         </div>
-      </CardHeader>
-      <CardContent>
+        <div>
+          <p className="text-[15px] font-medium text-white">Reset Demo Data</p>
+          <p className="text-xs text-white/50">Delete all data and re-seed with fresh demo content</p>
+        </div>
+      </div>
+      <div className="mt-5">
         {confirming ? (
           <div className="space-y-3">
-            <p className="text-sm text-destructive font-medium">
-              This will permanently delete all clients, messages, appointments, and notes, then re-create demo data. This cannot be undone.
+            <p className="text-sm text-red-300/90">
+              This will permanently delete all clients, messages, appointments, and notes, then re-create demo data.
+              This cannot be undone.
             </p>
             <div className="flex gap-2">
               <Button
@@ -964,7 +1298,7 @@ function ResetDataCard() {
               >
                 {resetMutation.isPending ? (
                   <>
-                    <span className="h-3.5 w-3.5 border-2 border-destructive-foreground/30 border-t-destructive-foreground rounded-full animate-spin" />
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                     Resetting...
                   </>
                 ) : (
@@ -983,14 +1317,14 @@ function ResetDataCard() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-1.5 text-destructive hover:text-destructive"
+            className="gap-1.5 border-red-400/30 text-red-300 hover:border-red-400/50 hover:bg-red-400/10 hover:text-red-200"
             onClick={() => setConfirming(true)}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset & Re-seed
+            Reset &amp; Re-seed
           </Button>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
