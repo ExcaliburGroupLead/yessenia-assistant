@@ -1,5 +1,39 @@
 # RUNBOOK — Yessie's Bodywork Assistant
 
+## First deploy — activating the site (one time)
+
+1. Go to https://railway.app and sign in with your GitHub account.
+2. **New Project → Deploy from GitHub repo** → pick `yessenia-assistant`
+   (branch `main`). Railway reads `railway.json` and builds automatically.
+3. In the same project: **+ New → Database → MySQL.**
+4. Open the app service → **Variables** and add:
+   - `DATABASE_URL` = `${{ MySQL.MYSQL_URL }}` (use the purple "reference"
+     picker so it points at the database you just created)
+   - `JWT_SECRET` = any long random string (40+ characters)
+   - `NODE_ENV` = `production`
+   - `OWNER_EMAIL` = the Gmail address Yessenia will sign in with —
+     that account becomes the admin automatically on first login
+5. App service → **Settings → Networking → Generate Domain.** Copy the
+   `https://….up.railway.app` URL, then add one more variable:
+   - `PUBLIC_BASE_URL` = that URL
+6. Google sign-in (needed to log into the dashboard):
+   1. https://console.cloud.google.com → create a project →
+      **APIs & Services → OAuth consent screen** (External, add your email).
+   2. **Credentials → Create Credentials → OAuth client ID → Web application.**
+   3. Authorized JavaScript origin: your Railway URL.
+      Authorized redirect URI: `https://YOUR-RAILWAY-URL/api/auth/google/callback`
+   4. Copy the Client ID and Client Secret into Railway variables
+      `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+7. Railway redeploys after each variable change. When it's green, open the
+   site: the database migrates itself and Yessenia's real services, hours,
+   forms, shop products, and packages are created automatically on first
+   boot — the site is bookable immediately.
+8. Sign in with the `OWNER_EMAIL` Google account → you land on the admin
+   Overview. Later, add Stripe/Twilio/Resend/Calendar keys from `TODO.md`
+   to switch on payments, texts, email, and calendar sync — each feature
+   activates the moment its keys exist.
+
+
 Plain-language operations guide. Written so anyone (Yessenia or a stand-in)
 can keep the system healthy without the developer. Commands are one per line —
 copy and paste them exactly, in order.

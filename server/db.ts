@@ -84,7 +84,12 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   if (user.role !== undefined) {
     values.role = user.role;
     updateSet.role = user.role;
-  } else if (user.openId === ENV.ownerOpenId) {
+  } else if (
+    user.openId === ENV.ownerOpenId ||
+    (ENV.ownerEmail && user.email && user.email.toLowerCase() === ENV.ownerEmail.toLowerCase())
+  ) {
+    // The email comes from Google OAuth (ownership verified), so matching
+    // OWNER_EMAIL is a safe way to grant Yessenia admin on first sign-in.
     values.role = "admin";
     updateSet.role = "admin";
   }

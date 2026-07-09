@@ -109,6 +109,12 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
+    // First-boot bootstrap: on an empty database, create Yessenia's real
+    // business data (settings, intake forms, products, packages) so a fresh
+    // deploy is bookable out of the box. No-ops when data already exists.
+    import("../seed")
+      .then((m) => m.seedBusinessEssentials())
+      .catch((err) => console.error("[Bootstrap] failed:", err));
     // Hourly scheduled jobs: reminders (quiet-hours aware), DB↔calendar
     // reconciliation, and the once-a-day 8am digest. Each pass ends with a
     // heartbeat ping so a silently-dead scheduler is detected within the hour.
