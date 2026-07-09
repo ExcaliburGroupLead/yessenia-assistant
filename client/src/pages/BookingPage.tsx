@@ -1,104 +1,85 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Calendar,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  DollarSign,
-  Leaf,
-  Mail,
-  MapPin,
-  Phone,
-  Sparkles,
-  User,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
-type Service = {
+type ServiceGroup = {
   name: string;
-  durationMinutes: number;
-  price: number;
   description: string;
+  variants: Array<{ minutes: number; price: number }>;
 };
 
-type TimeSlot = {
-  time: string;
-  display: string;
-};
+type Enhancement = { name: string; description: string; price: number; minutes: number };
 
-type BookingStep = "service" | "datetime" | "contact" | "confirm" | "success";
+type TimeSlot = { time: string; display: string };
 
-const STEP_ORDER: BookingStep[] = ["service", "datetime", "contact", "confirm", "success"];
+type BookingStep = "service" | "datetime" | "details" | "review" | "success";
 
-// ─── Animation Variants ─────────────────────────────────────────────────────
+const STEP_ORDER: BookingStep[] = ["service", "datetime", "details", "review", "success"];
+const STEP_LABELS: Array<{ key: BookingStep; label: string }> = [
+  { key: "service", label: "Service" },
+  { key: "datetime", label: "Date & Time" },
+  { key: "details", label: "Details" },
+  { key: "review", label: "Review" },
+];
+const STEP_WORDS = ["one", "two", "three", "four"];
+
+const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const fadeSlide = {
   initial: { opacity: 0, y: 20 },
   animate: { opacity: 1, y: 0 },
   exit: { opacity: 0, y: -10 },
-  transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] },
+  transition: { duration: 0.3, ease: EASE },
 };
 
-const stagger = {
-  animate: { transition: { staggerChildren: 0.06 } },
-};
-
-const itemFade = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] },
-};
-
-// ─── Service Icons ──────────────────────────────────────────────────────────
-function getServiceIcon(name: string) {
-  const n = name.toLowerCase();
-  if (n.includes("deep tissue")) return "💪";
-  if (n.includes("hot stone")) return "🪨";
-  if (n.includes("prenatal")) return "🤱";
-  if (n.includes("sports")) return "🏃";
-  if (n.includes("aromatherapy")) return "🌿";
-  if (n.includes("swedish")) return "🧘";
-  return "✨";
-}
-
-// ─── Calendar Helpers ───────────────────────────────────────────────────────
+// ─── Calendar helpers ────────────────────────────────────────────────────────
 function getDaysInMonth(year: number, month: number) {
   return new Date(year, month + 1, 0).getDate();
 }
-
 function getFirstDayOfWeek(year: number, month: number) {
   return new Date(year, month, 1).getDay();
 }
-
 function formatDate(date: Date) {
   return date.toISOString().split("T")[0];
 }
-
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
-
 const DAY_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-// ─── Main Component ─────────────────────────────────────────────────────────
+// ─── Main component ──────────────────────────────────────────────────────────
 export default function BookingPage() {
   const [step, setStep] = useState<BookingStep>("service");
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [variantByGroup, setVariantByGroup] = useState<Record<string, number>>({});
+  const [selectedEnhancements, setSelectedEnhancements] = useState<string[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [contactInfo, setContactInfo] = useState({ name: "", phone: "", email: "", notes: "" });
+  const [smsConsent, setSmsConsent] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
@@ -106,38 +87,124 @@ export default function BookingPage() {
 
   const { data: info, isLoading: infoLoading } = trpc.booking.info.useQuery();
 
+  const groups: ServiceGroup[] = (info as any)?.groups ?? [];
+  const enhancements: Enhancement[] = (info as any)?.enhancements ?? [];
+
+  // Composed selection
+  const selection = useMemo(() => {
+    const group = groups.find((g) => g.name === selectedGroup);
+    if (!group) return null;
+    const minutes = variantByGroup[group.name] ?? group.variants[0]?.minutes;
+    const variant = group.variants.find((v) => v.minutes === minutes) ?? group.variants[0];
+    if (!variant) return null;
+    const extras = enhancements.filter((e) => selectedEnhancements.includes(e.name));
+    const totalMinutes = variant.minutes + extras.reduce((n, e) => n + e.minutes, 0);
+    const totalPrice = variant.price + extras.reduce((n, e) => n + e.price, 0);
+    const serviceName =
+      `${group.name} — ${variant.minutes} Min` +
+      (extras.length ? ` · + ${extras.map((e) => e.name).join(" + ")}` : "");
+    return { group, variant, extras, totalMinutes, totalPrice, serviceName };
+  }, [groups, enhancements, selectedGroup, variantByGroup, selectedEnhancements]);
+
   const { data: availability, isLoading: slotsLoading } = trpc.booking.availability.useQuery(
-    { date: selectedDate, durationMinutes: selectedService?.durationMinutes ?? 60 },
-    { enabled: !!selectedDate && !!selectedService }
+    { date: selectedDate, durationMinutes: selection?.totalMinutes ?? 60 },
+    { enabled: !!selectedDate && !!selection }
   );
 
   const bookMutation = trpc.booking.create.useMutation({
-    onSuccess: () => setStep("success"),
+    onSuccess: (data) => {
+      const url = (data as { checkoutUrl?: string } | undefined)?.checkoutUrl;
+      if (url) {
+        window.location.href = url;
+        return;
+      }
+      setStep("success");
+    },
   });
+
+  // Returning from Stripe Checkout after paying the deposit.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("deposit") === "success") {
+      setStep("success");
+    }
+  }, []);
+
+  // Share-link referral code and package draw-down context from the URL.
+  const [urlContext] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pkg = Number(params.get("pkg"));
+    return {
+      ref: params.get("ref") ?? undefined,
+      clientPackageId: Number.isFinite(pkg) && pkg > 0 ? pkg : undefined,
+    };
+  });
+
+  // Waitlist (offered when a chosen date has no open times)
+  const [showWaitlist, setShowWaitlist] = useState(false);
+  const [waitlistJoined, setWaitlistJoined] = useState(false);
+  const waitlistMutation = trpc.waitlist.join.useMutation({
+    onSuccess: () => {
+      setShowWaitlist(false);
+      setWaitlistJoined(true);
+      toast.success("You're on the waitlist — we'll text or email you if a spot opens.");
+    },
+    onError: () => toast.error("Couldn't join the waitlist. Please try again."),
+  });
+
+  useEffect(() => {
+    setWaitlistJoined(false);
+  }, [selectedDate]);
+
+  const submitWaitlist = () => {
+    if (!selection || !selectedDate) return;
+    if (!contactInfo.name.trim() || !contactInfo.phone.trim() || !contactInfo.email.includes("@")) {
+      toast.error("Please enter your name, phone, and email");
+      return;
+    }
+    if (!smsConsent) {
+      toast.error("Please agree to receive texts so we can notify you");
+      return;
+    }
+    waitlistMutation.mutate({
+      name: contactInfo.name,
+      phone: contactInfo.phone,
+      email: contactInfo.email,
+      serviceName: selection.serviceName,
+      durationMinutes: selection.totalMinutes,
+      price: selection.totalPrice,
+      preferredDate: selectedDate,
+      notes: contactInfo.notes || undefined,
+      smsConsent,
+    });
+  };
 
   const stepIndex = STEP_ORDER.indexOf(step);
 
   const canProceed = useCallback(() => {
     switch (step) {
-      case "service": return !!selectedService;
+      case "service": return !!selection;
       case "datetime": return !!selectedDate && !!selectedSlot;
-      case "contact": return contactInfo.name.trim() !== "" && contactInfo.phone.trim() !== "" && contactInfo.email.includes("@");
+      case "details": return contactInfo.name.trim() !== "" && contactInfo.phone.trim() !== "" && contactInfo.email.includes("@");
+      case "review": return smsConsent;
       default: return true;
     }
-  }, [step, selectedService, selectedDate, selectedSlot, contactInfo]);
+  }, [step, selection, selectedDate, selectedSlot, contactInfo, smsConsent]);
 
   const goNext = () => {
-    if (step === "confirm") {
-      if (!selectedService || !selectedSlot) return;
+    if (step === "review") {
+      if (!selection || !selectedSlot) return;
       bookMutation.mutate({
         name: contactInfo.name,
         phone: contactInfo.phone,
         email: contactInfo.email,
-        serviceName: selectedService.name,
-        durationMinutes: selectedService.durationMinutes,
-        price: selectedService.price,
+        serviceName: selection.serviceName,
+        durationMinutes: selection.totalMinutes,
+        price: selection.totalPrice,
         startTime: selectedSlot.time,
         notes: contactInfo.notes || undefined,
+        smsConsent,
+        ref: urlContext.ref,
+        clientPackageId: urlContext.clientPackageId,
       });
       return;
     }
@@ -150,12 +217,12 @@ export default function BookingPage() {
     if (prevIdx >= 0) setStep(STEP_ORDER[prevIdx]);
   };
 
-  // ─── Business Hours for Calendar ────────────────────────────────────────
+  // ─── Business hours for calendar ───────────────────────────────────────────
   const enabledDays = useMemo(() => {
     if (!info?.businessHours) return new Set<string>();
     const enabled = new Set<string>();
     for (const [day, config] of Object.entries(info.businessHours)) {
-      if (config.enabled) enabled.add(day);
+      if ((config as any).enabled) enabled.add(day);
     }
     return enabled;
   }, [info]);
@@ -172,166 +239,217 @@ export default function BookingPage() {
     [enabledDays]
   );
 
-  if (infoLoading) {
-    return <BookingSkeleton />;
-  }
+  if (infoLoading) return <BookingSkeleton />;
 
   if (!info) {
     return (
       <BookingShell>
         <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
-          <Leaf className="h-12 w-12 text-muted-foreground/40" />
-          <p className="text-muted-foreground">Online booking is not available at this time.</p>
+          <p className="text-white/55">Online booking is not available at this time.</p>
         </div>
       </BookingShell>
     );
   }
 
+  const firstName = contactInfo.name.trim().split(" ")[0];
+
   return (
     <BookingShell>
-      {/* Progress */}
-      {step !== "success" && (
-        <div className="flex items-center justify-center gap-2 mb-8">
-          {STEP_ORDER.slice(0, 4).map((s, i) => (
-            <div key={s} className="flex items-center gap-2">
-              <div
-                className={cn(
-                  "h-2 rounded-full transition-all duration-500",
-                  i <= stepIndex ? "bg-primary" : "bg-border",
-                  i === stepIndex ? "w-8" : "w-2"
-                )}
-              />
-            </div>
-          ))}
+      {/* Step breadcrumb */}
+      {step !== "success" ? (
+        <div className="flex items-center gap-3 sm:gap-4 mb-10 flex-wrap">
+          {STEP_LABELS.map((s, i) => {
+            const active = s.key === step;
+            const past = STEP_ORDER.indexOf(s.key) < stepIndex;
+            return (
+              <div key={s.key} className="flex items-center gap-3 sm:gap-4">
+                {i > 0 && <span className="text-white/20 text-sm">/</span>}
+                <button
+                  onClick={() => past && setStep(s.key)}
+                  disabled={!past}
+                  className={cn(
+                    "text-[12px] uppercase tracking-[0.2em] pb-1.5 border-b transition-colors",
+                    active
+                      ? "text-white border-white"
+                      : past
+                        ? "text-white/60 border-transparent hover:text-white cursor-pointer"
+                        : "text-white/30 border-transparent cursor-default"
+                  )}
+                >
+                  {s.label}
+                </button>
+              </div>
+            );
+          })}
         </div>
+      ) : (
+        <div className="mb-10" />
       )}
 
       <AnimatePresence mode="wait">
-        {/* ─── Step 1: Service Selection ──────────────────────────────── */}
+        {/* ─── Step 1: Service ─────────────────────────────────────────── */}
         {step === "service" && (
           <motion.div key="service" {...fadeSlide}>
-            <div className="text-center mb-8">
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
-                Choose Your Service
-              </h2>
-              <p className="text-muted-foreground mt-2 text-sm">
-                Select the massage that's right for you
-              </p>
-            </div>
+            <p className="eyebrow mb-3">Step one</p>
+            <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
+              Choose your service
+            </h1>
+            <p className="text-[15px] text-white/55 mt-3 max-w-lg leading-relaxed">
+              Every session is tailored — pick the starting point and we'll shape the rest
+              together.
+            </p>
 
-            <motion.div
-              className="grid gap-3 sm:grid-cols-2"
-              variants={stagger}
-              initial="initial"
-              animate="animate"
-            >
-              {info.services.map((service: Service) => (
-                <motion.div key={service.name} variants={itemFade}>
-                  <button
-                    onClick={() => {
-                      setSelectedService(service);
-                      // Auto-advance after brief delay
-                      setTimeout(() => setStep("datetime"), 300);
-                    }}
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 mt-9">
+              {groups.map((group) => {
+                const active = selectedGroup === group.name;
+                const minutes = variantByGroup[group.name] ?? group.variants[0]?.minutes;
+                return (
+                  <div
+                    key={group.name}
+                    onClick={() => setSelectedGroup(group.name)}
                     className={cn(
-                      "w-full text-left p-4 rounded-xl border-2 transition-all duration-200",
-                      "hover:border-primary/40 hover:shadow-md hover:shadow-primary/5",
-                      "active:scale-[0.98]",
-                      selectedService?.name === service.name
-                        ? "border-primary bg-primary/5 shadow-md shadow-primary/10"
-                        : "border-border bg-card"
+                      "rounded-2xl border p-6 backdrop-blur-xl cursor-pointer transition-all flex flex-col",
+                      active
+                        ? "border-white bg-white/[0.08]"
+                        : "border-white/12 bg-[rgb(28_26_23/0.66)] hover:border-white/30"
                     )}
                   >
-                    <div className="flex items-start gap-3">
-                      <span className="text-2xl mt-0.5">{getServiceIcon(service.name)}</span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-medium text-sm leading-tight">{service.name}</h3>
-                          <span className="font-semibold text-primary text-sm whitespace-nowrap">
-                            ${service.price}
+                    <p className="microlabel mb-3">{group.name}</p>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <h3 className="text-[17px] font-medium text-white leading-snug">{group.name}</h3>
+                      <span className="text-[17px] font-medium text-white whitespace-nowrap">
+                        ${group.variants.find((v) => v.minutes === minutes)?.price ?? group.variants[0]?.price}
+                      </span>
+                    </div>
+                    <p className="text-[13.5px] text-white/55 mt-2 leading-relaxed flex-1">
+                      {group.description}
+                    </p>
+                    <p className="microlabel mt-5 mb-2">Session length</p>
+                    <Select
+                      value={String(minutes)}
+                      onValueChange={(v) => {
+                        setVariantByGroup((prev) => ({ ...prev, [group.name]: Number(v) }));
+                        setSelectedGroup(group.name);
+                      }}
+                    >
+                      <SelectTrigger className="w-full rounded-xl bg-black/30 border-white/15 h-11">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {group.variants.map((v) => (
+                          <SelectItem key={v.minutes} value={String(v.minutes)}>
+                            {v.minutes} Min — ${v.price}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Enhancements */}
+            {enhancements.length > 0 && (
+              <div className="mt-12">
+                <div className="flex items-baseline gap-3 mb-5">
+                  <h2 className="text-xl font-medium text-white">Enhancements</h2>
+                  <span className="text-[13px] text-white/45">Optional — add to any session</span>
+                </div>
+                <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {enhancements.map((e) => {
+                    const active = selectedEnhancements.includes(e.name);
+                    return (
+                      <button
+                        key={e.name}
+                        onClick={() =>
+                          setSelectedEnhancements((prev) =>
+                            active ? prev.filter((n) => n !== e.name) : [...prev, e.name]
+                          )
+                        }
+                        className={cn(
+                          "rounded-2xl border p-5 text-left backdrop-blur-xl transition-all",
+                          active
+                            ? "border-white bg-white/[0.08]"
+                            : "border-white/12 bg-[rgb(28_26_23/0.66)] hover:border-white/30"
+                        )}
+                      >
+                        <div className="flex items-baseline justify-between gap-3">
+                          <h3 className="text-[15px] font-medium text-white">{e.name}</h3>
+                          <span className="text-[15px] font-medium text-white whitespace-nowrap">
+                            +${e.price}
                           </span>
                         </div>
-                        <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">
-                          {service.description}
-                        </p>
-                        <div className="flex items-center gap-1 mt-2 text-xs text-muted-foreground">
-                          <Clock className="h-3 w-3" />
-                          <span>{service.durationMinutes} min</span>
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                </motion.div>
-              ))}
-            </motion.div>
+                        <p className="text-[13px] text-white/55 mt-1.5 leading-relaxed">{e.description}</p>
+                        <p className="text-[12px] text-white/35 mt-2">+{e.minutes} min</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </motion.div>
         )}
 
-        {/* ─── Step 2: Date & Time ────────────────────────────────────── */}
-        {step === "datetime" && (
+        {/* ─── Step 2: Date & time ─────────────────────────────────────── */}
+        {step === "datetime" && selection && (
           <motion.div key="datetime" {...fadeSlide}>
-            <div className="text-center mb-6">
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
-                Pick a Date & Time
-              </h2>
-              <p className="text-muted-foreground mt-2 text-sm">
-                {selectedService?.name} · {selectedService?.durationMinutes} min · ${selectedService?.price}
-              </p>
-            </div>
+            <p className="eyebrow mb-3">Step two</p>
+            <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
+              Pick a date &amp; time
+            </h1>
+            <p className="text-[15px] text-white/55 mt-3">
+              {selection.group.name} · {selection.totalMinutes} minutes · ${selection.totalPrice}
+            </p>
 
-            {/* Calendar */}
-            <div className="bg-card rounded-xl border p-4 sm:p-5 mb-5">
-              <div className="flex items-center justify-between mb-4">
-                <button
-                  onClick={() => {
-                    const prev = calMonth.month === 0
-                      ? { year: calMonth.year - 1, month: 11 }
-                      : { year: calMonth.year, month: calMonth.month - 1 };
-                    setCalMonth(prev);
-                  }}
-                  className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-secondary transition-colors"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <h3 className="font-medium text-sm serif-heading">
+            <div className="mt-9 max-w-2xl">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-xl font-medium text-white">
                   {MONTH_NAMES[calMonth.month]} {calMonth.year}
-                </h3>
-                <button
-                  onClick={() => {
-                    const next = calMonth.month === 11
-                      ? { year: calMonth.year + 1, month: 0 }
-                      : { year: calMonth.year, month: calMonth.month + 1 };
-                    setCalMonth(next);
-                  }}
-                  className="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-secondary transition-colors"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+                </h2>
+                <div className="flex gap-2.5">
+                  <button
+                    onClick={() => {
+                      const prev = calMonth.month === 0
+                        ? { year: calMonth.year - 1, month: 11 }
+                        : { year: calMonth.year, month: calMonth.month - 1 };
+                      setCalMonth(prev);
+                    }}
+                    className="h-10 w-10 rounded-full border border-white/20 flex items-center justify-center text-white/70 hover:text-white hover:border-white/40 transition-colors"
+                    aria-label="Previous month"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      const next = calMonth.month === 11
+                        ? { year: calMonth.year + 1, month: 0 }
+                        : { year: calMonth.year, month: calMonth.month + 1 };
+                      setCalMonth(next);
+                    }}
+                    className="h-10 w-10 rounded-full border border-white/20 flex items-center justify-center text-white/70 hover:text-white hover:border-white/40 transition-colors"
+                    aria-label="Next month"
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
-              {/* Day headers */}
-              <div className="grid grid-cols-7 gap-1 mb-1">
+              <div className="grid grid-cols-7 gap-1.5 mb-1.5">
                 {DAY_HEADERS.map((d) => (
-                  <div key={d} className="text-center text-xs font-medium text-muted-foreground py-1.5">
+                  <div key={d} className="text-center text-[11px] uppercase tracking-[0.15em] text-white/40 py-2">
                     {d}
                   </div>
                 ))}
               </div>
-
-              {/* Calendar grid */}
-              <div className="grid grid-cols-7 gap-1">
-                {/* Empty cells for first week offset */}
+              <div className="grid grid-cols-7 gap-1.5">
                 {Array.from({ length: getFirstDayOfWeek(calMonth.year, calMonth.month) }).map((_, i) => (
                   <div key={`empty-${i}`} />
                 ))}
-                {/* Day cells */}
                 {Array.from({ length: getDaysInMonth(calMonth.year, calMonth.month) }).map((_, i) => {
                   const day = i + 1;
                   const dateStr = formatDate(new Date(calMonth.year, calMonth.month, day));
                   const enabled = isDayEnabled(calMonth.year, calMonth.month, day);
                   const isSelected = selectedDate === dateStr;
-                  const isToday = dateStr === formatDate(new Date());
-
                   return (
                     <button
                       key={day}
@@ -341,12 +459,11 @@ export default function BookingPage() {
                         setSelectedSlot(null);
                       }}
                       className={cn(
-                        "h-9 sm:h-10 rounded-lg text-sm font-medium transition-all duration-150",
+                        "h-11 rounded-xl text-sm transition-all duration-150",
                         enabled
-                          ? "hover:bg-primary/10 active:scale-95"
-                          : "text-muted-foreground/30 cursor-not-allowed",
-                        isSelected && "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm",
-                        !isSelected && isToday && "ring-1 ring-primary/40 text-primary font-semibold"
+                          ? "border border-white/15 text-white/85 hover:border-white/40 active:scale-95"
+                          : "text-white/20 cursor-not-allowed",
+                        isSelected && "bg-white text-black border-white hover:border-white"
                       )}
                     >
                       {day}
@@ -354,386 +471,412 @@ export default function BookingPage() {
                   );
                 })}
               </div>
-            </div>
 
-            {/* Time Slots */}
-            {selectedDate && (
-              <motion.div {...fadeSlide}>
-                <h4 className="font-medium text-sm mb-3 text-muted-foreground flex items-center gap-2">
-                  <Clock className="h-3.5 w-3.5" />
-                  Available times for{" "}
-                  {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric",
-                  })}
-                </h4>
-
-                {slotsLoading ? (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                    {Array.from({ length: 8 }).map((_, i) => (
-                      <Skeleton key={i} className="h-10 rounded-lg" />
-                    ))}
-                  </div>
-                ) : !availability?.slots.length ? (
-                  <div className="text-center py-8 text-sm text-muted-foreground bg-muted/30 rounded-xl">
-                    No available slots on this date. Please try another day.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                    {availability.slots.map((slot: TimeSlot) => (
-                      <button
-                        key={slot.time}
-                        onClick={() => setSelectedSlot(slot)}
-                        className={cn(
-                          "h-10 rounded-lg text-sm font-medium border transition-all duration-150",
-                          "hover:border-primary/40 active:scale-95",
-                          selectedSlot?.time === slot.time
-                            ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                            : "border-border hover:bg-primary/5"
-                        )}
-                      >
-                        {slot.display}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </motion.div>
-        )}
-
-        {/* ─── Step 3: Contact Info ───────────────────────────────────── */}
-        {step === "contact" && (
-          <motion.div key="contact" {...fadeSlide}>
-            <div className="text-center mb-6">
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
-                Your Information
-              </h2>
-              <p className="text-muted-foreground mt-2 text-sm">
-                We'll send your confirmation here
-              </p>
-            </div>
-
-            <div className="space-y-4 max-w-md mx-auto">
-              <div>
-                <Label htmlFor="name" className="text-sm font-medium mb-1.5 flex items-center gap-1.5">
-                  <User className="h-3.5 w-3.5 text-muted-foreground" />
-                  Full Name
-                </Label>
-                <Input
-                  id="name"
-                  placeholder="Your name"
-                  value={contactInfo.name}
-                  onChange={(e) => setContactInfo({ ...contactInfo, name: e.target.value })}
-                  className="h-11"
-                />
-              </div>
-              <div>
-                <Label htmlFor="phone" className="text-sm font-medium mb-1.5 flex items-center gap-1.5">
-                  <Phone className="h-3.5 w-3.5 text-muted-foreground" />
-                  Phone Number
-                </Label>
-                <Input
-                  id="phone"
-                  type="tel"
-                  placeholder="(555) 123-4567"
-                  value={contactInfo.phone}
-                  onChange={(e) => setContactInfo({ ...contactInfo, phone: e.target.value })}
-                  className="h-11"
-                />
-              </div>
-              <div>
-                <Label htmlFor="email" className="text-sm font-medium mb-1.5 flex items-center gap-1.5">
-                  <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-                  Email Address
-                </Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={contactInfo.email}
-                  onChange={(e) => setContactInfo({ ...contactInfo, email: e.target.value })}
-                  className="h-11"
-                />
-              </div>
-              <div>
-                <Label htmlFor="notes" className="text-sm font-medium mb-1.5 flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
-                  Special Requests
-                  <span className="text-muted-foreground font-normal">(optional)</span>
-                </Label>
-                <Textarea
-                  id="notes"
-                  placeholder="Any allergies, preferences, or areas of focus..."
-                  value={contactInfo.notes}
-                  onChange={(e) => setContactInfo({ ...contactInfo, notes: e.target.value })}
-                  rows={3}
-                />
-              </div>
-            </div>
-          </motion.div>
-        )}
-
-        {/* ─── Step 4: Confirmation ──────────────────────────────────── */}
-        {step === "confirm" && selectedService && selectedSlot && (
-          <motion.div key="confirm" {...fadeSlide}>
-            <div className="text-center mb-6">
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading">
-                Confirm Your Booking
-              </h2>
-              <p className="text-muted-foreground mt-2 text-sm">
-                Please review your appointment details
-              </p>
-            </div>
-
-            <div className="max-w-md mx-auto">
-              <div className="bg-card rounded-xl border p-5 space-y-4">
-                {/* Service */}
-                <div className="flex items-start gap-3">
-                  <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 text-lg">
-                    {getServiceIcon(selectedService.name)}
-                  </div>
-                  <div>
-                    <p className="font-medium text-sm">{selectedService.name}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {selectedService.durationMinutes} minutes
-                    </p>
-                  </div>
-                  <span className="ml-auto font-semibold text-primary">${selectedService.price}</span>
-                </div>
-
-                <div className="h-px bg-border" />
-
-                {/* Date & Time */}
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-lg bg-accent/20 flex items-center justify-center shrink-0">
-                    <Calendar className="h-4 w-4 text-accent-foreground" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-sm">
-                      {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
-                        weekday: "long",
-                        month: "long",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{selectedSlot.display}</p>
-                  </div>
-                </div>
-
-                <div className="h-px bg-border" />
-
-                {/* Contact */}
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-                    <User className="h-4 w-4 text-secondary-foreground" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-sm">{contactInfo.name}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {contactInfo.phone} · {contactInfo.email}
-                    </p>
-                  </div>
-                </div>
-
-                {contactInfo.notes && (
-                  <>
-                    <div className="h-px bg-border" />
-                    <div className="text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">Notes:</span> {contactInfo.notes}
+              {/* Time slots */}
+              {selectedDate && (
+                <motion.div {...fadeSlide} className="mt-8">
+                  <h3 className="text-lg font-medium text-white mb-4">
+                    Available times for{" "}
+                    {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                  </h3>
+                  {slotsLoading ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {Array.from({ length: 8 }).map((_, i) => (
+                        <Skeleton key={i} className="h-11 rounded-full bg-white/[0.06]" />
+                      ))}
                     </div>
-                  </>
-                )}
-              </div>
-
-              {/* Cancellation Policy */}
-              {info.cancellationPolicy && (
-                <p className="text-xs text-muted-foreground text-center mt-4 px-4 leading-relaxed">
-                  {info.cancellationPolicy}
-                </p>
+                  ) : !availability?.slots.length ? (
+                    <div className="text-center py-8 px-4 bg-white/[0.04] border border-white/10 rounded-2xl">
+                      <p className="text-sm text-white/55">No open times on this date.</p>
+                      {!waitlistJoined ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowWaitlist(true)}
+                          className="mt-2 text-sm font-medium text-white hover:underline underline-offset-4"
+                        >
+                          Join the waitlist — we'll text you if a spot opens →
+                        </button>
+                      ) : (
+                        <p className="mt-2 text-sm text-white font-medium">
+                          ✓ You're on the waitlist for this date. We'll be in touch!
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {availability.slots.map((slot: TimeSlot) => (
+                        <button
+                          key={slot.time}
+                          onClick={() => setSelectedSlot(slot)}
+                          className={cn(
+                            "h-11 rounded-full text-[13.5px] border transition-all duration-150 active:scale-95",
+                            selectedSlot?.time === slot.time
+                              ? "bg-white text-black border-white"
+                              : "border-white/[0.18] bg-[rgb(28_26_23/0.5)] text-white/80 hover:border-white/35 hover:text-white"
+                          )}
+                        >
+                          {slot.display}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </motion.div>
               )}
             </div>
           </motion.div>
         )}
 
-        {/* ─── Step 5: Success ───────────────────────────────────────── */}
+        {/* ─── Step 3: Details ─────────────────────────────────────────── */}
+        {step === "details" && (
+          <motion.div key="details" {...fadeSlide}>
+            <p className="eyebrow mb-3">Step three</p>
+            <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
+              Your information
+            </h1>
+            <p className="text-[15px] text-white/55 mt-3">We'll send your confirmation here.</p>
+
+            <div className="space-y-6 max-w-xl mt-9">
+              <div>
+                <Label htmlFor="name" className="text-sm text-white/80 mb-2 block">Full Name</Label>
+                <Input
+                  id="name"
+                  className="h-12 rounded-xl"
+                  value={contactInfo.name}
+                  onChange={(e) => setContactInfo({ ...contactInfo, name: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label htmlFor="phone" className="text-sm text-white/80 mb-2 block">Phone Number</Label>
+                <Input
+                  id="phone"
+                  type="tel"
+                  className="h-12 rounded-xl"
+                  placeholder="(713) 555-0184"
+                  value={contactInfo.phone}
+                  onChange={(e) => setContactInfo({ ...contactInfo, phone: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label htmlFor="email" className="text-sm text-white/80 mb-2 block">Email Address</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  className="h-12 rounded-xl"
+                  placeholder="you@example.com"
+                  value={contactInfo.email}
+                  onChange={(e) => setContactInfo({ ...contactInfo, email: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label htmlFor="notes" className="text-sm text-white/80 mb-2 block">
+                  Special Requests <span className="text-white/40 font-normal">(optional)</span>
+                </Label>
+                <Textarea
+                  id="notes"
+                  className="rounded-xl"
+                  placeholder="Right shoulder focus, please."
+                  value={contactInfo.notes}
+                  onChange={(e) => setContactInfo({ ...contactInfo, notes: e.target.value })}
+                  rows={4}
+                />
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {/* ─── Step 4: Review ──────────────────────────────────────────── */}
+        {step === "review" && selection && selectedSlot && (
+          <motion.div key="review" {...fadeSlide}>
+            <p className="eyebrow mb-3">Step four</p>
+            <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
+              Review &amp; confirm
+            </h1>
+            <p className="text-[15px] text-white/55 mt-3">One last look before we lock it in.</p>
+
+            <div className="max-w-xl mt-9">
+              <div className="rounded-2xl border border-white/12 bg-[rgb(35_32_28/0.8)] backdrop-blur-xl p-6 space-y-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[16px] font-medium text-white">{selection.group.name}</p>
+                    <p className="text-[13px] text-white/45 mt-1">
+                      {selection.variant.minutes} minutes
+                      {selection.extras.length > 0 &&
+                        ` · + ${selection.extras.map((e) => e.name).join(" + ")}`}
+                    </p>
+                  </div>
+                  <span className="text-[16px] font-medium text-white">${selection.totalPrice}</span>
+                </div>
+                <div className="h-px bg-white/[0.08]" />
+                <div>
+                  <p className="text-[15px] text-white/90">
+                    {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                    })}{" "}
+                    at {selectedSlot.display}
+                  </p>
+                  <p className="text-[13px] text-white/45 mt-1">
+                    {contactInfo.name} · {contactInfo.phone} · {contactInfo.email}
+                  </p>
+                </div>
+                <div className="h-px bg-white/[0.08]" />
+                <div className="flex items-center justify-between">
+                  <span className="text-[15px] font-medium text-white">Total</span>
+                  <span className="text-[18px] font-medium text-white">${selection.totalPrice}</span>
+                </div>
+              </div>
+
+              {/* SMS consent (required to book) */}
+              <label className="flex items-start gap-2.5 mt-6 cursor-pointer text-left">
+                <input
+                  type="checkbox"
+                  checked={smsConsent}
+                  onChange={(e) => setSmsConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-white"
+                />
+                <span className="text-xs text-white/55 leading-relaxed">
+                  I agree to receive appointment texts (confirmations &amp; reminders) from{" "}
+                  {info.businessName}. Msg &amp; data rates may apply. Reply STOP to opt out.
+                </span>
+              </label>
+
+              {info.depositEnabled && info.depositAmountCents != null && (
+                <p className="text-xs text-white/45 mt-4 leading-relaxed">
+                  A ${(info.depositAmountCents / 100).toFixed(2)} deposit is required to confirm
+                  your booking — you'll be taken to a secure checkout next. It's refundable if you
+                  cancel at least 48 hours before your appointment.
+                </p>
+              )}
+              {urlContext.clientPackageId && (
+                <p className="text-xs text-[#c6cf9d] mt-4 leading-relaxed">
+                  This session will be drawn from your package — no payment needed today.
+                </p>
+              )}
+              {info.cancellationPolicy && (
+                <p className="text-xs text-white/40 mt-3 leading-relaxed">{info.cancellationPolicy}</p>
+              )}
+            </div>
+          </motion.div>
+        )}
+
+        {/* ─── Success ─────────────────────────────────────────────────── */}
         {step === "success" && (
           <motion.div
             key="success"
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.5, ease: EASE }}
+            className="text-center py-10"
           >
-            <div className="text-center py-8">
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
-                className="mx-auto h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-6"
-              >
-                <Check className="h-8 w-8 text-primary" />
-              </motion.div>
-              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight serif-heading mb-3">
-                You're All Set!
-              </h2>
-              <p className="text-muted-foreground text-sm max-w-sm mx-auto mb-2">
-                Your {selectedService?.name} has been booked
-                {selectedSlot && (
-                  <>
-                    {" "}for{" "}
-                    <span className="font-medium text-foreground">
-                      {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
-                        weekday: "long",
-                        month: "long",
-                        day: "numeric",
-                      })}
-                    </span>{" "}
-                    at{" "}
-                    <span className="font-medium text-foreground">{selectedSlot.display}</span>
-                  </>
-                )}
-                .
+            <p className="eyebrow mb-5">Confirmed</p>
+            <h1 className="text-4xl sm:text-5xl font-medium text-white leading-tight">
+              You're all set{firstName ? `, ${firstName}` : ""}.
+            </h1>
+            {selection && selectedSlot && (
+              <p className="text-[17px] text-white/70 mt-4">
+                See you{" "}
+                {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })}{" "}
+                at {selectedSlot.display}.
               </p>
-              <p className="text-xs text-muted-foreground mb-8">
-                A confirmation has been sent to {contactInfo.email}
-              </p>
+            )}
+
+            {selection && (
+              <div className="max-w-xl mx-auto mt-9 rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-5 flex items-center justify-between gap-4 text-left">
+                <div>
+                  <p className="text-[15px] font-medium text-white">{selection.group.name}</p>
+                  <p className="text-[13px] text-white/45 mt-0.5">
+                    {selection.totalMinutes} minutes · ${selection.totalPrice}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="max-w-xl mx-auto mt-9 text-left">
+              <p className="eyebrow mb-4">What happens next</p>
+              <div className="space-y-2.5 text-[14.5px] text-white/70">
+                <p>Confirmation sent to {contactInfo.email || "your email"}</p>
+                <p>Text reminder 24 hours before your session</p>
+                <p>Arrive 5 minutes early — tea is on us</p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-center gap-3 mt-10">
               <Button
                 onClick={() => {
                   setStep("service");
-                  setSelectedService(null);
+                  setSelectedGroup(null);
+                  setSelectedEnhancements([]);
                   setSelectedDate("");
                   setSelectedSlot(null);
                   setContactInfo({ name: "", phone: "", email: "", notes: "" });
+                  setSmsConsent(false);
                 }}
-                variant="outline"
-                size="lg"
               >
-                Book Another Appointment
+                Book Another Session
+              </Button>
+              <Button variant="outline" asChild>
+                <a href="/">Return Home</a>
               </Button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* ─── Navigation Bar ─────────────────────────────────────────────── */}
+      {/* ─── Navigation ────────────────────────────────────────────────── */}
       {step !== "success" && (
-        <div className="flex items-center justify-between mt-8 pt-6 border-t">
+        <div className="flex items-center justify-between mt-12">
           {stepIndex > 0 ? (
-            <Button variant="ghost" onClick={goBack} size="sm" className="gap-1.5">
-              <ArrowLeft className="h-3.5 w-3.5" />
+            <Button variant="outline" onClick={goBack}>
               Back
             </Button>
           ) : (
             <div />
           )}
-
-          {step !== "service" && (
-            <Button
-              onClick={goNext}
-              disabled={!canProceed() || bookMutation.isPending}
-              size="sm"
-              className="gap-1.5 min-w-[120px]"
-            >
-              {bookMutation.isPending ? (
-                <span className="flex items-center gap-2">
-                  <span className="h-3.5 w-3.5 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                  Booking...
-                </span>
-              ) : step === "confirm" ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  Confirm Booking
-                </>
-              ) : (
-                <>
-                  Continue
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </>
-              )}
-            </Button>
-          )}
+          <Button
+            onClick={goNext}
+            disabled={!canProceed() || bookMutation.isPending}
+            className="min-w-[130px]"
+          >
+            {bookMutation.isPending ? (
+              <span className="flex items-center gap-2">
+                <span className="h-3.5 w-3.5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+                Booking...
+              </span>
+            ) : step === "review" ? (
+              info.depositEnabled ? "Continue to Payment" : "Confirm Booking"
+            ) : (
+              "Continue"
+            )}
+          </Button>
         </div>
       )}
 
       {bookMutation.isError && (
-        <motion.p
-          initial={{ opacity: 0, y: 5 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-destructive text-sm text-center mt-4"
-        >
+        <p className="text-destructive text-sm text-center mt-4">
           Something went wrong. Please try again.
-        </motion.p>
+        </p>
       )}
+
+      {/* Waitlist join dialog */}
+      <Dialog open={showWaitlist} onOpenChange={setShowWaitlist}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Join the waitlist</DialogTitle>
+            <DialogDescription>
+              {selection?.group.name}
+              {selectedDate &&
+                ` · ${new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })}`}
+              . If a spot opens that day, we'll text and email you a booking link — first come,
+              first served.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 pt-1">
+            <div>
+              <Label htmlFor="wl-name" className="text-xs">Full name</Label>
+              <Input
+                id="wl-name"
+                className="mt-1"
+                value={contactInfo.name}
+                onChange={(e) => setContactInfo({ ...contactInfo, name: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="wl-phone" className="text-xs">Phone</Label>
+                <Input
+                  id="wl-phone"
+                  type="tel"
+                  className="mt-1"
+                  value={contactInfo.phone}
+                  onChange={(e) => setContactInfo({ ...contactInfo, phone: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label htmlFor="wl-email" className="text-xs">Email</Label>
+                <Input
+                  id="wl-email"
+                  type="email"
+                  className="mt-1"
+                  value={contactInfo.email}
+                  onChange={(e) => setContactInfo({ ...contactInfo, email: e.target.value })}
+                />
+              </div>
+            </div>
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={smsConsent}
+                onChange={(e) => setSmsConsent(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-white"
+              />
+              <span className="text-xs text-white/55 leading-relaxed">
+                Text me if a spot opens. Msg &amp; data rates may apply; reply STOP to opt out.
+              </span>
+            </label>
+            <Button className="w-full" onClick={submitWaitlist} disabled={waitlistMutation.isPending}>
+              {waitlistMutation.isPending ? "Joining…" : "Join waitlist"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </BookingShell>
   );
 }
 
-// ─── Shell Layout ───────────────────────────────────────────────────────────
+// ─── Shell ───────────────────────────────────────────────────────────────────
 function BookingShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-background">
-      {/* Decorative top bar */}
-      <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" />
-
-      {/* Header */}
-      <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <a href="/" className="flex items-center gap-2.5 group">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center transition-colors group-hover:bg-primary/20">
-              <Leaf className="h-4 w-4 text-primary" />
-            </div>
-            <span className="font-semibold text-sm serif-heading">
-              Yessenia's Massage Therapy
-            </span>
+    <div className="min-h-screen flex flex-col">
+      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
+        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+          <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
+            Yessie's Bodywork
           </a>
-          <a
-            href="/"
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-          >
-            ← Back to site
+          <a href="/" className="text-sm text-white/80 hover:text-white transition-colors">
+            Back to Site
           </a>
         </div>
       </header>
 
-      {/* Content */}
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        {children}
-      </div>
+      <div className="max-w-5xl mx-auto w-full px-5 sm:px-8 py-10 sm:py-14 flex-1">{children}</div>
 
-      {/* Footer */}
-      <footer className="border-t mt-auto">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
-          <p>© {new Date().getFullYear()} Yessenia's Massage Therapy</p>
-          <p className="flex items-center gap-1.5">
-            <Sparkles className="h-3 w-3" />
-            Powered by Yessenia AI
-          </p>
+      <footer className="border-t border-white/[0.08] mt-auto">
+        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/40">
+          <p>© {new Date().getFullYear()} Yessie's Bodywork</p>
+          <div className="flex items-center gap-6">
+            <span>Licensed &amp; Insured</span>
+            <span>Free cancellation up to 24h before</span>
+            <span>Secure booking</span>
+          </div>
         </div>
       </footer>
-
-      <style>{`
-        .serif-heading {
-          font-family: 'Cormorant Garamond', Georgia, serif;
-        }
-      `}</style>
     </div>
   );
 }
 
-// ─── Loading Skeleton ───────────────────────────────────────────────────────
+// ─── Loading skeleton ────────────────────────────────────────────────────────
 function BookingSkeleton() {
   return (
     <BookingShell>
-      <div className="space-y-6">
-        <div className="text-center">
-          <Skeleton className="h-8 w-48 mx-auto mb-3" />
-          <Skeleton className="h-4 w-64 mx-auto" />
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 rounded-xl" />
+      <div className="space-y-8">
+        <Skeleton className="h-6 w-64 bg-white/[0.06]" />
+        <Skeleton className="h-12 w-96 bg-white/[0.06]" />
+        <div className="grid gap-5 md:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-64 rounded-2xl bg-white/[0.06]" />
           ))}
         </div>
       </div>

@@ -15,27 +15,28 @@ import {
   notificationLog,
   referrals,
   reviews,
+  packages,
+  products,
 } from "../drizzle/schema";
 
-export async function seedDatabase() {
+/**
+ * Yessenia's real business data: settings, intake forms, shop products, and
+ * packages. Safe to run on every boot — each block only inserts when its
+ * table is empty, so a fresh production database self-configures without any
+ * demo clients, and existing data is never touched.
+ */
+export async function seedBusinessEssentials() {
   const db = await getDb();
   if (!db) {
-    console.warn("[Seed] DB unavailable");
+    console.warn("[Bootstrap] DB unavailable");
     return;
   }
 
-  // Check if already seeded
-  const existing = await db.select().from(clients).limit(1);
-  if (existing.length > 0) {
-    console.log("[Seed] Already seeded, skipping.");
-    return;
-  }
-
-  console.log("[Seed] Seeding database...");
-
-  // ─── Business Settings ────────────────────────────────────────────────────
-  await db.insert(businessSettings).values({
-    businessName: "Yessie's Bodywork | Performance & Recovery",
+  const [settingsRow] = await db.select().from(businessSettings).limit(1);
+  if (!settingsRow) {
+    // ─── Business Settings ────────────────────────────────────────────────────
+    await db.insert(businessSettings).values({
+      businessName: "Yessie's Bodywork | Performance & Recovery",
     ownerName: "Yessenia Rosales",
     phone: null,
     email: null,
@@ -72,6 +73,148 @@ export async function seedDatabase() {
     cancellationPolicy: "Our cancellation policy requires at least 24 hours' notice. Cancellations made less than 24 hours before the scheduled appointment will result in the forfeiture of the deposit. Thank you for your understanding.",
     bookingBufferMinutes: 15,
   });
+
+    console.log("[Bootstrap] Business settings created.");
+  }
+
+  const [templateRow] = await db.select().from(intakeFormTemplates).limit(1);
+  if (!templateRow) {
+  // ─── Intake Form Templates ────────────────────────────────────────────────
+  await db.insert(intakeFormTemplates).values([
+    {
+      name: "Medical History & Health Intake",
+      description: "Help us understand your health background so we can provide safe, effective treatment.",
+      category: "medical",
+      sortOrder: 1,
+      fields: [
+        { id: "m1", type: "heading" as const, label: "General Health", required: false },
+        { id: "m2", type: "text" as const, label: "Date of birth", required: true, placeholder: "MM/DD/YYYY" },
+        { id: "m3", type: "select" as const, label: "Are you currently pregnant?", required: true, options: ["No", "Yes — 1st trimester", "Yes — 2nd trimester", "Yes — 3rd trimester", "N/A"] },
+        { id: "m4", type: "textarea" as const, label: "Do you have any current medical conditions? (diabetes, high blood pressure, heart conditions, etc.)", required: true, placeholder: "List any conditions, or write 'None'" },
+        { id: "m5", type: "textarea" as const, label: "Are you currently taking any medications?", required: true, placeholder: "List medications, or write 'None'" },
+        { id: "m6", type: "textarea" as const, label: "Do you have any allergies? (oils, lotions, latex, etc.)", required: true, placeholder: "List allergies, or write 'None'" },
+        { id: "m7", type: "heading" as const, label: "Pain & Injuries", required: false },
+        { id: "m8", type: "textarea" as const, label: "Do you have any current injuries or areas of pain?", required: false, placeholder: "Describe location and severity" },
+        { id: "m9", type: "checkbox" as const, label: "I have had surgery in the last 12 months", required: false },
+        { id: "m10", type: "textarea" as const, label: "If yes, please describe:", required: false, placeholder: "Type of surgery and date" },
+        { id: "m11", type: "textarea" as const, label: "Is there anything else we should know about your health?", required: false, placeholder: "Any additional information" },
+      ],
+    },
+    {
+      name: "Liability Waiver & Consent",
+      description: "Please read carefully and sign to acknowledge your understanding.",
+      category: "waiver",
+      sortOrder: 2,
+      fields: [
+        { id: "w1", type: "paragraph" as const, label: "I understand that massage therapy is provided for relaxation, stress reduction, and relief of muscular tension. I acknowledge that massage therapy is not a substitute for medical examination, diagnosis, or treatment.", required: false },
+        { id: "w2", type: "paragraph" as const, label: "I have disclosed all known medical conditions and medications. I understand that it is my responsibility to inform my therapist of any changes to my health status. I understand that there may be additional risks depending on my specific health conditions.", required: false },
+        { id: "w3", type: "paragraph" as const, label: "I understand that I may experience some soreness after treatment, which is a normal response. I agree to communicate any discomfort during the session so adjustments can be made immediately.", required: false },
+        { id: "w4", type: "paragraph" as const, label: "I understand that a 24-hour cancellation notice is required, and late cancellations may be subject to a 50% service fee.", required: false },
+        { id: "w5", type: "checkbox" as const, label: "I have read, understand, and agree to the above terms and conditions.", required: true },
+        { id: "w6", type: "checkbox" as const, label: "I consent to receive massage therapy treatment.", required: true },
+        { id: "w7", type: "signature" as const, label: "Signature", required: true },
+        { id: "w8", type: "date" as const, label: "Date", required: true },
+      ],
+    },
+    {
+      name: "Pressure & Preference Questionnaire",
+      description: "Help us tailor your massage experience to your preferences.",
+      category: "preferences",
+      sortOrder: 3,
+      fields: [
+        { id: "p1", type: "select" as const, label: "Preferred pressure level", required: true, options: ["Light — gentle, relaxing", "Medium — firm but comfortable", "Deep — strong, therapeutic", "Varies — depends on the area"] },
+        { id: "p2", type: "select" as const, label: "Room temperature preference", required: false, options: ["Warm", "Cool", "No preference"] },
+        { id: "p3", type: "select" as const, label: "Music preference", required: false, options: ["Soft ambient", "Nature sounds", "Silence", "No preference"] },
+        { id: "p4", type: "textarea" as const, label: "Areas you'd like us to focus on", required: false, placeholder: "e.g., Neck, shoulders, lower back, feet..." },
+        { id: "p5", type: "textarea" as const, label: "Areas you'd like us to avoid", required: false, placeholder: "e.g., Face, stomach, feet..." },
+        { id: "p6", type: "select" as const, label: "Are you comfortable with aromatherapy oils?", required: true, options: ["Yes — I enjoy scented oils", "Unscented only please", "Ask me each visit"] },
+        { id: "p7", type: "textarea" as const, label: "Anything else we should know about your preferences?", required: false, placeholder: "Any other preferences or requests" },
+      ],
+    },
+    {
+      name: "Emergency Contact Information",
+      description: "In case of an emergency during your visit.",
+      category: "emergency",
+      sortOrder: 4,
+      fields: [
+        { id: "e1", type: "text" as const, label: "Emergency contact name", required: true, placeholder: "Full name" },
+        { id: "e2", type: "text" as const, label: "Relationship", required: true, placeholder: "e.g., Spouse, Parent, Friend" },
+        { id: "e3", type: "text" as const, label: "Phone number", required: true, placeholder: "(555) 123-4567" },
+        { id: "e4", type: "text" as const, label: "Secondary contact (optional)", required: false, placeholder: "Full name" },
+        { id: "e5", type: "text" as const, label: "Secondary phone (optional)", required: false, placeholder: "(555) 123-4567" },
+      ],
+    },
+  ]);
+
+    console.log("[Bootstrap] Intake templates created.");
+  }
+
+  const [packageRow] = await db.select().from(packages).limit(1);
+  if (!packageRow) {
+  // ─── Packages (multi-session blocks, from the design brief) ───────────────
+  await db.insert(packages).values([
+    {
+      name: "Shoulder Rehab — 6 Sessions", category: "Rehab Protocol",
+      tagline: "For cranky rotator cuffs, bench-press shoulders, and overhead athletes.",
+      priceCents: 62000, sessionsTotal: 6, savingsCents: 7000, sortOrder: 1,
+      bullets: ["6 × 60-min deep tissue, shoulder-focused protocol", "Cupping or scraping included where it helps", "Mobility homework after every session"],
+    },
+    {
+      name: "Knee Rehabilitation — 6 Sessions", category: "Rehab Protocol",
+      tagline: "Post-training knee pain support, once you're cleared to train.",
+      priceCents: 58500, sessionsTotal: 6, savingsCents: 6500, sortOrder: 2,
+      bullets: ["4 × deep tissue 60 + 2 × assisted stretching 60", "Quad, calf and hip chain focus", "Progress check-ins at sessions 3 and 6"],
+    },
+    {
+      name: "Fight Camp Recovery — 8 Sessions", category: "Performance Block",
+      tagline: "Eight weeks of structured recovery for a full camp.",
+      priceCents: 99900, sessionsTotal: 8, savingsCents: 14100, sortOrder: 3,
+      bullets: ["4 × sports massage 90 + 4 × assisted stretching 60", "Scheduled around your camp — weigh-in week included", "Neck, shoulders and hips kept loose as volume climbs"],
+    },
+    {
+      name: "The Tune-Up — 4 Sessions", category: "Flexible",
+      tagline: "No protocol — just regular maintenance on your terms.",
+      priceCents: 42000, sessionsTotal: 4, savingsCents: 4000, sortOrder: 4,
+      bullets: ["4 × any 60-minute service", "Mix deep tissue and stretching freely", "Perfect between training blocks"],
+    },
+  ]);
+
+    console.log("[Bootstrap] Packages created.");
+  }
+
+  const [productRow] = await db.select().from(products).limit(1);
+  if (!productRow) {
+    // ─── Shop products (from the design brief) ────────────────────────────
+    await db.insert(products).values([
+      { name: "Hemp Muscle Balm", category: "Topicals", badge: "Studio favorite", priceCents: 3800, sortOrder: 1, description: "The same hemp-infused balm used in sessions — warming relief for overworked muscle." },
+      { name: "Hemp Body Butter", category: "Topicals", priceCents: 2800, sortOrder: 2, description: "Rich hemp oil and butter blend for daily recovery and skin repair." },
+      { name: "Magnesium Recovery Scrub", category: "Topicals", priceCents: 3200, sortOrder: 3, description: "Exfoliates and replenishes magnesium to ease deep muscle fatigue." },
+      { name: "Cupping Set — 4 Cups", category: "Tools", badge: "Used in sessions", priceCents: 4500, sortOrder: 4, description: "Four silicone cups for at-home decompression between sessions." },
+      { name: "Gua Sha Scraping Tool", category: "Tools", priceCents: 3500, sortOrder: 5, description: "Stainless scraping tool to release fascia and flush tension." },
+      { name: "The Recovery Kit", category: "Bundles", badge: "Save $16", priceCents: 8900, sortOrder: 6, description: "Balm, scrub, and gua sha — the full between-session kit." },
+    ]);
+    console.log("[Bootstrap] Shop products created.");
+  }
+}
+
+export async function seedDatabase() {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Seed] DB unavailable");
+    return;
+  }
+
+  // Real business data first (settings, forms, products, packages)
+  await seedBusinessEssentials();
+
+  // Check if demo data is already seeded
+  const existing = await db.select().from(clients).limit(1);
+  if (existing.length > 0) {
+    console.log("[Seed] Already seeded, skipping.");
+    return;
+  }
+
+  console.log("[Seed] Seeding database...");
 
   // ─── Clients ──────────────────────────────────────────────────────────────
   const now = new Date();
@@ -436,73 +579,6 @@ export async function seedDatabase() {
       body: "New booking: Priya Patel — Prenatal Massage. Auto-confirmed.",
       status: "sent",
       sentAt: d(0, 8),
-    },
-  ]);
-
-  // ─── Intake Form Templates ────────────────────────────────────────────────
-  await db.insert(intakeFormTemplates).values([
-    {
-      name: "Medical History & Health Intake",
-      description: "Help us understand your health background so we can provide safe, effective treatment.",
-      category: "medical",
-      sortOrder: 1,
-      fields: [
-        { id: "m1", type: "heading" as const, label: "General Health", required: false },
-        { id: "m2", type: "text" as const, label: "Date of birth", required: true, placeholder: "MM/DD/YYYY" },
-        { id: "m3", type: "select" as const, label: "Are you currently pregnant?", required: true, options: ["No", "Yes — 1st trimester", "Yes — 2nd trimester", "Yes — 3rd trimester", "N/A"] },
-        { id: "m4", type: "textarea" as const, label: "Do you have any current medical conditions? (diabetes, high blood pressure, heart conditions, etc.)", required: true, placeholder: "List any conditions, or write 'None'" },
-        { id: "m5", type: "textarea" as const, label: "Are you currently taking any medications?", required: true, placeholder: "List medications, or write 'None'" },
-        { id: "m6", type: "textarea" as const, label: "Do you have any allergies? (oils, lotions, latex, etc.)", required: true, placeholder: "List allergies, or write 'None'" },
-        { id: "m7", type: "heading" as const, label: "Pain & Injuries", required: false },
-        { id: "m8", type: "textarea" as const, label: "Do you have any current injuries or areas of pain?", required: false, placeholder: "Describe location and severity" },
-        { id: "m9", type: "checkbox" as const, label: "I have had surgery in the last 12 months", required: false },
-        { id: "m10", type: "textarea" as const, label: "If yes, please describe:", required: false, placeholder: "Type of surgery and date" },
-        { id: "m11", type: "textarea" as const, label: "Is there anything else we should know about your health?", required: false, placeholder: "Any additional information" },
-      ],
-    },
-    {
-      name: "Liability Waiver & Consent",
-      description: "Please read carefully and sign to acknowledge your understanding.",
-      category: "waiver",
-      sortOrder: 2,
-      fields: [
-        { id: "w1", type: "paragraph" as const, label: "I understand that massage therapy is provided for relaxation, stress reduction, and relief of muscular tension. I acknowledge that massage therapy is not a substitute for medical examination, diagnosis, or treatment.", required: false },
-        { id: "w2", type: "paragraph" as const, label: "I have disclosed all known medical conditions and medications. I understand that it is my responsibility to inform my therapist of any changes to my health status. I understand that there may be additional risks depending on my specific health conditions.", required: false },
-        { id: "w3", type: "paragraph" as const, label: "I understand that I may experience some soreness after treatment, which is a normal response. I agree to communicate any discomfort during the session so adjustments can be made immediately.", required: false },
-        { id: "w4", type: "paragraph" as const, label: "I understand that a 24-hour cancellation notice is required, and late cancellations may be subject to a 50% service fee.", required: false },
-        { id: "w5", type: "checkbox" as const, label: "I have read, understand, and agree to the above terms and conditions.", required: true },
-        { id: "w6", type: "checkbox" as const, label: "I consent to receive massage therapy treatment.", required: true },
-        { id: "w7", type: "signature" as const, label: "Signature", required: true },
-        { id: "w8", type: "date" as const, label: "Date", required: true },
-      ],
-    },
-    {
-      name: "Pressure & Preference Questionnaire",
-      description: "Help us tailor your massage experience to your preferences.",
-      category: "preferences",
-      sortOrder: 3,
-      fields: [
-        { id: "p1", type: "select" as const, label: "Preferred pressure level", required: true, options: ["Light — gentle, relaxing", "Medium — firm but comfortable", "Deep — strong, therapeutic", "Varies — depends on the area"] },
-        { id: "p2", type: "select" as const, label: "Room temperature preference", required: false, options: ["Warm", "Cool", "No preference"] },
-        { id: "p3", type: "select" as const, label: "Music preference", required: false, options: ["Soft ambient", "Nature sounds", "Silence", "No preference"] },
-        { id: "p4", type: "textarea" as const, label: "Areas you'd like us to focus on", required: false, placeholder: "e.g., Neck, shoulders, lower back, feet..." },
-        { id: "p5", type: "textarea" as const, label: "Areas you'd like us to avoid", required: false, placeholder: "e.g., Face, stomach, feet..." },
-        { id: "p6", type: "select" as const, label: "Are you comfortable with aromatherapy oils?", required: true, options: ["Yes — I enjoy scented oils", "Unscented only please", "Ask me each visit"] },
-        { id: "p7", type: "textarea" as const, label: "Anything else we should know about your preferences?", required: false, placeholder: "Any other preferences or requests" },
-      ],
-    },
-    {
-      name: "Emergency Contact Information",
-      description: "In case of an emergency during your visit.",
-      category: "emergency",
-      sortOrder: 4,
-      fields: [
-        { id: "e1", type: "text" as const, label: "Emergency contact name", required: true, placeholder: "Full name" },
-        { id: "e2", type: "text" as const, label: "Relationship", required: true, placeholder: "e.g., Spouse, Parent, Friend" },
-        { id: "e3", type: "text" as const, label: "Phone number", required: true, placeholder: "(555) 123-4567" },
-        { id: "e4", type: "text" as const, label: "Secondary contact (optional)", required: false, placeholder: "Full name" },
-        { id: "e5", type: "text" as const, label: "Secondary phone (optional)", required: false, placeholder: "(555) 123-4567" },
-      ],
     },
   ]);
 

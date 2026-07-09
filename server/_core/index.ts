@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { Sentry, sentryEnabled } from "./instrument";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -7,7 +8,13 @@ import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { registerWebhooks, sendPendingReminders } from "../webhooks";
+import {
+  registerWebhooks,
+  sendPendingReminders,
+  reconcileCalendar,
+  maybeSendDailyDigest,
+  sendRebookReminders,
+} from "../webhooks";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -28,12 +35,41 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
   throw new Error(`No available port found starting from ${startPort}`);
 }
 
+/**
+ * Dead-man's-switch ping. After every reminder pass we ping HEARTBEAT_URL (a
+ * healthchecks.io / Better Stack heartbeat). If the scheduler silently dies, the
+ * pings stop and the external monitor alerts within its grace window. On a caught
+ * failure we ping the "/fail" sub-path (healthchecks.io convention) for a faster
+ * alert; harmless on providers that don't support it.
+ */
+async function pingHeartbeat(status: "success" | "fail"): Promise<void> {
+  const base = process.env.HEARTBEAT_URL;
+  if (!base) return;
+  const target = status === "fail" ? `${base.replace(/\/$/, "")}/fail` : base;
+  try {
+    await fetch(target, { method: "POST" });
+  } catch (err) {
+    console.warn("[Heartbeat] ping failed:", err);
+  }
+}
+
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  // Stripe webhook needs the raw body for signature verification — mount raw
+  // for that path before the JSON parser consumes the stream.
+  app.use("/api/webhooks/stripe", express.raw({ type: "application/json" }));
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Health check (used by Railway's healthcheckPath + uptime monitors)
+  app.get("/api/health", (_req, res) => {
+    res.json({ status: "ok", time: new Date().toISOString() });
+  });
+  // Forced-error route to verify Sentry is wired (Phase 0 acceptance).
+  app.get("/api/debug/sentry", () => {
+    throw new Error("Sentry test error (intentional)");
+  });
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
   // Gmail OAuth + Twilio/Gmail webhooks
@@ -59,6 +95,11 @@ async function startServer() {
     serveStatic(app);
   }
 
+  // Sentry error handler — must be registered after all routes, before listen.
+  if (sentryEnabled) {
+    Sentry.setupExpressErrorHandler(app);
+  }
+
   const preferredPort = parseInt(process.env.PORT || "3000");
   const port = await findAvailablePort(preferredPort);
 
@@ -68,9 +109,30 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
-    // Run reminder check immediately, then every hour
-    sendPendingReminders().catch(console.error);
-    setInterval(() => sendPendingReminders().catch(console.error), 60 * 60 * 1000);
+    // First-boot bootstrap: on an empty database, create Yessenia's real
+    // business data (settings, intake forms, products, packages) so a fresh
+    // deploy is bookable out of the box. No-ops when data already exists.
+    import("../seed")
+      .then((m) => m.seedBusinessEssentials())
+      .catch((err) => console.error("[Bootstrap] failed:", err));
+    // Hourly scheduled jobs: reminders (quiet-hours aware), DB↔calendar
+    // reconciliation, and the once-a-day 8am digest. Each pass ends with a
+    // heartbeat ping so a silently-dead scheduler is detected within the hour.
+    const runScheduledJobs = async () => {
+      try {
+        await sendPendingReminders();
+        await reconcileCalendar();
+        await maybeSendDailyDigest();
+        await sendRebookReminders();
+        await pingHeartbeat("success");
+      } catch (err) {
+        console.error(err);
+        if (sentryEnabled) Sentry.captureException(err);
+        await pingHeartbeat("fail");
+      }
+    };
+    void runScheduledJobs();
+    setInterval(() => void runScheduledJobs(), 60 * 60 * 1000);
   });
 }
 

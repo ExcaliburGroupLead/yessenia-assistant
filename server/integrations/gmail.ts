@@ -12,6 +12,7 @@
  */
 
 import { google } from "googleapis";
+import { formatCentralDate, formatCentralDateLong, formatCentralTime } from "../_core/time";
 // OAuth2Client type is inferred from googleapis
 
 // ─── OAuth2 client factory ────────────────────────────────────────────────────
@@ -350,23 +351,14 @@ export function buildConfirmationEmail(
   durationMinutes: number,
   price: number | null,
   businessName: string,
-  businessPhone: string | null
+  businessPhone: string | null,
+  cancellationPolicy?: string
 ): { subject: string; body: string; htmlBody: string } {
-  const dateStr = startTime.toLocaleDateString("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  const timeStr = startTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const policy = cancellationPolicy?.trim() || "24-hour cancellation notice required.";
+  const dateStr = formatCentralDateLong(startTime);
+  const timeStr = formatCentralTime(startTime);
   const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
-  const endTimeStr = endTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const endTimeStr = formatCentralTime(endTime);
 
   const subject = `Appointment Confirmed — ${serviceType} on ${dateStr}`;
 
@@ -380,7 +372,7 @@ export function buildConfirmationEmail(
     `  Time: ${timeStr} – ${endTimeStr} (${durationMinutes} min)`,
     price != null ? `  Price: $${price.toFixed(2)}` : "",
     "",
-    "Please note our 24-hour cancellation policy. If you need to reschedule or cancel, " +
+    `Cancellation policy: ${policy} To reschedule or cancel, ` +
       `reply to this email or ${businessPhone ? `call/text us at ${businessPhone}` : "contact us"}.`,
     "",
     `We look forward to seeing you!`,
@@ -405,7 +397,7 @@ export function buildConfirmationEmail(
         ${price != null ? `<tr style="background:#f3ede6"><td style="padding: 10px 16px; font-weight: bold;">Price</td><td style="padding: 10px 16px;">$${price.toFixed(2)}</td></tr>` : ""}
       </table>
       <p style="font-size: 0.9em; color: #7a6a5a;">
-        Please note our <strong>24-hour cancellation policy</strong>. To reschedule or cancel, 
+        <strong>Cancellation policy:</strong> ${policy} To reschedule or cancel,
         reply to this email${businessPhone ? ` or contact us at ${businessPhone}` : ""}.
       </p>
       <p>We look forward to seeing you!</p>
@@ -422,17 +414,12 @@ export function buildReminderEmail(
   startTime: Date,
   durationMinutes: number,
   businessName: string,
-  businessPhone: string | null
+  businessPhone: string | null,
+  cancellationPolicy?: string
 ): { subject: string; body: string; htmlBody: string } {
-  const dateStr = startTime.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
-  const timeStr = startTime.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const policy = cancellationPolicy?.trim() || "24-hour cancellation notice required.";
+  const dateStr = formatCentralDate(startTime);
+  const timeStr = formatCentralTime(startTime);
 
   const subject = `Reminder: Your ${serviceType} appointment is tomorrow`;
 
@@ -441,7 +428,7 @@ export function buildReminderEmail(
     "",
     `This is a friendly reminder that your ${serviceType} appointment is tomorrow, ${dateStr} at ${timeStr} (${durationMinutes} min).`,
     "",
-    "If you need to cancel, please let us know as soon as possible (24-hour notice required).",
+    `If you need to cancel, please let us know as soon as possible. ${policy}`,
     "",
     `See you tomorrow!`,
     "",
@@ -460,8 +447,8 @@ export function buildReminderEmail(
         <strong>tomorrow, ${dateStr} at ${timeStr}</strong> (${durationMinutes} min).
       </p>
       <p style="font-size: 0.9em; color: #7a6a5a;">
-        If you need to cancel, please let us know as soon as possible (24-hour notice required)
-        ${businessPhone ? ` — call/text ${businessPhone}` : ""}.
+        If you need to cancel, please let us know as soon as possible. ${policy}
+        ${businessPhone ? ` Call/text ${businessPhone}.` : ""}
       </p>
       <p>See you tomorrow!</p>
       <p style="color: #5c4a3a; font-style: italic;">Warm regards,<br/><strong>${businessName}</strong></p>

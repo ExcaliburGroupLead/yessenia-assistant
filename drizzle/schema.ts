@@ -1,6 +1,7 @@
 import {
   boolean,
   float,
+  index,
   int,
   json,
   mysqlEnum,
@@ -18,10 +19,15 @@ export const users = mysqlTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  // Link to the CRM client record this login belongs to (matched by verified
+  // email at sign-in). Null for admins and for users who have never booked.
+  clientId: int("clientId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
-});
+}, (t) => ({
+  clientIdx: index("idx_users_client").on(t.clientId),
+}));
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
@@ -37,11 +43,38 @@ export const clients = mysqlTable("clients", {
   // Flags
   noShowCount: int("noShowCount").default(0).notNull(),
   rescheduleCount: int("rescheduleCount").default(0).notNull(),
+  // Cancellation policy tracking (client-initiated). "late" = inside the
+  // penalty window (deposit retained). Extreme repeat behavior auto-flags.
+  cancellationCount: int("cancellationCount").default(0).notNull(),
+  lateCancellationCount: int("lateCancellationCount").default(0).notNull(),
   isFlagged: boolean("isFlagged").default(false).notNull(),
   flagReason: text("flagReason"),
+  // When true, the agent never auto-replies to this client — always hand_off.
+  humanOnly: boolean("humanOnly").default(false).notNull(),
+  // SMS consent (compliance). Captured affirmatively at booking; opt-out is set
+  // on STOP. Sends are suppressed app-side when opted out (or status=blocked).
+  smsConsent: boolean("smsConsent").default(false).notNull(),
+  smsConsentAt: timestamp("smsConsentAt"),
+  smsOptOutAt: timestamp("smsOptOutAt"),
+  /** Last win-back nudge, so a lapsed client is never nagged repeatedly. */
+  lastRebookReminderAt: timestamp("lastRebookReminderAt"),
+  // Card on file — Stripe-tokenized ONLY. We never store card numbers/CVC
+  // (that would put us in PCI SAQ-D scope); these ids are useless outside
+  // our own Stripe account. brand/last4 are for display.
+  stripeCustomerId: varchar("stripeCustomerId", { length: 256 }),
+  stripePaymentMethodId: varchar("stripePaymentMethodId", { length: 256 }),
+  cardBrand: varchar("cardBrand", { length: 32 }),
+  cardLast4: varchar("cardLast4", { length: 8 }),
+  cardSavedAt: timestamp("cardSavedAt"),
   // Memory / context
   preferences: text("preferences"),
   summary: text("summary"),
+  // Structured clinical fields — deliberately separate from summary/messages so
+  // the 90-day conversation purge/summarizer can NEVER be the only place
+  // clinical information lives. Exempt from any retention job.
+  contraindications: text("contraindications"),
+  injuries: text("injuries"),
+  healthNotes: text("healthNotes"),
   // Rolling last-10 messages stored as JSON array of strings
   lastMessages: json("lastMessages").$type<string[]>().default([]),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -89,7 +122,10 @@ export const messages = mysqlTable("messages", {
   sentAt: timestamp("sentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+}, (t) => ({
+  clientIdx: index("idx_messages_client").on(t.clientId),
+  createdIdx: index("idx_messages_created").on(t.createdAt),
+}));
 
 export type Message = typeof messages.$inferSelect;
 export type InsertMessage = typeof messages.$inferInsert;
@@ -108,9 +144,20 @@ export const appointments = mysqlTable("appointments", {
   notes: text("notes"),
   reminderSentAt: timestamp("reminderSentAt"),
   confirmationSentAt: timestamp("confirmationSentAt"),
+  // Stripe deposit (behind STRIPE_SECRET_KEY flag)
+  depositAmountCents: int("depositAmountCents"),
+  depositStatus: mysqlEnum("depositStatus", ["none", "pending", "paid", "refunded", "failed"]).default("none").notNull(),
+  stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 256 }),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 256 }),
+  /** Set when this session draws down a purchased package. */
+  clientPackageId: int("clientPackageId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+}, (t) => ({
+  clientIdx: index("idx_appointments_client").on(t.clientId),
+  startIdx: index("idx_appointments_start").on(t.startTime),
+  checkoutIdx: index("idx_appointments_checkout").on(t.stripeCheckoutSessionId),
+}));
 
 export type Appointment = typeof appointments.$inferSelect;
 export type InsertAppointment = typeof appointments.$inferInsert;
@@ -125,6 +172,11 @@ export const businessSettings = mysqlTable("business_settings", {
   // AI thresholds
   autoReplyThreshold: float("autoReplyThreshold").default(0.85).notNull(),
   handOffThreshold: float("handOffThreshold").default(0.65).notNull(),
+  // Global agent posture (kill switch). Launch posture starts at handoff_all:
+  //   auto        — agent may auto-reply when confident
+  //   handoff_all — agent drafts, but every reply is held for Yessenia
+  //   paused      — agent does not run; inbound is logged + handed off
+  agentMode: mysqlEnum("agentMode", ["auto", "handoff_all", "paused"]).default("handoff_all").notNull(),
   // Business hours JSON: { monday: { open: "09:00", close: "18:00", enabled: true }, ... }
   businessHours: json("businessHours").$type<Record<string, { open: string; close: string; enabled: boolean }>>(),
   // Services JSON: [{ name, durationMinutes, price, description }]
@@ -132,6 +184,14 @@ export const businessSettings = mysqlTable("business_settings", {
   // Cancellation policy
   cancellationPolicy: text("cancellationPolicy").default("24-hour cancellation notice required."),
   bookingBufferMinutes: int("bookingBufferMinutes").default(15).notNull(),
+  // Booking requirements: gates on the way to a CONFIRMED appointment.
+  // requireDeposit only applies while Stripe is configured.
+  requireDeposit: boolean("requireDeposit").default(true).notNull(),
+  requireIntakeSigned: boolean("requireIntakeSigned").default(true).notNull(),
+  // Win-back nudges to lapsed clients. Default OFF: this is closer to
+  // marketing than transactional, so Yessenia must opt in deliberately.
+  rebookRemindersEnabled: boolean("rebookRemindersEnabled").default(false).notNull(),
+  rebookAfterDays: int("rebookAfterDays").default(45).notNull(),
   // Google Calendar
   googleCalendarId: varchar("googleCalendarId", { length: 256 }),
   googleRefreshToken: text("googleRefreshToken"),
@@ -155,11 +215,49 @@ export const notificationLog = mysqlTable("notification_log", {
   channel: mysqlEnum("channel", ["sms", "email", "push"]).default("push").notNull(),
   body: text("body").notNull(),
   status: mysqlEnum("status", ["pending", "sent", "failed"]).default("pending").notNull(),
+  // Provider message id (e.g. Twilio SID) + latest provider delivery status,
+  // updated from the Twilio status-callback webhook.
+  twilioSid: varchar("twilioSid", { length: 64 }),
+  deliveryStatus: varchar("deliveryStatus", { length: 32 }),
   sentAt: timestamp("sentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, (t) => ({
+  twilioSidIdx: index("idx_notiflog_twilio_sid").on(t.twilioSid),
+}));
 
 export type NotificationLog = typeof notificationLog.$inferSelect;
+
+// ─── Audit Log (every agent decision) ────────────────────────────────────────
+export const auditLog = mysqlTable("audit_log", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId"),
+  messageId: int("messageId"),
+  channel: mysqlEnum("channel", ["sms", "email"]),
+  /** Effective agent mode at decision time (auto | handoff_all | paused). */
+  agentMode: varchar("agentMode", { length: 16 }),
+  /** The untrusted client input the decision was based on. */
+  input: text("input"),
+  intent: varchar("intent", { length: 32 }),
+  confidence: float("confidence"),
+  /** What the model proposed, before policy was applied. */
+  modelAction: mysqlEnum("modelAction", ["auto", "hand_off"]),
+  /** What actually happened after policy (mode, flags, threshold). */
+  chosenAction: mysqlEnum("chosenAction", ["auto", "hand_off"]),
+  /** The reply actually sent to the client (auto only). */
+  output: text("output"),
+  draftToYessenia: text("draftToYessenia"),
+  reasoning: text("reasoning"),
+  /** Provider message ids (e.g. Twilio SIDs) produced by this decision. */
+  outboundSids: json("outboundSids").$type<string[]>(),
+  /** Full raw agent output for forensic review. */
+  rawResponse: json("rawResponse"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  clientIdx: index("idx_audit_client").on(t.clientId),
+  createdIdx: index("idx_audit_created").on(t.createdAt),
+}));
+
+export type AuditLog = typeof auditLog.$inferSelect;
 
 // ─── Intake Form Templates ───────────────────────────────────────────────────
 export const intakeFormTemplates = mysqlTable("intake_form_templates", {
@@ -302,6 +400,127 @@ export const invoices = mysqlTable("invoices", {
 });
 
 export type Invoice = typeof invoices.$inferSelect;
+
+// ─── Waitlist (auto-fill last-minute cancellations) ──────────────────────────
+export const waitlistEntries = mysqlTable("waitlist_entries", {
+  id: int("id").autoincrement().primaryKey(),
+  /** Linked CRM client (find-or-created on join, like booking). */
+  clientId: int("clientId"),
+  // Contact snapshot at join time.
+  name: varchar("name", { length: 255 }).notNull(),
+  phone: varchar("phone", { length: 32 }),
+  email: varchar("email", { length: 320 }),
+  // What they want to book.
+  serviceName: varchar("serviceName", { length: 128 }).notNull(),
+  durationMinutes: int("durationMinutes").notNull(),
+  price: float("price"),
+  /** Preferred Central calendar date (YYYY-MM-DD). Null = any date. */
+  preferredDate: varchar("preferredDate", { length: 10 }),
+  notes: text("notes"),
+  status: mysqlEnum("status", ["waiting", "notified", "booked", "cancelled", "expired"])
+    .default("waiting")
+    .notNull(),
+  notifiedAt: timestamp("notifiedAt"),
+  bookedAppointmentId: int("bookedAppointmentId"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  statusDateIdx: index("idx_waitlist_status_date").on(t.status, t.preferredDate),
+  clientIdx: index("idx_waitlist_client").on(t.clientId),
+}));
+
+export type WaitlistEntry = typeof waitlistEntries.$inferSelect;
+
+// ─── Products (shop / merch) ─────────────────────────────────────────────────
+export const products = mysqlTable("products", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  /** Price in cents (money is always integer cents, like appointment deposits). */
+  priceCents: int("priceCents").notNull(),
+  imageUrl: text("imageUrl"),
+  /** Optional shelf grouping shown as filter pills on /shop (e.g. "Topicals"). */
+  category: varchar("category", { length: 64 }),
+  /** Optional card badge (e.g. "Studio favorite", "Save $16"). */
+  badge: varchar("badge", { length: 64 }),
+  isActive: boolean("isActive").default(true).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Product = typeof products.$inferSelect;
+
+// ─── Packages (multi-session blocks, per the design brief) ───────────────────
+export const packages = mysqlTable("packages", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  /** Shelf label shown as the card eyebrow, e.g. "Rehab Protocol". */
+  category: varchar("category", { length: 64 }),
+  tagline: text("tagline"),
+  priceCents: int("priceCents").notNull(),
+  sessionsTotal: int("sessionsTotal").notNull(),
+  /** vs. paying per session — shown as the "SAVE $70" pill. */
+  savingsCents: int("savingsCents").default(0).notNull(),
+  bullets: json("bullets").$type<string[]>(),
+  kind: mysqlEnum("kind", ["package", "membership"]).default("package").notNull(),
+  expiresMonths: int("expiresMonths").default(6).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Package = typeof packages.$inferSelect;
+
+/** A package a client owns; sessions draw down as they book. */
+export const clientPackages = mysqlTable("client_packages", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId").notNull(),
+  packageId: int("packageId").notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  sessionsTotal: int("sessionsTotal").notNull(),
+  sessionsUsed: int("sessionsUsed").default(0).notNull(),
+  amountCents: int("amountCents").notNull(),
+  status: mysqlEnum("status", ["active", "completed", "expired", "cancelled"]).default("active").notNull(),
+  purchasedAt: timestamp("purchasedAt").defaultNow().notNull(),
+  expiresAt: timestamp("expiresAt"),
+  stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 256 }),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 256 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  clientIdx: index("idx_client_packages_client").on(t.clientId),
+  checkoutIdx: index("idx_client_packages_checkout").on(t.stripeCheckoutSessionId),
+}));
+
+export type ClientPackage = typeof clientPackages.$inferSelect;
+
+// ─── Orders (shop purchases, recorded from the Stripe webhook) ───────────────
+export const orders = mysqlTable("orders", {
+  id: int("id").autoincrement().primaryKey(),
+  productId: int("productId").notNull(),
+  /** Linked CRM client when the buyer's email matches one (cross-sell data). */
+  clientId: int("clientId"),
+  quantity: int("quantity").default(1).notNull(),
+  /** Total actually charged, from Stripe's amount_total. */
+  amountCents: int("amountCents").notNull(),
+  customerEmail: varchar("customerEmail", { length: 320 }),
+  customerName: varchar("customerName", { length: 255 }),
+  /** Shipping address as collected by Stripe Checkout. */
+  shippingAddress: json("shippingAddress"),
+  status: mysqlEnum("status", ["paid", "fulfilled", "refunded", "cancelled"]).default("paid").notNull(),
+  stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 256 }),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 256 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  checkoutIdx: index("idx_orders_checkout").on(t.stripeCheckoutSessionId),
+  clientIdx: index("idx_orders_client").on(t.clientId),
+  createdIdx: index("idx_orders_created").on(t.createdAt),
+}));
+
+export type Order = typeof orders.$inferSelect;
 
 // ─── Marketing Campaigns ─────────────────────────────────────────────────────
 export const campaigns = mysqlTable("campaigns", {

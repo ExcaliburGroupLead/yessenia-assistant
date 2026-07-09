@@ -5,6 +5,9 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Inbox from "./pages/Inbox";
+import Overview from "./pages/Overview";
+import Insights from "./pages/Insights";
+import Forms from "./pages/Forms";
 import Conversation from "./pages/Conversation";
 import Clients from "./pages/Clients";
 import ClientDetail from "./pages/ClientDetail";
@@ -13,7 +16,13 @@ import Analytics from "./pages/Analytics";
 import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
 import Login from "./pages/Login";
+import Account from "./pages/Account";
+import Shop from "./pages/Shop";
+import ShopAdmin from "./pages/ShopAdmin";
+import WaitlistAdmin from "./pages/WaitlistAdmin";
 import BookingPage from "./pages/BookingPage";
+import Packages from "./pages/Packages";
+import MeetYessie from "./pages/MeetYessie";
 import IntakePage from "./pages/IntakePage";
 import ReviewPage from "./pages/ReviewPage";
 import Reviews from "./pages/Reviews";
@@ -29,19 +38,30 @@ function Router() {
       <Route path="/" component={LandingPage} />
       <Route path="/login" component={Login} />
       <Route path="/book" component={BookingPage} />
+      <Route path="/shop" component={Shop} />
+      <Route path="/packages" component={Packages} />
+      <Route path="/meet" component={MeetYessie} />
       <Route path="/intake/:token" component={IntakePage} />
       <Route path="/review/:token" component={ReviewPage} />
 
+      {/* Customer routes — any signed-in user */}
+      <Route path="/account" component={Account} />
+
       {/* Dashboard routes — auth handled inside DashboardLayout */}
+      <Route path="/overview" component={Overview} />
+      <Route path="/insights" component={Insights} />
+      <Route path="/forms" component={Forms} />
       <Route path="/inbox" component={Inbox} />
       <Route path="/inbox/:clientId" component={Conversation} />
       <Route path="/clients" component={Clients} />
       <Route path="/clients/:id" component={ClientDetail} />
       <Route path="/calendar" component={Calendar} />
+      <Route path="/waitlist" component={WaitlistAdmin} />
       <Route path="/reviews" component={Reviews} />
       <Route path="/referrals" component={Referrals} />
       <Route path="/expenses" component={Expenses} />
       <Route path="/invoices" component={Invoices} />
+      <Route path="/products" component={ShopAdmin} />
       <Route path="/marketing" component={Marketing} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/settings" component={Settings} />

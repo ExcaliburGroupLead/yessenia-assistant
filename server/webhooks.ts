@@ -15,6 +15,7 @@
  */
 
 import type { Express, Request, Response } from "express";
+import { randomUUID } from "crypto";
 import {
   parseInboundSms,
   sendSms,
@@ -22,6 +23,9 @@ import {
   isTwilioConfigured,
   buildConfirmationSms,
   buildReminderSms,
+  parseStatusCallback,
+  isFailedStatus,
+  getStatusCallbackUrl,
 } from "./integrations/twilio";
 import {
   decodeGmailPushNotification,
@@ -35,18 +39,29 @@ import {
 } from "./integrations/gmail";
 import {
   appendClientMessage,
+  canSendSmsTo,
+  createAuditLog,
   createMessage,
   createNotification,
+  createOrder,
+  findClientByEmailOrPhone,
+  getAppointmentById,
+  getAppointmentByCheckoutSession,
   getBusinessSettings,
   getClientById,
   getClientThread,
+  getOrderByCheckoutSession,
+  getProductById,
   listClients,
   updateClient,
   updateMessage,
+  updateNotificationByTwilioSid,
   upsertBusinessSettings,
   getDb,
 } from "./db";
-import { processMessage } from "./aiAgent";
+import { isResendConfigured, sendResendEmail } from "./integrations/resend";
+import { isQuietHours } from "./_core/time";
+import { processMessage, getEffectiveAgentMode, resolveAction, buildClientSummary } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
 import { clients } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
@@ -164,6 +179,46 @@ async function ingestAndProcess(opts: {
   // Mark as processing
   await updateMessage(savedMsg.id, { status: "processing" });
 
+  // Kill switch: when the agent is paused, do not run the LLM at all — log the
+  // inbound message and route it straight to Yessenia.
+  const agentMode = getEffectiveAgentMode(settings?.agentMode);
+  if (agentMode === "paused") {
+    await updateMessage(savedMsg.id, {
+      status: "pending_review",
+      action: "hand_off",
+      reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+    });
+    await notifyOwner({
+      title: `Agent paused — message from ${client.name}`,
+      content: `${client.name} sent: "${body.slice(0, 140)}"`,
+    });
+    await createNotification({
+      type: "hand_off_alert",
+      recipient: "yessenia",
+      clientId,
+      messageId: savedMsg.id,
+      channel: "push",
+      body: `Review needed (agent paused): ${client.name} — "${body.slice(0, 80)}"`,
+      status: "sent",
+      sentAt: new Date(),
+      appointmentId: null,
+    });
+    await createAuditLog({
+      clientId,
+      messageId: savedMsg.id,
+      channel,
+      agentMode,
+      input: body,
+      chosenAction: "hand_off",
+      reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+    });
+    await alertOwnerSms(
+      `Yessie AI (paused): ${client.name} texted "${body.slice(0, 100)}". Reply from your dashboard.`,
+      { clientId, messageId: savedMsg.id },
+    );
+    return;
+  }
+
   // Build conversation history
   const thread = await getClientThread(clientId);
 
@@ -193,7 +248,7 @@ async function ingestAndProcess(opts: {
     message: body,
     senderType: "client",
     lastMessages: Array.isArray(client.lastMessages) ? client.lastMessages as string[] : [],
-    clientSummary: client.summary ?? `Client: ${client.name}`,
+    clientSummary: buildClientSummary(client),
     systemInfo,
     clientFlags: {
       noShowCount: client.noShowCount,
@@ -204,9 +259,14 @@ async function ingestAndProcess(opts: {
   });
 
   const autoThreshold = settings?.autoReplyThreshold ?? 0.85;
-  const action = agentOutput.confidence >= autoThreshold && !client.isFlagged && agentOutput.action !== "hand_off"
-    ? "auto"
-    : "hand_off";
+  const action = resolveAction({
+    mode: agentMode,
+    modelAction: agentOutput.action,
+    confidence: agentOutput.confidence,
+    autoThreshold,
+    clientFlagged: client.isFlagged,
+    clientHumanOnly: client.humanOnly,
+  });
 
   // Update message with AI results
   await updateMessage(savedMsg.id, {
@@ -221,12 +281,14 @@ async function ingestAndProcess(opts: {
   });
 
   const replyText = agentOutput.draft_reply_to_client ?? "";
+  const outboundSids: string[] = [];
 
   if (action === "auto" && replyText) {
     // Send the reply via the appropriate channel
-    if (channel === "sms" && client.phone) {
+    if (channel === "sms" && client.phone && canSendSmsTo(client)) {
       const result = await sendSms(client.phone, replyText);
       if (result.success) {
+        if (result.sid) outboundSids.push(result.sid);
         await updateMessage(savedMsg.id, { sentAt: new Date() });
         await createNotification({
           type: "confirmation",
@@ -238,6 +300,8 @@ async function ingestAndProcess(opts: {
           status: "sent",
           sentAt: new Date(),
           appointmentId: null,
+          twilioSid: result.sid ?? null,
+          deliveryStatus: "queued",
         });
       }
     } else if (channel === "email" && client.email && settings?.googleRefreshToken) {
@@ -272,6 +336,127 @@ Suggested reply: ${replyText}`,
         sentAt: new Date(),
         appointmentId: null,
       });
+    await alertOwnerSms(
+      `Yessie AI: review needed — ${client.name} texted "${body.slice(0, 100)}". Check your dashboard.`,
+      { clientId, messageId: savedMsg.id },
+    );
+  }
+
+  // Audit the decision (input, mode, model vs chosen action, output, SIDs).
+  await createAuditLog({
+    clientId,
+    messageId: savedMsg.id,
+    channel,
+    agentMode,
+    input: body,
+    intent: agentOutput.intent,
+    confidence: agentOutput.confidence,
+    modelAction: agentOutput.action,
+    chosenAction: action,
+    output: action === "auto" ? replyText : null,
+    draftToYessenia: agentOutput.draft_reply_to_yessenia ?? null,
+    reasoning: agentOutput.reasoning,
+    outboundSids: outboundSids.length ? outboundSids : null,
+    rawResponse: agentOutput as unknown,
+  });
+}
+
+/**
+ * Send Yessenia an SMS alert (used on every hand_off). Recipient is OWNER_PHONE,
+ * falling back to business_settings.phone. Logged to notification_log so delivery
+ * is tracked. Owner alerts are operational/immediate and bypass quiet hours.
+ */
+export async function alertOwnerSms(
+  content: string,
+  opts?: { clientId?: number | null; messageId?: number | null },
+): Promise<void> {
+  try {
+    if (!isTwilioConfigured()) return;
+    const ownerPhone = process.env.OWNER_PHONE || (await getBusinessSettings())?.phone || null;
+    if (!ownerPhone) return;
+    const result = await sendSms(ownerPhone, content);
+    await createNotification({
+      type: "hand_off_alert",
+      recipient: "yessenia",
+      clientId: opts?.clientId ?? null,
+      messageId: opts?.messageId ?? null,
+      appointmentId: null,
+      channel: "sms",
+      body: content,
+      status: result.success ? "sent" : "failed",
+      sentAt: result.success ? new Date() : null,
+      twilioSid: result.sid ?? null,
+      deliveryStatus: result.success ? "queued" : null,
+    });
+  } catch (err) {
+    console.error("[alertOwnerSms] failed:", err);
+  }
+}
+
+/**
+ * Booking requirements: move a "scheduled" appointment to "confirmed" once the
+ * configured gates (deposit paid, intake signed) are satisfied. Called after
+ * booking, after a deposit clears, and after intake forms are submitted.
+ */
+export async function maybeConfirmAppointment(appointmentId: number): Promise<boolean> {
+  try {
+    const appt = await getAppointmentById(appointmentId);
+    if (!appt || appt.status !== "scheduled") return false;
+    const settings = await getBusinessSettings();
+    const { isStripeConfigured } = await import("./integrations/stripe");
+    const { listIntakeTemplates, hasClientCompletedTemplate, updateAppointment: ua } =
+      await import("./db");
+    const { isBookingConfirmable } = await import("./_core/bookingRules");
+
+    const templates = await listIntakeTemplates(true);
+    let intakeComplete = true;
+    for (const t of templates) {
+      if (!(await hasClientCompletedTemplate(appt.clientId, t.id))) {
+        intakeComplete = false;
+        break;
+      }
+    }
+
+    const ok = isBookingConfirmable({
+      requireDeposit: settings?.requireDeposit ?? true,
+      stripeConfigured: isStripeConfigured(),
+      depositStatus: appt.depositStatus,
+      requireIntakeSigned: settings?.requireIntakeSigned ?? true,
+      intakeComplete,
+    });
+    if (ok) {
+      await ua(appointmentId, { status: "confirmed" });
+    }
+    return ok;
+  } catch (err) {
+    console.error("[bookingRules] confirm check failed:", err);
+    return false;
+  }
+}
+
+/**
+ * Persist tokenized card-on-file references on a client after Stripe saves a
+ * payment method (via setup-mode Checkout or a deposit with future usage).
+ * Stores only Stripe ids + brand/last4 — never raw card data.
+ */
+async function saveCardOnClient(
+  clientId: number,
+  customerId: string | null,
+  paymentMethodId: string,
+): Promise<void> {
+  try {
+    const { getPaymentMethodDetails } = await import("./integrations/stripe");
+    const details = await getPaymentMethodDetails(paymentMethodId);
+    await updateClient(clientId, {
+      ...(customerId ? { stripeCustomerId: customerId } : {}),
+      stripePaymentMethodId: paymentMethodId,
+      cardBrand: details?.brand ?? null,
+      cardLast4: details?.last4 ?? null,
+      cardSavedAt: new Date(),
+    });
+    console.log(`[Stripe] Card on file saved for client ${clientId} (${details?.brand ?? "card"} •••• ${details?.last4 ?? "????"})`);
+  } catch (err) {
+    console.error("[Stripe] saveCardOnClient failed:", err);
   }
 }
 
@@ -303,11 +488,24 @@ export function registerWebhooks(app: Express): void {
 
       const clientId = await upsertClientByPhone(payload.from);
 
-      // Handle STOP/CANCEL keywords
+      // Handle opt-out / opt-in keywords (app-side, in addition to Twilio's
+      // carrier-level handling). Note: "cancel" is intentionally NOT an opt-out
+      // word here — it means appointment cancellation in this product.
       const lowerBody = payload.body.trim().toLowerCase();
-      if (lowerBody === "stop" || lowerBody === "unsubscribe") {
-        await updateClient(clientId, { status: "blocked" });
-        // Respond with TwiML empty response (Twilio handles STOP automatically)
+      const OPT_OUT_WORDS = ["stop", "stopall", "unsubscribe", "quit"];
+      const OPT_IN_WORDS = ["start", "unstop"];
+      if (OPT_OUT_WORDS.includes(lowerBody)) {
+        await updateClient(clientId, { status: "blocked", smsOptOutAt: new Date(), smsConsent: false });
+        res.set("Content-Type", "text/xml");
+        return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
+      }
+      if (OPT_IN_WORDS.includes(lowerBody)) {
+        await updateClient(clientId, {
+          status: "active",
+          smsOptOutAt: null,
+          smsConsent: true,
+          smsConsentAt: new Date(),
+        });
         res.set("Content-Type", "text/xml");
         return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
       }
@@ -323,6 +521,49 @@ export function registerWebhooks(app: Express): void {
     } catch (err) {
       console.error("[Twilio] Webhook error:", err);
       return res.status(500).send("Internal Server Error");
+    }
+  });
+
+  // ── Twilio delivery status callback ───────────────────────────────────────
+
+  app.post("/api/webhooks/twilio/status", async (req: Request, res: Response) => {
+    try {
+      // Validate against the exact URL Twilio called (PUBLIC_BASE_URL-based),
+      // which avoids proxy/protocol mismatches behind Railway.
+      if (process.env.NODE_ENV === "production" && isTwilioConfigured()) {
+        const signature = (req.headers["x-twilio-signature"] as string) ?? "";
+        const url = getStatusCallbackUrl() ?? `${req.protocol}://${req.get("host")}${req.originalUrl}`;
+        if (!validateTwilioSignature(url, req.body as Record<string, string>, signature)) {
+          console.warn("[Twilio] Invalid status-callback signature — rejecting");
+          return res.status(403).send("Forbidden");
+        }
+      }
+
+      const payload = parseStatusCallback(req.body as Record<string, string>);
+      if (!payload.messageSid) return res.status(400).send("Missing MessageSid");
+
+      const updated = await updateNotificationByTwilioSid(payload.messageSid, {
+        deliveryStatus: payload.messageStatus,
+        ...(isFailedStatus(payload.messageStatus) ? { status: "failed" as const } : {}),
+      });
+
+      if (isFailedStatus(payload.messageStatus)) {
+        console.warn(
+          `[Twilio] Message ${payload.messageSid} ${payload.messageStatus} (errorCode=${payload.errorCode ?? "n/a"})`
+        );
+        await notifyOwner({
+          title: `⚠️ SMS ${payload.messageStatus}`,
+          content:
+            `A text to ${payload.to || "a client"} was ${payload.messageStatus}` +
+            (payload.errorCode ? ` (Twilio error ${payload.errorCode})` : "") +
+            (updated?.body ? `\n\nMessage: "${updated.body.slice(0, 120)}"` : ""),
+        });
+      }
+
+      return res.status(204).send();
+    } catch (err) {
+      console.error("[Twilio] Status callback error:", err);
+      return res.status(200).send("OK");
     }
   });
 
@@ -414,7 +655,283 @@ export function registerWebhooks(app: Express): void {
     }
   });
 
-  console.log("[Webhooks] Registered: Twilio SMS, Gmail push, Gmail OAuth");
+  // ── Stripe deposit webhook ────────────────────────────────────────────────
+
+  app.post("/api/webhooks/stripe", async (req: Request, res: Response) => {
+    const { constructWebhookEvent, isStripeConfigured } = await import("./integrations/stripe");
+    if (!isStripeConfigured()) return res.status(503).send("Stripe not configured");
+
+    const signature = (req.headers["stripe-signature"] as string) ?? "";
+    const event = constructWebhookEvent(req.body as Buffer, signature);
+    if (!event) return res.status(400).send("Invalid signature");
+
+    try {
+      if (event.type === "checkout.session.completed") {
+        const session = event.data.object as any;
+
+        // Card-on-file save (Checkout in setup mode — no charge).
+        if (session.metadata?.type === "card_setup") {
+          const clientId = Number(session.metadata?.clientId) || 0;
+          const setupIntentId =
+            typeof session.setup_intent === "string" ? session.setup_intent : null;
+          const customerId = typeof session.customer === "string" ? session.customer : null;
+          if (clientId && setupIntentId) {
+            const { getSetupIntentPaymentMethod } = await import("./integrations/stripe");
+            const pmId = await getSetupIntentPaymentMethod(setupIntentId);
+            if (pmId) {
+              await saveCardOnClient(clientId, customerId, pmId);
+            }
+          }
+          return res.status(200).json({ received: true });
+        }
+
+        // Invoice payment — mark the invoice paid (idempotent: skips if already).
+        if (session.metadata?.type === "invoice_payment") {
+          const { getInvoiceById, updateInvoice } = await import("./db");
+          const invoiceId = Number(session.metadata?.invoiceId) || 0;
+          const invoice = invoiceId ? await getInvoiceById(invoiceId) : undefined;
+          if (invoice && invoice.status !== "paid") {
+            await updateInvoice(invoice.id, {
+              status: "paid",
+              paidAt: new Date(),
+              stripePaymentIntentId:
+                typeof session.payment_intent === "string" ? session.payment_intent : null,
+            });
+            await notifyOwner({
+              title: `💵 Invoice paid: ${invoice.invoiceNumber}`,
+              content: `$${invoice.total.toFixed(2)} paid online by ${session.customer_details?.name ?? "client"}`,
+            });
+          }
+          return res.status(200).json({ received: true });
+        }
+
+        // Package purchase — create the owned-package row (idempotent on retry).
+        if (session.metadata?.type === "package_purchase") {
+          const { getClientPackageByCheckout, getPackageById: getPkg, createClientPackage, createClient } =
+            await import("./db");
+          const existing = await getClientPackageByCheckout(session.id);
+          if (existing) return res.status(200).json({ received: true }); // webhook retry
+          const packageId = Number(session.metadata?.packageId) || 0;
+          const pkg = packageId ? await getPkg(packageId) : undefined;
+          if (!pkg) {
+            console.error(`[Webhook] package_purchase for unknown package ${packageId}`);
+            return res.status(200).json({ received: true });
+          }
+          const email: string | null = session.customer_details?.email ?? null;
+          const buyerName: string | null = session.customer_details?.name ?? null;
+          let client = email ? await findClientByEmailOrPhone(email) : undefined;
+          if (!client && email) {
+            const created = await createClient({
+              name: buyerName ?? email,
+              phone: "",
+              email,
+              channel: "both",
+              status: "active",
+              summary: `Bought the ${pkg.name} package online`,
+              lastMessages: [],
+            });
+            client = await getClientById((created as any).insertId);
+          }
+          if (!client) {
+            console.error(`[Webhook] package_purchase without resolvable client (session ${session.id})`);
+            return res.status(200).json({ received: true });
+          }
+          const expiresAt = new Date();
+          expiresAt.setMonth(expiresAt.getMonth() + (pkg.expiresMonths ?? 6));
+          await createClientPackage({
+            clientId: client.id,
+            packageId: pkg.id,
+            name: pkg.name,
+            sessionsTotal: pkg.sessionsTotal,
+            sessionsUsed: 0,
+            amountCents: session.amount_total ?? pkg.priceCents,
+            status: "active",
+            purchasedAt: new Date(),
+            expiresAt,
+            stripeCheckoutSessionId: session.id,
+            stripePaymentIntentId:
+              typeof session.payment_intent === "string" ? session.payment_intent : null,
+          });
+          await notifyOwner({
+            title: `📦 Package sold: ${pkg.name}`,
+            content: `$${((session.amount_total ?? pkg.priceCents) / 100).toFixed(2)} — ${buyerName ?? "?"} <${email ?? "?"}>\n${pkg.sessionsTotal} sessions, expires ${expiresAt.toLocaleDateString()}`,
+          });
+          return res.status(200).json({ received: true });
+        }
+
+        // Multi-item shop cart — one order row per line item, recorded here so
+        // abandoned sessions leave nothing behind. cartItems metadata carries
+        // "productId:qty:unitCents,…" captured at session creation, so the rows
+        // reflect the prices the buyer actually paid.
+        if (session.metadata?.type === "cart_order") {
+          const existing = await getOrderByCheckoutSession(session.id);
+          if (existing) return res.status(200).json({ received: true }); // webhook retry
+          const parsed = (session.metadata?.cartItems ?? "")
+            .split(",")
+            .map((part: string) => {
+              const [productId, quantity, unitCents] = part.split(":").map(Number);
+              return { productId, quantity, unitCents };
+            })
+            .filter((i: { productId: number; quantity: number; unitCents: number }) =>
+              Number.isFinite(i.productId) && i.productId > 0 &&
+              Number.isFinite(i.quantity) && i.quantity > 0 &&
+              Number.isFinite(i.unitCents) && i.unitCents >= 0
+            );
+          if (parsed.length === 0) {
+            console.error(`[Webhook] cart_order session ${session.id} had no parseable cartItems`);
+            return res.status(200).json({ received: true });
+          }
+          const email: string | null = session.customer_details?.email ?? null;
+          const buyerName: string | null = session.customer_details?.name ?? null;
+          const shipping =
+            session.collected_information?.shipping_details ?? session.shipping_details ?? null;
+          const client = email ? await findClientByEmailOrPhone(email) : undefined;
+          const summaryParts: string[] = [];
+          for (const item of parsed) {
+            const product = await getProductById(item.productId);
+            await createOrder({
+              productId: item.productId,
+              clientId: client?.id ?? null,
+              quantity: item.quantity,
+              amountCents: item.unitCents * item.quantity,
+              customerEmail: email,
+              customerName: buyerName,
+              shippingAddress: shipping,
+              status: "paid",
+              stripeCheckoutSessionId: session.id,
+              stripePaymentIntentId:
+                typeof session.payment_intent === "string" ? session.payment_intent : null,
+            });
+            summaryParts.push(`${product?.name ?? `product #${item.productId}`} ×${item.quantity}`);
+          }
+          const totalCents =
+            session.amount_total ?? parsed.reduce((sum: number, i: { quantity: number; unitCents: number }) => sum + i.unitCents * i.quantity, 0);
+          await createNotification({
+            type: "custom",
+            recipient: "yessenia",
+            clientId: client?.id ?? null,
+            appointmentId: null,
+            messageId: null,
+            channel: "push",
+            body: `New order: ${summaryParts.join(", ")} — $${(totalCents / 100).toFixed(2)} (${email ?? "no email"})`,
+            status: "sent",
+            sentAt: new Date(),
+          });
+          await notifyOwner({
+            title: `🛒 New order (${parsed.length} item${parsed.length === 1 ? "" : "s"})`,
+            content: `${summaryParts.join("\n")}\nTotal $${(totalCents / 100).toFixed(2)}\nBuyer: ${buyerName ?? "?"} <${email ?? "?"}>`,
+          });
+          return res.status(200).json({ received: true });
+        }
+
+        // Shop product purchase — the order row is created here, not at
+        // checkout time, so abandoned sessions leave nothing behind.
+        if (session.metadata?.type === "product_order") {
+          const existing = await getOrderByCheckoutSession(session.id);
+          if (existing) return res.status(200).json({ received: true }); // webhook retry
+          const productId = Number(session.metadata?.productId) || 0;
+          const product = productId ? await getProductById(productId) : undefined;
+          const { getCheckoutSessionQuantity } = await import("./integrations/stripe");
+          const quantity = (await getCheckoutSessionQuantity(session.id)) ?? 1;
+          const amountCents =
+            session.amount_total ?? (product ? product.priceCents * quantity : 0);
+          const email: string | null = session.customer_details?.email ?? null;
+          const buyerName: string | null = session.customer_details?.name ?? null;
+          const shipping =
+            session.collected_information?.shipping_details ?? session.shipping_details ?? null;
+          const client = email ? await findClientByEmailOrPhone(email) : undefined;
+
+          await createOrder({
+            productId,
+            clientId: client?.id ?? null,
+            quantity,
+            amountCents,
+            customerEmail: email,
+            customerName: buyerName,
+            shippingAddress: shipping,
+            status: "paid",
+            stripeCheckoutSessionId: session.id,
+            stripePaymentIntentId:
+              typeof session.payment_intent === "string" ? session.payment_intent : null,
+          });
+          await createNotification({
+            type: "custom",
+            recipient: "yessenia",
+            clientId: client?.id ?? null,
+            appointmentId: null,
+            messageId: null,
+            channel: "push",
+            body: `New order: ${product?.name ?? `product #${productId}`} ×${quantity} — $${(amountCents / 100).toFixed(2)} (${email ?? "no email"})`,
+            status: "sent",
+            sentAt: new Date(),
+          });
+          await notifyOwner({
+            title: `🛒 New order: ${product?.name ?? `product #${productId}`}`,
+            content: `${quantity} × $${((product?.priceCents ?? 0) / 100).toFixed(2)} — total $${(amountCents / 100).toFixed(2)}\nBuyer: ${buyerName ?? "?"} <${email ?? "?"}>`,
+          });
+          return res.status(200).json({ received: true });
+        }
+
+        // Appointment deposit
+        const apptId = Number(session.metadata?.appointmentId) || 0;
+        const appt = apptId
+          ? await getAppointmentById(apptId)
+          : await getAppointmentByCheckoutSession(session.id);
+        if (appt && appt.depositStatus !== "paid") {
+          await updateAppointment(appt.id, {
+            depositStatus: "paid",
+            stripePaymentIntentId:
+              typeof session.payment_intent === "string" ? session.payment_intent : null,
+          });
+          await createNotification({
+            type: "custom",
+            recipient: "yessenia",
+            clientId: appt.clientId,
+            appointmentId: appt.id,
+            messageId: null,
+            channel: "push",
+            body: `Deposit paid for appointment #${appt.id}`,
+            status: "sent",
+            sentAt: new Date(),
+          });
+          // The deposit checkout also saved the card for future use
+          // (setup_future_usage) — store the tokenized references.
+          const piId = typeof session.payment_intent === "string" ? session.payment_intent : null;
+          const customerId = typeof session.customer === "string" ? session.customer : null;
+          if (piId) {
+            const { getPaymentIntentPaymentMethod } = await import("./integrations/stripe");
+            const pmId = await getPaymentIntentPaymentMethod(piId);
+            if (pmId) {
+              await saveCardOnClient(appt.clientId, customerId, pmId).catch(() => undefined);
+            }
+          }
+
+          // The client's confirmation was deferred until the deposit cleared.
+          await sendAppointmentConfirmation(appt.id);
+          // Deposit gate satisfied — confirm if intake is also satisfied.
+          await maybeConfirmAppointment(appt.id);
+        }
+      } else if (
+        event.type === "checkout.session.expired" ||
+        event.type === "checkout.session.async_payment_failed"
+      ) {
+        const session = event.data.object as any;
+        const apptId = Number(session.metadata?.appointmentId) || 0;
+        const appt = apptId
+          ? await getAppointmentById(apptId)
+          : await getAppointmentByCheckoutSession(session.id);
+        if (appt && appt.depositStatus !== "paid") {
+          await updateAppointment(appt.id, { depositStatus: "failed" });
+        }
+      }
+      return res.status(200).json({ received: true });
+    } catch (err) {
+      console.error("[Stripe] Webhook error:", err);
+      return res.status(500).send("error");
+    }
+  });
+
+  console.log("[Webhooks] Registered: Twilio SMS + status, Gmail push, Gmail OAuth, Stripe");
 }
 
 // ─── Notification helpers (called from tRPC routers) ─────────────────────────
@@ -434,10 +951,42 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
   const businessPhone = settings?.phone ?? null;
+  const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
+
+  // If the client still has consent/intake forms to sign, include a signing
+  // link so the waiver is completed before the visit. Needs PUBLIC_BASE_URL
+  // for an absolute URL; silently skipped otherwise.
+  let intakeUrl: string | null = null;
+  try {
+    const base = process.env.PUBLIC_BASE_URL;
+    if (base) {
+      const { listIntakeTemplates, hasClientCompletedTemplate, createIntakeToken } = await import("./db");
+      const templates = await listIntakeTemplates(true);
+      if (templates.length > 0) {
+        const done = await Promise.all(
+          templates.map((t) => hasClientCompletedTemplate(client.id, t.id))
+        );
+        if (done.some((d) => !d)) {
+          const token = randomUUID().replace(/-/g, "");
+          await createIntakeToken({
+            token,
+            clientId: client.id,
+            appointmentId,
+            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          });
+          intakeUrl = `${base.replace(/\/$/, "")}/intake/${token}`;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[Confirmation] intake link skipped:", err);
+  }
 
   // SMS confirmation
-  if (client.phone && isTwilioConfigured() && (client.channel === "sms" || client.channel === "both")) {
-    const smsBody = buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName);
+  if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
+    const smsBody =
+      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) +
+      (intakeUrl ? ` Please complete your intake & consent forms before your visit: ${intakeUrl}` : "");
     const result = await sendSms(client.phone, smsBody);
     if (result.success) {
       await updateAppointment(appointmentId, { confirmationSentAt: new Date() });
@@ -451,29 +1000,43 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
         body: smsBody,
         status: "sent",
         sentAt: new Date(),
+        twilioSid: result.sid ?? null,
+        deliveryStatus: "queued",
       });
     }
   }
 
-  // Email confirmation
-  if (client.email && settings?.googleRefreshToken && (client.channel === "email" || client.channel === "both")) {
-    const { subject, body, htmlBody } = buildConfirmationEmail(
+  // Email confirmation — Resend is the primary email channel; Gmail is a
+  // deferred fallback only used if a refresh token happens to be present.
+  if (client.email && (client.channel === "email" || client.channel === "both")) {
+    const built = buildConfirmationEmail(
       client.name,
       appt.serviceType,
       appt.startTime,
       appt.durationMinutes,
       appt.price ?? null,
       businessName,
-      businessPhone
+      businessPhone,
+      cancellationPolicy
     );
-    const result = await sendEmail({
-      to: client.email,
-      subject,
-      body,
-      htmlBody,
-      refreshToken: settings.googleRefreshToken,
-    });
-    if (result.success) {
+    const subject = built.subject;
+    const body =
+      built.body +
+      (intakeUrl ? `\n\nPlease complete your intake & consent forms before your visit:\n${intakeUrl}` : "");
+    const htmlBody =
+      built.htmlBody +
+      (intakeUrl
+        ? `<p style="font-size: 0.9em;">Please <a href="${intakeUrl}">complete your intake &amp; consent forms</a> before your visit.</p>`
+        : "");
+    let sent = false;
+    if (isResendConfigured()) {
+      const result = await sendResendEmail({ to: client.email, subject, text: body, html: htmlBody });
+      sent = result.success;
+    } else if (settings?.googleRefreshToken) {
+      const result = await sendEmail({ to: client.email, subject, body, htmlBody, refreshToken: settings.googleRefreshToken });
+      sent = result.success;
+    }
+    if (sent) {
       await updateAppointment(appointmentId, { confirmationSentAt: new Date() });
       await createNotification({
         type: "confirmation",
@@ -497,15 +1060,29 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
  */
 export async function sendPendingReminders(): Promise<void> {
   const now = new Date();
-  const in25h = new Date(now.getTime() + 25 * 60 * 60 * 1000);
-  const in23h = new Date(now.getTime() + 23 * 60 * 60 * 1000);
+
+  // Quiet hours: don't send scheduled reminders outside 8am–9pm Central. The
+  // hourly scheduler will pick these up again once the window opens.
+  if (isQuietHours(now)) {
+    console.log("[Reminders] Quiet hours (Central) — skipping this pass");
+    return;
+  }
+
+  // Wide catch-up window (1h–26h out) instead of a razor-thin 23–25h slice:
+  // anything missed while quiet hours suppressed a pass is picked up by the
+  // next daytime run. Idempotency: reminderSentAt is only set on a successful
+  // send and checked below, so reruns never double-text and transient send
+  // failures retry on the next hourly pass.
+  const windowStart = new Date(now.getTime() + 1 * 60 * 60 * 1000);
+  const windowEnd = new Date(now.getTime() + 26 * 60 * 60 * 1000);
 
   const { listAppointments, updateAppointment } = await import("./db");
-  const upcoming = await listAppointments({ from: in23h, to: in25h });
+  const upcoming = await listAppointments({ from: windowStart, to: windowEnd });
 
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
   const businessPhone = settings?.phone ?? null;
+  const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
 
   for (const appt of upcoming) {
     if (appt.reminderSentAt) continue; // Already sent
@@ -515,8 +1092,8 @@ export async function sendPendingReminders(): Promise<void> {
     if (!client) continue;
 
     // SMS reminder
-    if (client.phone && isTwilioConfigured() && (client.channel === "sms" || client.channel === "both")) {
-      const smsBody = buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName);
+    if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
+      const smsBody = buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy);
       const result = await sendSms(client.phone, smsBody);
       if (result.success) {
         await updateAppointment(appt.id, { reminderSentAt: new Date() });
@@ -530,28 +1107,32 @@ export async function sendPendingReminders(): Promise<void> {
           body: smsBody,
           status: "sent",
           sentAt: new Date(),
+          twilioSid: result.sid ?? null,
+          deliveryStatus: "queued",
         });
       }
     }
 
-    // Email reminder
-    if (client.email && settings?.googleRefreshToken && (client.channel === "email" || client.channel === "both")) {
+    // Email reminder — Resend primary; Gmail deferred fallback.
+    if (client.email && (client.channel === "email" || client.channel === "both")) {
       const { subject, body, htmlBody } = buildReminderEmail(
         client.name,
         appt.serviceType,
         appt.startTime,
         appt.durationMinutes,
         businessName,
-        businessPhone
+        businessPhone,
+        cancellationPolicy
       );
-      const result = await sendEmail({
-        to: client.email,
-        subject,
-        body,
-        htmlBody,
-        refreshToken: settings.googleRefreshToken,
-      });
-      if (result.success) {
+      let sent = false;
+      if (isResendConfigured()) {
+        const result = await sendResendEmail({ to: client.email, subject, text: body, html: htmlBody });
+        sent = result.success;
+      } else if (settings?.googleRefreshToken) {
+        const result = await sendEmail({ to: client.email, subject, body, htmlBody, refreshToken: settings.googleRefreshToken });
+        sent = result.success;
+      }
+      if (sent) {
         await updateAppointment(appt.id, { reminderSentAt: new Date() });
         await createNotification({
           type: "reminder",
@@ -573,4 +1154,244 @@ export async function sendPendingReminders(): Promise<void> {
 async function updateAppointment(id: number, data: Record<string, unknown>) {
   const { updateAppointment: ua } = await import("./db");
   return ua(id, data as any);
+}
+
+// ─── Daily 8am digest ─────────────────────────────────────────────────────────
+
+/**
+ * Once per Central day, at the 8am hour, text Yessenia the day ahead: today's
+ * schedule, hand_offs awaiting review, and yesterday's failed sends. The
+ * hourly scheduler calls this every pass; the hour check + a notification_log
+ * lookback make it fire exactly once per day, surviving restarts.
+ */
+export async function maybeSendDailyDigest(now: Date = new Date()): Promise<boolean> {
+  try {
+    const { centralHour, centralDateKey, centralWallClock, formatCentralTime } =
+      await import("./_core/time");
+    if (centralHour(now) !== 8) return false;
+
+    const [y, m, d] = centralDateKey(now).split("-").map(Number);
+    const dayStart = centralWallClock(y, m, d, 0, 0);
+    const dayEnd = centralWallClock(y, m, d, 23, 59, 59, 999);
+    const yesterdayStart = new Date(dayStart.getTime() - 24 * 60 * 60 * 1000);
+
+    // Already sent today? (survives restarts — checked against the DB log)
+    const { listNotifications, listAppointments, listMessages, listFailedNotificationsBetween, getClientById: gcb } =
+      await import("./db");
+    const recent = await listNotifications(100);
+    const alreadySent = recent.some(
+      (n) => n.body.startsWith("Daily digest") && n.createdAt >= dayStart
+    );
+    if (alreadySent) return false;
+
+    const todays = (await listAppointments({ from: dayStart, to: dayEnd }))
+      .filter((a) => a.status !== "cancelled" && a.status !== "no_show");
+    const pendingReview = await listMessages({ status: "pending_review" });
+    const failures = await listFailedNotificationsBetween(yesterdayStart, dayStart);
+
+    const lines: string[] = [];
+    if (todays.length === 0) {
+      lines.push("No appointments today.");
+    } else {
+      const listed = await Promise.all(
+        todays.slice(0, 5).map(async (a) => {
+          const c = await gcb(a.clientId);
+          const first = (c?.name ?? "client").split(" ")[0];
+          return `${formatCentralTime(a.startTime)} ${first} (${a.serviceType})`;
+        })
+      );
+      lines.push(
+        `${todays.length} appt${todays.length === 1 ? "" : "s"}: ${listed.join(", ")}${todays.length > 5 ? ", …" : ""}`
+      );
+    }
+    lines.push(
+      pendingReview.length > 0
+        ? `${pendingReview.length} message${pendingReview.length === 1 ? "" : "s"} awaiting your review.`
+        : "Inbox clear."
+    );
+    if (failures.length > 0) {
+      lines.push(`⚠️ ${failures.length} failed send${failures.length === 1 ? "" : "s"} yesterday — check the dashboard.`);
+    }
+
+    const body = `Daily digest — ${lines.join(" ")}`;
+    await alertOwnerSms(body);
+    await notifyOwner({ title: "☀️ Daily digest", content: lines.join("\n") });
+    // alertOwnerSms logs an SMS entry only when Twilio is live; this row is the
+    // idempotency marker, so write it unconditionally.
+    await createNotification({
+      type: "custom",
+      recipient: "yessenia",
+      clientId: null,
+      messageId: null,
+      appointmentId: null,
+      channel: "push",
+      body,
+      status: "sent",
+      sentAt: new Date(),
+    });
+    console.log("[Digest] sent");
+    return true;
+  } catch (err) {
+    console.error("[Digest] failed:", err);
+    return false;
+  }
+}
+
+// ─── Win-back reminders for lapsed clients ────────────────────────────────────
+
+const REBOOK_RESEND_COOLDOWN_DAYS = 60; // never nag the same client more often
+const REBOOK_MAX_PER_DAY = 10;
+
+/**
+ * Gentle "time for another session?" nudge to lapsed clients. OFF by default
+ * (Settings toggle) because it is promotional rather than transactional; only
+ * clients with affirmative SMS consent (and no opt-out) are ever texted.
+ * Runs during the 10am Central hour; per-client lastRebookReminderAt plus a
+ * 60-day cooldown keep it duplicate-free across restarts.
+ */
+export async function sendRebookReminders(now: Date = new Date()): Promise<number> {
+  try {
+    const settings = await getBusinessSettings();
+    if (!settings?.rebookRemindersEnabled) return 0;
+
+    const { centralHour } = await import("./_core/time");
+    if (centralHour(now) !== 10) return 0;
+
+    const { listClients: lc, listAppointments } = await import("./db");
+    const clients = await lc();
+    const lapsedCutoff = new Date(
+      now.getTime() - (settings.rebookAfterDays ?? 45) * 24 * 60 * 60 * 1000
+    );
+    const cooldownCutoff = new Date(
+      now.getTime() - REBOOK_RESEND_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
+    );
+    const base = process.env.PUBLIC_BASE_URL?.replace(/\/$/, "") ?? "";
+    const businessName = settings.businessName ?? "Yessie's Bodywork";
+
+    let sent = 0;
+    for (const client of clients) {
+      if (sent >= REBOOK_MAX_PER_DAY) break;
+      if (client.status !== "active") continue;
+      if (!client.smsConsent || !canSendSmsTo(client)) continue;
+      if (client.lastRebookReminderAt && client.lastRebookReminderAt > cooldownCutoff) continue;
+
+      const appts = await listAppointments({ clientId: client.id });
+      const completed = appts.filter((a) => a.status === "completed");
+      if (completed.length === 0) continue; // never visited — not a win-back
+      const lastVisit = completed[completed.length - 1];
+      if (lastVisit.startTime > lapsedCutoff) continue; // not lapsed yet
+      const hasUpcoming = appts.some(
+        (a) =>
+          a.startTime > now && (a.status === "scheduled" || a.status === "confirmed")
+      );
+      if (hasUpcoming) continue;
+
+      const first = client.name.split(" ")[0];
+      const body =
+        `Hi ${first}! It's been a little while since your last ${lastVisit.serviceType} at ${businessName}. ` +
+        `Ready for a reset?` +
+        (base ? ` Book anytime: ${base}/book` : " Reply to book.") +
+        ` Reply STOP to opt out.`;
+
+      if (client.phone && isTwilioConfigured()) {
+        const result = await sendSms(client.phone, body);
+        if (result.success) {
+          await createNotification({
+            type: "custom",
+            recipient: "client",
+            clientId: client.id,
+            messageId: null,
+            appointmentId: null,
+            channel: "sms",
+            body,
+            status: "sent",
+            sentAt: new Date(),
+            twilioSid: result.sid ?? null,
+            deliveryStatus: "queued",
+          });
+          await updateClient(client.id, { lastRebookReminderAt: new Date() });
+          sent++;
+        }
+      }
+    }
+    if (sent > 0) console.log(`[Rebook] sent ${sent} win-back reminder(s)`);
+    return sent;
+  } catch (err) {
+    console.error("[Rebook] failed:", err);
+    return 0;
+  }
+}
+
+// ─── Hourly DB ↔ Google Calendar reconciliation ──────────────────────────────
+
+// Re-alert only when the mismatch set changes or 6h have passed — an unfixed
+// mismatch shouldn't text Yessenia every hour.
+let lastReconcileAlert = { signature: "", at: 0 };
+
+/**
+ * Detect drift between the appointment book (source of truth) and Google
+ * Calendar before it causes a double-book: events deleted/moved on the
+ * calendar side, or appointments that never synced. Alerts Yessenia with an
+ * aggregate; per the launch plan it alerts rather than silently mutating.
+ */
+export async function reconcileCalendar(): Promise<void> {
+  try {
+    const { isCalendarConfigured, getCalendarEvent } = await import("./integrations/googleCalendar");
+    const settings = await getBusinessSettings();
+    if (!settings || !isCalendarConfigured(settings.googleRefreshToken)) return;
+
+    const { listAppointments } = await import("./db");
+    const now = new Date();
+    const horizon = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const upcoming = (await listAppointments({ from: now, to: horizon }))
+      .filter((a) => a.status === "scheduled" || a.status === "confirmed");
+
+    const problems: string[] = [];
+    let unsynced = 0;
+
+    for (const appt of upcoming) {
+      if (!appt.googleEventId) {
+        unsynced++;
+        continue;
+      }
+      const ev = await getCalendarEvent(
+        settings.googleRefreshToken ?? null,
+        settings.googleCalendarId ?? null,
+        appt.googleEventId
+      );
+      if (ev === null) continue; // transient API error — skip, don't false-alarm
+      if (!ev.exists) {
+        problems.push(`#${appt.id} ${appt.serviceType}: calendar event missing/cancelled`);
+        continue;
+      }
+      if (ev.start) {
+        const drift = Math.abs(new Date(ev.start).getTime() - appt.startTime.getTime());
+        if (drift > 60_000) {
+          problems.push(`#${appt.id} ${appt.serviceType}: calendar time differs from the book`);
+        }
+      }
+    }
+    if (unsynced > 0) {
+      problems.push(`${unsynced} upcoming appointment(s) have no calendar event`);
+    }
+
+    if (problems.length > 0) {
+      const signature = problems.join("|");
+      const stale = Date.now() - lastReconcileAlert.at > 6 * 60 * 60 * 1000;
+      if (signature === lastReconcileAlert.signature && !stale) return;
+      lastReconcileAlert = { signature, at: Date.now() };
+
+      const summary = problems.slice(0, 5).join("; ") + (problems.length > 5 ? "; …" : "");
+      console.warn("[Reconcile] mismatches:", summary);
+      await notifyOwner({
+        title: "⚠️ Calendar out of sync",
+        content: problems.join("\n"),
+      });
+      await alertOwnerSms(`Yessie AI: calendar out of sync — ${summary}. The appointment book is correct; fix the calendar side.`);
+    } else {
+      lastReconcileAlert = { signature: "", at: 0 };
+    }
+  } catch (err) {
+    console.error("[Reconcile] failed:", err);
+  }
 }

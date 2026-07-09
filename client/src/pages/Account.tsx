@@ -1,0 +1,832 @@
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { PublicFooter } from "@/components/PublicShell";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
+import { BUSINESS_TIMEZONE } from "@shared/const";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "wouter";
+import { toast } from "sonner";
+
+// ─── Formatting helpers ──────────────────────────────────────────────────────
+function fmtDate(d: Date | string, opts?: Intl.DateTimeFormatOptions) {
+  return new Date(d).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: BUSINESS_TIMEZONE,
+    ...opts,
+  });
+}
+function fmtShortDate(d: Date | string) {
+  return new Date(d).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: BUSINESS_TIMEZONE,
+  });
+}
+function fmtTime(d: Date | string) {
+  return new Date(d).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: BUSINESS_TIMEZONE,
+  });
+}
+function daysUntil(d: Date | string) {
+  return Math.ceil((new Date(d).getTime() - Date.now()) / 86_400_000);
+}
+
+type CustomerAppointment = {
+  id: number;
+  serviceType: string;
+  durationMinutes: number;
+  price: number | null;
+  startTime: Date;
+  endTime: Date;
+  status: string;
+  depositStatus: string;
+  depositAmountCents: number | null;
+};
+
+/** Thin progress bar in the design's style. */
+function ProgressBar({ value, max }: { value: number; max: number }) {
+  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+  return (
+    <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+      <div className="h-full rounded-full bg-white/85" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+// ─── Main component ──────────────────────────────────────────────────────────
+export default function Account() {
+  const [, setLocation] = useLocation();
+  const { user, loading, logout } = useAuth();
+
+  const { data: me, isLoading: meLoading } = trpc.account.me.useQuery(undefined, {
+    enabled: !!user,
+  });
+  const { data: appts, isLoading: apptsLoading } = trpc.account.appointments.useQuery(undefined, {
+    enabled: !!user,
+  });
+  const { data: forms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
+  const { data: myWaitlist } = trpc.account.waitlist.useQuery(undefined, { enabled: !!user });
+  const { data: orders } = trpc.account.orders.useQuery(undefined, { enabled: !!user });
+  const { data: pkgData } = trpc.account.packages.useQuery(undefined, { enabled: !!user });
+  const { data: balance } = trpc.account.balance.useQuery(undefined, { enabled: !!user });
+  const { data: referral } = trpc.account.referralInfo.useQuery(undefined, { enabled: !!user });
+
+  const utils = trpc.useUtils();
+
+  // Redirect signed-out visitors to login
+  useEffect(() => {
+    if (!loading && !user) setLocation("/login");
+  }, [loading, user, setLocation]);
+
+  // ── Profile editing ─────────────────────────────────────────────
+  const [profile, setProfile] = useState({ name: "", phone: "", smsConsent: false });
+  const [profileDirty, setProfileDirty] = useState(false);
+  useEffect(() => {
+    if (me?.client) {
+      setProfile({
+        name: me.client.name ?? "",
+        phone: me.client.phone ?? "",
+        smsConsent: me.client.smsConsent ?? false,
+      });
+      setProfileDirty(false);
+    }
+  }, [me?.client]);
+
+  const updateProfileMutation = trpc.account.updateProfile.useMutation({
+    onSuccess: () => {
+      utils.account.me.invalidate();
+      setProfileDirty(false);
+      toast.success("Profile updated");
+    },
+    onError: (e) => toast.error(e.message || "Couldn't save your changes"),
+  });
+  const saveProfile = () =>
+    updateProfileMutation.mutate({
+      name: profile.name.trim() || undefined,
+      phone: profile.phone.trim() || undefined,
+      smsConsent: profile.smsConsent,
+    });
+
+  // ── Cancel ──────────────────────────────────────────────────────
+  const [cancelTarget, setCancelTarget] = useState<CustomerAppointment | null>(null);
+  const cancelMutation = trpc.account.cancelAppointment.useMutation({
+    onSuccess: (res) => {
+      utils.account.appointments.invalidate();
+      utils.account.packages.invalidate();
+      setCancelTarget(null);
+      toast.success(
+        res.refunded
+          ? "Appointment cancelled — your deposit is on its way back."
+          : "Appointment cancelled."
+      );
+    },
+    onError: (e) => toast.error(e.message || "Couldn't cancel — please call us."),
+  });
+  const cancelTargetIsFree = useMemo(() => {
+    if (!cancelTarget) return true;
+    return (new Date(cancelTarget.startTime).getTime() - Date.now()) / 3_600_000 >= 48;
+  }, [cancelTarget]);
+
+  // ── Reschedule ──────────────────────────────────────────────────
+  const [rescheduleTarget, setRescheduleTarget] = useState<CustomerAppointment | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleSlot, setRescheduleSlot] = useState<string | null>(null);
+  const { data: rescheduleSlots, isLoading: rescheduleSlotsLoading } =
+    trpc.booking.availability.useQuery(
+      { date: rescheduleDate, durationMinutes: rescheduleTarget?.durationMinutes ?? 60 },
+      { enabled: !!rescheduleDate && !!rescheduleTarget }
+    );
+  const rescheduleMutation = trpc.account.reschedule.useMutation({
+    onSuccess: () => {
+      utils.account.appointments.invalidate();
+      setRescheduleTarget(null);
+      setRescheduleDate("");
+      setRescheduleSlot(null);
+      toast.success("Appointment moved — see you then!");
+    },
+    onError: (e) => toast.error(e.message || "Couldn't reschedule — please call us."),
+  });
+
+  // ── Pay invoice ─────────────────────────────────────────────────
+  const payInvoiceMutation = trpc.account.payInvoice.useMutation({
+    onSuccess: (res) => {
+      if (res.success && res.url) window.location.href = res.url;
+      else toast.info("Online payment isn't set up yet — we'll take it at your next visit.");
+    },
+    onError: (e) => toast.error(e.message || "Couldn't start the payment."),
+  });
+
+  // ── Forms ───────────────────────────────────────────────────────
+  const intakeLinkMutation = trpc.account.getIntakeLink.useMutation({
+    onSuccess: (res) => setLocation(res.path),
+    onError: () => toast.error("Couldn't open your forms. Please try again."),
+  });
+
+  // ── Cards / waitlist / misc ─────────────────────────────────────
+  const cardSetupMutation = trpc.account.getCardSetupLink.useMutation({
+    onSuccess: (res) => {
+      if (res.success && res.url) window.location.href = res.url;
+      else toast.info("Card saving isn't available yet.");
+    },
+  });
+  const removeCardMutation = trpc.account.removeCard.useMutation({
+    onSuccess: () => {
+      utils.account.me.invalidate();
+      toast.success("Card removed");
+    },
+  });
+  const leaveWaitlistMutation = trpc.account.leaveWaitlist.useMutation({
+    onSuccess: () => utils.account.waitlist.invalidate(),
+  });
+
+  // ── Derived ─────────────────────────────────────────────────────
+  const firstName = (me?.client?.name ?? me?.user.name ?? "").split(" ")[0];
+  const upcoming = (appts?.upcoming ?? []) as CustomerAppointment[];
+  const past = (appts?.past ?? []) as CustomerAppointment[];
+  const nextSession = upcoming[0];
+  const alsoBooked = upcoming[1];
+
+  const stats = useMemo(() => {
+    const year = new Date().getFullYear();
+    const thisYear = [...upcoming, ...past].filter(
+      (a) => new Date(a.startTime).getFullYear() === year && a.status !== "cancelled" && a.status !== "no_show"
+    );
+    const totalMinutes = thisYear.reduce((n, a) => n + a.durationMinutes, 0);
+    const byService = new Map<string, number>();
+    for (const a of thisYear) {
+      const base = a.serviceType.split(" — ")[0];
+      byService.set(base, (byService.get(base) ?? 0) + 1);
+    }
+    const favorite = Array.from(byService.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
+    return {
+      sessions: thisYear.length,
+      hours: Math.round(totalMinutes / 60),
+      favorite: favorite && byService.get(favorite)! >= 3 ? favorite : null,
+    };
+  }, [upcoming, past]);
+
+  const activePackage = pkgData?.packages.find((p) => p.status === "active");
+  const pendingForms = (forms ?? []).filter((f) => !f.completed);
+
+  if (loading || (user && meLoading)) {
+    return (
+      <div className="min-h-screen">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12 space-y-6">
+          <Skeleton className="h-10 w-72 bg-white/[0.06]" />
+          <Skeleton className="h-40 rounded-2xl bg-white/[0.06]" />
+          <Skeleton className="h-40 rounded-2xl bg-white/[0.06]" />
+        </div>
+      </div>
+    );
+  }
+  if (!user) return null;
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Nav */}
+      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+          <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
+            Yessie's Bodywork
+          </a>
+          <nav className="flex items-center gap-3 sm:gap-6">
+            <a href="/shop" className="text-sm text-white/80 hover:text-white transition-colors hidden sm:block">
+              Shop
+            </a>
+            <a href="/book" className="text-sm text-white/80 hover:text-white transition-colors hidden sm:block">
+              Book a Session
+            </a>
+            <span className="h-8 w-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-xs text-white">
+              {(firstName || "Y").charAt(0).toUpperCase()}
+            </span>
+            <button
+              onClick={() => logout()}
+              className="text-sm text-white/60 hover:text-white transition-colors"
+            >
+              Sign Out
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <main className="flex-1">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 w-full">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-10">
+            <div>
+              <p className="eyebrow mb-3">Your account</p>
+              <h1 className="text-3xl sm:text-[40px] font-medium text-white leading-tight">
+                Welcome back{firstName ? `, ${firstName}` : ""}.
+              </h1>
+              <p className="microlabel mt-3 flex flex-wrap gap-x-5 gap-y-1">
+                <span>{stats.sessions} sessions this year</span>
+                {stats.hours > 0 && <span>{stats.hours} hrs on the table</span>}
+                {stats.favorite && <span>{stats.favorite} regular</span>}
+              </p>
+            </div>
+            <Button asChild>
+              <a href="/book">Book a Session</a>
+            </Button>
+          </div>
+
+          {/* Row 1: next session + balance */}
+          <div className="grid gap-5 lg:grid-cols-3 mb-5">
+            <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6">
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <p className="microlabel">Next session</p>
+                {nextSession && daysUntil(nextSession.startTime) <= 14 && (
+                  <Badge variant="amber">
+                    {daysUntil(nextSession.startTime) <= 0
+                      ? "Today"
+                      : daysUntil(nextSession.startTime) === 1
+                        ? "Tomorrow"
+                        : `In ${daysUntil(nextSession.startTime)} days`}
+                  </Badge>
+                )}
+              </div>
+              {apptsLoading ? (
+                <Skeleton className="h-24 bg-white/[0.06]" />
+              ) : nextSession ? (
+                <>
+                  <h2 className="text-xl font-medium text-white">{nextSession.serviceType}</h2>
+                  <p className="text-sm text-white/70 mt-1.5">
+                    {fmtDate(nextSession.startTime)} · {fmtTime(nextSession.startTime)}
+                  </p>
+                  <p className="text-[13px] text-white/45 mt-0.5">The Studio — Houston, TX</p>
+                  <div className="flex items-center gap-4 mt-5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setRescheduleTarget(nextSession)}
+                    >
+                      Reschedule
+                    </Button>
+                    <button
+                      onClick={() => setCancelTarget(nextSession)}
+                      className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors"
+                    >
+                      Cancel Session
+                    </button>
+                  </div>
+                  {alsoBooked && (
+                    <div className="border-t border-white/[0.08] mt-5 pt-4 flex items-center justify-between gap-3">
+                      <p className="text-[13px] text-white/55 truncate">
+                        Also booked — {alsoBooked.serviceType} ·{" "}
+                        {fmtDate(alsoBooked.startTime, { weekday: "short" })} ·{" "}
+                        {fmtTime(alsoBooked.startTime)}
+                      </p>
+                      <button
+                        onClick={() => setRescheduleTarget(alsoBooked)}
+                        className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white shrink-0"
+                      >
+                        Manage
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="py-4">
+                  <p className="text-sm text-white/55 mb-4">
+                    {me?.client
+                      ? "No upcoming appointments."
+                      : "We couldn't find any bookings under this email yet."}
+                  </p>
+                  <Button variant="outline" size="sm" asChild>
+                    <a href="/book">Book your first session</a>
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Balance */}
+            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+              <p className="microlabel mb-4">Balance</p>
+              {balance ? (
+                <>
+                  <p className="text-[28px] font-medium text-white">${balance.total.toFixed(2)}</p>
+                  <p className="text-[13px] text-white/45 mt-1 flex-1">
+                    Invoice {balance.invoiceNumber}
+                    {balance.description ? ` · ${balance.description}` : ""}
+                    {balance.daysOut > 0 ? ` · ${balance.daysOut} days out` : ""}
+                  </p>
+                  <Button
+                    className="w-full mt-5"
+                    onClick={() => payInvoiceMutation.mutate({ invoiceId: balance.invoiceId })}
+                    disabled={payInvoiceMutation.isPending}
+                  >
+                    {payInvoiceMutation.isPending ? "Opening…" : "Pay Now"}
+                  </Button>
+                </>
+              ) : (
+                <div className="flex-1 flex flex-col">
+                  <p className="text-[28px] font-medium text-white">$0.00</p>
+                  <p className="text-[13px] text-white/45 mt-1">Nothing owed — you're all clear.</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Row 2: package · membership · referrals */}
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 mb-5">
+            {/* Package */}
+            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+              <p className="microlabel mb-4">Package</p>
+              {activePackage ? (
+                <>
+                  <h3 className="text-[15.5px] font-medium text-white">{activePackage.name}</h3>
+                  <div className="mt-3">
+                    <ProgressBar value={activePackage.sessionsUsed} max={activePackage.sessionsTotal} />
+                  </div>
+                  <p className="text-[12.5px] text-white/45 mt-2 flex-1">
+                    {activePackage.sessionsUsed} of {activePackage.sessionsTotal} used ·{" "}
+                    {activePackage.sessionsTotal - activePackage.sessionsUsed} remaining
+                    {activePackage.expiresAt &&
+                      ` · Expires ${fmtShortDate(activePackage.expiresAt).replace(/, \d{4}$/, "")}`}
+                  </p>
+                  <Button variant="outline" size="sm" className="w-full mt-4" asChild>
+                    <a href={`/book?pkg=${activePackage.id}`}>Use a Session</a>
+                  </Button>
+                  <a
+                    href="/packages"
+                    className="text-[12.5px] text-white/50 underline underline-offset-4 hover:text-white mt-3"
+                  >
+                    Browse Packages
+                  </a>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-white/55 flex-1">
+                    Multi-session blocks priced below single sessions — tracked automatically here.
+                  </p>
+                  <Button variant="outline" size="sm" className="w-full mt-4" asChild>
+                    <a href="/packages">Browse Packages</a>
+                  </Button>
+                </>
+              )}
+            </div>
+
+            {/* Membership */}
+            {pkgData?.membership && (
+              <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <p className="microlabel">Membership</p>
+                  <Badge variant="olive">Active</Badge>
+                </div>
+                <h3 className="text-[15.5px] font-medium text-white">{pkgData.membership.name}</h3>
+                <p className="text-[12.5px] text-white/45 mt-2 flex-1">
+                  {pkgData.membership.sessionsTotal - pkgData.membership.sessionsUsed} session credit
+                  {pkgData.membership.sessionsTotal - pkgData.membership.sessionsUsed === 1 ? "" : "s"}{" "}
+                  available
+                </p>
+              </div>
+            )}
+
+            {/* Referrals */}
+            {referral && (
+              <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+                <p className="microlabel mb-4">Referrals</p>
+                <h3 className="text-[15.5px] font-medium text-white">
+                  {referral.credited >= referral.target
+                    ? "Free session earned!"
+                    : `${referral.credited} of ${referral.target}${referral.credited === referral.target - 1 ? " — almost there" : ""}`}
+                </h3>
+                <div className="mt-3">
+                  <ProgressBar value={referral.credited} max={referral.target} />
+                </div>
+                <p className="text-[12.5px] text-white/45 mt-2 flex-1">
+                  {referral.credited >= referral.target
+                    ? "Mention it at your next visit — the 60-min session is on us."
+                    : `${referral.target - referral.credited} more booked referral${referral.target - referral.credited === 1 ? "" : "s"} earns a free 60-min session.`}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full mt-4"
+                  onClick={() => {
+                    navigator.clipboard
+                      .writeText(`${window.location.origin}${referral.path}`)
+                      .then(() => toast.success("Referral link copied — share away!"))
+                      .catch(() => toast.info(`Your link: ${window.location.origin}${referral.path}`));
+                  }}
+                >
+                  Share Your Link
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Forms & waivers */}
+          {forms && forms.length > 0 && (
+            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 mb-10">
+              <p className="microlabel mb-5">Forms &amp; Waivers</p>
+              <div className="grid gap-4 md:grid-cols-2">
+                {forms.map((form) => (
+                  <div
+                    key={form.templateId}
+                    className="rounded-xl border border-white/10 bg-white/[0.03] p-5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="text-[15px] font-medium text-white">{form.name}</h3>
+                      {form.completed ? (
+                        <Badge variant="olive">Active</Badge>
+                      ) : (
+                        <Badge variant="amber">Signature needed</Badge>
+                      )}
+                    </div>
+                    <p className="text-[13px] text-white/50 mt-2">
+                      {form.completed
+                        ? "Completed and on file."
+                        : "Sign before your next visit — it only takes a minute."}
+                    </p>
+                    <div className="flex items-center gap-4 mt-3">
+                      {!form.completed && (
+                        <button
+                          onClick={() => intakeLinkMutation.mutate()}
+                          disabled={intakeLinkMutation.isPending}
+                          className="text-[13px] text-white underline underline-offset-4 hover:text-white/80"
+                        >
+                          {intakeLinkMutation.isPending ? "Opening…" : "Sign Now"}
+                        </button>
+                      )}
+                      <button
+                        onClick={() => intakeLinkMutation.mutate()}
+                        disabled={intakeLinkMutation.isPending}
+                        className="text-[13px] text-white/50 underline underline-offset-4 hover:text-white"
+                      >
+                        View Document
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Waitlist entries */}
+          {myWaitlist && myWaitlist.length > 0 && (
+            <div className="mb-10">
+              <p className="microlabel mb-4">On the waitlist</p>
+              <div className="space-y-3">
+                {myWaitlist.map((w) => (
+                  <div
+                    key={w.id}
+                    className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-4 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white truncate">{w.serviceName}</p>
+                      <p className="text-xs text-white/45 mt-0.5">
+                        {w.preferredDate
+                          ? new Date(w.preferredDate + "T12:00:00").toLocaleDateString("en-US", {
+                              weekday: "long",
+                              month: "long",
+                              day: "numeric",
+                            })
+                          : "Any date"}
+                        {w.status === "notified" && " · a spot was offered — book soon!"}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => leaveWaitlistMutation.mutate({ id: w.id })}
+                      disabled={leaveWaitlistMutation.isPending}
+                      className="text-[13px] text-white/50 underline underline-offset-4 hover:text-white shrink-0"
+                    >
+                      Leave
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Past visits */}
+          <div className="mb-12">
+            <div className="flex items-baseline gap-3 mb-2">
+              <h2 className="text-xl font-medium text-white">Past Visits</h2>
+              {past.length > 0 && <span className="text-[13px] text-white/40">{past.length} shown</span>}
+            </div>
+            {past.length === 0 ? (
+              <p className="text-sm text-white/45 py-6 border-t border-white/[0.08]">
+                Your visit history will appear here after your first session.
+              </p>
+            ) : (
+              <div className="border-t border-white/[0.08]">
+                {past.map((a) => (
+                  <div
+                    key={a.id}
+                    className="flex items-center gap-4 py-4 border-b border-white/[0.06]"
+                  >
+                    <p className="text-[13px] text-white/45 w-28 shrink-0">{fmtShortDate(a.startTime)}</p>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[14.5px] font-medium text-white truncate">{a.serviceType}</p>
+                      <p className="text-[12.5px] text-white/40 mt-0.5 capitalize">{a.status.replace("_", " ")}</p>
+                    </div>
+                    {a.price != null && (
+                      <p className="text-sm text-white/85 shrink-0">${a.price}</p>
+                    )}
+                    <Button variant="outline" size="sm" className="shrink-0" asChild>
+                      <a href="/book">Rebook</a>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Orders */}
+          {orders && orders.length > 0 && (
+            <div className="mb-12">
+              <h2 className="text-xl font-medium text-white mb-2">Your Orders</h2>
+              <div className="border-t border-white/[0.08]">
+                {orders.map((o) => (
+                  <div key={o.id} className="flex items-center gap-4 py-4 border-b border-white/[0.06]">
+                    <p className="text-[13px] text-white/45 w-28 shrink-0">{fmtShortDate(o.createdAt)}</p>
+                    <p className="flex-1 text-[14.5px] font-medium text-white truncate">
+                      {o.productName ?? "Product"} ×{o.quantity}
+                    </p>
+                    <Badge variant="secondary" className="capitalize shrink-0">{o.status}</Badge>
+                    <p className="text-sm text-white/85 shrink-0">${(o.amountCents / 100).toFixed(2)}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Account settings */}
+          {me?.client && (
+            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 max-w-2xl">
+              <p className="microlabel mb-5">Your details</p>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="acct-name" className="text-xs text-white/70">Name</Label>
+                  <Input
+                    id="acct-name"
+                    className="mt-1.5"
+                    value={profile.name}
+                    onChange={(e) => { setProfile({ ...profile, name: e.target.value }); setProfileDirty(true); }}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="acct-phone" className="text-xs text-white/70">Phone</Label>
+                  <Input
+                    id="acct-phone"
+                    type="tel"
+                    className="mt-1.5"
+                    placeholder="(713) 555-0184"
+                    value={profile.phone}
+                    onChange={(e) => { setProfile({ ...profile, phone: e.target.value }); setProfileDirty(true); }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-start justify-between gap-4 mt-5">
+                <div>
+                  <p className="text-sm font-medium text-white">Appointment texts</p>
+                  <p className="text-xs text-white/45 mt-0.5">
+                    Confirmations and reminders by SMS. Turning this off stops all texts to you.
+                  </p>
+                </div>
+                <Switch
+                  checked={profile.smsConsent}
+                  onCheckedChange={(v) => { setProfile({ ...profile, smsConsent: v }); setProfileDirty(true); }}
+                />
+              </div>
+              {profileDirty && (
+                <div className="flex justify-end mt-4">
+                  <Button size="sm" onClick={saveProfile} disabled={updateProfileMutation.isPending}>
+                    Save changes
+                  </Button>
+                </div>
+              )}
+              <div className="flex items-start justify-between gap-4 mt-5 pt-5 border-t border-white/[0.08]">
+                <div>
+                  <p className="text-sm font-medium text-white">Card on file</p>
+                  <p className="text-xs text-white/45 mt-0.5">
+                    {me.client.hasCardOnFile
+                      ? `${(me.client.cardBrand ?? "Card").replace(/^\w/, (c) => c.toUpperCase())} •••• ${me.client.cardLast4 ?? "????"} — stored securely by Stripe.`
+                      : "Save a card for faster checkout. Stored securely by Stripe — we never see the number."}
+                  </p>
+                </div>
+                {me.client.hasCardOnFile ? (
+                  <button
+                    onClick={() => removeCardMutation.mutate()}
+                    disabled={removeCardMutation.isPending}
+                    className="text-[13px] text-white/50 underline underline-offset-4 hover:text-white shrink-0"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => cardSetupMutation.mutate()}
+                    disabled={cardSetupMutation.isPending}
+                  >
+                    {cardSetupMutation.isPending ? "Opening…" : "Save a card"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+
+      <PublicFooter
+        right={
+          <>
+            <span>Free cancellation up to 24h before</span>
+            <span>Houston, TX</span>
+          </>
+        }
+      />
+
+      {/* Cancel confirmation */}
+      <AlertDialog open={!!cancelTarget} onOpenChange={(open) => !open && setCancelTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this appointment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {cancelTarget && (
+                <>
+                  {cancelTarget.serviceType} on {fmtDate(cancelTarget.startTime)} at{" "}
+                  {fmtTime(cancelTarget.startTime)}.{" "}
+                  {cancelTargetIsFree
+                    ? cancelTarget.depositStatus === "paid"
+                      ? "You're outside the 48-hour window, so your deposit will be refunded to your card."
+                      : "You're outside the 48-hour window — no charge for cancelling."
+                    : "This is less than 48 hours before your appointment — per our policy, the deposit is retained."}
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancelMutation.isPending}>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={cancelMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (cancelTarget) cancelMutation.mutate({ appointmentId: cancelTarget.id });
+              }}
+            >
+              {cancelMutation.isPending ? "Cancelling…" : "Yes, cancel"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Reschedule dialog */}
+      <Dialog
+        open={!!rescheduleTarget}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRescheduleTarget(null);
+            setRescheduleDate("");
+            setRescheduleSlot(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reschedule your session</DialogTitle>
+            <DialogDescription>
+              {rescheduleTarget && (
+                <>
+                  {rescheduleTarget.serviceType} — currently{" "}
+                  {fmtDate(rescheduleTarget.startTime, { weekday: "short" })} at{" "}
+                  {fmtTime(rescheduleTarget.startTime)}. Pick a new day and time.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 pt-1">
+            <div>
+              <Label htmlFor="resched-date" className="text-xs text-white/70">New date</Label>
+              <Input
+                id="resched-date"
+                type="date"
+                className="mt-1.5"
+                min={new Date().toISOString().split("T")[0]}
+                value={rescheduleDate}
+                onChange={(e) => {
+                  setRescheduleDate(e.target.value);
+                  setRescheduleSlot(null);
+                }}
+              />
+            </div>
+            {rescheduleDate && (
+              <div>
+                <Label className="text-xs text-white/70 mb-2 block">Available times</Label>
+                {rescheduleSlotsLoading ? (
+                  <Skeleton className="h-20 bg-white/[0.06]" />
+                ) : !rescheduleSlots?.slots.length ? (
+                  <p className="text-sm text-white/50 py-2">
+                    No open times that day — try another date.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
+                    {rescheduleSlots.slots.map((slot: { time: string; display: string }) => (
+                      <button
+                        key={slot.time}
+                        onClick={() => setRescheduleSlot(slot.time)}
+                        className={cn(
+                          "h-9 rounded-full text-[12.5px] border transition-all",
+                          rescheduleSlot === slot.time
+                            ? "bg-white text-black border-white"
+                            : "border-white/[0.18] text-white/80 hover:border-white/35"
+                        )}
+                      >
+                        {slot.display}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <Button
+              className="w-full"
+              disabled={!rescheduleSlot || rescheduleMutation.isPending}
+              onClick={() => {
+                if (rescheduleTarget && rescheduleSlot) {
+                  rescheduleMutation.mutate({
+                    appointmentId: rescheduleTarget.id,
+                    startTime: rescheduleSlot,
+                  });
+                }
+              }}
+            >
+              {rescheduleMutation.isPending ? "Moving…" : "Confirm new time"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

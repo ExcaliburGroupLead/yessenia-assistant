@@ -82,10 +82,19 @@ export function registerOAuthRoutes(app: Express) {
 
       // Make the first user who signs in an admin (the owner)
       const user = await db.getUserByOpenId(googleId);
+      let role: "user" | "admin" = user?.role ?? "user";
       if (user) {
         const allUsers = await db.listUsers();
         if (allUsers.length === 1 && user.role !== "admin") {
           await db.updateUserRole(user.id, "admin");
+          role = "admin";
+        }
+        // Link this login to its CRM client record (matched by verified email)
+        // so customers see their own appointments. Never blocks login.
+        try {
+          await db.ensureUserClientLink(user);
+        } catch (err) {
+          console.warn("[Auth] user↔client link failed:", err);
         }
       }
 
@@ -102,8 +111,9 @@ export function registerOAuthRoutes(app: Express) {
         maxAge: ONE_YEAR_MS,
       });
 
-      console.log(`[Auth] Google login successful: ${userInfo.email}`);
-      res.redirect(302, "/inbox");
+      console.log(`[Auth] Google login successful: ${userInfo.email} (${role})`);
+      // Role-based landing: owner/admin → admin inbox, customers → their account.
+      res.redirect(302, role === "admin" ? "/inbox" : "/account");
     } catch (error) {
       console.error("[Auth] Google OAuth callback failed:", error);
       res.redirect("/login?error=auth_failed");

@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { Leaf, Sparkles } from "lucide-react";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
@@ -20,10 +19,10 @@ export default function Login() {
   const [, setLocation] = useLocation();
   const { user, loading } = useAuth();
 
-  // If already logged in, redirect to dashboard
+  // If already logged in, land by role: admin → dashboard, customer → account
   useEffect(() => {
     if (!loading && user) {
-      setLocation("/inbox");
+      setLocation(user.role === "admin" ? "/overview" : "/account");
     }
   }, [loading, user, setLocation]);
 
@@ -33,48 +32,29 @@ export default function Login() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="h-8 w-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="h-8 w-8 border-2 border-white/20 border-t-white rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      {/* Top accent bar */}
-      <div className="h-1 bg-gradient-to-r from-primary via-accent to-primary" />
-
+    <div className="min-h-screen flex flex-col">
       <div className="flex-1 flex items-center justify-center px-4 py-16">
         <div className="w-full max-w-sm">
-          {/* Logo & Branding */}
-          <div className="flex flex-col items-center mb-10">
-            <div className="h-16 w-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-5">
-              <Leaf className="h-8 w-8 text-primary" />
-            </div>
-            <h1
-              className="text-3xl font-semibold tracking-tight text-center"
-              style={{ fontFamily: "'Cormorant Garamond', serif" }}
-            >
-              Yessenia AI
-            </h1>
-            <p className="text-sm text-muted-foreground text-center mt-2 max-w-xs leading-relaxed">
-              Your intelligent assistant for managing clients, appointments, and communications.
+          {/* Branding */}
+          <div className="flex flex-col items-center mb-10 text-center">
+            <p className="eyebrow mb-4">Yessie's Bodywork</p>
+            <h1 className="text-3xl font-medium text-white">Welcome back</h1>
+            <p className="text-sm text-white/55 mt-3 max-w-xs leading-relaxed">
+              Sign in to manage your appointments — or run the studio.
             </p>
           </div>
 
           {/* Login Card */}
-          <div className="bg-card rounded-xl border p-6 shadow-sm">
-            <div className="text-center mb-6">
-              <h2 className="text-lg font-semibold" style={{ fontFamily: "'Cormorant Garamond', serif" }}>
-                Welcome back
-              </h2>
-              <p className="text-sm text-muted-foreground mt-1">
-                Sign in to access your dashboard
-              </p>
-            </div>
-
+          <div className="bg-[rgb(28_26_23/0.66)] backdrop-blur-xl rounded-2xl border border-white/12 p-6">
             {authError && (
-              <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm text-center">
+              <div className="mb-4 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive-foreground text-sm text-center">
                 Sign in failed. Please try again.
               </div>
             )}
@@ -82,14 +62,13 @@ export default function Login() {
             <Button
               onClick={() => { window.location.href = getLoginUrl(); }}
               size="lg"
-              className="w-full h-12 text-sm font-medium gap-3 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 shadow-sm"
-              variant="outline"
+              className="w-full h-12 text-sm font-medium gap-3"
             >
               <GoogleIcon className="h-5 w-5" />
               Sign in with Google
             </Button>
 
-            <p className="text-xs text-muted-foreground text-center mt-4 leading-relaxed">
+            <p className="text-xs text-white/45 text-center mt-4 leading-relaxed">
               Secure sign-in via Google. Your data is encrypted and protected.
             </p>
           </div>
@@ -99,7 +78,7 @@ export default function Login() {
             <div className="mt-4 text-center">
               <a
                 href="/api/dev-login"
-                className="text-xs text-muted-foreground/50 hover:text-muted-foreground transition-colors"
+                className="text-xs text-white/30 hover:text-white/60 transition-colors"
               >
                 Dev login (skip Google)
               </a>
@@ -108,11 +87,11 @@ export default function Login() {
 
           {/* Booking link */}
           <div className="mt-6 text-center">
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-white/55">
               Looking to book an appointment?{" "}
               <a
                 href="/book"
-                className="text-primary font-medium hover:underline underline-offset-2"
+                className="text-white font-medium hover:underline underline-offset-4"
               >
                 Book online →
               </a>
@@ -122,11 +101,10 @@ export default function Login() {
       </div>
 
       {/* Footer */}
-      <footer className="border-t py-6">
-        <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-          <Sparkles className="h-3 w-3" />
-          Powered by Yessenia AI Assistant
-        </div>
+      <footer className="border-t border-white/[0.08] py-6">
+        <p className="text-center text-xs text-white/40">
+          © {new Date().getFullYear()} Yessie's Bodywork
+        </p>
       </footer>
     </div>
   );
