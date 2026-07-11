@@ -83,8 +83,14 @@ export default function LandingPage() {
             <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/25" />
 
             {/* Giant vertical word */}
+            {/* Stacked mobile panels are short — run the word horizontally there;
+                on md+ it goes vertical, capped by BOTH width and height so the
+                last letter never clips in tall-narrow windows. */}
+            <span className="md:hidden absolute left-5 bottom-14 select-none text-white font-medium leading-none tracking-tight text-[clamp(2.5rem,13vw,6rem)]">
+              {panel.word}
+            </span>
             <span
-              className="absolute left-1 top-1/2 -translate-y-1/2 md:left-2 select-none text-white font-medium leading-none tracking-tight text-[19vw] md:text-[7.5vw]"
+              className="hidden md:block absolute left-2 top-1/2 select-none text-white font-medium leading-none tracking-tight text-[min(7.5vw,11vh)]"
               style={{ writingMode: "vertical-rl", transform: "translateY(-50%) rotate(180deg)" }}
             >
               {panel.word}
