@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { NavLink, PublicNav } from "@/components/PublicShell";
-import { useAuth } from "@/_core/hooks/useAuth";
+import { AuthNavButton, NavLink, PublicNav } from "@/components/PublicShell";
 
 /**
  * Landing page per the design brief: a single-viewport, three-panel hero with
@@ -35,12 +34,7 @@ const PANELS = [
 ];
 
 export default function LandingPage() {
-  const { user } = useAuth();
 
-  // Signed-in visitors still see the homepage (the wordmark links here from
-  // everywhere); their dashboard is one click away in the nav instead.
-  const dashboardHref = user?.role === "admin" ? "/overview" : "/account";
-  const dashboardLabel = user?.role === "admin" ? "Studio Console" : "My Account";
 
   return (
     <div className="h-screen flex flex-col overflow-hidden">
@@ -49,8 +43,9 @@ export default function LandingPage() {
           <>
             <NavLink href="/book">Services</NavLink>
             <NavLink href="/shop">Shop</NavLink>
+            <AuthNavButton />
             <Button size="sm" asChild>
-              <a href={user ? dashboardHref : "/login"}>{user ? dashboardLabel : "Sign In"}</a>
+              <a href="/book">Book Session</a>
             </Button>
           </>
         }

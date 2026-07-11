@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
+import { NavLink, PublicFooter, PublicNav , AuthNavButton } from "@/components/PublicShell";
 import { trpc } from "@/lib/trpc";
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -42,6 +42,7 @@ export default function Packages() {
             <Button size="sm" asChild>
               <a href="/book">Book a Session</a>
             </Button>
+            <AuthNavButton />
           </>
         }
       />

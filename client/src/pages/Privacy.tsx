@@ -1,4 +1,4 @@
-import { PublicNav, NavLink, PublicFooter } from "@/components/PublicShell";
+import { PublicNav, NavLink, PublicFooter , AuthNavButton } from "@/components/PublicShell";
 
 const serif = { fontFamily: "var(--font-display, Georgia), serif" } as const;
 
@@ -13,6 +13,7 @@ export default function Privacy() {
           <>
             <NavLink href="/services">Services</NavLink>
             <NavLink href="/contact">Contact</NavLink>
+            <AuthNavButton />
             <a href="/book" className="btn-pill-light text-[13px] px-5 py-2">Book now</a>
           </>
         }

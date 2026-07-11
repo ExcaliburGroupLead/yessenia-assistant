@@ -1,4 +1,4 @@
-import { PublicNav, NavLink, PublicFooter } from "@/components/PublicShell";
+import { PublicNav, NavLink, PublicFooter , AuthNavButton } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,6 +51,7 @@ export default function ContactPage() {
           <>
             <NavLink href="/services">Services</NavLink>
             <NavLink href="/contact">Contact</NavLink>
+            <AuthNavButton />
             <a href="/book" className="btn-pill-light text-[13px] px-5 py-2">Book now</a>
           </>
         }

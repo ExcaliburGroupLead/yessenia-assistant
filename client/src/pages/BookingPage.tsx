@@ -1,3 +1,4 @@
+import { AuthNavButton } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -111,11 +112,13 @@ export default function BookingPage() {
     { enabled: !!selectedDate && !!selection }
   );
 
+  const [intakePath, setIntakePath] = useState<string | null>(null);
   const bookMutation = trpc.booking.create.useMutation({
     onSuccess: (data) => {
-      const url = (data as { checkoutUrl?: string } | undefined)?.checkoutUrl;
-      if (url) {
-        window.location.href = url;
+      const d = data as { checkoutUrl?: string; intakePath?: string | null } | undefined;
+      if (d?.intakePath) setIntakePath(d.intakePath);
+      if (d?.checkoutUrl) {
+        window.location.href = d.checkoutUrl;
         return;
       }
       setStep("success");
@@ -677,6 +680,22 @@ export default function BookingPage() {
             <h1 className="text-4xl sm:text-5xl font-medium text-white leading-tight">
               You're all set{firstName ? `, ${firstName}` : ""}.
             </h1>
+            {intakePath && (
+              <div className="max-w-xl mx-auto mt-8 rounded-2xl border border-primary/40 bg-primary/10 p-5 text-left">
+                <p className="text-[15px] font-medium text-white">One more step — your intake forms</p>
+                <p className="text-sm text-white/60 mt-1 leading-relaxed">
+                  Before your first session we need your medical history and signed liability
+                  waiver. It takes about three minutes — you can also do it later from the link
+                  in your confirmation.
+                </p>
+                <a
+                  href={intakePath}
+                  className="btn-pill-light inline-block text-[13px] px-5 py-2.5 mt-4"
+                >
+                  Fill out my forms now
+                </a>
+              </div>
+            )}
             {selection && selectedSlot && (
               <p className="text-[17px] text-white/70 mt-4">
                 See you{" "}
@@ -845,6 +864,7 @@ function BookingShell({ children }: { children: React.ReactNode }) {
           <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
             Yessie's Bodywork
           </a>
+          <AuthNavButton />
           <a href="/" className="text-sm text-white/80 hover:text-white transition-colors">
             Back to Site
           </a>

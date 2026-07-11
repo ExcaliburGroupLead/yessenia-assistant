@@ -1517,10 +1517,37 @@ const bookingRouter = router({
       // No deposit gate on this path — confirm now if the intake gate passes too.
       await maybeConfirmAppointment(apptId).catch(() => undefined);
 
+      // First booking (or forms still unsigned): hand back a signing link so
+      // the success screen can walk them straight into medical/liability
+      // forms. The confirmation email/SMS carries the same link as backup.
+      let intakePath: string | null = null;
+      try {
+        const requiredTemplates = await listIntakeTemplates(true);
+        let needsForms = false;
+        for (const t of requiredTemplates) {
+          if (!(await hasClientCompletedTemplate(clientId, t.id))) {
+            needsForms = true;
+            break;
+          }
+        }
+        if (needsForms) {
+          const token = randomUUID().replace(/-/g, "");
+          await createIntakeToken({
+            token,
+            clientId,
+            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          });
+          intakePath = `/intake/${token}`;
+        }
+      } catch (err) {
+        console.error("[booking.create] intake link mint failed:", err);
+      }
+
       return {
         success: true,
         appointmentId: apptId,
         clientId,
+        intakePath,
         startTime: startTime.toISOString(),
         endTime: endTime.toISOString(),
       };

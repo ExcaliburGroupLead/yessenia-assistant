@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/_core/hooks/useAuth";
 
 /**
  * Shared chrome for the public marketing/booking pages, per the design brief:
@@ -59,5 +60,21 @@ export function PublicFooter({
         </div>
       </div>
     </footer>
+  );
+}
+
+/** Sign In (or My Account / Studio Console when signed in) — shown in every
+ *  public nav next to the booking action. */
+export function AuthNavButton() {
+  const { user } = useAuth();
+  const href = user ? (user.role === "admin" ? "/overview" : "/account") : "/login";
+  const label = user ? (user.role === "admin" ? "Studio Console" : "My Account") : "Sign In";
+  return (
+    <a
+      href={href}
+      className="text-sm text-white/85 hover:text-white transition-colors whitespace-nowrap"
+    >
+      {label}
+    </a>
   );
 }
