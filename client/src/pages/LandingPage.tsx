@@ -1,8 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { NavLink, PublicNav } from "@/components/PublicShell";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { useEffect } from "react";
-import { useLocation } from "wouter";
 
 /**
  * Landing page per the design brief: a single-viewport, three-panel hero with
@@ -37,15 +35,12 @@ const PANELS = [
 ];
 
 export default function LandingPage() {
-  const [, setLocation] = useLocation();
-  const { user, loading } = useAuth();
+  const { user } = useAuth();
 
-  // Signed-in users land on their own page: admin → console, customer → account
-  useEffect(() => {
-    if (!loading && user) {
-      setLocation(user.role === "admin" ? "/overview" : "/account");
-    }
-  }, [loading, user, setLocation]);
+  // Signed-in visitors still see the homepage (the wordmark links here from
+  // everywhere); their dashboard is one click away in the nav instead.
+  const dashboardHref = user?.role === "admin" ? "/overview" : "/account";
+  const dashboardLabel = user?.role === "admin" ? "Studio Console" : "My Account";
 
   return (
     <div className="h-screen flex flex-col overflow-hidden">
@@ -55,7 +50,7 @@ export default function LandingPage() {
             <NavLink href="/book">Services</NavLink>
             <NavLink href="/shop">Shop</NavLink>
             <Button size="sm" asChild>
-              <a href="/login">Sign In</a>
+              <a href={user ? dashboardHref : "/login"}>{user ? dashboardLabel : "Sign In"}</a>
             </Button>
           </>
         }
