@@ -311,7 +311,7 @@ export default function BookingPage() {
                       "rounded-2xl border p-6 backdrop-blur-xl cursor-pointer transition-all flex flex-col",
                       active
                         ? "border-white bg-white/[0.08]"
-                        : "border-white/12 bg-[rgb(28_26_23/0.66)] hover:border-white/30"
+                        : "border-white/12 bg-[rgb(21_38_29/0.66)] hover:border-white/30"
                     )}
                   >
                     <p className="microlabel mb-3">{group.name}</p>
@@ -370,7 +370,7 @@ export default function BookingPage() {
                           "rounded-2xl border p-5 text-left backdrop-blur-xl transition-all",
                           active
                             ? "border-white bg-white/[0.08]"
-                            : "border-white/12 bg-[rgb(28_26_23/0.66)] hover:border-white/30"
+                            : "border-white/12 bg-[rgb(21_38_29/0.66)] hover:border-white/30"
                         )}
                       >
                         <div className="flex items-baseline justify-between gap-3">
@@ -690,7 +690,7 @@ export default function BookingPage() {
             )}
 
             {selection && (
-              <div className="max-w-xl mx-auto mt-9 rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-5 flex items-center justify-between gap-4 text-left">
+              <div className="max-w-xl mx-auto mt-9 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-5 flex items-center justify-between gap-4 text-left">
                 <div>
                   <p className="text-[15px] font-medium text-white">{selection.group.name}</p>
                   <p className="text-[13px] text-white/45 mt-0.5">

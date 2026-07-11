@@ -46,21 +46,21 @@
 /*
  * Yessie's Bodywork — warm charcoal studio theme.
  * Source of truth: design/yessies-shop-design-guide.html
- * Base #161513, frosted panels, white pill CTAs, warm sienna/olive ambient glows.
+ * Base #0e1b14, frosted panels, white pill CTAs, warm sienna/olive ambient glows.
  * The app is dark-only: :root and .dark carry the same palette.
  */
 :root {
   color-scheme: dark;
   --radius: 1rem;
-  --background: rgb(22 21 19);
-  --foreground: rgb(242 240 237);
-  --card: rgb(28 26 23 / 0.66);
-  --card-foreground: rgb(242 240 237);
-  --popover: rgb(31 29 26);
-  --popover-foreground: rgb(242 240 237);
+  --background: rgb(14 27 20);
+  --foreground: rgb(238 246 241);
+  --card: rgb(21 38 29 / 0.66);
+  --card-foreground: rgb(238 246 241);
+  --popover: rgb(24 42 32);
+  --popover-foreground: rgb(238 246 241);
   /* Primary action: white pill, near-black text */
-  --primary: rgb(255 255 255);
-  --primary-foreground: rgb(17 16 14);
+  --primary: rgb(74 222 168);
+  --primary-foreground: rgb(7 20 13);
   --secondary: rgb(255 255 255 / 0.08);
   --secondary-foreground: rgb(255 255 255 / 0.85);
   --muted: rgb(255 255 255 / 0.06);
@@ -72,18 +72,18 @@
   --destructive-foreground: rgb(255 245 242);
   --border: rgb(255 255 255 / 0.12);
   --input: rgb(255 255 255 / 0.16);
-  --ring: rgb(255 255 255 / 0.35);
+  --ring: rgb(74 222 168 / 0.45);
   /* Warm earth family for charts */
-  --chart-1: rgb(196 129 79);
-  --chart-2: rgb(141 152 94);
-  --chart-3: rgb(173 116 88);
-  --chart-4: rgb(214 178 129);
-  --chart-5: rgb(122 139 135);
+  --chart-1: rgb(74 222 168);
+  --chart-2: rgb(140 196 128);
+  --chart-3: rgb(103 178 148);
+  --chart-4: rgb(196 214 150);
+  --chart-5: rgb(122 156 139);
   /* Sidebar: slightly deeper than the page */
-  --sidebar: rgb(18 17 15 / 0.85);
-  --sidebar-foreground: rgb(242 240 237);
-  --sidebar-primary: rgb(255 255 255);
-  --sidebar-primary-foreground: rgb(17 16 14);
+  --sidebar: rgb(10 21 15 / 0.85);
+  --sidebar-foreground: rgb(238 246 241);
+  --sidebar-primary: rgb(74 222 168);
+  --sidebar-primary-foreground: rgb(7 20 13);
   --sidebar-accent: rgb(255 255 255 / 0.08);
   --sidebar-accent-foreground: rgb(255 255 255 / 0.9);
   --sidebar-border: rgb(255 255 255 / 0.1);
@@ -92,14 +92,14 @@
 
 .dark {
   color-scheme: dark;
-  --background: rgb(22 21 19);
-  --foreground: rgb(242 240 237);
-  --card: rgb(28 26 23 / 0.66);
-  --card-foreground: rgb(242 240 237);
-  --popover: rgb(31 29 26);
-  --popover-foreground: rgb(242 240 237);
-  --primary: rgb(255 255 255);
-  --primary-foreground: rgb(17 16 14);
+  --background: rgb(14 27 20);
+  --foreground: rgb(238 246 241);
+  --card: rgb(21 38 29 / 0.66);
+  --card-foreground: rgb(238 246 241);
+  --popover: rgb(24 42 32);
+  --popover-foreground: rgb(238 246 241);
+  --primary: rgb(74 222 168);
+  --primary-foreground: rgb(7 20 13);
   --secondary: rgb(255 255 255 / 0.08);
   --secondary-foreground: rgb(255 255 255 / 0.85);
   --muted: rgb(255 255 255 / 0.06);
@@ -110,16 +110,16 @@
   --destructive-foreground: rgb(255 245 242);
   --border: rgb(255 255 255 / 0.12);
   --input: rgb(255 255 255 / 0.16);
-  --ring: rgb(255 255 255 / 0.35);
-  --chart-1: rgb(196 129 79);
-  --chart-2: rgb(141 152 94);
-  --chart-3: rgb(173 116 88);
-  --chart-4: rgb(214 178 129);
-  --chart-5: rgb(122 139 135);
-  --sidebar: rgb(18 17 15 / 0.85);
-  --sidebar-foreground: rgb(242 240 237);
-  --sidebar-primary: rgb(255 255 255);
-  --sidebar-primary-foreground: rgb(17 16 14);
+  --ring: rgb(74 222 168 / 0.45);
+  --chart-1: rgb(74 222 168);
+  --chart-2: rgb(140 196 128);
+  --chart-3: rgb(103 178 148);
+  --chart-4: rgb(196 214 150);
+  --chart-5: rgb(122 156 139);
+  --sidebar: rgb(10 21 15 / 0.85);
+  --sidebar-foreground: rgb(238 246 241);
+  --sidebar-primary: rgb(74 222 168);
+  --sidebar-primary-foreground: rgb(7 20 13);
   --sidebar-accent: rgb(255 255 255 / 0.08);
   --sidebar-accent-foreground: rgb(255 255 255 / 0.9);
   --sidebar-border: rgb(255 255 255 / 0.1);
@@ -131,7 +131,7 @@
     @apply border-border outline-ring/50;
   }
   html {
-    background-color: rgb(22 21 19);
+    background-color: rgb(14 27 20);
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;

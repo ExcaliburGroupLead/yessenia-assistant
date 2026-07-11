@@ -118,7 +118,7 @@ export default function Overview() {
 
         {/* Row 1: schedule + needs attention */}
         <div className="grid gap-5 lg:grid-cols-3 mt-8">
-          <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6">
+          <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
             <div className="flex items-center justify-between mb-5">
               <p className="microlabel">Today's schedule</p>
               <p className="text-[12.5px] text-white/40">
@@ -224,7 +224,7 @@ export default function Overview() {
 
         {/* Row 2: inbox preview + this week */}
         <div className="grid gap-5 lg:grid-cols-3 mt-5">
-          <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6">
+          <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
             <div className="flex items-center justify-between mb-5">
               <p className="microlabel">Inbox</p>
               {draftsWaiting.length > 0 && <Badge variant="amber">{draftsWaiting.length} waiting</Badge>}
@@ -255,7 +255,7 @@ export default function Overview() {
             </Button>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+          <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
             <div className="flex items-center justify-between mb-5">
               <p className="microlabel">This week</p>
               <p className="text-[12.5px] text-white/40">

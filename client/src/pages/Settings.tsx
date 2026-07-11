@@ -29,7 +29,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 // ─── Design language ─────────────────────────────────────────────────────────
-const PANEL = "rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6";
+const PANEL = "rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6";
 const DASHED_PILL =
   "rounded-full border border-dashed border-white/25 text-white/70 hover:text-white hover:border-white/40 px-5 py-2 text-sm transition-colors";
 const NUMBER_INPUT_RESET =

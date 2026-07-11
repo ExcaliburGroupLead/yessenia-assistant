@@ -27,7 +27,7 @@ function StatCard({
   detail?: string | null;
 }) {
   return (
-    <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6">
+    <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
       <p className="microlabel mb-3">{label}</p>
       <p className="text-[30px] font-medium text-white leading-none">{value}</p>
       {detail && <p className="text-[13px] text-white/45 mt-2.5 leading-relaxed">{detail}</p>}
@@ -84,7 +84,7 @@ export default function Insights() {
           <>
             {/* Revenue + service mix */}
             <div className="grid gap-5 lg:grid-cols-3 mt-8">
-              <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6">
+              <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
                 <div className="flex items-center justify-between mb-4">
                   <p className="microlabel">Revenue</p>
                   <p className="text-[12.5px] text-white/40">{rangeLabel}</p>
@@ -125,7 +125,7 @@ export default function Insights() {
                 <p className="text-[12px] text-white/35 mt-3">Faint bars are booked, not yet completed.</p>
               </div>
 
-              <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+              <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
                 <p className="microlabel mb-5">Service mix</p>
                 <div className="space-y-5 flex-1">
                   {data.serviceMix.length === 0 && (

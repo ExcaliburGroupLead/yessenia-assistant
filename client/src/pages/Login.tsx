@@ -57,7 +57,7 @@ export default function Login() {
           </div>
 
           {/* Login Card */}
-          <div className="bg-[rgb(28_26_23/0.66)] backdrop-blur-xl rounded-2xl border border-white/12 p-6">
+          <div className="bg-[rgb(21_38_29/0.66)] backdrop-blur-xl rounded-2xl border border-white/12 p-6">
             {authError && (
               <div className="mb-4 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive-foreground text-sm text-center">
                 Sign in failed. Please try again.

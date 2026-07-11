@@ -299,7 +299,7 @@ export default function Account() {
 
           {/* Row 1: next session + balance */}
           <div className="grid gap-5 lg:grid-cols-3 mb-5">
-            <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6">
+            <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
               <div className="flex items-start justify-between gap-3 mb-4">
                 <p className="microlabel">Next session</p>
                 {nextSession && daysUntil(nextSession.startTime) <= 14 && (
@@ -367,7 +367,7 @@ export default function Account() {
             </div>
 
             {/* Balance */}
-            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+            <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
               <p className="microlabel mb-4">Balance</p>
               {balance ? (
                 <>
@@ -397,7 +397,7 @@ export default function Account() {
           {/* Row 2: package · membership · referrals */}
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 mb-5">
             {/* Package */}
-            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+            <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
               <p className="microlabel mb-4">Package</p>
               {activePackage ? (
                 <>
@@ -435,7 +435,7 @@ export default function Account() {
 
             {/* Membership */}
             {pkgData?.membership && (
-              <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+              <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
                 <div className="flex items-start justify-between gap-3 mb-4">
                   <p className="microlabel">Membership</p>
                   <Badge variant="olive">Active</Badge>
@@ -451,7 +451,7 @@ export default function Account() {
 
             {/* Referrals */}
             {referral && (
-              <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col">
+              <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
                 <p className="microlabel mb-4">Referrals</p>
                 <h3 className="text-[15.5px] font-medium text-white">
                   {referral.credited >= referral.target
@@ -538,7 +538,7 @@ export default function Account() {
                 {myWaitlist.map((w) => (
                   <div
                     key={w.id}
-                    className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-4 flex items-center justify-between gap-3"
+                    className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-4 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-white truncate">{w.serviceName}</p>
