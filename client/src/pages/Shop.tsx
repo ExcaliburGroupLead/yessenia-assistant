@@ -158,6 +158,12 @@ export default function Shop() {
           </a>
           <div className="flex items-center gap-2 sm:gap-6">
             <a
+              href="/packages"
+              className="text-sm text-white/85 hover:text-white transition-colors hidden sm:block"
+            >
+              Packages
+            </a>
+            <a
               href="/book"
               className="text-sm text-white/85 hover:text-white transition-colors hidden sm:block"
             >
@@ -207,6 +213,23 @@ export default function Shop() {
             </p>
           </div>
 
+          {/* Session packages cross-link */}
+          <a
+            href="/packages"
+            className="mb-10 flex items-center justify-between rounded-2xl border border-white/12 bg-white/[0.04] hover:bg-white/[0.07] transition-colors p-5 group"
+          >
+            <div>
+              <p className="microlabel mb-1.5">Session Packages</p>
+              <p className="text-[15px] text-white font-medium">
+                Bundle sessions and save — 3, 5, and 10-packs
+              </p>
+              <p className="text-sm text-white/50 mt-1">
+                Prepaid session blocks at a better rate, redeemable on any eligible service.
+              </p>
+            </div>
+            <span className="text-white/40 group-hover:text-white transition-colors text-xl">→</span>
+          </a>
+
           {/* Category filter pills */}
           {categories.length > 0 && (
             <div className="flex flex-wrap gap-2.5 mb-10">
@@ -219,7 +242,7 @@ export default function Shop() {
                     className={
                       active
                         ? "h-9 px-[18px] rounded-full text-[13px] bg-white text-black border border-white transition-colors"
-                        : "h-9 px-[18px] rounded-full text-[13px] bg-[rgb(28_26_23/0.66)] text-white/80 border border-white/[0.18] hover:border-white/35 hover:text-white transition-colors"
+                        : "h-9 px-[18px] rounded-full text-[13px] bg-[rgb(21_38_29/0.66)] text-white/80 border border-white/[0.18] hover:border-white/35 hover:text-white transition-colors"
                     }
                   >
                     {cat}
@@ -255,7 +278,7 @@ export default function Shop() {
               {visible.map((product) => (
                 <div
                   key={product.id}
-                  className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl overflow-hidden flex flex-col group"
+                  className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl overflow-hidden flex flex-col group"
                 >
                   {/* Image area */}
                   <div className="relative aspect-square bg-[rgb(24_22_20)]">

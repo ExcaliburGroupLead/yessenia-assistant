@@ -155,7 +155,7 @@ export default function Forms() {
               return (
                 <div
                   key={tpl.id ?? `new-${tIdx}`}
-                  className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6"
+                  className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6"
                 >
                   {/* Header row */}
                   <div className="flex items-center justify-between gap-4 mb-4">

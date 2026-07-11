@@ -81,7 +81,7 @@ export default function MeetYessie() {
             <PhotoSlot
               src="/meet/portrait.jpg"
               className="aspect-[4/3] lg:order-1"
-              wash="radial-gradient(ellipse 120% 90% at 40% 30%, rgb(122 76 42 / 0.4), rgb(24 22 20) 75%)"
+              wash="radial-gradient(ellipse 120% 90% at 40% 30%, rgb(38 122 84 / 0.4), rgb(13 24 18) 75%)"
             />
             <div className="lg:order-2">
               <p className="eyebrow mb-4">The Therapist</p>
@@ -144,7 +144,7 @@ export default function MeetYessie() {
             <PhotoSlot
               src="/meet/training.jpg"
               className="aspect-[4/3] lg:mt-10"
-              wash="radial-gradient(ellipse 110% 90% at 60% 55%, rgb(94 74 44 / 0.4), rgb(24 22 20) 75%)"
+              wash="radial-gradient(ellipse 110% 90% at 60% 55%, rgb(30 104 72 / 0.4), rgb(13 24 18) 75%)"
             />
           </section>
 
@@ -155,7 +155,7 @@ export default function MeetYessie() {
               {HOW_I_WORK.map((card) => (
                 <div
                   key={card.title}
-                  className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6"
+                  className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6"
                 >
                   <h3 className="text-[15.5px] font-medium text-white">{card.title}</h3>
                   <p className="text-[13.5px] text-white/60 mt-2.5 leading-relaxed">{card.body}</p>
@@ -171,7 +171,7 @@ export default function MeetYessie() {
               {TESTIMONIALS.map((t) => (
                 <div
                   key={t.name}
-                  className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 flex flex-col"
+                  className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col"
                 >
                   <div className="flex gap-1 mb-4">
                     {Array.from({ length: 5 }).map((_, i) => (
@@ -191,7 +191,7 @@ export default function MeetYessie() {
             <PhotoSlot
               src="/meet/studio.jpg"
               className="aspect-[16/10]"
-              wash="radial-gradient(ellipse 120% 90% at 45% 45%, rgb(107 84 48 / 0.35), rgb(24 22 20) 78%)"
+              wash="radial-gradient(ellipse 120% 90% at 45% 45%, rgb(44 130 92 / 0.35), rgb(13 24 18) 78%)"
             />
             <div>
               <p className="eyebrow mb-4">The Studio</p>

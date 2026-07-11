@@ -18,21 +18,21 @@ const PANELS = [
     href: "/book",
     cta: "Book a Session",
     image: "/landing/recover.jpg",
-    wash: "radial-gradient(ellipse 120% 80% at 30% 40%, rgb(122 76 42 / 0.45), transparent 70%)",
+    wash: "radial-gradient(ellipse 120% 80% at 30% 40%, rgb(38 122 84 / 0.45), transparent 70%)",
   },
   {
     word: "Restore",
     href: "/shop",
     cta: "The Studio Shop",
     image: "/landing/restore.jpg",
-    wash: "radial-gradient(ellipse 120% 80% at 50% 60%, rgb(94 66 40 / 0.5), transparent 70%)",
+    wash: "radial-gradient(ellipse 120% 80% at 50% 60%, rgb(30 104 72 / 0.5), transparent 70%)",
   },
   {
     word: "Perform",
-    href: "/packages",
-    cta: "Training Packages",
+    href: "/meet",
+    cta: "Meet Yessenia",
     image: "/landing/perform.jpg",
-    wash: "radial-gradient(ellipse 120% 80% at 70% 35%, rgb(107 84 48 / 0.45), transparent 70%)",
+    wash: "radial-gradient(ellipse 120% 80% at 70% 35%, rgb(44 130 92 / 0.45), transparent 70%)",
   },
 ];
 

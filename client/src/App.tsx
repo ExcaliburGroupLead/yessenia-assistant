@@ -44,6 +44,7 @@ function Router() {
       <Route path="/shop" component={Shop} />
       <Route path="/packages" component={Packages} />
       <Route path="/meet" component={MeetYessie} />
+      <Route path="/about" component={MeetYessie} />
       <Route path="/intake/:token" component={IntakePage} />
       <Route path="/review/:token" component={ReviewPage} />
       <Route path="/privacy" component={Privacy} />

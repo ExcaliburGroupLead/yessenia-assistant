@@ -101,7 +101,7 @@ export default function Packages() {
                 return (
                   <div
                     key={pkg.id}
-                    className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl p-6 sm:p-7 flex flex-col"
+                    className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 sm:p-7 flex flex-col"
                   >
                     <div className="flex items-start justify-between gap-3 mb-4">
                       <p className="microlabel">{pkg.category}</p>

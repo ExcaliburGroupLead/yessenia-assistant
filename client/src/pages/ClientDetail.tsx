@@ -55,7 +55,7 @@ const APPT_STATUS_CONFIG = {
 };
 
 /** Design-language card shell. */
-const CARD = "rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl";
+const CARD = "rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl";
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>();
@@ -705,7 +705,7 @@ export default function ClientDetail() {
                             ? msg.senderType === "ai"
                               ? "border border-[#4a4d2e]/60 bg-[#33351f]/60 text-[#c6cf9d]"
                               : "border border-white/15 bg-white/10 text-white"
-                            : "border border-white/12 bg-[rgb(28_26_23/0.66)] text-white/85"
+                            : "border border-white/12 bg-[rgb(21_38_29/0.66)] text-white/85"
                         }`}>
                           <p>{msg.body}</p>
                           <p className="text-xs opacity-60 mt-1">

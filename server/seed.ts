@@ -1,5 +1,5 @@
 import { getDb } from "./db";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   appointments,
   businessSettings,
@@ -25,6 +25,79 @@ import {
  * table is empty, so a fresh production database self-configures without any
  * demo clients, and existing data is never touched.
  */
+/**
+ * One-time normalizations for the database the April 2026 site left behind.
+ *
+ * 1. Services: the live settings row stores the menu as nested groups
+ *    ({ name, variants: [{durationMinutes, price}] }) plus a separate addOns
+ *    JSON column. Current code (booking flow, admin editor, AI prompt) reads
+ *    the flat one-entry-per-duration shape, so convert once: multi-variant
+ *    groups become "Name — N Min" entries and add-ons fold in as short
+ *    (≤15 min) entries. The legacy addOns column is left in place but unread.
+ *
+ * 2. Shop: only the Hemp Muscle Balm is for sale today. If the product
+ *    catalog is exactly the untouched 6-item seed (balm has no image yet),
+ *    deactivate everything else and attach the balm's photo. Runs once —
+ *    after it, Yessenia's admin edits are never overridden.
+ */
+async function normalizeLegacyLiveData() {
+  const db = await getDb();
+  if (!db) return;
+
+  const [row] = await db.select().from(businessSettings).limit(1);
+  const services = (row?.services ?? []) as Array<Record<string, unknown>>;
+  if (row && services.some((s) => Array.isArray((s as { variants?: unknown }).variants))) {
+    const flat: Array<{ name: string; durationMinutes: number; price: number; description: string }> = [];
+    for (const svc of services) {
+      const name = String(svc.name ?? "");
+      const description = String(svc.description ?? "");
+      const variants = (svc.variants ?? []) as Array<{ durationMinutes?: number; price?: number }>;
+      if (!name || variants.length === 0) continue;
+      for (const v of variants) {
+        const minutes = Number(v.durationMinutes ?? 60);
+        flat.push({
+          name: variants.length > 1 ? `${name} — ${minutes} Min` : name,
+          durationMinutes: minutes,
+          price: Number(v.price ?? 0),
+          description,
+        });
+      }
+    }
+    const addOns = ((row as unknown as { addOns?: unknown }).addOns ?? []) as Array<
+      Record<string, unknown>
+    >;
+    for (const a of addOns) {
+      if (!a?.name) continue;
+      flat.push({
+        name: String(a.name),
+        durationMinutes: Math.min(15, Number(a.durationMinutes ?? 10)),
+        price: Number(a.price ?? 0),
+        description: String(a.description ?? ""),
+      });
+    }
+    await db.update(businessSettings).set({ services: flat }).where(eq(businessSettings.id, row.id));
+    console.log(`[Bootstrap] Normalized legacy nested services → ${flat.length} flat entries.`);
+  }
+
+  const catalog = await db.select().from(products);
+  const balm = catalog.find((pr) => pr.name === "Hemp Muscle Balm");
+  const seededNames = new Set([
+    "Hemp Muscle Balm", "Hemp Body Butter", "Magnesium Recovery Scrub",
+    "Cupping Set — 4 Cups", "Gua Sha Scraping Tool", "The Recovery Kit",
+  ]);
+  const isUntouchedSeed =
+    catalog.length === 6 && balm && !balm.imageUrl && catalog.every((pr) => seededNames.has(pr.name));
+  if (isUntouchedSeed) {
+    for (const pr of catalog) {
+      await db
+        .update(products)
+        .set(pr.id === balm.id ? { imageUrl: "/landing/restore.jpg" } : { isActive: false })
+        .where(eq(products.id, pr.id));
+    }
+    console.log("[Bootstrap] Shop trimmed to Hemp Muscle Balm (others deactivated, photo attached).");
+  }
+}
+
 export async function seedBusinessEssentials() {
   const db = await getDb();
   if (!db) {
@@ -195,6 +268,8 @@ export async function seedBusinessEssentials() {
     ]);
     console.log("[Bootstrap] Shop products created.");
   }
+
+  await normalizeLegacyLiveData();
 }
 
 export async function seedDatabase() {

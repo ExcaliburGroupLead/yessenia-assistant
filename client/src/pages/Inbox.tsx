@@ -134,7 +134,7 @@ export default function Inbox() {
               ))}
             </div>
           ) : filtered?.length === 0 ? (
-            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl flex flex-col items-center justify-center gap-3 py-16">
+            <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl flex flex-col items-center justify-center gap-3 py-16">
               <InboxIcon className="h-9 w-9 text-white/25" />
               <p className="text-sm text-white/55">No messages found</p>
             </div>
@@ -151,7 +151,7 @@ export default function Inbox() {
                   <div
                     key={msg.id}
                     onClick={() => setLocation(`/inbox/${msg.clientId}`)}
-                    className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.66)] backdrop-blur-xl px-6 py-5 cursor-pointer transition-colors hover:border-white/20"
+                    className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl px-6 py-5 cursor-pointer transition-colors hover:border-white/20"
                   >
                     {/* Top row: name + status chip, channel · time */}
                     <div className="flex items-start justify-between gap-3">
