@@ -1,6 +1,34 @@
 # RUNBOOK — Yessie's Bodywork Assistant
 
-## First deploy — activating the site (one time)
+## Cutover: pointing the EXISTING live site at `main` (one time)
+
+The Railway project **HFC-Recovery** already runs the site from the old
+branch `claude/plan-auth-messaging-TJcqU` with real customer data. `main`
+now contains everything that branch had (magic-link login, privacy/terms,
+contact page, OpenAI-compatible AI, trust proxy) plus all newer work, and
+its deploy sequence was verified against a replica of the live schema:
+`reconcile.js` sets aside the old `client_packages` table as
+`client_packages_legacy` (data preserved), then `drizzle-kit push` adds the
+new tables/columns without touching existing rows.
+
+1. Railway → HFC-Recovery → the app service → **Settings → Source**: change
+   the tracked branch to `main`. Leave build/start settings alone —
+   `railway.json` in the repo takes precedence.
+2. **Variables** to add (keep every existing one, especially
+   `OPENAI_API_KEY` and `DATABASE_URL`):
+   - `OWNER_EMAIL` = the Gmail Yessenia signs in with (grants admin on
+     first sign-in — magic-link or Google)
+   - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` if Google sign-in is
+     wanted alongside magic-link (see the Google OAuth steps below)
+3. Deploy. Watch the logs for `[Reconcile]` and `[Bootstrap]` lines. If the
+   deploy fails, the previous build keeps serving — nothing breaks.
+4. Verify: open the site, sign in by magic link, check a known client's
+   appointments and waivers, and confirm the admin dashboard loads.
+5. Old data reference: `client_packages_legacy` and `service_packages`
+   still hold the April-era package purchases/definitions (read-only);
+   recreate the definitions in **Settings → Packages** when convenient.
+
+## First deploy — activating the site on a FRESH project (not the current situation)
 
 1. Go to https://railway.app and sign in with your GitHub account.
 2. **New Project → Deploy from GitHub repo** → pick `yessenia-assistant`

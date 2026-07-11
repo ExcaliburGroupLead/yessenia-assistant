@@ -1,7 +1,8 @@
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 
 function GoogleIcon({ className }: { className?: string }) {
@@ -16,6 +17,10 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 export default function Login() {
+  const [magicEmail, setMagicEmail] = useState("");
+  const [magicSent, setMagicSent] = useState(false);
+  const [magicSending, setMagicSending] = useState(false);
+  const [magicError, setMagicError] = useState<string | null>(null);
   const [, setLocation] = useLocation();
   const { user, loading } = useAuth();
 
@@ -71,6 +76,65 @@ export default function Login() {
             <p className="text-xs text-white/45 text-center mt-4 leading-relaxed">
               Secure sign-in via Google. Your data is encrypted and protected.
             </p>
+
+            {/* Passwordless email sign-in (kept from the original live site) */}
+            <div className="flex items-center gap-3 my-5">
+              <div className="h-px flex-1 bg-white/12" />
+              <span className="text-[11px] uppercase tracking-[0.18em] text-white/40">or</span>
+              <div className="h-px flex-1 bg-white/12" />
+            </div>
+
+            {magicSent ? (
+              <p className="text-sm text-white/70 text-center leading-relaxed">
+                Check your inbox — we emailed a sign-in link to{" "}
+                <span className="text-white font-medium">{magicEmail}</span>. It expires in 15
+                minutes.
+              </p>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!magicEmail.includes("@") || magicSending) return;
+                  setMagicSending(true);
+                  setMagicError(null);
+                  try {
+                    const res = await fetch("/api/auth/magic/request", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ email: magicEmail.trim() }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.ok) setMagicSent(true);
+                    else setMagicError(data.error || "Couldn't send the link. Please try again.");
+                  } catch {
+                    setMagicError("Couldn't send the link. Please try again.");
+                  } finally {
+                    setMagicSending(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <Input
+                  type="email"
+                  required
+                  value={magicEmail}
+                  onChange={(e) => setMagicEmail(e.target.value)}
+                  placeholder="you@email.com"
+                  className="h-11 bg-white/[0.06] border-white/15 text-white placeholder:text-white/35"
+                />
+                {magicError && (
+                  <p className="text-xs text-destructive-foreground text-center">{magicError}</p>
+                )}
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  disabled={magicSending || !magicEmail.includes("@")}
+                  className="w-full h-11 text-sm font-medium"
+                >
+                  {magicSending ? "Sending…" : "Email me a sign-in link"}
+                </Button>
+              </form>
+            )}
           </div>
 
           {/* Dev login hint */}

@@ -200,6 +200,12 @@ export const businessSettings = mysqlTable("business_settings", {
   googleBusinessLocationId: varchar("googleBusinessLocationId", { length: 256 }),
   googlePlaceId: varchar("googlePlaceId", { length: 256 }),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  /** LEGACY (April 2026 live site) — add-on services config, kept so the
+   *  schema sync never drops live data. Current code derives add-ons from
+   *  the services list instead; do not write to this. */
+  addOns: json("addOns").$type<
+    Array<{ name: string; durationMinutes: number; price: number; description?: string }>
+  >(),
 });
 
 export type BusinessSettings = typeof businessSettings.$inferSelect;
@@ -545,3 +551,74 @@ export const campaigns = mysqlTable("campaigns", {
 });
 
 export type Campaign = typeof campaigns.$inferSelect;
+
+/**
+ * One-time email sign-in tokens (magic links). Shape matches the table the
+ * live deployment created in April 2026, so drizzle-kit push is a no-op on
+ * the production database.
+ */
+export const magicLinkTokens = mysqlTable("magic_link_tokens", {
+  id: int("id").autoincrement().primaryKey(),
+  email: varchar("email", { length: 320 }).notNull(),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  usedAt: timestamp("usedAt"),
+  ipAddress: varchar("ipAddress", { length: 45 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type MagicLinkToken = typeof magicLinkTokens.$inferSelect;
+
+// ─── LEGACY tables from the April 2026 live deployment ───────────────────────
+// The original live site (branch claude/plan-auth-messaging) created these.
+// They are declared here VERBATIM so drizzle-kit push manages them without
+// interactive create-vs-rename prompts and never tries to alter or drop them.
+// Do not write to them from application code; they exist to preserve real
+// customer data (purchases, sessions) until it is migrated or archived.
+
+/** LEGACY — customer sessions from the old portal auth (superseded by magic-link + JWT cookie). */
+export const legacyClientSessions = mysqlTable("client_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId").notNull(),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  ipAddress: varchar("ipAddress", { length: 45 }),
+  userAgent: text("userAgent"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+/** LEGACY — old package definitions (superseded by the `packages` table). */
+export const legacyServicePackages = mysqlTable("service_packages", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  price: float("price").notNull(),
+  sessionCount: int("sessionCount").notNull(),
+  applicableServices: json("applicableServices").$type<string[]>().notNull(),
+  applicableVariantMinutes: json("applicableVariantMinutes").$type<number[] | null>(),
+  expiresAfterDays: int("expiresAfterDays"),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+/** LEGACY — old customer package purchases; server/reconcile.ts renames the
+ *  live client_packages table to this name before the schema sync runs. */
+export const legacyClientPackages = mysqlTable("client_packages_legacy", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId").notNull(),
+  packageId: int("packageId").notNull(),
+  packageName: varchar("packageName", { length: 255 }).notNull(),
+  applicableServices: json("applicableServices").$type<string[]>().notNull(),
+  applicableVariantMinutes: json("applicableVariantMinutes").$type<number[] | null>(),
+  sessionsTotal: int("sessionsTotal").notNull(),
+  sessionsRemaining: int("sessionsRemaining").notNull(),
+  pricePaid: float("pricePaid").notNull(),
+  purchasedAt: timestamp("purchasedAt").defaultNow().notNull(),
+  expiresAt: timestamp("expiresAt"),
+  status: mysqlEnum("status", ["active", "expired", "refunded", "exhausted"])
+    .default("active")
+    .notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});

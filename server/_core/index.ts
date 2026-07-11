@@ -5,6 +5,7 @@ import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { registerMagicLinkRoutes } from "./magicLink";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -55,6 +56,10 @@ async function pingHeartbeat(status: "success" | "fail"): Promise<void> {
 
 async function startServer() {
   const app = express();
+  // Trust Railway / reverse proxy so req.protocol, req.secure, and req.ip
+  // reflect the original client request (needed for secure cookies + OAuth
+  // redirect URLs behind the HTTPS-terminating proxy).
+  app.set("trust proxy", 1);
   const server = createServer(app);
   // Stripe webhook needs the raw body for signature verification — mount raw
   // for that path before the JSON parser consumes the stream.
@@ -72,6 +77,7 @@ async function startServer() {
   });
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
+  registerMagicLinkRoutes(app);
   // Gmail OAuth + Twilio/Gmail webhooks
   registerWebhooks(app);
   // Dev-only login (bypasses OAuth for local development)
