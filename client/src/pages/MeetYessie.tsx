@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
+import { NavLink, PublicFooter, PublicNav , AuthNavButton } from "@/components/PublicShell";
 import { Star } from "lucide-react";
 
 /**
@@ -70,6 +70,7 @@ export default function MeetYessie() {
             <Button size="sm" asChild>
               <a href="/book">Book a Session</a>
             </Button>
+            <AuthNavButton />
           </>
         }
       />

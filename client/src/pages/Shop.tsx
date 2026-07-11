@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { AuthNavButton } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -169,6 +170,7 @@ export default function Shop() {
             >
               Book a Session
             </a>
+            <AuthNavButton />
             <Button variant="outline" size="sm" onClick={() => setCartOpen(true)}>
               Cart{cartCount > 0 ? ` · ${cartCount}` : ""}
             </Button>
