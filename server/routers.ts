@@ -512,6 +512,7 @@ const messagesRouter = router({
           googleBusinessAccountId: null,
           googleBusinessLocationId: null,
           googlePlaceId: null,
+          addOns: null,
           updatedAt: new Date(),
         }
       );
@@ -1733,6 +1734,51 @@ const intakePublicRouter = router({
     }),
 });
 
+// ─── Public Contact Form ─────────────────────────────────────────────────────
+const contactRouter = router({
+  /**
+   * Public submission from the /contact page. Creates or finds a client by
+   * email, then funnels the message through the same AI pipeline as inbound
+   * SMS/email so it lands in /inbox for review.
+   */
+  submit: publicProcedure
+    .input(
+      z.object({
+        name: z.string().min(1).max(200),
+        email: z.string().email(),
+        phone: z.string().optional(),
+        subject: z.string().max(200).optional(),
+        message: z.string().min(1).max(4000),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const { upsertClientByEmail, ingestAndProcess } = await import("./webhooks");
+
+      const clientId = await upsertClientByEmail(input.email, input.name);
+
+      if (input.phone) {
+        await updateClient(clientId, { name: input.name, phone: input.phone });
+      } else {
+        await updateClient(clientId, { name: input.name });
+      }
+
+      const bodyParts = [
+        `[Contact form submission from ${input.name}]`,
+        input.subject ? `Subject: ${input.subject}` : "",
+        input.message,
+      ].filter(Boolean);
+
+      // Fire the AI pipeline async so the user gets a quick response.
+      ingestAndProcess({
+        clientId,
+        body: bodyParts.join("\n\n"),
+        channel: "email",
+      }).catch((err) => console.error("[Contact] Pipeline error:", err));
+
+      return { success: true };
+    }),
+});
+
 // ─── Reviews (dashboard) ──────────────────────────────────────────────────────
 const reviewsRouter = router({
   list: adminProcedure.query(async () => {
@@ -2943,6 +2989,7 @@ export const appRouter = router({
   waitlist: waitlistRouter,
   intake: intakeRouter,
   intakePublic: intakePublicRouter,
+  contact: contactRouter,
   reviews: reviewsRouter,
   reviewPublic: reviewPublicRouter,
   referrals: referralsRouter,

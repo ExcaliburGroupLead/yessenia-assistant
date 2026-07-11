@@ -44,6 +44,8 @@ import {
   packages,
   clientPackages,
   type Package,
+  magicLinkTokens,
+  type MagicLinkToken,
   type ClientPackage,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -1253,4 +1255,34 @@ export async function listReferralsByReferrer(clientId: number): Promise<Referra
   const db = await getDb();
   if (!db) return [];
   return db.select().from(referrals).where(eq(referrals.referrerId, clientId)).orderBy(desc(referrals.createdAt));
+}
+
+// ─── Magic-link sign-in tokens ────────────────────────────────────────────────
+export async function createMagicLinkToken(data: {
+  email: string;
+  token: string;
+  expiresAt: Date;
+  ipAddress?: string | null;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.insert(magicLinkTokens).values({
+    email: data.email,
+    token: data.token,
+    expiresAt: data.expiresAt,
+    ipAddress: data.ipAddress ?? null,
+  });
+}
+
+export async function getMagicLinkToken(token: string): Promise<MagicLinkToken | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db.select().from(magicLinkTokens).where(eq(magicLinkTokens.token, token)).limit(1);
+  return row ?? null;
+}
+
+export async function markMagicLinkUsed(token: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(magicLinkTokens).set({ usedAt: new Date() }).where(eq(magicLinkTokens.token, token));
 }
