@@ -1286,3 +1286,10 @@ export async function markMagicLinkUsed(token: string) {
   if (!db) return;
   await db.update(magicLinkTokens).set({ usedAt: new Date() }).where(eq(magicLinkTokens.token, token));
 }
+
+/** All package grants tied to one Stripe checkout session (cart purchases). */
+export async function listClientPackagesForCheckout(sessionId: string): Promise<ClientPackage[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(clientPackages).where(eq(clientPackages.stripeCheckoutSessionId, sessionId));
+}

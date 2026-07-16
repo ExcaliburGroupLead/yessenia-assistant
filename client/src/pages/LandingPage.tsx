@@ -41,7 +41,7 @@ export default function LandingPage() {
       <PublicNav
         right={
           <>
-            <NavLink href="/book">Services</NavLink>
+            <NavLink href="/services">Services</NavLink>
             <NavLink href="/shop">Shop</NavLink>
             <AuthNavButton />
             <Button size="sm" asChild>

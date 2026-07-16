@@ -764,6 +764,60 @@ export function registerWebhooks(app: Express): void {
         // "productId:qty:unitCents,…" captured at session creation, so the rows
         // reflect the prices the buyer actually paid.
         if (session.metadata?.type === "cart_order") {
+          // Packages riding in the cart: grant each one (idempotent per package
+          // via the session id + packageId pair; client resolved by email).
+          try {
+            const pkgIds: number[] = JSON.parse(session.metadata?.cartPackages ?? "[]");
+            if (Array.isArray(pkgIds) && pkgIds.length > 0) {
+              const { getPackageById: getPkg, createClientPackage, createClient, listClientPackagesForCheckout } =
+                await import("./db");
+              const granted = await listClientPackagesForCheckout(session.id);
+              const grantedIds = new Set(granted.map((g) => g.packageId));
+              const email: string | null = session.customer_details?.email ?? null;
+              const buyerName: string | null = session.customer_details?.name ?? null;
+              let client = email ? await findClientByEmailOrPhone(email) : undefined;
+              if (!client && email) {
+                const created = await createClient({
+                  name: buyerName ?? email,
+                  phone: "",
+                  email,
+                  channel: "both",
+                  status: "active",
+                  summary: "Bought a session package online",
+                  lastMessages: [],
+                });
+                client = await getClientById((created as any).insertId);
+              }
+              for (const pid of pkgIds) {
+                if (grantedIds.has(pid) || !client) continue;
+                const pkg = await getPkg(pid);
+                if (!pkg) continue;
+                const expiresAt = new Date();
+                expiresAt.setMonth(expiresAt.getMonth() + (pkg.expiresMonths ?? 6));
+                await createClientPackage({
+                  clientId: client.id,
+                  packageId: pkg.id,
+                  name: pkg.name,
+                  sessionsTotal: pkg.sessionsTotal,
+                  sessionsUsed: 0,
+                  amountCents: pkg.priceCents,
+                  status: "active",
+                  purchasedAt: new Date(),
+                  expiresAt,
+                  stripeCheckoutSessionId: session.id,
+                  stripePaymentIntentId:
+                    typeof session.payment_intent === "string" ? session.payment_intent : null,
+                });
+                await notifyOwner({
+                  title: `📦 Package sold: ${pkg.name}`,
+                  content: `$${(pkg.priceCents / 100).toFixed(2)} — ${buyerName ?? "?"} <${email ?? "?"}> (via cart)`,
+                });
+              }
+            }
+          } catch (err) {
+            console.error("[Webhook] cart package grant failed:", err);
+          }
+
           const existing = await getOrderByCheckoutSession(session.id);
           if (existing) return res.status(200).json({ received: true }); // webhook retry
           const parsed = (session.metadata?.cartItems ?? "")

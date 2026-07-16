@@ -1215,7 +1215,7 @@ const bookingRouter = router({
     const settings = await getBusinessSettings();
     if (!settings) return null;
     const { isStripeConfigured, getDepositAmountCents } = await import("./integrations/stripe");
-    const depositEnabled = isStripeConfigured() && !!process.env.PUBLIC_BASE_URL;
+    const depositEnabled = isStripeConfigured();
     return {
       businessName: settings.businessName,
       ownerName: settings.ownerName,
@@ -1300,7 +1300,7 @@ const bookingRouter = router({
         ref: z.string().max(32).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       // Find or create client
       let client = await findClientByEmailOrPhone(input.email, input.phone);
       let clientId: number;
@@ -1477,8 +1477,11 @@ const bookingRouter = router({
       // deferred until the deposit clears (webhook).
       const { isStripeConfigured, getDepositAmountCents, createDepositCheckoutSession } =
         await import("./integrations/stripe");
-      const depositBaseUrl = process.env.PUBLIC_BASE_URL;
-      if (!usedPackage && (settings?.requireDeposit ?? true) && isStripeConfigured() && depositBaseUrl) {
+      // Base URL from the request (trust proxy is on); env var only overrides.
+      const depositBaseUrl =
+        process.env.PUBLIC_BASE_URL ||
+        `${(ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https"}://${ctx.req.headers.host || "localhost:3000"}`;
+      if (!usedPackage && (settings?.requireDeposit ?? true) && isStripeConfigured()) {
         const amountCents = getDepositAmountCents();
         const session = await createDepositCheckoutSession({
           appointmentId: apptId,
@@ -2253,14 +2256,25 @@ const shopRouter = router({
               quantity: z.number().int().min(1).max(10),
             })
           )
-          .min(1)
           .max(20),
+        packageIds: z.array(z.number().int().positive()).max(3).optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const { isStripeConfigured, createCartCheckoutSession } = await import("./integrations/stripe");
       if (!isStripeConfigured()) {
         return { success: false as const, reason: "not_configured" as const, url: null };
+      }
+      if (input.items.length === 0 && (input.packageIds?.length ?? 0) === 0) {
+        return { success: false as const, reason: "not_found" as const, url: null };
+      }
+      const packageLines: Array<{ packageId: number; name: string; priceCents: number }> = [];
+      for (const pid of Array.from(new Set(input.packageIds ?? []))) {
+        const pkg = await getPackageById(pid);
+        if (!pkg || !pkg.isActive) {
+          return { success: false as const, reason: "not_found" as const, url: null };
+        }
+        packageLines.push({ packageId: pkg.id, name: pkg.name, priceCents: pkg.priceCents });
       }
       // Merge duplicate product lines, then price each from the DB.
       const wanted = new Map<number, number>();
@@ -2286,6 +2300,7 @@ const shopRouter = router({
       const base = process.env.PUBLIC_BASE_URL || `${proto}://${host}`;
       const session = await createCartCheckoutSession({
         items: lines,
+        packages: packageLines.length ? packageLines : undefined,
         successUrl: `${base}/shop?purchase=success`,
         cancelUrl: `${base}/shop?purchase=cancelled`,
       });
