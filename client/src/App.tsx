@@ -23,6 +23,7 @@ import WaitlistAdmin from "./pages/WaitlistAdmin";
 import BookingPage from "./pages/BookingPage";
 import Packages from "./pages/Packages";
 import MeetYessie from "./pages/MeetYessie";
+import Services from "./pages/Services";
 import IntakePage from "./pages/IntakePage";
 import ReviewPage from "./pages/ReviewPage";
 import Privacy from "./pages/Privacy";
@@ -43,6 +44,7 @@ function Router() {
       <Route path="/book" component={BookingPage} />
       <Route path="/shop" component={Shop} />
       <Route path="/packages" component={Packages} />
+      <Route path="/services" component={Services} />
       <Route path="/meet" component={MeetYessie} />
       <Route path="/about" component={MeetYessie} />
       <Route path="/intake/:token" component={IntakePage} />

@@ -272,6 +272,7 @@ export interface CartCheckoutItem {
  * sessions leave no residue and price changes mid-checkout can't skew rows.
  */
 export async function createCartCheckoutSession(args: {
+  packages?: Array<{ packageId: number; name: string; priceCents: number }>;
   items: CartCheckoutItem[];
   successUrl: string;
   cancelUrl: string;
@@ -286,7 +287,14 @@ export async function createCartCheckoutSession(args: {
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     payment_method_types: ["card"],
-    line_items: args.items.map((i) => ({
+    line_items: [...(args.packages ?? []).map((pk) => ({
+      quantity: 1,
+      price_data: {
+        currency: "usd",
+        unit_amount: pk.priceCents,
+        product_data: { name: `${pk.name} — Session Package` },
+      },
+    })), ...args.items.map((i) => ({
       quantity: i.quantity,
       price_data: {
         currency: "usd",
@@ -296,13 +304,13 @@ export async function createCartCheckoutSession(args: {
           ...(i.imageUrl ? { images: [i.imageUrl] } : {}),
         },
       },
-    })),
+    }))],
     shipping_address_collection: { allowed_countries: ["US"] },
     success_url: args.successUrl,
     cancel_url: args.cancelUrl,
-    metadata: { type: "cart_order", cartItems },
+    metadata: { type: "cart_order", cartItems, cartPackages: JSON.stringify((args.packages ?? []).map((pk) => pk.packageId)) },
     payment_intent_data: {
-      metadata: { type: "cart_order", cartItems },
+      metadata: { type: "cart_order", cartItems, cartPackages: JSON.stringify((args.packages ?? []).map((pk) => pk.packageId)) },
     },
   });
   if (!session.url) return null;

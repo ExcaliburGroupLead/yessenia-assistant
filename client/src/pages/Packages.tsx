@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,16 +18,23 @@ export default function Packages() {
   const { data: info } = trpc.booking.info.useQuery();
   const { data: packages, isLoading } = trpc.packages.list.useQuery();
 
-  const purchaseMutation = trpc.packages.purchase.useMutation({
-    onSuccess: (res) => {
-      if (res.success && res.url) {
-        window.location.href = res.url;
-        return;
+  const addToCart = (packageId: number) => {
+    try {
+      const raw = localStorage.getItem("yessie-cart");
+      const cart: Array<{ productId?: number; packageId?: number; quantity: number }> = raw
+        ? JSON.parse(raw)
+        : [];
+      if (!cart.some((l) => l.packageId === packageId)) {
+        cart.push({ packageId, quantity: 1 });
+        localStorage.setItem("yessie-cart", JSON.stringify(cart));
       }
-      if (res.reason === "not_configured") setCheckoutUnavailable(true);
-    },
-    onError: () => setCheckoutUnavailable(true),
-  });
+      toast.success("Package added to your cart", {
+        action: { label: "View cart", onClick: () => (window.location.href = "/shop?cart=1") },
+      });
+    } catch {
+      window.location.href = "/shop?cart=1";
+    }
+  };
 
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get("purchase");
@@ -131,10 +139,9 @@ export default function Packages() {
                     <Button
                       variant="outline"
                       className="w-full mt-6 hover:bg-white hover:text-black hover:border-white"
-                      disabled={purchaseMutation.isPending}
-                      onClick={() => purchaseMutation.mutate({ packageId: pkg.id })}
+                      onClick={() => addToCart(pkg.id)}
                     >
-                      {purchaseMutation.isPending ? "Opening checkout…" : "Select Package"}
+                      Add to Cart
                     </Button>
                   </div>
                 );

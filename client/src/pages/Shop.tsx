@@ -22,7 +22,7 @@ type ShopProduct = {
   badge: string | null;
 };
 
-type CartLine = { productId: number; quantity: number };
+type CartLine = { productId?: number; packageId?: number; quantity: number };
 
 const CART_KEY = "yessie-cart";
 
@@ -33,7 +33,10 @@ function loadCart(): CartLine[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
-      (l) => typeof l?.productId === "number" && typeof l?.quantity === "number" && l.quantity > 0
+      (l) =>
+        (typeof l?.productId === "number" || typeof l?.packageId === "number") &&
+        typeof l?.quantity === "number" &&
+        l.quantity > 0
     );
   } catch {
     return [];
@@ -48,11 +51,14 @@ export default function Shop() {
   const [banner, setBanner] = useState<"success" | "cancelled" | null>(null);
   const [checkoutUnavailable, setCheckoutUnavailable] = useState(false);
   const [cart, setCart] = useState<CartLine[]>(loadCart);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(
+    () => new URLSearchParams(window.location.search).get("cart") === "1"
+  );
   const [filter, setFilter] = useState<string>("All");
 
   const { data: info } = trpc.booking.info.useQuery();
   const { data: products, isLoading } = trpc.shop.products.useQuery();
+  const { data: allPackages } = trpc.packages.list.useQuery();
 
   const checkoutMutation = trpc.shop.checkoutCart.useMutation({
     onSuccess: (res) => {
@@ -83,7 +89,7 @@ export default function Shop() {
   useEffect(() => {
     if (!products) return;
     const ids = new Set(products.map((p: ShopProduct) => p.id));
-    setCart((prev) => prev.filter((l) => ids.has(l.productId)));
+    setCart((prev) => prev.filter((l) => (typeof l.productId === "number" ? ids.has(l.productId) : true)));
   }, [products]);
 
   const businessName = info?.businessName ?? "Yessie's Bodywork";
@@ -113,11 +119,23 @@ export default function Shop() {
       .filter(Boolean) as Array<CartLine & { product: ShopProduct }>;
   }, [cart, products]);
 
+  const cartPackages = useMemo(() => {
+    const list = (allPackages ?? []) as Array<{ id: number; name: string; priceCents: number; sessionsTotal: number }>;
+    return cart
+      .map((line) => {
+        const pkg = list.find((pk) => pk.id === line.packageId);
+        return pkg ? { line, pkg } : null;
+      })
+      .filter(Boolean) as Array<{ line: CartLine; pkg: { id: number; name: string; priceCents: number; sessionsTotal: number } }>;
+  }, [cart, allPackages]);
+
+  const removePackage = (packageId: number) =>
+    setCart((prev) => prev.filter((l) => l.packageId !== packageId));
+
   const cartCount = cart.reduce((n, l) => n + l.quantity, 0);
-  const subtotalCents = cartDetails.reduce(
-    (sum, l) => sum + l.product.priceCents * l.quantity,
-    0
-  );
+  const subtotalCents =
+    cartDetails.reduce((sum, l) => sum + l.product.priceCents * l.quantity, 0) +
+    cartPackages.reduce((sum, { pkg }) => sum + pkg.priceCents, 0);
 
   const addToCart = (productId: number) => {
     setCart((prev) => {
@@ -359,6 +377,31 @@ export default function Shop() {
           ) : (
             <>
               <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+                {cartPackages.map(({ pkg }) => (
+                  <div
+                    key={`pkg-${pkg.id}`}
+                    className="flex gap-4 rounded-2xl border border-primary/30 bg-primary/10 p-4"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-medium text-white leading-snug">
+                          {pkg.name}
+                          <span className="ml-2 text-[11px] uppercase tracking-[0.14em] text-primary">Package</span>
+                        </p>
+                        <p className="text-sm font-medium text-white shrink-0">{money(pkg.priceCents)}</p>
+                      </div>
+                      <div className="flex items-center justify-between mt-2">
+                        <span className="text-xs text-white/50">{pkg.sessionsTotal} prepaid sessions</span>
+                        <button
+                          onClick={() => removePackage(pkg.id)}
+                          className="text-xs text-white/50 underline underline-offset-2 hover:text-white transition-colors"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
                 {cartDetails.map(({ product, quantity }) => (
                   <div
                     key={product.id}
@@ -430,7 +473,12 @@ export default function Shop() {
                   disabled={checkoutMutation.isPending}
                   onClick={() =>
                     checkoutMutation.mutate({
-                      items: cart.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+                      items: cart
+                        .filter((l) => typeof l.productId === "number")
+                        .map((l) => ({ productId: l.productId as number, quantity: l.quantity })),
+                      packageIds: cart
+                        .filter((l) => typeof l.packageId === "number")
+                        .map((l) => l.packageId as number),
                     })
                   }
                 >

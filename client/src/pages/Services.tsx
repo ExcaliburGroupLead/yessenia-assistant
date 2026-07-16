@@ -1,0 +1,125 @@
+import { AuthNavButton, NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
+import { Skeleton } from "@/components/ui/skeleton";
+import { trpc } from "@/lib/trpc";
+
+type Group = {
+  name: string;
+  description: string;
+  variants: Array<{ minutes: number; price: number }>;
+};
+type Enhancement = { name: string; description: string; price: number; minutes: number };
+
+/** Detailed services menu — descriptions, durations, and pricing — so the
+ *  nav's "Services" link is a real page instead of an alias for /book. */
+export default function Services() {
+  const { data: info, isLoading } = trpc.booking.info.useQuery();
+  const groups: Group[] = (info as any)?.groups ?? [];
+  const enhancements: Enhancement[] = (info as any)?.enhancements ?? [];
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <PublicNav
+        right={
+          <>
+            <NavLink href="/shop">Shop</NavLink>
+            <NavLink href="/meet">About</NavLink>
+            <AuthNavButton />
+            <a href="/book" className="btn-pill-light text-[13px] px-5 py-2">
+              Book Session
+            </a>
+          </>
+        }
+      />
+
+      <main className="flex-1 max-w-5xl mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24">
+        <p className="eyebrow mb-4">The Menu</p>
+        <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight max-w-2xl">
+          Bodywork built around how hard you train.
+        </h1>
+        <p className="text-[15px] text-white/55 mt-4 max-w-xl leading-relaxed">
+          Every session is tailored on the table — these are the starting points. Pick a
+          service and duration when you book; add enhancements to any session.
+        </p>
+
+        {isLoading ? (
+          <div className="mt-12 space-y-6">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-40 rounded-2xl" />
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="mt-12 space-y-6">
+              {groups.map((g) => (
+                <section
+                  key={g.name}
+                  className="rounded-2xl border border-white/12 bg-white/[0.04] backdrop-blur-xl p-6 sm:p-8"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-6">
+                    <div className="max-w-xl">
+                      <h2 className="text-[22px] font-medium text-white">{g.name}</h2>
+                      <p className="text-sm text-white/55 mt-2.5 leading-relaxed">{g.description}</p>
+                    </div>
+                    <div className="shrink-0 sm:text-right">
+                      <p className="microlabel mb-2.5">Length &amp; pricing</p>
+                      <ul className="space-y-1.5">
+                        {g.variants.map((v) => (
+                          <li key={v.minutes} className="text-[15px] text-white/85 tabular-nums">
+                            {v.minutes} min
+                            <span className="text-white/35 mx-2">·</span>
+                            <span className="text-white font-medium">${v.price}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <a
+                    href="/book"
+                    className="inline-block mt-6 text-sm text-primary hover:underline underline-offset-4"
+                  >
+                    Book {g.name} →
+                  </a>
+                </section>
+              ))}
+            </div>
+
+            {enhancements.length > 0 && (
+              <section className="mt-14">
+                <p className="eyebrow mb-3">Enhancements</p>
+                <h2 className="text-2xl font-medium text-white">Add to any session</h2>
+                <div className="mt-6 grid sm:grid-cols-3 gap-4">
+                  {enhancements.map((e) => (
+                    <div key={e.name} className="rounded-2xl border border-white/12 bg-white/[0.04] p-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="text-[15px] font-medium text-white leading-snug">{e.name}</p>
+                        <p className="text-[15px] font-medium text-white shrink-0">+${e.price}</p>
+                      </div>
+                      <p className="text-[13px] text-white/50 mt-2 leading-relaxed">{e.description}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {info?.cancellationPolicy && (
+              <section className="mt-14 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+                <p className="microlabel mb-2">Cancellation policy</p>
+                <p className="text-sm text-white/60 leading-relaxed max-w-2xl">
+                  {info.cancellationPolicy}
+                </p>
+              </section>
+            )}
+
+            <div className="mt-14 text-center">
+              <a href="/book" className="btn-pill-light inline-block text-[14px] px-8 py-3.5">
+                Book your session
+              </a>
+            </div>
+          </>
+        )}
+      </main>
+
+      <PublicFooter />
+    </div>
+  );
+}
