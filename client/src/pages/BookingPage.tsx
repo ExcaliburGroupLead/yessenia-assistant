@@ -861,11 +861,11 @@ function BookingShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex flex-col">
       <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
         <div className="max-w-[1400px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+          <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
+            Yessie's Bodywork
+          </a>
           <div className="flex items-center gap-5">
             <AuthNavButton />
-            <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
-              Yessie's Bodywork
-            </a>
             <a href="/" className="text-sm text-white/80 hover:text-white transition-colors">
               Back to Site
             </a>
