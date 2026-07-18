@@ -1377,6 +1377,19 @@ const bookingRouter = router({
 
       let apptId: number;
       try {
+        // Owner requires a deposit: if payments aren't configured, refuse the
+        // booking with a clear message rather than silently booking it free.
+        {
+          const preSettings = await getBusinessSettings();
+          if (!usedPackage && (preSettings?.requireDeposit ?? true)) {
+            const { isStripeConfigured: stripeReady } = await import("./integrations/stripe");
+            if (!stripeReady()) {
+              throw new Error(
+                "Online booking is temporarily unavailable while we finish setting up payments. Please call or text the studio to book — sorry about that!"
+              );
+            }
+          }
+        }
         const apptResult = await createAppointmentChecked({
           clientId,
           serviceType: input.serviceName,
@@ -1507,6 +1520,11 @@ const bookingRouter = router({
             depositRequired: true,
           };
         }
+        // Stripe refused the checkout session: undo the hold and surface it.
+        await updateAppointment(apptId, { status: "cancelled" }).catch(() => undefined);
+        throw new Error(
+          "We couldn't start the payment, so nothing was booked. Please try again in a minute or call the studio."
+        );
       }
 
       // Send the client their confirmation (SMS via Twilio; email via Resend).
