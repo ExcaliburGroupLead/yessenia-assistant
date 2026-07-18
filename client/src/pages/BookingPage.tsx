@@ -123,6 +123,9 @@ export default function BookingPage() {
       }
       setStep("success");
     },
+    onError: (e) => {
+      toast.error(e.message || "Something went wrong — nothing was booked. Please try again.");
+    },
   });
 
   // Returning from Stripe Checkout after paying the deposit.
