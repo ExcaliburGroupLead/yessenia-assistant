@@ -1227,7 +1227,7 @@ const bookingRouter = router({
       cancellationPolicy: settings.cancellationPolicy ?? "",
       bookingBufferMinutes: settings.bookingBufferMinutes,
       depositEnabled,
-      depositAmountCents: depositEnabled ? getDepositAmountCents() : null,
+      depositAmountCents: null, // full service total is charged, computed per selection
     };
   }),
 
@@ -1488,14 +1488,26 @@ const bookingRouter = router({
       // Deposit (Stripe Checkout, confirm-before-charge) when enabled AND the
       // "require deposit" booking rule is on. The client's confirmation is
       // deferred until the deposit clears (webhook).
-      const { isStripeConfigured, getDepositAmountCents, createDepositCheckoutSession } =
+      const { isStripeConfigured, createDepositCheckoutSession } =
         await import("./integrations/stripe");
+      const { priceSelectionCents } = await import("./pricing");
       // Base URL from the request (trust proxy is on); env var only overrides.
       const depositBaseUrl =
         process.env.PUBLIC_BASE_URL ||
         `${(ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https"}://${ctx.req.headers.host || "localhost:3000"}`;
       if (!usedPackage && (settings?.requireDeposit ?? true) && isStripeConfigured()) {
-        const amountCents = getDepositAmountCents();
+        // Full charge for the selected service + any add-ons, priced from the
+        // menu on the server — the browser's price is never trusted.
+        const amountCents = priceSelectionCents(
+          ((settings?.services ?? []) as Array<{ name: string; durationMinutes: number; price: number }>),
+          input.serviceName,
+        );
+        if (amountCents == null || amountCents <= 0) {
+          await updateAppointment(apptId, { status: "cancelled" }).catch(() => undefined);
+          throw new Error(
+            "We couldn't price this service — nothing was booked. Please refresh and try again, or call the studio."
+          );
+        }
         const session = await createDepositCheckoutSession({
           appointmentId: apptId,
           amountCents,
