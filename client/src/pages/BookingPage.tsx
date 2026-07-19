@@ -651,10 +651,10 @@ export default function BookingPage() {
                 </span>
               </label>
 
-              {info.depositEnabled && info.depositAmountCents != null && (
+              {info.depositEnabled && selection && (
                 <p className="text-xs text-white/45 mt-4 leading-relaxed">
-                  A ${(info.depositAmountCents / 100).toFixed(2)} deposit is required to confirm
-                  your booking — you'll be taken to a secure checkout next. It's refundable if you
+                  The full session total — ${selection.totalPrice} — is due now to confirm your
+                  booking; you'll be taken to a secure checkout next. It's fully refundable if you
                   cancel at least 48 hours before your appointment.
                 </p>
               )}
