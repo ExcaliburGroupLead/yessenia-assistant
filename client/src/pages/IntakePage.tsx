@@ -129,6 +129,17 @@ export default function IntakePage() {
             <p className="text-muted-foreground text-sm max-w-sm mx-auto">
               Thank you, {data.clientName}. We have everything we need for your upcoming appointment. See you soon!
             </p>
+            <div className="mt-8 flex items-center justify-center gap-3">
+              <a href="/account" className="btn-pill-light text-[13px] px-6 py-2.5">
+                Go to my account
+              </a>
+              <a
+                href="/"
+                className="text-sm text-white/70 hover:text-white transition-colors px-4 py-2.5"
+              >
+                Back to home
+              </a>
+            </div>
           </motion.div>
         )}
 
