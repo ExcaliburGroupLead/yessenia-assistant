@@ -478,9 +478,11 @@ export default function Settings() {
               <div className="mt-5 space-y-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-sm text-white/85">Require a deposit</p>
+                    <p className="text-sm text-white/85">Require payment at booking</p>
                     <p className="mt-0.5 text-xs text-white/45">
-                      Clients pay the deposit at booking (only applies once Stripe is connected).
+                      Clients pay their full session total (service + add-ons) when they book.
+                      Turn off to accept bookings without payment — e.g. while Stripe isn't
+                      connected yet.
                     </p>
                   </div>
                   <Switch checked={requireDeposit} onCheckedChange={setRequireDeposit} />
