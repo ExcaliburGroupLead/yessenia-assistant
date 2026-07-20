@@ -1385,7 +1385,7 @@ const bookingRouter = router({
             const { isStripeConfigured: stripeReady } = await import("./integrations/stripe");
             if (!stripeReady()) {
               throw new Error(
-                "Online booking is temporarily unavailable while we finish setting up payments. Please call or text the studio to book — sorry about that!"
+                "Online booking is temporarily unavailable while we finish setting up payments. Please email us through the contact page and we'll get you booked — sorry about that!"
               );
             }
           }
@@ -1505,7 +1505,7 @@ const bookingRouter = router({
         if (amountCents == null || amountCents <= 0) {
           await updateAppointment(apptId, { status: "cancelled" }).catch(() => undefined);
           throw new Error(
-            "We couldn't price this service — nothing was booked. Please refresh and try again, or call the studio."
+            "We couldn't price this service — nothing was booked. Please refresh and try again, or reach us through the contact page."
           );
         }
         const session = await createDepositCheckoutSession({
@@ -1535,7 +1535,7 @@ const bookingRouter = router({
         // Stripe refused the checkout session: undo the hold and surface it.
         await updateAppointment(apptId, { status: "cancelled" }).catch(() => undefined);
         throw new Error(
-          "We couldn't start the payment, so nothing was booked. Please try again in a minute or call the studio."
+          "We couldn't start the payment, so nothing was booked. Please try again in a minute, or reach us through the contact page."
         );
       }
 
