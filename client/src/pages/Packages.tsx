@@ -93,7 +93,7 @@ export default function Packages() {
           {checkoutUnavailable && (
             <div className="mb-8 rounded-2xl border border-dashed border-white/20 p-4 text-center text-sm text-white/55">
               Online purchase isn't available just yet.
-              {info?.phone ? ` Call or text ${info.phone} to buy a package.` : " Ask about it at your next visit."}
+              {" Reach us through the contact page to buy a package."}
             </div>
           )}
 

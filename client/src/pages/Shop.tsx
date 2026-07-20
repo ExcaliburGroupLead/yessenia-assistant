@@ -275,7 +275,7 @@ export default function Shop() {
           {checkoutUnavailable && (
             <div className="mb-8 rounded-2xl border border-dashed border-white/20 p-4 text-center text-sm text-white/55">
               Online checkout isn't available just yet.
-              {info?.phone ? ` Call or text ${info.phone} to purchase.` : " Ask about it at your next visit."}
+              {" Reach us through the contact page and we'll set it aside for you."}
             </div>
           )}
 
@@ -354,7 +354,7 @@ export default function Shop() {
           <div className="flex items-center gap-6">
             <span>Free local pickup — Houston, TX</span>
             <span>Secure checkout</span>
-            {info?.phone && <span>Questions? Call or text {info.phone}</span>}
+            <a href="/contact" className="hover:text-white transition-colors">Questions? Send us a message</a>
           </div>
         </div>
       </footer>
@@ -458,7 +458,7 @@ export default function Shop() {
                 {checkoutUnavailable && (
                   <p className="text-xs text-white/55 text-center">
                     Online checkout isn't available just yet.
-                    {info?.phone ? ` Call or text ${info.phone} to purchase.` : ""}
+                    {" Reach us through the contact page to purchase."}
                   </p>
                 )}
                 <div className="flex items-center justify-between">

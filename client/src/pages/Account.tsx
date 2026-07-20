@@ -148,7 +148,7 @@ export default function Account() {
           : "Appointment cancelled."
       );
     },
-    onError: (e) => toast.error(e.message || "Couldn't cancel — please call us."),
+    onError: (e) => toast.error(e.message || "Couldn't cancel — please email us through the contact page."),
   });
   const cancelTargetIsFree = useMemo(() => {
     if (!cancelTarget) return true;
@@ -172,7 +172,7 @@ export default function Account() {
       setRescheduleSlot(null);
       toast.success("Appointment moved — see you then!");
     },
-    onError: (e) => toast.error(e.message || "Couldn't reschedule — please call us."),
+    onError: (e) => toast.error(e.message || "Couldn't reschedule — please email us through the contact page."),
   });
 
   // ── Pay invoice ─────────────────────────────────────────────────

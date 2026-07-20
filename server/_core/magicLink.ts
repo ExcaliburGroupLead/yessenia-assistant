@@ -66,7 +66,7 @@ export function registerMagicLinkRoutes(app: Express) {
       });
       const sent = await sendLoginEmail(email, `${getBaseUrl(req)}/api/auth/magic/callback?token=${token}`);
       if (!sent) {
-        res.status(503).json({ ok: false, error: "Email isn't set up yet — please sign in with Google or call us." });
+        res.status(503).json({ ok: false, error: "Sign-in emails aren't enabled yet — please use Google sign-in, or reach us through the contact page." });
         return;
       }
     } catch (err) {
