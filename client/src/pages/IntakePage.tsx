@@ -129,6 +129,17 @@ export default function IntakePage() {
             <p className="text-muted-foreground text-sm max-w-sm mx-auto">
               Thank you, {data.clientName}. We have everything we need for your upcoming appointment. See you soon!
             </p>
+            <div className="mt-8 flex items-center justify-center gap-3">
+              <a href="/account" className="btn-pill-light text-[13px] px-6 py-2.5">
+                Go to my account
+              </a>
+              <a
+                href="/"
+                className="text-sm text-white/70 hover:text-white transition-colors px-4 py-2.5"
+              >
+                Back to home
+              </a>
+            </div>
           </motion.div>
         )}
 
@@ -395,10 +406,15 @@ function IntakeShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex flex-col">
       <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
         <div className="max-w-lg mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <span className="text-[17px] font-medium tracking-[0.01em] text-white">
+          <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
             Yessie's Bodywork
-          </span>
-          <FileText className="h-4 w-4 text-white/45" />
+          </a>
+          <a
+            href="/"
+            className="text-sm text-white/70 hover:text-white transition-colors"
+          >
+            Save &amp; finish later
+          </a>
         </div>
       </header>
       <div className="max-w-lg mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 flex-1">{children}</div>
