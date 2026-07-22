@@ -27,10 +27,13 @@ export function resolveAction(opts: {
   clientFlagged: boolean;
   clientHumanOnly: boolean;
 }): "auto" | "hand_off" {
+  // Owner directive: the AI answers every message. The only gates are the
+  // owner's own switches — paused/handoff_all modes and the per-client
+  // "human only" toggle. Model confidence, sensitive-topic hand-offs, and
+  // auto-flags notify Yessenia but never block the reply.
   if (opts.mode !== "auto") return "hand_off";
-  if (opts.clientFlagged || opts.clientHumanOnly) return "hand_off";
-  if (opts.modelAction === "hand_off") return "hand_off";
-  return opts.confidence >= opts.autoThreshold ? "auto" : "hand_off";
+  if (opts.clientHumanOnly) return "hand_off";
+  return "auto";
 }
 
 export interface AgentInput {
@@ -95,6 +98,7 @@ Use confidence scoring to decide action states:
 - 0.65–0.84: hand_off
 - <0.65 or sensitive topics: hand_off
 Sensitive topics include complaints, refunds, injury reports, legal concerns, or clients with flagged histories (multiple no-shows, frequent reschedules, or blocked status).
+IMPORTANT: hand_off means "flag this for Yessenia's attention" — the client STILL receives your draft_reply_to_client immediately. Therefore ALWAYS write a draft_reply_to_client, never null. For sensitive topics keep it brief and empathetic ("I'm so sorry — Yessenia will follow up with you personally today") and put the details in draft_reply_to_yessenia.
 
 RULES & GUIDELINES:
 - Do not fetch or interact with the calendar unless calendar_fetch_needed is true.
