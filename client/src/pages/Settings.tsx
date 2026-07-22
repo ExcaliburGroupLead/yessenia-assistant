@@ -1265,7 +1265,7 @@ function ResetDataPanel() {
   const utils = trpc.useUtils();
   const resetMutation = trpc.seed.reset.useMutation({
     onSuccess: () => {
-      toast.success("All data has been reset and re-seeded.");
+      toast.success("All data wiped — menu, forms, and products restored.");
       setConfirming(false);
       // Invalidate everything
       utils.invalidate();
@@ -1281,7 +1281,7 @@ function ResetDataPanel() {
         </div>
         <div>
           <p className="text-[15px] font-medium text-white">Reset Demo Data</p>
-          <p className="text-xs text-white/50">Delete all data and re-seed with fresh demo content</p>
+          <p className="text-xs text-white/50">Delete ALL clients, messages, and appointments. The service menu, forms, and shop products are restored — no demo content is created</p>
         </div>
       </div>
       <div className="mt-5">
@@ -1324,7 +1324,7 @@ function ResetDataPanel() {
             onClick={() => setConfirming(true)}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset &amp; Re-seed
+            Wipe All Data
           </Button>
         )}
       </div>
