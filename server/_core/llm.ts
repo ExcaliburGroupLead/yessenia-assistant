@@ -271,7 +271,89 @@ const normalizeResponseFormat = ({
   };
 };
 
+/**
+ * Native Anthropic (Claude) path — active whenever ANTHROPIC_API_KEY is set.
+ * Uses the official SDK with structured outputs so the agent's JSON contract
+ * holds; falls back to an unconstrained call if the schema is rejected.
+ * Model: LLM_MODEL when it names a Claude model, else claude-opus-4-8.
+ */
+async function invokeAnthropic(params: InvokeParams): Promise<InvokeResult> {
+  const { default: Anthropic } = await import("@anthropic-ai/sdk");
+  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  const model = ENV.llmModel?.startsWith("claude") ? ENV.llmModel : "claude-opus-4-8";
+
+  const flatten = (content: InvokeParams["messages"][number]["content"]): string => {
+    if (typeof content === "string") return content;
+    const parts = Array.isArray(content) ? content : [content];
+    return parts
+      .map((c) => (c && typeof c === "object" && "text" in c && typeof c.text === "string" ? c.text : ""))
+      .filter(Boolean)
+      .join("\n");
+  };
+
+  const system = params.messages
+    .filter((m) => m.role === "system")
+    .map((m) => flatten(m.content))
+    .join("\n\n");
+  const chat = params.messages
+    .filter((m) => m.role !== "system")
+    .map((m) => ({ role: m.role as "user" | "assistant", content: flatten(m.content) }));
+
+  const rf = (params.responseFormat ?? params.response_format) as
+    | { type?: string; json_schema?: { schema?: Record<string, unknown> } }
+    | undefined;
+  const schema = rf?.type === "json_schema" ? rf.json_schema?.schema : undefined;
+
+  const base = {
+    model,
+    max_tokens: 16000,
+    ...(system ? { system } : {}),
+    messages: chat,
+  };
+  let resp;
+  try {
+    resp = await client.messages.create(
+      schema
+        ? { ...base, output_config: { format: { type: "json_schema" as const, schema } } }
+        : base,
+    );
+  } catch (err) {
+    if (schema && err instanceof Anthropic.BadRequestError) {
+      // Schema shape rejected (e.g. missing additionalProperties) — retry
+      // unconstrained; the prompt itself demands JSON and callers parse+catch.
+      resp = await client.messages.create(base);
+    } else {
+      throw err;
+    }
+  }
+
+  const text = resp.content
+    .filter((b): b is Extract<typeof resp.content[number], { type: "text" }> => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+  return {
+    id: resp.id,
+    created: Math.floor(Date.now() / 1000),
+    model: resp.model,
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content: text },
+        finish_reason: resp.stop_reason ?? "stop",
+      },
+    ],
+    usage: {
+      prompt_tokens: resp.usage.input_tokens,
+      completion_tokens: resp.usage.output_tokens,
+      total_tokens: resp.usage.input_tokens + resp.usage.output_tokens,
+    },
+  };
+}
+
 export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
+  if (process.env.ANTHROPIC_API_KEY) {
+    return invokeAnthropic(params);
+  }
   assertApiKey();
 
   const {
