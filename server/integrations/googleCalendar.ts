@@ -2,7 +2,8 @@
  * Google Calendar Integration
  * ───────────────────────────
  * Preferred auth is a SERVICE ACCOUNT (locked decision #4): set
- * GOOGLE_SERVICE_ACCOUNT_KEY (base64 of the JSON key) and GOOGLE_CALENDAR_ID,
+ * GOOGLE_SERVICE_ACCOUNT_KEY (the JSON key file contents, raw or base64) and
+ * GOOGLE_CALENDAR_ID,
  * and share that calendar with the service-account email. No token expiry, no
  * verification. Falls back to the (deferred) user OAuth refresh token if a
  * service account isn't configured. With neither, calendar sync is simply off.
@@ -14,20 +15,56 @@ import { BUSINESS_TIMEZONE } from "@shared/const";
 
 // ─── Auth (service account preferred, OAuth fallback) ─────────────────────────
 
+/**
+ * Parse the service-account key from either raw JSON (pasted straight from the
+ * downloaded key file) or base64-encoded JSON. Both are accepted so the value
+ * "just works" however it was set in the host's env UI.
+ */
+function parseServiceAccountKey(
+  raw: string
+): { client_email: string; private_key: string } | null {
+  const valid = (v: unknown): v is { client_email: string; private_key: string } =>
+    !!v &&
+    typeof (v as { client_email?: unknown }).client_email === "string" &&
+    typeof (v as { private_key?: unknown }).private_key === "string";
+
+  const attempt = (s: string) => {
+    try {
+      const j = JSON.parse(s);
+      return valid(j) ? j : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const trimmed = raw.trim();
+  // Raw JSON first (starts with '{'), then base64-decoded JSON.
+  const asJson = attempt(trimmed);
+  if (asJson) return asJson;
+  try {
+    const decoded = attempt(Buffer.from(trimmed, "base64").toString("utf-8"));
+    if (decoded) return decoded;
+  } catch {
+    /* fall through */
+  }
+  return null;
+}
+
 function getServiceAccountAuth() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
   if (!raw) return null;
-  try {
-    const json = JSON.parse(Buffer.from(raw, "base64").toString("utf-8"));
-    return new google.auth.JWT({
-      email: json.client_email,
-      key: json.private_key,
-      scopes: ["https://www.googleapis.com/auth/calendar"],
-    });
-  } catch (err) {
-    console.error("[Calendar] Invalid GOOGLE_SERVICE_ACCOUNT_KEY:", err);
+  const json = parseServiceAccountKey(raw);
+  if (!json) {
+    console.error(
+      "[Calendar] GOOGLE_SERVICE_ACCOUNT_KEY is set but couldn't be parsed as JSON or base64-JSON with client_email + private_key. Paste the full contents of the downloaded key file."
+    );
     return null;
   }
+  return new google.auth.JWT({
+    email: json.client_email,
+    key: json.private_key,
+    scopes: ["https://www.googleapis.com/auth/calendar"],
+  });
 }
 
 export function isServiceAccountConfigured(): boolean {
@@ -93,8 +130,14 @@ export async function createCalendarEvent(
   try {
     const targetCalendar = resolveCalendarId(calendarId);
 
+    // A service account without domain-wide delegation cannot invite
+    // attendees — Google rejects the whole insert with a 403. So only attach
+    // the client as an attendee on the OAuth path; on the service-account path
+    // the event still lands on the owner's calendar (the client gets their own
+    // SMS/email confirmation separately).
+    const canInvite = !isServiceAccountConfigured();
     const attendees: calendar_v3.Schema$EventAttendee[] = [];
-    if (event.attendeeEmail) {
+    if (event.attendeeEmail && canInvite) {
       attendees.push({
         email: event.attendeeEmail,
         displayName: event.attendeeName,
@@ -104,7 +147,7 @@ export async function createCalendarEvent(
 
     const res = await calendar.events.insert({
       calendarId: targetCalendar,
-      sendUpdates: event.attendeeEmail ? "all" : "none",
+      sendUpdates: attendees.length > 0 ? "all" : "none",
       requestBody: {
         summary: event.summary,
         description: event.description ?? "",
@@ -171,20 +214,21 @@ export async function updateCalendarEvent(
     if (updates.startTime) {
       requestBody.start = {
         dateTime: updates.startTime.toISOString(),
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timeZone: BUSINESS_TIMEZONE,
       };
     }
     if (updates.endTime) {
       requestBody.end = {
         dateTime: updates.endTime.toISOString(),
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timeZone: BUSINESS_TIMEZONE,
       };
     }
 
     const res = await calendar.events.patch({
       calendarId: targetCalendar,
       eventId,
-      sendUpdates: "all",
+      // Service accounts can't notify attendees; avoid the 403 on reschedules.
+      sendUpdates: isServiceAccountConfigured() ? "none" : "all",
       requestBody,
     });
 
@@ -222,7 +266,7 @@ export async function cancelCalendarEvent(
     await calendar.events.delete({
       calendarId: targetCalendar,
       eventId,
-      sendUpdates: "all",
+      sendUpdates: isServiceAccountConfigured() ? "none" : "all",
     });
 
     console.log(`[Calendar] Event cancelled: ${eventId}`);
