@@ -52,15 +52,18 @@ describe("resolveAction", () => {
     expect(resolveAction({ ...base, mode: "auto", clientHumanOnly: true })).toBe("hand_off");
   });
 
-  it("hand_off for flagged clients", () => {
-    expect(resolveAction({ ...base, mode: "auto", clientFlagged: true })).toBe("hand_off");
+  // Owner directive: in auto mode the AI answers every message. Flags,
+  // confidence, and the model's own hand_off request notify Yessenia but
+  // never block the reply.
+  it("still sends for flagged clients (flag notifies, doesn't gate)", () => {
+    expect(resolveAction({ ...base, mode: "auto", clientFlagged: true })).toBe("auto");
   });
 
-  it("hand_off below the confidence threshold", () => {
-    expect(resolveAction({ ...base, mode: "auto", confidence: 0.5 })).toBe("hand_off");
+  it("still sends below the confidence threshold", () => {
+    expect(resolveAction({ ...base, mode: "auto", confidence: 0.5 })).toBe("auto");
   });
 
-  it("hand_off when the model asks for it", () => {
-    expect(resolveAction({ ...base, mode: "auto", modelAction: "hand_off" })).toBe("hand_off");
+  it("still sends when the model requests hand_off", () => {
+    expect(resolveAction({ ...base, mode: "auto", modelAction: "hand_off" })).toBe("auto");
   });
 });
