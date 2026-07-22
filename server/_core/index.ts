@@ -116,6 +116,9 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
+    console.log(
+      `[Build] commit=${(process.env.RAILWAY_GIT_COMMIT_SHA ?? "unknown").slice(0, 7)} deployed=${new Date().toISOString()}`
+    );
     // One-glance AI config: which provider/model the pipeline will use.
     const aiProvider = process.env.ANTHROPIC_API_KEY
       ? "anthropic"
