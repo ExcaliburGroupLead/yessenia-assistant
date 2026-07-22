@@ -474,13 +474,25 @@ export function registerWebhooks(app: Express): void {
         const url = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
         const valid = validateTwilioSignature(url, req.body as Record<string, string>, signature);
         if (!valid) {
-          console.warn("[Twilio] Invalid signature — rejecting webhook");
+          // The exact URL matters: Twilio signs the URL it was configured
+          // with, so a trailing slash / http-vs-https / different host all
+          // break validation. Log what WE computed to compare at a glance.
+          console.warn(
+            `[Twilio] Invalid signature — rejecting webhook. Computed url="${url}" signaturePresent=${Boolean(
+              signature
+            )} bodyKeys=${Object.keys(req.body ?? {}).join(",") || "(empty)"}`
+          );
           return res.status(403).send("Forbidden");
         }
       }
 
       const payload = parseInboundSms(req.body as Record<string, string>);
       if (!payload.from || !payload.body) {
+        console.warn(
+          `[Twilio] Inbound missing From/Body — content-type=${req.headers["content-type"]} bodyKeys=${Object.keys(
+            req.body ?? {}
+          ).join(",") || "(empty)"}`
+        );
         return res.status(400).send("Missing From or Body");
       }
 
