@@ -312,6 +312,28 @@ export async function ingestAndProcess(opts: {
       if (result.success) {
         if (result.sid) outboundSids.push(result.sid);
         await updateMessage(savedMsg.id, { sentAt: new Date() });
+        // Record the sent reply as a real outbound message so conversation
+        // views show both sides (and first-contact detection sees history).
+        await createMessage({
+          clientId,
+          direction: "outbound",
+          channel: "sms",
+          body: replyText,
+          senderType: "ai",
+          status: "sent",
+          intent: agentOutput.intent as any,
+          confidence: agentOutput.confidence,
+          action: "auto",
+          draftReplyToClient: null,
+          draftReplyToYessenia: null,
+          reasoning: null,
+          calendarAction: "none",
+          proposedTime: null,
+          appointmentId: null,
+          aiResponse: null,
+          readAt: null,
+          sentAt: new Date(),
+        }).catch((err) => console.error("[Pipeline] outbound row insert failed:", err));
         await createNotification({
           type: "confirmation",
           recipient: "client",
@@ -344,6 +366,26 @@ export async function ingestAndProcess(opts: {
       });
       if (result.success) {
         await updateMessage(savedMsg.id, { sentAt: new Date() });
+        await createMessage({
+          clientId,
+          direction: "outbound",
+          channel: "email",
+          body: replyText,
+          senderType: "ai",
+          status: "sent",
+          intent: agentOutput.intent as any,
+          confidence: agentOutput.confidence,
+          action: "auto",
+          draftReplyToClient: null,
+          draftReplyToYessenia: null,
+          reasoning: null,
+          calendarAction: "none",
+          proposedTime: null,
+          appointmentId: null,
+          aiResponse: null,
+          readAt: null,
+          sentAt: new Date(),
+        }).catch((err) => console.error("[Pipeline] outbound row insert failed:", err));
       }
     }
     // The reply went out, but the model flagged this as needing Yessenia's
