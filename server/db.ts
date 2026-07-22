@@ -49,6 +49,7 @@ import {
   type ClientPackage,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { normalizePhone, phoneTail } from "./phone";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -208,6 +209,26 @@ export async function appendClientMessage(clientId: number, messageText: string)
   await db.update(clients).set({ lastMessages: updated }).where(eq(clients.id, clientId));
 }
 
+/**
+ * Format-insensitive phone lookup: "8327552661", "(832) 755-2661", and
+ * "+18327552661" all resolve to the same client (matched on the last 10
+ * digits after stripping formatting).
+ */
+export async function findClientByPhoneLoose(phone: string): Promise<Client | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const exact = await db.select().from(clients).where(eq(clients.phone, normalizePhone(phone))).limit(1);
+  if (exact[0]) return exact[0];
+  const tail = phoneTail(phone);
+  if (tail.length !== 10) return undefined;
+  const result = await db
+    .select()
+    .from(clients)
+    .where(sql`RIGHT(REGEXP_REPLACE(${clients.phone}, '[^0-9]', ''), 10) = ${tail}`)
+    .limit(1);
+  return result[0];
+}
+
 export async function findClientByEmailOrPhone(email?: string, phone?: string): Promise<Client | undefined> {
   const db = await getDb();
   if (!db) return undefined;
@@ -216,8 +237,8 @@ export async function findClientByEmailOrPhone(email?: string, phone?: string): 
     if (result[0]) return result[0];
   }
   if (phone) {
-    const result = await db.select().from(clients).where(eq(clients.phone, phone)).limit(1);
-    if (result[0]) return result[0];
+    const loose = await findClientByPhoneLoose(phone);
+    if (loose) return loose;
   }
   return undefined;
 }
@@ -1292,4 +1313,35 @@ export async function listClientPackagesForCheckout(sessionId: string): Promise<
   const db = await getDb();
   if (!db) return [];
   return db.select().from(clientPackages).where(eq(clientPackages.stripeCheckoutSessionId, sessionId));
+}
+
+/** True if we have ever sent this client an outbound SMS (any pipeline). */
+export async function hasOutboundSmsHistory(clientId: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return true; // fail safe: assume yes so we never double-append
+  const rows = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.clientId, clientId),
+        eq(messages.direction, "outbound"),
+        eq(messages.channel, "sms"),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * CTIA/A2P first-contact disclosure: appended to the very first SMS we send
+ * a client, whoever sends it (AI auto-reply or an approved manual reply).
+ */
+export async function withFirstContactFooter(clientId: number, text: string): Promise<string> {
+  if (await hasOutboundSmsHistory(clientId)) return text;
+  const base = process.env.PUBLIC_BASE_URL;
+  return (
+    `${text}\n\nYessie's Bodywork: msg & data rates may apply. Reply STOP to opt out, HELP for help.` +
+    (base ? ` Privacy: ${base.replace(/\/$/, "")}/privacy` : "")
+  );
 }

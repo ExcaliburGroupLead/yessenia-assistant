@@ -1,3 +1,4 @@
+import { ENV } from "./_core/env";
 import { invokeLLM } from "./_core/llm";
 import { BusinessSettings, Client } from "../drizzle/schema";
 
@@ -215,17 +216,41 @@ Return ONLY the JSON object, no markdown, no explanation.`;
 
     return parsed;
   } catch (err) {
-    console.error("[AI Agent] Error:", err);
-    // Safe fallback
+    // Name the model/endpoint so a dead key or wrong model is a one-line
+    // diagnosis in the logs instead of a mystery generic draft.
+    console.error(
+      `[AI Agent] LLM call failed (model=${ENV.llmModel}, base=${ENV.llmApiUrl}):`,
+      err
+    );
+    // Fallback draft composed from real business data, so even a failed LLM
+    // call produces a useful, sendable reply instead of an empty platitude.
+    const seenBases = new Set<string>();
+    const topServices = (input.systemInfo?.services ?? [])
+      .filter((sv) => sv.durationMinutes > 15)
+      .filter((sv) => {
+        const base = sv.name.replace(/\s+—\s+\d+\s*Min$/i, "");
+        if (seenBases.has(base)) return false;
+        seenBases.add(base);
+        return true;
+      })
+      .slice(0, 4)
+      .map((sv) => `${sv.name.replace(/\s+—\s+\d+\s*Min$/i, "")} (from $${sv.price})`)
+      .join(", ");
+    const fallbackReply = [
+      `Hi! Thanks for texting ${input.systemInfo?.businessName ?? "us"}.`,
+      topServices ? `We offer ${topServices}, and more.` : "",
+      "You can book online anytime — or reply here with the service and day you're hoping for and we'll get you set up.",
+    ]
+      .filter(Boolean)
+      .join(" ");
     return {
       intent: "other",
       confidence: 0.5,
       calendar_fetch_needed: false,
       calendar_action: "none",
       proposed_time: null,
-      draft_reply_to_client:
-        "Thank you for reaching out! We'll get back to you shortly.",
-      draft_reply_to_yessenia: `New message received from client: "${input.message}". AI processing failed — please review manually.`,
+      draft_reply_to_client: fallbackReply,
+      draft_reply_to_yessenia: `New message received from client: "${input.message}". AI processing failed (check logs for [AI Agent]) — please review manually.`,
       action: "hand_off",
       notifications: [],
       reasoning: "AI processing error — defaulting to hand_off for safety.",

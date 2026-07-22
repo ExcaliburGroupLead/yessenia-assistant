@@ -1,5 +1,6 @@
 import { COOKIE_NAME } from "@shared/const";
 import { randomUUID } from "crypto";
+import { normalizePhone } from "./phone";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -143,7 +144,7 @@ const clientsRouter = router({
     .mutation(async ({ input }) => {
       return createClient({
         name: input.name,
-        phone: input.phone ?? null,
+        phone: normalizePhone(input.phone) || null,
         email: input.email ?? null,
         channel: input.channel,
         status: "active",
@@ -332,7 +333,9 @@ const messagesRouter = router({
         } else if (!isTwilioConfigured()) {
           deliveryError = "Twilio is not configured";
         } else {
-          const result = await sendSms(client.phone, input.body);
+          const { withFirstContactFooter } = await import("./db");
+          const smsBody = await withFirstContactFooter(client.id, input.body);
+          const result = await sendSms(client.phone, smsBody);
           delivered = result.success;
           twilioSid = result.sid ?? null;
           if (!result.success) deliveryError = result.error ?? "SMS send failed";
@@ -1322,7 +1325,7 @@ const bookingRouter = router({
       } else {
         const result = await createClient({
           name: input.name,
-          phone: input.phone,
+          phone: normalizePhone(input.phone),
           email: input.email,
           channel: "both",
           status: "active",
@@ -2497,7 +2500,7 @@ const waitlistRouter = router({
       } else {
         const result = await createClient({
           name: input.name,
-          phone: input.phone,
+          phone: normalizePhone(input.phone),
           email: input.email,
           channel: "both",
           status: "active",
@@ -2511,7 +2514,7 @@ const waitlistRouter = router({
       await createWaitlistEntry({
         clientId,
         name: input.name,
-        phone: input.phone,
+        phone: normalizePhone(input.phone),
         email: input.email,
         serviceName: input.serviceName,
         durationMinutes: input.durationMinutes,
