@@ -282,7 +282,25 @@ export async function ingestAndProcess(opts: {
     calendarAction: agentOutput.calendar_action as any,
   });
 
-  const replyText = agentOutput.draft_reply_to_client ?? "";
+  let replyText = agentOutput.draft_reply_to_client ?? "";
+  if (action === "auto" && !replyText) {
+    // The model failed to produce a client draft — never leave a client on
+    // read. Compose the static menu invitation from real settings data.
+    const svcSeen = new Set<string>();
+    const menuLine = ((settings?.services ?? []) as Array<{ name: string; durationMinutes: number; price: number }>)
+      .filter((sv) => sv.durationMinutes > 15)
+      .filter((sv) => {
+        const b = sv.name.replace(/\s+—\s+\d+\s*Min$/i, "");
+        if (svcSeen.has(b)) return false;
+        svcSeen.add(b);
+        return true;
+      })
+      .slice(0, 4)
+      .map((sv) => `${sv.name.replace(/\s+—\s+\d+\s*Min$/i, "")} (from $${sv.price})`)
+      .join(", ");
+    replyText = `Thanks for your message! ${menuLine ? `We offer ${menuLine}, and more. ` : ""}Tell me the service and day you're looking for and we'll get you set up — or book online anytime.`;
+    await updateMessage(savedMsg.id, { draftReplyToClient: replyText });
+  }
   const outboundSids: string[] = [];
 
   if (action === "auto" && replyText) {
@@ -307,6 +325,14 @@ export async function ingestAndProcess(opts: {
           twilioSid: result.sid ?? null,
           deliveryStatus: "queued",
         });
+      } else {
+        // Transport failure — make it visible instead of silently marking
+        // the thread replied. Approve & Send in the inbox retries it.
+        await updateMessage(savedMsg.id, { status: "pending_review" });
+        await notifyOwner({
+          title: `SMS send FAILED — ${client.name}`,
+          content: `Reply to "${body.slice(0, 80)}" did not send (${result.error ?? "unknown error"}). Open the inbox to retry.`,
+        });
       }
     } else if (channel === "email" && client.email && settings?.googleRefreshToken) {
       const result = await sendEmail({
@@ -319,6 +345,16 @@ export async function ingestAndProcess(opts: {
       if (result.success) {
         await updateMessage(savedMsg.id, { sentAt: new Date() });
       }
+    }
+    // The reply went out, but the model flagged this as needing Yessenia's
+    // attention (complaint, injury, refund, …) — ping her without gating.
+    if (agentOutput.action === "hand_off") {
+      await notifyOwner({
+        title: `Heads up — ${client.name} may need you`,
+        content: `${client.name} sent: "${body.slice(0, 100)}"
+
+The AI already replied ("${replyText.slice(0, 120)}") and flagged this for your attention: ${agentOutput.reasoning ?? ""}`,
+      }).catch(() => undefined);
     }
   } else {
     // Notify owner that manual review is needed
