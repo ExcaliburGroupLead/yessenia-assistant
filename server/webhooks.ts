@@ -1088,6 +1088,14 @@ export function registerWebhooks(app: Express): void {
  * Sends an appointment confirmation via SMS and/or email.
  * Called after a new appointment is created.
  */
+/** Absolute site URL for links in messages: PUBLIC_BASE_URL, else Railway's injected domain. */
+function getPublicBaseUrl(): string | null {
+  const explicit = process.env.PUBLIC_BASE_URL;
+  if (explicit) return explicit.replace(/\/$/, "");
+  const railway = process.env.RAILWAY_PUBLIC_DOMAIN;
+  return railway ? `https://${railway}` : null;
+}
+
 export async function sendAppointmentConfirmation(appointmentId: number): Promise<void> {
   const { getAppointmentById } = await import("./db");
   const appt = await getAppointmentById(appointmentId);
@@ -1106,7 +1114,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   // for an absolute URL; silently skipped otherwise.
   let intakeUrl: string | null = null;
   try {
-    const base = process.env.PUBLIC_BASE_URL;
+    const base = getPublicBaseUrl();
     if (base) {
       const { listIntakeTemplates, hasClientCompletedTemplate, createIntakeToken } = await import("./db");
       const templates = await listIntakeTemplates(true);
@@ -1122,7 +1130,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
             appointmentId,
             expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
           });
-          intakeUrl = `${base.replace(/\/$/, "")}/intake/${token}`;
+          intakeUrl = `${base}/intake/${token}`;
         }
       }
     }
@@ -1130,10 +1138,53 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
     console.warn("[Confirmation] intake link skipped:", err);
   }
 
+  // Payment link: when Stripe is live and this appointment hasn't been paid,
+  // hold the slot and ask for payment — the Stripe webhook confirms the
+  // booking when the payment completes.
+  let payUrl: string | null = null;
+  try {
+    const { isStripeConfigured: stripeReady, createDepositCheckoutSession } = await import(
+      "./integrations/stripe"
+    );
+    const base = getPublicBaseUrl();
+    if (stripeReady() && base && appt.depositStatus !== "paid") {
+      let amountCents = Math.round((appt.price ?? 0) * 100);
+      if (amountCents <= 0) {
+        const { priceSelectionCents } = await import("./pricing");
+        amountCents =
+          priceSelectionCents(
+            ((settings?.services ?? []) as Array<{ name: string; durationMinutes: number; price: number }>),
+            appt.serviceType,
+          ) ?? 0;
+      }
+      if (amountCents > 0) {
+        const session = await createDepositCheckoutSession({
+          appointmentId,
+          amountCents,
+          serviceName: appt.serviceType,
+          clientEmail: client.email ?? undefined,
+          successUrl: `${base}/booking?deposit=success`,
+          cancelUrl: `${base}/booking?deposit=cancelled`,
+        });
+        if (session) {
+          await updateAppointment(appointmentId, {
+            depositAmountCents: amountCents,
+            depositStatus: "pending",
+            stripeCheckoutSessionId: session.sessionId,
+          });
+          payUrl = session.url;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[Confirmation] payment link skipped:", err);
+  }
+
   // SMS confirmation
   if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
     const smsBody =
       buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) +
+      (payUrl ? ` Your time is held — complete your payment to lock it in: ${payUrl}` : "") +
       (intakeUrl ? ` Please complete your intake & consent forms before your visit: ${intakeUrl}` : "");
     const result = await sendSms(client.phone, smsBody);
     if (result.success) {
@@ -1170,9 +1221,13 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
     const subject = built.subject;
     const body =
       built.body +
+      (payUrl ? `\n\nYour time is held — complete your payment to lock it in:\n${payUrl}` : "") +
       (intakeUrl ? `\n\nPlease complete your intake & consent forms before your visit:\n${intakeUrl}` : "");
     const htmlBody =
       built.htmlBody +
+      (payUrl
+        ? `<p style="font-size: 0.9em;">Your time is held — <a href="${payUrl}">complete your payment</a> to lock it in.</p>`
+        : "") +
       (intakeUrl
         ? `<p style="font-size: 0.9em;">Please <a href="${intakeUrl}">complete your intake &amp; consent forms</a> before your visit.</p>`
         : "");
