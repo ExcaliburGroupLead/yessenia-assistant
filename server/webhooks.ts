@@ -16,6 +16,7 @@
 
 import type { Express, Request, Response } from "express";
 import { normalizePhone } from "./phone";
+import { insertIdOf } from "./db";
 import { randomUUID } from "crypto";
 import {
   parseInboundSms,
@@ -94,7 +95,7 @@ async function upsertClientByPhone(phone: string): Promise<number> {
     rescheduleCount: 0,
     isFlagged: false,
   });
-  return (result as any).insertId as number;
+  return insertIdOf(result);
 }
 
 /**
@@ -121,7 +122,7 @@ export async function upsertClientByEmail(email: string, name?: string): Promise
     rescheduleCount: 0,
     isFlagged: false,
   });
-  return (result as any).insertId as number;
+  return insertIdOf(result);
 }
 
 /**
