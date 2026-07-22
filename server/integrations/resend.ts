@@ -4,6 +4,7 @@
  * API key is absent, so the app runs identically with email disabled.
  */
 import { Resend } from "resend";
+import { isMessagingMocked, mockSend } from "./mock";
 
 let _client: Resend | null = null;
 
@@ -15,6 +16,9 @@ function getResendClient(): Resend | null {
 }
 
 export function isResendConfigured(): boolean {
+  // Mocked dev/QA runs report configured so email paths (confirmations,
+  // magic-link sign-in) execute and log instead of failing with a 503.
+  if (isMessagingMocked()) return true;
   return Boolean(process.env.RESEND_API_KEY);
 }
 
@@ -42,6 +46,13 @@ export interface SendResendEmailResult {
 export async function sendResendEmail(
   args: SendResendEmailArgs,
 ): Promise<SendResendEmailResult> {
+  if (isMessagingMocked()) {
+    return {
+      success: true,
+      id: mockSend("email", args.to, `Subject: ${args.subject}\n\n${args.text}`),
+    };
+  }
+
   const client = getResendClient();
   if (!client) {
     console.warn("[Resend] Not configured — email not sent to", args.to);
