@@ -95,6 +95,24 @@ async function normalizeLegacyLiveData() {
       if (!canonical || canonical === c.phone) continue;
       const holder = byPhone.get(canonical);
       if (holder !== undefined && holder !== c.id) {
+        // If the canonical number is held by a bare stub the SMS webhook
+        // auto-created (its name is just the phone number), merge the stub
+        // into this real client: move its messages over, free the number,
+        // and delete the stub. Anything richer stays for manual review.
+        const stub = allClients.find((x) => x.id === holder);
+        const stubIsBare = stub && stub.name === stub.phone && !stub.email;
+        if (stub && stubIsBare) {
+          await db.update(messages).set({ clientId: c.id }).where(eq(messages.clientId, stub.id));
+          await db.update(notificationLog).set({ clientId: c.id }).where(eq(notificationLog.clientId, stub.id));
+          await db.delete(clients).where(eq(clients.id, stub.id));
+          await db.update(clients).set({ phone: canonical }).where(eq(clients.id, c.id));
+          byPhone.set(canonical, c.id);
+          fixed++;
+          console.log(
+            `[Bootstrap] Merged SMS stub client ${stub.id} into client ${c.id} (${canonical}).`
+          );
+          continue;
+        }
         console.warn(
           `[Bootstrap] Phone normalize skipped for client ${c.id}: ${canonical} already belongs to client ${holder}`
         );
