@@ -480,9 +480,10 @@ export default function Settings() {
                   <div>
                     <p className="text-sm text-white/85">Require payment at booking</p>
                     <p className="mt-0.5 text-xs text-white/45">
-                      Clients pay their full session total (service + add-ons) when they book.
-                      Turn off to accept bookings without payment — e.g. while Stripe isn't
-                      connected yet.
+                      With payment processing connected, every booking (web or text) collects the
+                      full session total upfront — always. This switch only matters if payment
+                      processing goes down: on = block bookings until it's back, off = accept
+                      bookings without payment.
                     </p>
                   </div>
                   <Switch checked={requireDeposit} onCheckedChange={setRequireDeposit} />

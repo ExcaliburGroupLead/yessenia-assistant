@@ -1499,7 +1499,10 @@ const bookingRouter = router({
       const depositBaseUrl =
         process.env.PUBLIC_BASE_URL ||
         `${(ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https"}://${ctx.req.headers.host || "localhost:3000"}`;
-      if (!usedPackage && (settings?.requireDeposit ?? true) && isStripeConfigured()) {
+      // Uniform rule: whenever Stripe is live, every non-package booking pays
+      // upfront — same requirement as SMS bookings; the Settings toggle only
+      // governs behavior while payment processing is unavailable.
+      if (!usedPackage && isStripeConfigured()) {
         // Full charge for the selected service + any add-ons, priced from the
         // menu on the server — the browser's price is never trusted.
         const amountCents = priceSelectionCents(
