@@ -27,11 +27,12 @@ export function resolveAction(opts: {
   clientFlagged: boolean;
   clientHumanOnly: boolean;
 }): "auto" | "hand_off" {
-  // Owner directive: the AI answers every message. The only gates are the
-  // owner's own switches — paused/handoff_all modes and the per-client
-  // "human only" toggle. Model confidence, sensitive-topic hand-offs, and
-  // auto-flags notify Yessenia but never block the reply.
-  if (opts.mode !== "auto") return "hand_off";
+  // Owner directive: review is OFF. The AI sends its reply to every message,
+  // in every mode except the emergency "paused" kill switch. The per-client
+  // "human only" toggle is the sole other exception. Nothing else — not
+  // confidence, not model hand_off requests, not flags, not handoff_all —
+  // blocks a reply; those signals only notify Yessenia.
+  if (opts.mode === "paused") return "hand_off";
   if (opts.clientHumanOnly) return "hand_off";
   return "auto";
 }

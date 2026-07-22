@@ -40,8 +40,8 @@ describe("resolveAction", () => {
     expect(resolveAction({ ...base, mode: "auto" })).toBe("auto");
   });
 
-  it("never auto in handoff_all, even when confident", () => {
-    expect(resolveAction({ ...base, mode: "handoff_all" })).toBe("hand_off");
+  it("handoff_all no longer gates — review is off by owner directive", () => {
+    expect(resolveAction({ ...base, mode: "handoff_all" })).toBe("auto");
   });
 
   it("never auto when paused", () => {
