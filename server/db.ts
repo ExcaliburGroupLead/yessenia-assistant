@@ -51,6 +51,19 @@ import {
 import { ENV } from "./_core/env";
 import { normalizePhone, phoneTail } from "./phone";
 
+/**
+ * Extract the auto-increment id from a drizzle/mysql2 insert result, whatever
+ * its shape. Drizzle returns [ResultSetHeader, FieldPacket[]]-style arrays;
+ * some call sites historically read .insertId off the array itself, which is
+ * undefined — the bug that silently dropped every first message from a new
+ * SMS client. All id reads go through here now.
+ */
+export function insertIdOf(result: unknown): number {
+  const r = result as any;
+  const id = Array.isArray(r) ? r[0]?.insertId : (r?.insertId ?? r?.[0]?.insertId);
+  return Number(id ?? 0);
+}
+
 let _db: ReturnType<typeof drizzle> | null = null;
 
 export async function getDb() {
@@ -434,7 +447,7 @@ export async function createAppointmentChecked(
     if (conflicts.length > 0) throw new SlotTakenError();
 
     const res = await tx.insert(appointments).values(data as any);
-    return { insertId: (res as any).insertId as number };
+    return { insertId: insertIdOf(res) };
   });
 }
 

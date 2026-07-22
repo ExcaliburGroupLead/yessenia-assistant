@@ -451,7 +451,8 @@ const messagesRouter = router({
       if (!client) throw new Error("Client not found");
 
       const settings = await getBusinessSettings();
-      const msgId = (result as any).insertId;
+      const { insertIdOf } = await import("./db");
+      const msgId = insertIdOf(result);
       const agentMode = getEffectiveAgentMode(settings?.agentMode);
 
       // Kill switch: paused → log + hand off without running the LLM.
