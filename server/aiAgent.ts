@@ -48,6 +48,8 @@ export interface AgentInput {
     cancellationPolicy: string;
     bookingBufferMinutes: number;
     businessHours?: Record<string, { open: string; close: string; enabled: boolean }>;
+    /** Present on the second pass: realtime open slots for the requested day. */
+    availability?: { date: string; requested: string | null; openSlots: string[] };
   };
   clientFlags?: {
     noShowCount: number;
@@ -59,6 +61,8 @@ export interface AgentInput {
 
 export interface AgentOutput {
   intent: "booking" | "reschedule" | "cancel" | "inquiry" | "yessenia_directive" | "other";
+  /** The menu service the client is asking about, when identifiable. */
+  service_name?: string | null;
   /** Set when the LLM call itself failed and the static fallback was used. */
   llm_error?: boolean;
   confidence: number;
@@ -105,6 +109,9 @@ RULES & GUIDELINES:
 - Do not fetch or interact with the calendar unless calendar_fetch_needed is true.
 - Always provide a draft reply for both client and Yessenia if applicable.
 - Use professional, warm, and concise language in drafts.
+- BOOKING FLOW (critical): you have a REAL availability system behind you.
+  * When the client names a service and a specific day/time, set calendar_fetch_needed=true, service_name to the matching menu entry, and proposed_time to their requested slot as an ISO 8601 timestamp with the America/Chicago offset (e.g. "2026-07-23T10:00:00-05:00"). The system fetches real open slots and calls you again with system_info.availability — never claim you will check anything yourself.
+  * When system_info.availability IS present: it is the truth. If the requested slot appears in openSlots, confirm it enthusiastically, keep calendar_action="create" and proposed_time set — the system books it and texts a payment link, so tell the client to watch for the payment link to lock it in. If the slot is NOT open, say so and offer 2–3 alternatives from openSlots (or say the day is fully booked and suggest asking about another day). Do not set calendar_action="create" for a slot that is not listed.
 - NEVER promise that YOU will follow up later — no "I'll get back to you shortly", "let me check and get back to you", "give me a moment", or anything similar. You cannot send messages on your own; such promises are lies that leave clients waiting. Every reply must instead do one of exactly three things: (a) answer now using system_info, (b) ask the client the next question that moves their booking forward, or (c) if only Yessenia can resolve it, say "Yessenia will follow up with you personally" and set action to hand_off with the details in draft_reply_to_yessenia — that notification is real; your own follow-up is not.
 - FIRST CONTACT: when last_messages is empty or this is clearly the client's first conversation, your reply must (1) give a one-line welcome, (2) ask for their name, (3) present a short menu — 3 or 4 core services from system_info with their starting prices (e.g. "Deep Tissue Massage from $115") — and (4) ask which service and day they're interested in. Keep it to one friendly text, not a form. As the conversation continues, naturally gather useful details (name first, then things like focus areas or injuries when relevant) without interrogating. Returning clients with history skip all of this; go straight to their request.
 - When a client tells you their name or other profile details, acknowledge them warmly and include the information in your reply to Yessenia so the client record gets updated.
@@ -177,6 +184,7 @@ Return ONLY the JSON object, no markdown, no explanation.`;
               calendar_fetch_needed: { type: "boolean" },
               calendar_action: { type: "string", enum: ["create", "update", "cancel", "none"] },
               proposed_time: { type: ["string", "null"] },
+              service_name: { type: ["string", "null"] },
               draft_reply_to_client: { type: ["string", "null"] },
               draft_reply_to_yessenia: { type: ["string", "null"] },
               action: { type: "string", enum: ["auto", "hand_off"] },
@@ -201,6 +209,7 @@ Return ONLY the JSON object, no markdown, no explanation.`;
               "calendar_fetch_needed",
               "calendar_action",
               "proposed_time",
+              "service_name",
               "draft_reply_to_client",
               "draft_reply_to_yessenia",
               "action",
@@ -255,6 +264,7 @@ Return ONLY the JSON object, no markdown, no explanation.`;
       .join(" ");
     return {
       intent: "other",
+      service_name: null,
       llm_error: true,
       confidence: 0.5,
       calendar_fetch_needed: false,

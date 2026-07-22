@@ -129,6 +129,10 @@ export async function upsertClientByEmail(email: string, name?: string): Promise
  * Core pipeline: save inbound message → run AI agent → auto-send or flag.
  * Shared by both SMS and email inbound handlers.
  */
+function senderTypeIsClient(msg: { senderType: string | null }): boolean {
+  return msg.senderType === "client";
+}
+
 export async function ingestAndProcess(opts: {
   clientId: number;
   body: string;
@@ -246,7 +250,7 @@ export async function ingestAndProcess(opts: {
   const systemInfo = buildSystemInfo(effectiveSettings as any);
 
   // Run AI agent
-  const agentOutput = await processMessage({
+  let agentOutput = await processMessage({
     message: body,
     senderType: "client",
     lastMessages: Array.isArray(client.lastMessages) ? client.lastMessages as string[] : [],
@@ -259,6 +263,71 @@ export async function ingestAndProcess(opts: {
       status: client.status,
     },
   });
+
+  // Second pass with REAL availability: when the model flagged a concrete
+  // time request, fetch the day's open slots and let it answer with truth —
+  // and if it confirms an open slot, actually book it (confirmation +
+  // payment link go out via sendAppointmentConfirmation).
+  let bookedAppointmentId: number | null = null;
+  if (
+    senderTypeIsClient(savedMsg) &&
+    agentOutput.calendar_fetch_needed &&
+    agentOutput.proposed_time &&
+    !(agentOutput as { llm_error?: boolean }).llm_error
+  ) {
+    try {
+      const { computeOpenSlots, resolveMenuService, centralDateString, bookIfOpen } = await import(
+        "./aiBooking"
+      );
+      const menu = ((settings?.services ?? []) as Array<{ name: string; durationMinutes: number; price: number }>);
+      const svc =
+        resolveMenuService(menu, agentOutput.service_name) ??
+        menu.find((m) => m.durationMinutes === 60) ??
+        menu[0] ??
+        null;
+      const requestedStart = new Date(agentOutput.proposed_time);
+      if (svc && !Number.isNaN(requestedStart.getTime())) {
+        const dateStr = centralDateString(requestedStart);
+        const slots = await computeOpenSlots(dateStr, svc.durationMinutes);
+        const pass2 = await processMessage({
+          message: body,
+          senderType: "client",
+          lastMessages: Array.isArray(client.lastMessages) ? (client.lastMessages as string[]) : [],
+          clientSummary: buildClientSummary(client),
+          systemInfo: {
+            ...systemInfo,
+            availability: {
+              date: dateStr,
+              requested: agentOutput.proposed_time,
+              openSlots: slots.map((sl) => sl.display),
+            },
+          },
+          clientFlags: {
+            noShowCount: client.noShowCount,
+            rescheduleCount: client.rescheduleCount,
+            isFlagged: client.isFlagged,
+            status: client.status,
+          },
+        });
+        if (!(pass2 as { llm_error?: boolean }).llm_error && pass2.draft_reply_to_client) {
+          agentOutput = pass2;
+          if (pass2.calendar_action === "create" && pass2.proposed_time) {
+            const confirmStart = new Date(pass2.proposed_time);
+            if (!Number.isNaN(confirmStart.getTime())) {
+              bookedAppointmentId = await bookIfOpen({
+                clientId,
+                service: svc,
+                startTime: confirmStart,
+                openSlots: slots,
+              });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[Pipeline] availability pass failed — using first draft:", err);
+    }
+  }
 
   const autoThreshold = settings?.autoReplyThreshold ?? 0.85;
   const action = resolveAction({
@@ -388,6 +457,14 @@ export async function ingestAndProcess(opts: {
         }).catch((err) => console.error("[Pipeline] outbound row insert failed:", err));
       }
     }
+    // A booking was made in this exchange — send the confirmation with the
+    // payment link (independent of the conversational reply above).
+    if (bookedAppointmentId) {
+      sendAppointmentConfirmation(bookedAppointmentId).catch((err) =>
+        console.error("[Pipeline] booking confirmation failed:", err),
+      );
+    }
+
     // The reply went out, but the model flagged this as needing Yessenia's
     // attention (complaint, injury, refund, …) — ping her without gating.
     if (agentOutput.action === "hand_off") {
