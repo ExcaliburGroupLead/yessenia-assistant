@@ -1,6 +1,7 @@
 import { getDb } from "./db";
 import { eq, sql } from "drizzle-orm";
 import {
+  auditLog,
   appointments,
   businessSettings,
   campaigns,
@@ -77,6 +78,61 @@ async function normalizeLegacyLiveData() {
     }
     await db.update(businessSettings).set({ services: flat }).where(eq(businessSettings.id, row.id));
     console.log(`[Bootstrap] Normalized legacy nested services → ${flat.length} flat entries.`);
+  }
+
+  // Normalize stored client phone numbers to +1 E.164 so inbound texts
+  // (+18327552661) match clients saved as 8327552661 / (832) 755-2661.
+  // Idempotent: only touches rows not already canonical; skips a row when the
+  // canonical value is taken by another client (left for manual merge).
+  {
+    const { normalizePhone } = await import("./phone");
+    const allClients = await db.select().from(clients);
+    const byPhone = new Map(allClients.filter((c) => c.phone).map((c) => [c.phone, c.id]));
+    let fixed = 0;
+    for (const c of allClients) {
+      if (!c.phone) continue;
+      const canonical = normalizePhone(c.phone);
+      if (!canonical || canonical === c.phone) continue;
+      const holder = byPhone.get(canonical);
+      if (holder !== undefined && holder !== c.id) {
+        console.warn(
+          `[Bootstrap] Phone normalize skipped for client ${c.id}: ${canonical} already belongs to client ${holder}`
+        );
+        continue;
+      }
+      await db.update(clients).set({ phone: canonical }).where(eq(clients.id, c.id));
+      byPhone.set(canonical, c.id);
+      fixed++;
+    }
+    if (fixed > 0) console.log(`[Bootstrap] Normalized ${fixed} client phone number(s).`);
+  }
+
+  // One-time: move the AI from launch-safe review-everything to confidence-
+  // gated auto-replies (owner request). Guarded by an audit_log marker so a
+  // deliberate later switch back to handoff_all is never overridden.
+  {
+    const MARKER = "agent_mode_auto_migration";
+    const [settingsRow] = await db.select().from(businessSettings).limit(1);
+    if (settingsRow?.agentMode === "handoff_all") {
+      const marked = await db
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.intent, MARKER))
+        .limit(1);
+      if (marked.length === 0) {
+        await db
+          .update(businessSettings)
+          .set({ agentMode: "auto" })
+          .where(eq(businessSettings.id, settingsRow.id));
+        await db.insert(auditLog).values({
+          agentMode: "auto",
+          input: "boot migration",
+          intent: MARKER,
+          reasoning: "One-time default change: handoff_all → auto (confidence-gated).",
+        } as any);
+        console.log("[Bootstrap] Agent mode switched to auto (confidence-gated replies).");
+      }
+    }
   }
 
   const catalog = await db.select().from(products);

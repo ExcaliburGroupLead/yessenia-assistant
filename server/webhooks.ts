@@ -15,6 +15,7 @@
  */
 
 import type { Express, Request, Response } from "express";
+import { normalizePhone } from "./phone";
 import { randomUUID } from "crypto";
 import {
   parseInboundSms,
@@ -286,7 +287,9 @@ export async function ingestAndProcess(opts: {
   if (action === "auto" && replyText) {
     // Send the reply via the appropriate channel
     if (channel === "sms" && client.phone && canSendSmsTo(client)) {
-      const result = await sendSms(client.phone, replyText);
+      const { withFirstContactFooter } = await import("./db");
+      const smsBody = await withFirstContactFooter(clientId, replyText);
+      const result = await sendSms(client.phone, smsBody);
       if (result.success) {
         if (result.sid) outboundSids.push(result.sid);
         await updateMessage(savedMsg.id, { sentAt: new Date() });
