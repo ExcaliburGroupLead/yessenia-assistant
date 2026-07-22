@@ -55,6 +55,8 @@ export interface AgentInput {
 
 export interface AgentOutput {
   intent: "booking" | "reschedule" | "cancel" | "inquiry" | "yessenia_directive" | "other";
+  /** Set when the LLM call itself failed and the static fallback was used. */
+  llm_error?: boolean;
   confidence: number;
   calendar_fetch_needed: boolean;
   calendar_action: "create" | "update" | "cancel" | "none";
@@ -245,6 +247,7 @@ Return ONLY the JSON object, no markdown, no explanation.`;
       .join(" ");
     return {
       intent: "other",
+      llm_error: true,
       confidence: 0.5,
       calendar_fetch_needed: false,
       calendar_action: "none",

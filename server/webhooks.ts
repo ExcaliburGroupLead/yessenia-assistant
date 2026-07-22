@@ -260,7 +260,14 @@ export async function ingestAndProcess(opts: {
   });
 
   const autoThreshold = settings?.autoReplyThreshold ?? 0.85;
-  const action = resolveAction({
+  // The static fallback reply (menu + booking invitation) is safe to send
+  // without review: when the LLM itself failed, queueing every text for
+  // approval just means silence toward the client. Flagged/human-only
+  // clients still hand off.
+  const llmFailed = Boolean((agentOutput as { llm_error?: boolean }).llm_error);
+  const action = llmFailed && agentMode === "auto" && !client.isFlagged && !client.humanOnly
+    ? ("auto" as const)
+    : resolveAction({
     mode: agentMode,
     modelAction: agentOutput.action,
     confidence: agentOutput.confidence,

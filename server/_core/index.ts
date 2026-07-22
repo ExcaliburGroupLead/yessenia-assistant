@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { Sentry, sentryEnabled } from "./instrument";
+import { ENV } from "./env";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -115,6 +116,19 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
+    // One-glance AI config: which provider/model the pipeline will use.
+    const aiProvider = process.env.ANTHROPIC_API_KEY
+      ? "anthropic"
+      : ENV.llmApiKey
+        ? "openai-compatible"
+        : "NONE (replies fall back to the static menu)";
+    console.log(
+      `[AI] provider=${aiProvider} model=${
+        process.env.ANTHROPIC_API_KEY
+          ? (ENV.llmModel?.startsWith("claude") ? ENV.llmModel : "claude-opus-4-8")
+          : ENV.llmModel
+      } base=${ENV.llmApiUrl}`
+    );
     // First-boot bootstrap: on an empty database, create Yessenia's real
     // business data (settings, intake forms, products, packages) so a fresh
     // deploy is bookable out of the box. No-ops when data already exists.
