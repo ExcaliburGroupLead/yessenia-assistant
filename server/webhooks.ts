@@ -1240,8 +1240,8 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
           amountCents,
           serviceName: appt.serviceType,
           clientEmail: client.email ?? undefined,
-          successUrl: `${base}/booking?deposit=success`,
-          cancelUrl: `${base}/booking?deposit=cancelled`,
+          successUrl: `${base}/book?deposit=success`,
+          cancelUrl: `${base}/book?deposit=cancelled`,
         });
         if (session) {
           await updateAppointment(appointmentId, {

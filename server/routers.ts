@@ -1529,8 +1529,8 @@ const bookingRouter = router({
           amountCents,
           serviceName: input.serviceName,
           clientEmail: input.email,
-          successUrl: `${depositBaseUrl}/booking?deposit=success`,
-          cancelUrl: `${depositBaseUrl}/booking?deposit=cancelled`,
+          successUrl: `${depositBaseUrl}/book?deposit=success`,
+          cancelUrl: `${depositBaseUrl}/book?deposit=cancelled`,
         });
         if (session) {
           await updateAppointment(apptId, {
