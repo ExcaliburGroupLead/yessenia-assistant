@@ -13,6 +13,7 @@
 
 import { google } from "googleapis";
 import { formatCentralDate, formatCentralDateLong, formatCentralTime } from "../_core/time";
+import { isMessagingMocked, mockSend } from "./mock";
 // OAuth2Client type is inferred from googleapis
 
 // ─── OAuth2 client factory ────────────────────────────────────────────────────
@@ -125,6 +126,11 @@ export interface SendEmailResult {
  * Sends an email via the Gmail API using the stored OAuth refresh token.
  */
 export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult> {
+  if (isMessagingMocked()) {
+    const id = mockSend("email", opts.to, `Subject: ${opts.subject}\n\n${opts.body}`);
+    return { success: true, messageId: id, threadId: opts.threadId };
+  }
+
   if (!isGoogleConfigured()) {
     return { success: false, error: "Google OAuth not configured" };
   }

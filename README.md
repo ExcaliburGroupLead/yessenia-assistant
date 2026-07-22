@@ -98,6 +98,33 @@ pnpm dev
 
 Visit `http://localhost:3000` — the landing page loads with real services and pricing.
 
+### Local QA (seeded accounts + mocked messaging)
+
+For a QA pass you need logins and fixtures the production seed deliberately
+never creates. After `pnpm db:migrate`, run:
+
+```bash
+pnpm db:seed:qa
+```
+
+This is idempotent and local-only (it refuses non-local databases and
+`NODE_ENV=production`). It creates, on top of the business data:
+
+- **Owner login** — visit `http://localhost:3000/api/dev-login` (dev-only route)
+- **Client login** — `qa.client@example.com`; the seed prints a ready sign-in
+  URL, and the login page works too: the magic-link email is mock-logged to
+  the server console instead of being sent
+- **Appointments** — one completed, two upcoming inside business hours, so the
+  dashboard has history and the booked slots vanish from public availability
+- `requireDeposit` is switched off so public booking completes without Stripe
+
+In development, all outbound messaging (Twilio SMS, Resend/Gmail email) is
+**mocked by default**: sends are printed to the console with a `[MOCK …]`
+banner and recorded as sent, and nothing can reach a real phone or inbox.
+Set `MESSAGING_MOCK=off` to test real providers locally. Mocking is never
+active in production. Unit tests scrub all provider credentials from the
+environment (`server/testEnv.ts`), so `pnpm test` never makes network calls.
+
 ### Google OAuth Setup
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)

@@ -7,6 +7,7 @@
 
 import twilio from "twilio";
 import { formatCentralDate, formatCentralTime } from "../_core/time";
+import { isMessagingMocked, mockSend } from "./mock";
 
 // ─── Client factory (lazy, so the server boots even without credentials) ──────
 
@@ -25,6 +26,9 @@ export function getTwilioPhone(): string | null {
 }
 
 export function isTwilioConfigured(): boolean {
+  // Mocked dev/QA runs report configured so every send path (confirmations,
+  // reminders, owner alerts) executes and logs instead of short-circuiting.
+  if (isMessagingMocked()) return true;
   return !!(
     process.env.TWILIO_ACCOUNT_SID &&
     process.env.TWILIO_AUTH_TOKEN &&
@@ -51,6 +55,10 @@ export function getStatusCallbackUrl(): string | undefined {
 }
 
 export async function sendSms(to: string, body: string): Promise<SendSmsResult> {
+  if (isMessagingMocked()) {
+    return { success: true, sid: mockSend("sms", to, body) };
+  }
+
   const client = getTwilioClient();
   const from = getTwilioPhone();
 
