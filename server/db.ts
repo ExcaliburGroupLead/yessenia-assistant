@@ -102,7 +102,13 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     updateSet.role = user.role;
   } else if (
     user.openId === ENV.ownerOpenId ||
-    (ENV.ownerEmail && user.email && user.email.toLowerCase() === ENV.ownerEmail.toLowerCase())
+    (ENV.ownerEmail &&
+      user.email &&
+      ENV.ownerEmail
+        .split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+        .includes(user.email.toLowerCase()))
   ) {
     // The email comes from Google OAuth (ownership verified), so matching
     // OWNER_EMAIL is a safe way to grant Yessenia admin on first sign-in.
@@ -1357,4 +1363,32 @@ export async function withFirstContactFooter(clientId: number, text: string): Pr
     `${text}\n\nYessie's Bodywork: msg & data rates may apply. Reply STOP to opt out, HELP for help.` +
     (base ? ` Privacy: ${base.replace(/\/$/, "")}/privacy` : "")
   );
+}
+
+/**
+ * Permanently delete a client and their personal data (messages, appointments,
+ * forms, packages, waitlist, sessions). Financial/audit records that must
+ * survive for bookkeeping (orders, audit log) are unlinked instead; the
+ * client's invoices are removed with them. Login accounts are unlinked.
+ */
+export async function deleteClientCascade(clientId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const schema = await import("../drizzle/schema");
+  await db.delete(messages).where(eq(messages.clientId, clientId));
+  await db.delete(notificationLog).where(eq(notificationLog.clientId, clientId));
+  await db.delete(appointments).where(eq(appointments.clientId, clientId));
+  await db.delete(clientNotes).where(eq(clientNotes.clientId, clientId));
+  await db.delete(intakeSubmissions).where(eq(intakeSubmissions.clientId, clientId));
+  await db.delete(intakeTokens).where(eq(intakeTokens.clientId, clientId));
+  await db.delete(waitlistEntries).where(eq(waitlistEntries.clientId, clientId));
+  await db.delete(clientPackages).where(eq(clientPackages.clientId, clientId));
+  await db.delete(reviews).where(eq(reviews.clientId, clientId));
+  await db.delete(invoices).where(eq(invoices.clientId, clientId));
+  await db.delete(schema.legacyClientSessions).where(eq(schema.legacyClientSessions.clientId, clientId));
+  await db.update(orders).set({ clientId: null }).where(eq(orders.clientId, clientId));
+  await db.update(auditLog).set({ clientId: null }).where(eq(auditLog.clientId, clientId));
+  await db.update(users).set({ clientId: null }).where(eq(users.clientId, clientId));
+  await db.update(referrals).set({ referredClientId: null }).where(eq(referrals.referredClientId, clientId));
+  await db.delete(clients).where(eq(clients.id, clientId));
 }

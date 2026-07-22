@@ -45,6 +45,16 @@ import {
 import { useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const APPT_STATUS_CONFIG = {
   scheduled: { label: "Scheduled", icon: Clock, className: "text-blue-300" },
@@ -63,6 +73,15 @@ export default function ClientDetail() {
   const clientId = parseInt(id ?? "0");
 
   const utils = trpc.useUtils();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteMutation = trpc.clients.deleteClient.useMutation({
+    onSuccess: () => {
+      utils.clients.invalidate();
+      toast.success("Client deleted");
+      setLocation("/clients");
+    },
+    onError: (e: { message?: string }) => toast.error(e.message || "Couldn't delete this client"),
+  });
   const { data, isLoading } = trpc.clients.get.useQuery({ id: clientId }, { enabled: !!clientId });
 
   const [editing, setEditing] = useState(false);
@@ -196,14 +215,44 @@ export default function ClientDetail() {
   return (
     <DashboardLayout>
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
-        {/* Back link */}
-        <button
-          onClick={() => setLocation("/clients")}
-          className="inline-flex items-center gap-1.5 text-sm text-white/55 hover:text-white transition-colors mb-8"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          All Clients
-        </button>
+        {/* Back link + destructive actions */}
+        <div className="flex items-center justify-between mb-8">
+          <button
+            onClick={() => setLocation("/clients")}
+            className="inline-flex items-center gap-1.5 text-sm text-white/55 hover:text-white transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            All Clients
+          </button>
+          <button
+            onClick={() => setConfirmDelete(true)}
+            className="text-xs text-white/35 hover:text-destructive transition-colors underline underline-offset-4"
+          >
+            Delete client
+          </button>
+        </div>
+
+        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this client permanently?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This removes their messages, appointments, signed forms, packages, and waitlist
+                entries. Order history and the audit log are kept but unlinked. This cannot be
+                undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep client</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={() => clientId && deleteMutation.mutate({ id: clientId })}
+              >
+                {deleteMutation.isPending ? "Deleting…" : "Delete permanently"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {isLoading ? (
           <div className="space-y-6">

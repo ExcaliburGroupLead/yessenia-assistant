@@ -120,6 +120,15 @@ const clientsRouter = router({
   list: adminProcedure.query(async () => {
     return listClients();
   }),
+  deleteClient: adminProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const { deleteClientCascade } = await import("./db");
+      const client = await getClientById(input.id);
+      if (!client) throw new Error("Client not found");
+      await deleteClientCascade(input.id);
+      return { success: true };
+    }),
 
   get: adminProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
     const client = await getClientById(input.id);
