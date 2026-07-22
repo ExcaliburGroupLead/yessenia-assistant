@@ -113,7 +113,7 @@ export function registerOAuthRoutes(app: Express) {
 
       console.log(`[Auth] Google login successful: ${userInfo.email} (${role})`);
       // Role-based landing: owner/admin → admin inbox, customers → their account.
-      res.redirect(302, role === "admin" ? "/inbox" : "/account");
+      res.redirect(302, role === "admin" ? "/overview" : "/account");
     } catch (error) {
       console.error("[Auth] Google OAuth callback failed:", error);
       res.redirect("/login?error=auth_failed");

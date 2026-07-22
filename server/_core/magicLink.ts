@@ -114,7 +114,7 @@ export function registerMagicLinkRoutes(app: Express) {
         maxAge: ONE_YEAR_MS,
       });
       console.log(`[Auth] magic-link login: ${row.email} (${user?.role ?? "user"})`);
-      res.redirect(302, user?.role === "admin" ? "/inbox" : "/account");
+      res.redirect(302, user?.role === "admin" ? "/overview" : "/account");
     } catch (err) {
       console.error("[MagicLink] callback failed:", err);
       res.redirect("/login?error=auth_failed");
