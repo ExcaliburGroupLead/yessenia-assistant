@@ -29,17 +29,22 @@ const CATEGORY_COLORS: Record<string, string> = {
   utilities: "bg-slate-50 text-slate-700", other: "bg-gray-50 text-gray-700",
 };
 
+function localToday() {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+}
+
 export default function Expenses() {
   const { data: list, isLoading } = trpc.expenses.list.useQuery({});
   const { data: stats } = trpc.expenses.stats.useQuery({});
   const utils = trpc.useUtils();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ date: new Date().toISOString().split("T")[0], category: "supplies" as string, description: "", amount: "", vendor: "", notes: "" });
+  const [form, setForm] = useState({ date: localToday(), category: "supplies" as string, description: "", amount: "", vendor: "", notes: "" });
   const [aiInput, setAiInput] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const createMutation = trpc.expenses.create.useMutation({
-    onSuccess: () => { utils.expenses.list.invalidate(); utils.expenses.stats.invalidate(); setOpen(false); toast.success("Expense added"); setForm({ date: new Date().toISOString().split("T")[0], category: "supplies", description: "", amount: "", vendor: "", notes: "" }); },
+    onSuccess: () => { utils.expenses.list.invalidate(); utils.expenses.stats.invalidate(); setOpen(false); toast.success("Expense added"); setForm({ date: localToday(), category: "supplies", description: "", amount: "", vendor: "", notes: "" }); },
   });
 
   const deleteMutation = trpc.expenses.delete.useMutation({
@@ -50,7 +55,7 @@ export default function Expenses() {
     onSuccess: (result) => {
       if (result.success && result.data) {
         setForm({
-          date: result.data.date ?? new Date().toISOString().split("T")[0],
+          date: result.data.date ?? localToday(),
           category: result.data.category ?? "other",
           description: result.data.description ?? "",
           amount: result.data.amount != null ? String(result.data.amount) : "",

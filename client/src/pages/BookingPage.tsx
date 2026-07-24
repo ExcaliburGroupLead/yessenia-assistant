@@ -63,7 +63,13 @@ function getFirstDayOfWeek(year: number, month: number) {
   return new Date(year, month, 1).getDay();
 }
 function formatDate(date: Date) {
-  return date.toISOString().split("T")[0];
+  // Build from local date parts — toISOString() shifts to UTC, which rolls
+  // the date back a day for any visitor east of UTC (they'd book the wrong
+  // day, or see "no slots" for a day that's actually open).
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
