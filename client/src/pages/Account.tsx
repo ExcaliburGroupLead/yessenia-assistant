@@ -773,7 +773,7 @@ export default function Account() {
                 id="resched-date"
                 type="date"
                 className="mt-1.5"
-                min={new Date().toISOString().split("T")[0]}
+                min={(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; })()}
                 value={rescheduleDate}
                 onChange={(e) => {
                   setRescheduleDate(e.target.value);
