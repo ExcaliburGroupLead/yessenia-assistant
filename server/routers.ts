@@ -101,7 +101,9 @@ import { centralDateKey , centralWeekday, centralHour } from "./_core/time";
 import { processMessage, buildSystemInfo, buildClientSummary, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
 import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
-import { sendAppointmentConfirmation, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
+import { sendAppointmentConfirmation, sendAppointmentChangeNotice, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
+import { computeOpenSlots, centralDateString } from "./aiBooking";
+import { resolveSelection, type MenuService } from "./pricing";
 import { generateDaySlots, type DayHours } from "./_core/availability";
 import { centralWallClock, formatCentralDate, formatCentralTime } from "./_core/time";
 
@@ -762,10 +764,32 @@ const appointmentsRouter = router({
     .mutation(async ({ input }) => {
       const { id, ...data } = input;
 
-      // Fetch existing appointment for Google Calendar sync
       const existing = await getAppointmentById(id);
+      if (!existing) throw new Error("Appointment not found.");
 
-      await updateAppointment(id, data as any);
+      // Time changes go through the transactional overlap guard (excluding
+      // this appointment) so a reschedule can never double-book a slot.
+      const timesChanged = Boolean(input.startTime || input.endTime);
+      const durMs = existing.endTime.getTime() - existing.startTime.getTime();
+      const newStart = input.startTime ?? existing.startTime;
+      const newEnd = input.endTime ?? new Date(newStart.getTime() + durMs);
+      if (timesChanged) {
+        if (newEnd.getTime() <= newStart.getTime()) {
+          throw new Error("The end time must be after the start time.");
+        }
+        try {
+          await rescheduleAppointmentChecked(id, newStart, newEnd);
+        } catch (err) {
+          if (err instanceof SlotTakenError) {
+            throw new Error("That time overlaps another appointment. Please pick a different slot.");
+          }
+          throw err;
+        }
+      }
+      const { startTime: _s, endTime: _e, ...rest } = data;
+      if (Object.keys(rest).length > 0) {
+        await updateAppointment(id, rest as any);
+      }
 
       // Side effects live in application code (see launch plan): count no-shows
       // on the transition into no_show so patterns surface on the client record.
@@ -787,7 +811,7 @@ const appointmentsRouter = router({
               settings.googleCalendarId ?? null,
               existing.googleEventId
             );
-          } else if (input.startTime || input.endTime || input.serviceType) {
+          } else if (timesChanged || input.serviceType) {
             // If rescheduled, update the calendar event
             const client = await getClientById(existing.clientId);
             await updateCalendarEvent(
@@ -798,8 +822,8 @@ const appointmentsRouter = router({
                 summary: input.serviceType
                   ? `${input.serviceType} — ${client?.name ?? "Client"}`
                   : undefined,
-                startTime: input.startTime,
-                endTime: input.endTime,
+                startTime: timesChanged ? newStart : undefined,
+                endTime: timesChanged ? newEnd : undefined,
               }
             );
           }
@@ -814,6 +838,26 @@ const appointmentsRouter = router({
         existing.startTime.getTime() > Date.now()
       ) {
         await notifyWaitlistForFreedSlot(existing).catch(() => undefined);
+      }
+
+      // Cancellations and time changes shouldn't be silent for the client —
+      // send them the change over their usual channel. Never fails the update.
+      try {
+        if (
+          input.status === "cancelled" &&
+          existing.status !== "cancelled" &&
+          existing.startTime.getTime() > Date.now()
+        ) {
+          await sendAppointmentChangeNotice(id, "cancelled");
+        } else if (
+          timesChanged &&
+          (newStart.getTime() !== existing.startTime.getTime() ||
+            newEnd.getTime() !== existing.endTime.getTime())
+        ) {
+          await sendAppointmentChangeNotice(id, "rescheduled", { previousStart: existing.startTime });
+        }
+      } catch (err) {
+        console.error("[appointments.update] client change notice failed:", err);
       }
 
       return { success: true };
@@ -1298,14 +1342,15 @@ const bookingRouter = router({
   create: publicProcedure
     .input(
       z.object({
-        name: z.string().min(1),
-        phone: z.string().min(1),
+        name: z.string().min(1).max(200),
+        phone: z.string().min(1).max(40),
         email: z.string().email(),
-        serviceName: z.string().min(1),
-        durationMinutes: z.number(),
-        price: z.number(),
+        serviceName: z.string().min(1).max(400),
+        // Advisory only — the menu is the authority for duration and price.
+        durationMinutes: z.number().int().min(1).max(600),
+        price: z.number().min(0).max(100000),
         startTime: z.string(), // ISO string
-        notes: z.string().optional(),
+        notes: z.string().max(2000).optional(),
         smsConsent: z.boolean().default(false),
         /** Draw this session from a purchased package (must belong to the booking client). */
         clientPackageId: z.number().int().positive().optional(),
@@ -1314,6 +1359,34 @@ const bookingRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      // Resolve the selection against the live menu FIRST — duration and price
+      // are derived server-side (the endpoint is public; the browser's numbers
+      // are advisory at best), and the requested time must be a slot the
+      // booking page would actually offer: inside business hours, on the slot
+      // grid, clear of appointments and calendar busy blocks.
+      const settings = await getBusinessSettings();
+      const selection = resolveSelection(
+        ((settings?.services ?? []) as MenuService[]),
+        input.serviceName,
+      );
+      if (!selection) {
+        throw new Error(
+          "Please choose a service from our current menu — it may have just been updated. Refresh and try again."
+        );
+      }
+      const startTime = new Date(input.startTime);
+      if (Number.isNaN(startTime.getTime())) {
+        throw new Error("That start time isn't valid — please pick a time from the calendar.");
+      }
+      const durationMinutes = selection.totalMinutes;
+      const endTime = new Date(startTime.getTime() + durationMinutes * 60 * 1000);
+      const openSlots = await computeOpenSlots(centralDateString(startTime), durationMinutes);
+      if (!openSlots.some((s) => new Date(s.time).getTime() === startTime.getTime())) {
+        throw new Error(
+          "That time isn't available anymore — please pick one of the open slots."
+        );
+      }
+
       // Find or create client
       let client = await findClientByEmailOrPhone(input.email, input.phone);
       let clientId: number;
@@ -1367,13 +1440,10 @@ const bookingRouter = router({
         }
       }
 
-      const startTime = new Date(input.startTime);
-      const endTime = new Date(startTime.getTime() + input.durationMinutes * 60 * 1000);
-
       // Package draw-down: validate ownership and pull one session atomically
       // before the slot is taken; give it back if the booking fails.
       let usedPackage = false;
-      let effectivePrice = input.price;
+      let effectivePrice = selection.totalPrice;
       if (input.clientPackageId) {
         const pkg = await getClientPackageById(input.clientPackageId);
         if (!pkg || pkg.clientId !== clientId) {
@@ -1392,21 +1462,18 @@ const bookingRouter = router({
       try {
         // Owner requires a deposit: if payments aren't configured, refuse the
         // booking with a clear message rather than silently booking it free.
-        {
-          const preSettings = await getBusinessSettings();
-          if (!usedPackage && (preSettings?.requireDeposit ?? true)) {
-            const { isStripeConfigured: stripeReady } = await import("./integrations/stripe");
-            if (!stripeReady()) {
-              throw new Error(
-                "Online booking is temporarily unavailable while we finish setting up payments. Please email us through the contact page and we'll get you booked — sorry about that!"
-              );
-            }
+        if (!usedPackage && (settings?.requireDeposit ?? true)) {
+          const { isStripeConfigured: stripeReady } = await import("./integrations/stripe");
+          if (!stripeReady()) {
+            throw new Error(
+              "Online booking is temporarily unavailable while we finish setting up payments. Please email us through the contact page and we'll get you booked — sorry about that!"
+            );
           }
         }
         const apptResult = await createAppointmentChecked({
           clientId,
           serviceType: input.serviceName,
-          durationMinutes: input.durationMinutes,
+          durationMinutes,
           price: effectivePrice,
           startTime,
           endTime,
@@ -1436,7 +1503,6 @@ const bookingRouter = router({
       }
 
       // Sync to Google Calendar if configured (service account or OAuth token)
-      const settings = await getBusinessSettings();
       if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
         const eventId = await syncAppointmentToCalendar({
           refreshToken: settings.googleRefreshToken ?? null,
@@ -1503,7 +1569,6 @@ const bookingRouter = router({
       // deferred until the deposit clears (webhook).
       const { isStripeConfigured, createDepositCheckoutSession } =
         await import("./integrations/stripe");
-      const { priceSelectionCents } = await import("./pricing");
       // Base URL from the request (trust proxy is on); env var only overrides.
       const depositBaseUrl =
         process.env.PUBLIC_BASE_URL ||
@@ -1512,13 +1577,11 @@ const bookingRouter = router({
       // upfront — same requirement as SMS bookings; the Settings toggle only
       // governs behavior while payment processing is unavailable.
       if (!usedPackage && isStripeConfigured()) {
-        // Full charge for the selected service + any add-ons, priced from the
-        // menu on the server — the browser's price is never trusted.
-        const amountCents = priceSelectionCents(
-          ((settings?.services ?? []) as Array<{ name: string; durationMinutes: number; price: number }>),
-          input.serviceName,
-        );
-        if (amountCents == null || amountCents <= 0) {
+        // Full charge for the selected service + any add-ons — same resolver
+        // that validated the selection above; the browser's price is never
+        // trusted.
+        const amountCents = Math.round(selection.totalPrice * 100);
+        if (amountCents <= 0) {
           await updateAppointment(apptId, { status: "cancelled" }).catch(() => undefined);
           throw new Error(
             "We couldn't price this service — nothing was booked. Please refresh and try again, or reach us through the contact page."
