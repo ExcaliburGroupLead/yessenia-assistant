@@ -419,6 +419,29 @@ export class SlotTakenError extends Error {
 }
 
 /**
+ * True for InnoDB lock contention: when two bookings tie for the same gap,
+ * both conflict SELECTs come back empty, both hold the shared gap lock, and
+ * the second INSERT is killed as a deadlock victim (errno 1213) — or times
+ * out waiting (1205). Drizzle wraps the driver error, so check causes too.
+ */
+function isLockContention(err: unknown): boolean {
+  let e = err as { errno?: number; code?: string; message?: string; cause?: unknown } | undefined;
+  for (let depth = 0; e && depth < 4; depth++) {
+    if (
+      e.errno === 1213 ||
+      e.errno === 1205 ||
+      e.code === "ER_LOCK_DEADLOCK" ||
+      e.code === "ER_LOCK_WAIT_TIMEOUT" ||
+      /deadlock|lock wait timeout/i.test(e.message ?? "")
+    ) {
+      return true;
+    }
+    e = e.cause as typeof e;
+  }
+  return false;
+}
+
+/**
  * Create an appointment with a transactional overlap guard. Inside one
  * transaction we SELECT ... FOR UPDATE the appointments overlapping the new
  * window — the gap lock on the startTime index blocks a concurrent request for
@@ -426,6 +449,25 @@ export class SlotTakenError extends Error {
  * succeed. Throws SlotTakenError on conflict.
  */
 export async function createAppointmentChecked(
+  data: typeof appointments.$inferInsert,
+): Promise<{ insertId: number }> {
+  try {
+    return await attemptCreateAppointmentChecked(data);
+  } catch (err) {
+    if (!isLockContention(err)) throw err;
+    // Deadlock victim of a simultaneous booking: the winner has committed, so
+    // one retry sees their row and produces a clean SlotTakenError instead of
+    // leaking a raw driver error to the client.
+    try {
+      return await attemptCreateAppointmentChecked(data);
+    } catch (err2) {
+      if (isLockContention(err2)) throw new SlotTakenError();
+      throw err2;
+    }
+  }
+}
+
+async function attemptCreateAppointmentChecked(
   data: typeof appointments.$inferInsert,
 ): Promise<{ insertId: number }> {
   const db = await getDb();
@@ -1241,6 +1283,25 @@ export async function returnPackageSession(id: number) {
  * reminder so the new time gets its own reminder pass.
  */
 export async function rescheduleAppointmentChecked(
+  id: number,
+  start: Date,
+  end: Date,
+): Promise<void> {
+  try {
+    await attemptRescheduleChecked(id, start, end);
+  } catch (err) {
+    if (!isLockContention(err)) throw err;
+    // Same deadlock-victim retry as createAppointmentChecked.
+    try {
+      await attemptRescheduleChecked(id, start, end);
+    } catch (err2) {
+      if (isLockContention(err2)) throw new SlotTakenError();
+      throw err2;
+    }
+  }
+}
+
+async function attemptRescheduleChecked(
   id: number,
   start: Date,
   end: Date,

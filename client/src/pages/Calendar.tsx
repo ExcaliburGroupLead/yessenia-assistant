@@ -77,6 +77,12 @@ export default function Calendar() {
     startTime: "10:00",
     notes: "",
   });
+  const [resched, setResched] = useState<{
+    id: number;
+    durationMinutes: number;
+    date: string;
+    time: string;
+  } | null>(null);
 
   const utils = trpc.useUtils();
 
@@ -111,7 +117,7 @@ export default function Calendar() {
       setAddOpen(false);
       toast.success("Appointment created");
     },
-    onError: () => toast.error("Failed to create appointment"),
+    onError: (err) => toast.error(err.message || "Failed to create appointment"),
   });
 
   const updateMutation = trpc.appointments.update.useMutation({
@@ -119,7 +125,7 @@ export default function Calendar() {
       utils.appointments.list.invalidate();
       toast.success("Appointment updated");
     },
-    onError: () => toast.error("Failed to update appointment"),
+    onError: (err) => toast.error(err.message || "Failed to update appointment"),
   });
 
   const apptsByDay = useMemo(() => {
@@ -468,6 +474,27 @@ export default function Calendar() {
                               Mark Complete
                             </Button>
                           )}
+                          {(appt.status === "scheduled" || appt.status === "confirmed") && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="w-full h-7 text-xs"
+                              onClick={() => {
+                                const st = new Date(appt.startTime);
+                                const mins =
+                                  appt.durationMinutes ??
+                                  Math.max(15, Math.round((new Date(appt.endTime).getTime() - st.getTime()) / 60000));
+                                setResched({
+                                  id: appt.id,
+                                  durationMinutes: mins,
+                                  date: format(st, "yyyy-MM-dd"),
+                                  time: format(st, "HH:mm"),
+                                });
+                              }}
+                            >
+                              Reschedule
+                            </Button>
+                          )}
                         </CardContent>
                       </Card>
                     );
@@ -476,6 +503,53 @@ export default function Calendar() {
             )}
           </div>
         </div>
+
+        {/* Reschedule dialog */}
+        <Dialog open={!!resched} onOpenChange={(o) => !o && setResched(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Reschedule Appointment</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 pt-2">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>New date</Label>
+                  <Input
+                    type="date"
+                    value={resched?.date ?? ""}
+                    onChange={(e) => setResched((r) => (r ? { ...r, date: e.target.value } : r))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>New time</Label>
+                  <Input
+                    type="time"
+                    value={resched?.time ?? ""}
+                    onChange={(e) => setResched((r) => (r ? { ...r, time: e.target.value } : r))}
+                  />
+                </div>
+              </div>
+              <Button
+                className="w-full"
+                disabled={!resched?.date || !resched?.time || updateMutation.isPending}
+                onClick={() => {
+                  if (!resched) return;
+                  const startTime = new Date(`${resched.date}T${resched.time}`);
+                  const endTime = new Date(startTime.getTime() + resched.durationMinutes * 60 * 1000);
+                  updateMutation.mutate(
+                    { id: resched.id, startTime, endTime },
+                    { onSuccess: () => setResched(null) }
+                  );
+                }}
+              >
+                Move Appointment
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                The client is texted the new time automatically. Overlapping times are rejected.
+              </p>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </DashboardLayout>
   );

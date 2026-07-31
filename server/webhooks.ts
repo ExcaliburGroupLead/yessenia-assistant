@@ -1334,6 +1334,89 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
 }
 
 /**
+ * Tells the client their appointment was cancelled or moved by the business.
+ * Called from the admin update path — a cancellation or reschedule the owner
+ * makes on the dashboard shouldn't be something the client finds out about at
+ * the front door. Same channel gates as confirmations.
+ */
+export async function sendAppointmentChangeNotice(
+  appointmentId: number,
+  kind: "cancelled" | "rescheduled",
+  opts?: { previousStart?: Date },
+): Promise<void> {
+  const { formatCentralDate, formatCentralTime } = await import("./_core/time");
+  const appt = await getAppointmentById(appointmentId);
+  if (!appt) return;
+  const client = await getClientById(appt.clientId);
+  if (!client) return;
+  const settings = await getBusinessSettings();
+  const businessName = settings?.businessName ?? "Yessie's Bodywork";
+  const dateStr = formatCentralDate(appt.startTime);
+  const timeStr = formatCentralTime(appt.startTime);
+  const base = getPublicBaseUrl();
+
+  let smsBody: string;
+  let subject: string;
+  if (kind === "cancelled") {
+    smsBody =
+      `Hi ${client.name}, your ${appt.serviceType} on ${dateStr} at ${timeStr} with ${businessName} has been cancelled. ` +
+      (base ? `You can grab a new time anytime: ${base}/book` : "Reply here anytime to rebook.");
+    subject = `Your appointment on ${dateStr} has been cancelled`;
+  } else {
+    const prev = opts?.previousStart;
+    const prevStr = prev ? `${formatCentralDate(prev)} at ${formatCentralTime(prev)}` : null;
+    smsBody =
+      `Hi ${client.name}, your ${appt.serviceType} with ${businessName}` +
+      (prevStr ? ` (was ${prevStr})` : "") +
+      ` has been moved to ${dateStr} at ${timeStr}. Reply here if that doesn't work for you.`;
+    subject = `Your appointment has moved to ${dateStr} at ${timeStr}`;
+  }
+
+  if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
+    const result = await sendSms(client.phone, smsBody);
+    if (result.success) {
+      await createNotification({
+        type: "custom",
+        recipient: "client",
+        clientId: client.id,
+        appointmentId,
+        messageId: null,
+        channel: "sms",
+        body: smsBody,
+        status: "sent",
+        sentAt: new Date(),
+        twilioSid: result.sid ?? null,
+        deliveryStatus: "queued",
+      });
+    }
+  }
+
+  if (client.email && (client.channel === "email" || client.channel === "both")) {
+    let sent = false;
+    if (isResendConfigured()) {
+      const result = await sendResendEmail({ to: client.email, subject, text: smsBody });
+      sent = result.success;
+    } else if (settings?.googleRefreshToken) {
+      const result = await sendEmail({ to: client.email, subject, body: smsBody, refreshToken: settings.googleRefreshToken });
+      sent = result.success;
+    }
+    if (sent) {
+      await createNotification({
+        type: "custom",
+        recipient: "client",
+        clientId: client.id,
+        appointmentId,
+        messageId: null,
+        channel: "email",
+        body: smsBody,
+        status: "sent",
+        sentAt: new Date(),
+      });
+    }
+  }
+}
+
+/**
  * Sends appointment reminders for all appointments starting in the next 25 hours
  * that haven't had a reminder sent yet.
  * Call this from a scheduled job or on server startup.
