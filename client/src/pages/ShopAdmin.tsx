@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import ImageUploadField from "@/components/ImageUploadField";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -326,14 +327,25 @@ export default function ShopAdmin() {
               </div>
             </div>
             <div>
-              <Label htmlFor="p-image">Image URL (optional)</Label>
-              <Input
-                id="p-image"
-                className="mt-1.5"
-                placeholder="https://…"
-                value={form.imageUrl}
-                onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-              />
+              <Label>Product photo</Label>
+              <div className="mt-1.5">
+                <ImageUploadField
+                  value={form.imageUrl || null}
+                  onChange={(url) => setForm({ ...form, imageUrl: url ?? "" })}
+                />
+              </div>
+              <details className="mt-2">
+                <summary className="text-xs text-muted-foreground cursor-pointer">
+                  Or paste an image URL
+                </summary>
+                <Input
+                  id="p-image"
+                  className="mt-1.5"
+                  placeholder="https://…"
+                  value={form.imageUrl}
+                  onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
+                />
+              </details>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" onClick={() => setDialogOpen(false)}>

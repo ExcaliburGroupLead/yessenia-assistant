@@ -79,6 +79,9 @@ async function startServer() {
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
   registerMagicLinkRoutes(app);
+  // Image uploads (admin) + public media serving for shop/marketing
+  const { registerMediaRoutes } = await import("../media");
+  registerMediaRoutes(app);
   // Gmail OAuth + Twilio/Gmail webhooks
   registerWebhooks(app);
   // Dev-only login (bypasses OAuth for local development)
@@ -147,6 +150,8 @@ async function startServer() {
         await reconcileCalendar();
         await maybeSendDailyDigest();
         await sendRebookReminders();
+        const { sendDueCampaigns } = await import("../campaigns");
+        await sendDueCampaigns();
         await pingHeartbeat("success");
       } catch (err) {
         console.error(err);

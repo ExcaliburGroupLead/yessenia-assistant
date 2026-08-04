@@ -37,12 +37,16 @@ import {
 } from "date-fns";
 import {
   AlertTriangle,
+  BookOpen,
   Calendar as CalendarIcon,
+  CalendarOff,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Plus,
+  Repeat,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { useState, useMemo } from "react";
@@ -83,6 +87,16 @@ export default function Calendar() {
     date: string;
     time: string;
   } | null>(null);
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [blockForm, setBlockForm] = useState({
+    title: "",
+    date: format(new Date(), "yyyy-MM-dd"),
+    start: "12:00",
+    end: "13:00",
+    weekly: false,
+    until: "",
+  });
+  const [homework, setHomework] = useState<{ id: number; text: string } | null>(null);
 
   const utils = trpc.useUtils();
 
@@ -102,6 +116,27 @@ export default function Calendar() {
 
   const { data: clients } = trpc.clients.list.useQuery();
   const { data: settings } = trpc.settings.get.useQuery();
+  const { data: blocks } = trpc.timeBlocks.list.useQuery({
+    from: calStart,
+    to: addDays(calEnd, 1),
+  });
+
+  const createBlockMutation = trpc.timeBlocks.create.useMutation({
+    onSuccess: () => {
+      utils.timeBlocks.list.invalidate();
+      setBlockOpen(false);
+      toast.success("Time blocked off");
+    },
+    onError: (err) => toast.error(err.message || "Couldn't block that time"),
+  });
+
+  const deleteBlockMutation = trpc.timeBlocks.delete.useMutation({
+    onSuccess: () => {
+      utils.timeBlocks.list.invalidate();
+      toast.success("Block removed");
+    },
+    onError: (err) => toast.error(err.message || "Couldn't remove the block"),
+  });
 
   const services = (settings?.services as any[]) ?? [
     { name: "Swedish Massage", durationMinutes: 60, price: 90 },
@@ -138,8 +173,21 @@ export default function Calendar() {
     return map;
   }, [appointments]);
 
+  const blocksByDay = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof blocks>>();
+    blocks?.forEach((b) => {
+      const key = format(new Date(b.startTime), "yyyy-MM-dd");
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(b);
+    });
+    return map;
+  }, [blocks]);
+
   const selectedDayAppts = selectedDay
     ? apptsByDay.get(format(selectedDay, "yyyy-MM-dd")) ?? []
+    : [];
+  const selectedDayBlocks = selectedDay
+    ? blocksByDay.get(format(selectedDay, "yyyy-MM-dd")) ?? []
     : [];
 
   const handleCreateAppt = () => {
@@ -181,6 +229,96 @@ export default function Calendar() {
                 }).length ?? 0} upcoming appointments
               </p>
             </div>
+            <div className="flex items-center gap-2">
+            <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" variant="outline" className="gap-2">
+                  <CalendarOff className="h-4 w-4" />
+                  Block Time
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Block Personal Time</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 pt-2">
+                  <div className="space-y-1.5">
+                    <Label>What for? (only you see this)</Label>
+                    <Input
+                      placeholder="Lunch, gym, appointment…"
+                      value={blockForm.title}
+                      onChange={(e) => setBlockForm({ ...blockForm, title: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1.5">
+                      <Label>Date</Label>
+                      <Input
+                        type="date"
+                        value={blockForm.date}
+                        onChange={(e) => setBlockForm({ ...blockForm, date: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>From</Label>
+                      <Input
+                        type="time"
+                        value={blockForm.start}
+                        onChange={(e) => setBlockForm({ ...blockForm, start: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>To</Label>
+                      <Input
+                        type="time"
+                        value={blockForm.end}
+                        onChange={(e) => setBlockForm({ ...blockForm, end: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-input"
+                      checked={blockForm.weekly}
+                      onChange={(e) => setBlockForm({ ...blockForm, weekly: e.target.checked })}
+                    />
+                    <span className="text-sm">Repeat every week at this time</span>
+                  </label>
+                  {blockForm.weekly && (
+                    <div className="space-y-1.5">
+                      <Label>Until (optional — leave empty to repeat indefinitely)</Label>
+                      <Input
+                        type="date"
+                        value={blockForm.until}
+                        onChange={(e) => setBlockForm({ ...blockForm, until: e.target.value })}
+                      />
+                    </div>
+                  )}
+                  <Button
+                    className="w-full"
+                    disabled={!blockForm.date || !blockForm.start || !blockForm.end || createBlockMutation.isPending}
+                    onClick={() => {
+                      const startTime = new Date(`${blockForm.date}T${blockForm.start}`);
+                      const endTime = new Date(`${blockForm.date}T${blockForm.end}`);
+                      createBlockMutation.mutate({
+                        title: blockForm.title || undefined,
+                        startTime,
+                        endTime,
+                        weekly: blockForm.weekly,
+                        until: blockForm.weekly && blockForm.until ? new Date(`${blockForm.until}T23:59:00`) : undefined,
+                      });
+                    }}
+                  >
+                    {createBlockMutation.isPending ? "Blocking..." : "Block This Time"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Clients can't book over it, and it's added to your Google Calendar. The booking
+                    page just shows the time as unavailable — no details.
+                  </p>
+                </div>
+              </DialogContent>
+            </Dialog>
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
               <DialogTrigger asChild>
                 <Button size="sm" className="gap-2">
@@ -290,6 +428,7 @@ export default function Calendar() {
                 </div>
               </DialogContent>
             </Dialog>
+            </div>
           </div>
         </div>
 
@@ -326,6 +465,7 @@ export default function Calendar() {
               {calDays.map((day) => {
                 const key = format(day, "yyyy-MM-dd");
                 const dayAppts = apptsByDay.get(key) ?? [];
+                const dayBlocks = blocksByDay.get(key) ?? [];
                 const isSelected = selectedDay && isSameDay(day, selectedDay);
                 const isCurrentMonth = isSameMonth(day, currentMonth);
                 const today = isToday(day);
@@ -365,6 +505,12 @@ export default function Calendar() {
                           +{dayAppts.length - 2} more
                         </div>
                       )}
+                      {dayBlocks.length > 0 && dayAppts.length <= 2 && (
+                        <div className="text-xs px-1 py-0.5 rounded truncate border border-dashed border-slate-300 bg-slate-50 text-slate-500">
+                          {format(new Date(dayBlocks[0].startTime), "h:mm")} blocked
+                          {dayBlocks.length > 1 ? ` +${dayBlocks.length - 1}` : ""}
+                        </div>
+                      )}
                     </div>
                   </button>
                 );
@@ -380,6 +526,43 @@ export default function Calendar() {
             >
               {selectedDay ? format(selectedDay, "EEEE, MMMM d") : "Select a day"}
             </h3>
+
+            {selectedDayBlocks.length > 0 && (
+              <div className="space-y-2 mb-4">
+                {selectedDayBlocks.map((b) => (
+                  <div
+                    key={`${b.blockId}-${new Date(b.startTime).getTime()}`}
+                    className="flex items-center gap-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-3 py-2.5"
+                  >
+                    <CalendarOff className="h-4 w-4 text-slate-400 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-600 truncate">{b.title}</p>
+                      <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                        {format(new Date(b.startTime), "h:mm a")} — {format(new Date(b.endTime), "h:mm a")}
+                        {b.recurring && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <Repeat className="h-3 w-3" /> weekly
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      title="Remove block"
+                      className="p-1 text-slate-400 hover:text-slate-700 transition-colors"
+                      onClick={() => {
+                        const msg = b.recurring
+                          ? `Remove "${b.title}"? This removes it for every week.`
+                          : `Remove "${b.title}"?`;
+                        if (window.confirm(msg)) deleteBlockMutation.mutate({ id: b.blockId });
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {isLoading ? (
               <div className="space-y-3">
@@ -495,6 +678,17 @@ export default function Calendar() {
                               Reschedule
                             </Button>
                           )}
+                          {appt.status !== "cancelled" && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="w-full h-7 text-xs gap-1.5 text-muted-foreground"
+                              onClick={() => setHomework({ id: appt.id, text: appt.homework ?? "" })}
+                            >
+                              <BookOpen className="h-3 w-3" />
+                              {appt.homework ? "Edit homework" : "Add homework"}
+                            </Button>
+                          )}
                         </CardContent>
                       </Card>
                     );
@@ -546,6 +740,39 @@ export default function Calendar() {
               </Button>
               <p className="text-xs text-muted-foreground">
                 The client is texted the new time automatically. Overlapping times are rejected.
+              </p>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Homework dialog — post-session instructions the client sees in their portal */}
+        <Dialog open={!!homework} onOpenChange={(o) => !o && setHomework(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Session Homework</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 pt-2">
+              <Textarea
+                value={homework?.text ?? ""}
+                onChange={(e) => setHomework((h) => (h ? { ...h, text: e.target.value } : h))}
+                rows={7}
+                placeholder={"e.g.\n• Hip flexor stretch — 2×30s each side, daily\n• Foam roll quads before workouts\n• Ice the right shoulder 10 min tonight"}
+              />
+              <Button
+                className="w-full"
+                disabled={updateMutation.isPending}
+                onClick={() => {
+                  if (!homework) return;
+                  updateMutation.mutate(
+                    { id: homework.id, homework: homework.text },
+                    { onSuccess: () => setHomework(null) }
+                  );
+                }}
+              >
+                Save Homework
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                The client sees this under the visit when they sign in to their account.
               </p>
             </div>
           </DialogContent>

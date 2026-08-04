@@ -14,8 +14,10 @@ import {
   createAppointmentChecked,
   getBusinessSettings,
   listAppointments,
+  listTimeBlocksForRange,
 } from "./db";
 import { getCalendarBusyTimes, isCalendarConfigured } from "./integrations/googleCalendar";
+import { expandTimeBlocks } from "./timeBlocks";
 
 export type MenuEntry = { name: string; durationMinutes: number; price: number };
 
@@ -56,6 +58,14 @@ export async function computeOpenSlots(
   let busy: { startTime: Date | string; endTime: Date | string }[] = (
     await listAppointments({ from: dayStart, to: dayEnd })
   ).filter((a) => a.status !== "cancelled");
+  // Owner's personal block-outs hide availability from the AI too.
+  const blocks = await listTimeBlocksForRange(dayStart, dayEnd);
+  busy = busy.concat(
+    expandTimeBlocks(blocks, dayStart, dayEnd).map((b) => ({
+      startTime: b.startTime,
+      endTime: b.endTime,
+    })),
+  );
   if (isCalendarConfigured(settings.googleRefreshToken)) {
     try {
       const gbusy = await getCalendarBusyTimes(

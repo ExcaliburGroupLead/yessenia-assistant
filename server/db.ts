@@ -47,6 +47,11 @@ import {
   magicLinkTokens,
   type MagicLinkToken,
   type ClientPackage,
+  timeBlocks,
+  type TimeBlock,
+  type InsertTimeBlock,
+  mediaUploads,
+  type MediaUpload,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { normalizePhone, phoneTail } from "./phone";
@@ -1181,6 +1186,83 @@ export async function updateCampaign(id: number, data: Partial<Campaign>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(campaigns).set(data as any).where(eq(campaigns.id, id));
+}
+
+export async function getCampaignById(id: number): Promise<Campaign | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(campaigns).where(eq(campaigns.id, id)).limit(1);
+  return rows[0];
+}
+
+/** Scheduled campaigns whose send time has arrived. */
+export async function listDueCampaigns(now: Date = new Date()): Promise<Campaign[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(campaigns)
+    .where(and(eq(campaigns.status, "scheduled"), lte(campaigns.scheduledAt, now)));
+}
+
+// ─── Personal time blocks ────────────────────────────────────────────────────
+/** Block rows that could produce an instance inside [from, to). */
+export async function listTimeBlocksForRange(from: Date, to: Date): Promise<TimeBlock[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(timeBlocks)
+    .where(
+      sql`(${timeBlocks.recurrence} = 'weekly' AND ${timeBlocks.startTime} < ${to} AND (${timeBlocks.recurrenceUntil} IS NULL OR ${timeBlocks.recurrenceUntil} >= ${from}))
+        OR (${timeBlocks.recurrence} = 'none' AND ${timeBlocks.endTime} > ${from} AND ${timeBlocks.startTime} < ${to})`,
+    );
+}
+
+export async function createTimeBlock(data: InsertTimeBlock): Promise<{ insertId: number }> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const res = await db.insert(timeBlocks).values(data);
+  return { insertId: insertIdOf(res) };
+}
+
+export async function getTimeBlockById(id: number): Promise<TimeBlock | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(timeBlocks).where(eq(timeBlocks.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function updateTimeBlock(id: number, data: Partial<TimeBlock>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(timeBlocks).set(data as any).where(eq(timeBlocks.id, id));
+}
+
+export async function deleteTimeBlock(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(timeBlocks).where(eq(timeBlocks.id, id));
+}
+
+// ─── Media uploads ───────────────────────────────────────────────────────────
+export async function createMediaUpload(data: {
+  mediaKey: string;
+  filename: string | null;
+  mimeType: string;
+  sizeBytes: number;
+  dataBase64: string;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.insert(mediaUploads).values(data);
+}
+
+export async function getMediaByKey(mediaKey: string): Promise<MediaUpload | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(mediaUploads).where(eq(mediaUploads.mediaKey, mediaKey)).limit(1);
+  return rows[0];
 }
 
 // ─── Packages (multi-session blocks) ─────────────────────────────────────────
