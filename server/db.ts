@@ -52,6 +52,8 @@ import {
   type InsertTimeBlock,
   mediaUploads,
   type MediaUpload,
+  blogPosts,
+  type BlogPost,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { normalizePhone, phoneTail } from "./phone";
@@ -1263,6 +1265,53 @@ export async function getMediaByKey(mediaKey: string): Promise<MediaUpload | und
   if (!db) return undefined;
   const rows = await db.select().from(mediaUploads).where(eq(mediaUploads.mediaKey, mediaKey)).limit(1);
   return rows[0];
+}
+
+// ─── Blog ────────────────────────────────────────────────────────────────────
+export async function listBlogPosts(publishedOnly: boolean): Promise<BlogPost[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const base = db.select().from(blogPosts);
+  const rows = publishedOnly ? await base.where(eq(blogPosts.published, true)) : await base;
+  // Published posts read newest-first by publish date; drafts float to the top
+  // of the admin list by recency of editing.
+  return rows.sort(
+    (a, b) =>
+      (b.publishedAt ?? b.updatedAt).getTime() - (a.publishedAt ?? a.updatedAt).getTime(),
+  );
+}
+
+export async function getBlogPostBySlug(slug: string): Promise<BlogPost | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(blogPosts).where(eq(blogPosts.slug, slug)).limit(1);
+  return rows[0];
+}
+
+export async function getBlogPostById(id: number): Promise<BlogPost | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function createBlogPost(data: typeof blogPosts.$inferInsert): Promise<{ insertId: number }> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const res = await db.insert(blogPosts).values(data);
+  return { insertId: insertIdOf(res) };
+}
+
+export async function updateBlogPost(id: number, data: Partial<BlogPost>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(blogPosts).set(data as any).where(eq(blogPosts.id, id));
+}
+
+export async function deleteBlogPost(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(blogPosts).where(eq(blogPosts.id, id));
 }
 
 // ─── Packages (multi-session blocks) ─────────────────────────────────────────

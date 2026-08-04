@@ -5,6 +5,7 @@ import {
   int,
   json,
   longtext,
+  mediumtext,
   mysqlEnum,
   mysqlTable,
   text,
@@ -208,6 +209,27 @@ export const mediaUploads = mysqlTable("media_uploads", {
 });
 
 export type MediaUpload = typeof mediaUploads.$inferSelect;
+
+// ─── Blog ────────────────────────────────────────────────────────────────────
+/**
+ * Educational posts the owner writes from the dashboard. Content is plain
+ * text; the public page renders blank-line-separated paragraphs. Drafts
+ * (published=false) are invisible to the public routes.
+ */
+export const blogPosts = mysqlTable("blog_posts", {
+  id: int("id").autoincrement().primaryKey(),
+  slug: varchar("slug", { length: 220 }).notNull().unique(),
+  title: varchar("title", { length: 255 }).notNull(),
+  excerpt: text("excerpt"),
+  content: mediumtext("content").notNull(),
+  coverImageUrl: varchar("coverImageUrl", { length: 512 }),
+  published: boolean("published").default(false).notNull(),
+  publishedAt: timestamp("publishedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type BlogPost = typeof blogPosts.$inferSelect;
 
 // ─── Business Settings ────────────────────────────────────────────────────────
 export const businessSettings = mysqlTable("business_settings", {

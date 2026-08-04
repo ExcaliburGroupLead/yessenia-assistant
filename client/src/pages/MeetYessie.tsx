@@ -67,6 +67,7 @@ export default function MeetYessie() {
         right={
           <>
             <NavLink href="/shop">Shop</NavLink>
+            <NavLink href="/blog">Journal</NavLink>
             <Button size="sm" asChild>
               <a href="/book">Book a Session</a>
             </Button>

@@ -22,6 +22,7 @@ export default function Services() {
         right={
           <>
             <NavLink href="/shop">Shop</NavLink>
+            <NavLink href="/blog">Journal</NavLink>
             <NavLink href="/meet">About</NavLink>
             <AuthNavButton />
             <a href="/book" className="btn-pill-light text-[13px] px-5 py-2">

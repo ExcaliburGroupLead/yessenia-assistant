@@ -13,7 +13,15 @@ const RANGES = [
   { key: "thisWeek", label: "This Week" },
   { key: "lastWeek", label: "Last Week" },
   { key: "fourWeek", label: "4-Week Avg" },
+  { key: "custom", label: "Custom" },
 ] as const;
+
+function localDateStr(d: Date) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
@@ -37,13 +45,25 @@ function StatCard({
 
 export default function Insights() {
   const [range, setRange] = useState<(typeof RANGES)[number]["key"]>("thisWeek");
-  const { data, isLoading } = trpc.admin.insights.useQuery({ range });
+  const now = new Date();
+  const [customFrom, setCustomFrom] = useState(localDateStr(new Date(now.getFullYear(), now.getMonth(), 1)));
+  const [customTo, setCustomTo] = useState(localDateStr(now));
+  const customValid = Boolean(customFrom && customTo && customFrom <= customTo);
+  const { data, isLoading } = trpc.admin.insights.useQuery(
+    range === "custom" ? { range, from: customFrom, to: customTo } : { range },
+    { enabled: range !== "custom" || customValid }
+  );
 
-  const weeks = range === "fourWeek" ? 4 : 1;
+  const weeks =
+    range === "fourWeek"
+      ? 4
+      : range === "custom" && data
+        ? Math.max(1, Math.round((new Date(data.end).getTime() - new Date(data.start).getTime()) / (7 * 86_400_000)))
+        : 1;
   const maxDay = Math.max(1, ...(data?.days ?? []).map((d) => d.completed + d.booked));
 
   const rangeLabel = data
-    ? `${new Date(data.start).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: BUSINESS_TIMEZONE })} – ${new Date(new Date(data.end).getTime() - 86_400_000).toLocaleDateString("en-US", { day: "numeric", month: range === "fourWeek" ? "short" : undefined, timeZone: BUSINESS_TIMEZONE } as Intl.DateTimeFormatOptions)}`
+    ? `${new Date(data.start).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: BUSINESS_TIMEZONE })} – ${new Date(new Date(data.end).getTime() - 86_400_000).toLocaleDateString("en-US", { day: "numeric", month: range === "fourWeek" || range === "custom" ? "short" : undefined, timeZone: BUSINESS_TIMEZONE } as Intl.DateTimeFormatOptions)}`
     : "";
 
   return (
@@ -54,24 +74,52 @@ export default function Insights() {
           <div>
             <p className="eyebrow mb-3">Insights</p>
             <h1 className="text-3xl sm:text-[36px] font-medium text-white">
-              {range === "thisWeek" ? "This week at a glance" : range === "lastWeek" ? "Last week at a glance" : "Four weeks at a glance"}
+              {range === "thisWeek"
+                ? "This week at a glance"
+                : range === "lastWeek"
+                  ? "Last week at a glance"
+                  : range === "fourWeek"
+                    ? "Four weeks at a glance"
+                    : "Your dates at a glance"}
             </h1>
           </div>
-          <div className="flex gap-2 lg:pt-2">
-            {RANGES.map((r) => (
-              <button
-                key={r.key}
-                onClick={() => setRange(r.key)}
-                className={cn(
-                  "h-9 px-4 rounded-full text-[13px] border transition-colors",
-                  range === r.key
-                    ? "bg-white text-black border-white"
-                    : "border-white/[0.18] text-white/70 hover:border-white/35 hover:text-white"
-                )}
-              >
-                {r.label}
-              </button>
-            ))}
+          <div className="flex flex-col items-start lg:items-end gap-2.5 lg:pt-2">
+            <div className="flex gap-2 flex-wrap">
+              {RANGES.map((r) => (
+                <button
+                  key={r.key}
+                  onClick={() => setRange(r.key)}
+                  className={cn(
+                    "h-9 px-4 rounded-full text-[13px] border transition-colors",
+                    range === r.key
+                      ? "bg-white text-black border-white"
+                      : "border-white/[0.18] text-white/70 hover:border-white/35 hover:text-white"
+                  )}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            {range === "custom" && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  className="h-9 px-3 rounded-full text-[13px] border border-white/[0.18] bg-transparent text-white/85 [color-scheme:dark]"
+                />
+                <span className="text-white/40 text-sm">to</span>
+                <input
+                  type="date"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  className="h-9 px-3 rounded-full text-[13px] border border-white/[0.18] bg-transparent text-white/85 [color-scheme:dark]"
+                />
+              </div>
+            )}
+            {range === "custom" && !customValid && (
+              <p className="text-[12.5px] text-amber-300/80">Pick a start date on or before the end date.</p>
+            )}
           </div>
         </div>
 
