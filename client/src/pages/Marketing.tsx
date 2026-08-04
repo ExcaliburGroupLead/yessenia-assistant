@@ -1,4 +1,5 @@
 import DashboardLayout from "@/components/DashboardLayout";
+import ImageUploadField from "@/components/ImageUploadField";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,7 +33,7 @@ export default function Marketing() {
   const { data: list, isLoading } = trpc.campaigns.list.useQuery();
   const utils = trpc.useUtils();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", channel: "both" as string, subject: "", body: "" });
+  const [form, setForm] = useState({ name: "", channel: "both" as string, subject: "", body: "", imageUrl: null as string | null });
 
   const createMutation = trpc.campaigns.create.useMutation({
     onSuccess: (res) => { utils.campaigns.list.invalidate(); setOpen(false); toast.success(`Campaign created · ${res.audienceCount} recipients`); },
@@ -40,6 +41,14 @@ export default function Marketing() {
 
   const updateMutation = trpc.campaigns.update.useMutation({
     onSuccess: () => { utils.campaigns.list.invalidate(); toast.success("Updated"); },
+  });
+
+  const sendMutation = trpc.campaigns.send.useMutation({
+    onSuccess: (res) => {
+      utils.campaigns.list.invalidate();
+      toast.success(`Sent — ${res.smsSent} text${res.smsSent === 1 ? "" : "s"}, ${res.emailSent} email${res.emailSent === 1 ? "" : "s"}${res.skipped ? ` (${res.skipped} skipped without consent/contact info)` : ""}`);
+    },
+    onError: (err) => toast.error(err.message || "Send failed"),
   });
 
   return (
@@ -72,9 +81,16 @@ export default function Marketing() {
                   <div><Label className="text-sm">Email Subject</Label><Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Subject line" /></div>
                 )}
                 <div><Label className="text-sm">Message</Label><Textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={4} placeholder="Write your message..." /></div>
-                <p className="text-xs text-muted-foreground">Campaign will be saved as a draft. You can schedule or send it later.</p>
+                <div>
+                  <Label className="text-sm">Flyer or photo (optional)</Label>
+                  <div className="mt-1.5">
+                    <ImageUploadField value={form.imageUrl} onChange={(url) => setForm({ ...form, imageUrl: url })} buttonLabel="Attach image" />
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1.5">Sent as a picture message on SMS and shown at the top of the email.</p>
+                </div>
+                <p className="text-xs text-muted-foreground">Campaign will be saved as a draft. You can send it from the list.</p>
                 <Button className="w-full" disabled={!form.name || !form.body || createMutation.isPending}
-                  onClick={() => createMutation.mutate({ name: form.name, channel: form.channel as any, subject: form.subject || undefined, body: form.body })}>
+                  onClick={() => createMutation.mutate({ name: form.name, channel: form.channel as any, subject: form.subject || undefined, body: form.body, imageUrl: form.imageUrl ?? undefined })}>
                   {createMutation.isPending ? "Creating..." : "Create Draft"}
                 </Button>
               </div>
@@ -97,9 +113,13 @@ export default function Marketing() {
                 return (
                   <Card key={campaign.id}>
                     <CardContent className="p-4 flex items-center gap-4">
-                      <div className="h-10 w-10 rounded-lg bg-secondary flex items-center justify-center shrink-0">
-                        <Icon className="h-4.5 w-4.5 text-muted-foreground" />
-                      </div>
+                      {campaign.imageUrl ? (
+                        <img src={campaign.imageUrl} alt="" className="h-10 w-10 rounded-lg object-cover shrink-0" />
+                      ) : (
+                        <div className="h-10 w-10 rounded-lg bg-secondary flex items-center justify-center shrink-0">
+                          <Icon className="h-4.5 w-4.5 text-muted-foreground" />
+                        </div>
+                      )}
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm">{campaign.name}</p>
                         <div className="flex items-center gap-2 mt-1">
@@ -116,10 +136,15 @@ export default function Marketing() {
                         <span className={`text-xs font-medium px-2 py-0.5 rounded capitalize ${STATUS_COLORS[campaign.status] ?? ""}`}>
                           {campaign.status}
                         </span>
-                        {campaign.status === "draft" && (
+                        {(campaign.status === "draft" || campaign.status === "scheduled") && (
                           <Button variant="outline" size="sm" className="h-7 gap-1 text-xs"
-                            onClick={() => updateMutation.mutate({ id: campaign.id, status: "sent" })}>
-                            <Send className="h-3 w-3" /> Send Now
+                            disabled={sendMutation.isPending}
+                            onClick={() => {
+                              if (window.confirm(`Send "${campaign.name}" to ${campaign.audienceCount} recipients now?`)) {
+                                sendMutation.mutate({ id: campaign.id });
+                              }
+                            }}>
+                            <Send className="h-3 w-3" /> {sendMutation.isPending ? "Sending..." : "Send Now"}
                           </Button>
                         )}
                       </div>

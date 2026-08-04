@@ -4,6 +4,7 @@ import {
   index,
   int,
   json,
+  longtext,
   mysqlEnum,
   mysqlTable,
   text,
@@ -142,6 +143,8 @@ export const appointments = mysqlTable("appointments", {
   status: mysqlEnum("status", ["scheduled", "confirmed", "completed", "cancelled", "no_show"]).default("scheduled").notNull(),
   googleEventId: varchar("googleEventId", { length: 256 }),
   notes: text("notes"),
+  /** Post-session instructions the client sees in their portal. */
+  homework: text("homework"),
   reminderSentAt: timestamp("reminderSentAt"),
   confirmationSentAt: timestamp("confirmationSentAt"),
   // Stripe deposit (behind STRIPE_SECRET_KEY flag)
@@ -161,6 +164,50 @@ export const appointments = mysqlTable("appointments", {
 
 export type Appointment = typeof appointments.$inferSelect;
 export type InsertAppointment = typeof appointments.$inferInsert;
+
+// ─── Personal Time Blocks ────────────────────────────────────────────────────
+/**
+ * Owner-reserved time (lunch, appointments, gym) that removes public
+ * availability without any client-facing detail. `recurrence` weekly repeats
+ * the block at the same Central wall-clock time each week until
+ * `recurrenceUntil` (or forever when null). Mirrored to Google Calendar via
+ * `googleEventId` when the calendar is connected.
+ */
+export const timeBlocks = mysqlTable("time_blocks", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 120 }).default("Personal").notNull(),
+  startTime: timestamp("startTime").notNull(),
+  endTime: timestamp("endTime").notNull(),
+  recurrence: mysqlEnum("recurrence", ["none", "weekly"]).default("none").notNull(),
+  recurrenceUntil: timestamp("recurrenceUntil"),
+  googleEventId: varchar("googleEventId", { length: 256 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => ({
+  startIdx: index("idx_time_blocks_start").on(t.startTime),
+}));
+
+export type TimeBlock = typeof timeBlocks.$inferSelect;
+export type InsertTimeBlock = typeof timeBlocks.$inferInsert;
+
+// ─── Media Uploads ───────────────────────────────────────────────────────────
+/**
+ * Image storage for shop products and marketing flyers. Content lives in the
+ * database (base64) because Railway's filesystem is ephemeral; images are
+ * served at /api/media/:key, where `mediaKey` is unguessable. Uploads are
+ * downscaled client-side, so rows stay small.
+ */
+export const mediaUploads = mysqlTable("media_uploads", {
+  id: int("id").autoincrement().primaryKey(),
+  mediaKey: varchar("mediaKey", { length: 48 }).notNull().unique(),
+  filename: varchar("filename", { length: 255 }),
+  mimeType: varchar("mimeType", { length: 100 }).notNull(),
+  sizeBytes: int("sizeBytes").notNull(),
+  dataBase64: longtext("dataBase64").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type MediaUpload = typeof mediaUploads.$inferSelect;
 
 // ─── Business Settings ────────────────────────────────────────────────────────
 export const businessSettings = mysqlTable("business_settings", {
@@ -544,6 +591,8 @@ export const campaigns = mysqlTable("campaigns", {
   }>(),
   audienceCount: int("audienceCount").default(0).notNull(),
   sentCount: int("sentCount").default(0).notNull(),
+  /** Flyer/photo attached to the campaign (MMS media + inline email image). */
+  imageUrl: varchar("imageUrl", { length: 512 }),
   status: mysqlEnum("status", ["draft", "scheduled", "sending", "sent", "cancelled"]).default("draft").notNull(),
   scheduledAt: timestamp("scheduledAt"),
   sentAt: timestamp("sentAt"),

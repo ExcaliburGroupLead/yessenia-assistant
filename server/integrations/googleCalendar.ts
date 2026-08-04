@@ -103,6 +103,8 @@ export interface CalendarEventInput {
   attendeeEmail?: string;
   attendeeName?: string;
   location?: string;
+  /** RFC 5545 recurrence rules, e.g. ["RRULE:FREQ=WEEKLY"]. */
+  recurrence?: string[];
 }
 
 export interface CalendarEventResult {
@@ -161,6 +163,7 @@ export async function createCalendarEvent(
         },
         attendees: attendees.length > 0 ? attendees : undefined,
         location: event.location,
+        recurrence: event.recurrence,
         reminders: {
           useDefault: false,
           overrides: [

@@ -54,9 +54,14 @@ export function getStatusCallbackUrl(): string | undefined {
   return `${base.replace(/\/$/, "")}/api/webhooks/twilio/status`;
 }
 
-export async function sendSms(to: string, body: string): Promise<SendSmsResult> {
+export async function sendSms(
+  to: string,
+  body: string,
+  opts?: { mediaUrl?: string },
+): Promise<SendSmsResult> {
   if (isMessagingMocked()) {
-    return { success: true, sid: mockSend("sms", to, body) };
+    const content = opts?.mediaUrl ? `${body}\n[media] ${opts.mediaUrl}` : body;
+    return { success: true, sid: mockSend("sms", to, content) };
   }
 
   const client = getTwilioClient();
@@ -73,6 +78,9 @@ export async function sendSms(to: string, body: string): Promise<SendSmsResult> 
       to,
       from,
       body,
+      // MMS attachment (flyers/photos). Twilio fetches the URL server-side,
+      // so it must be publicly reachable — /api/media/:key is.
+      ...(opts?.mediaUrl ? { mediaUrl: [opts.mediaUrl] } : {}),
       ...(statusCallback ? { statusCallback } : {}),
     });
     console.log(`[Twilio] SMS sent to ${to} — SID: ${msg.sid}`);

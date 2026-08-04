@@ -95,15 +95,22 @@ import {
   getInvoiceById,
   listReferralsByReferrer,
   getAppointmentsForDate,
+  listTimeBlocksForRange,
+  createTimeBlock,
+  getTimeBlockById,
+  updateTimeBlock,
+  deleteTimeBlock,
 } from "./db";
 import { notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey , centralWeekday, centralHour } from "./_core/time";
 import { processMessage, buildSystemInfo, buildClientSummary, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
-import { syncAppointmentToCalendar, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
+import { syncAppointmentToCalendar, createCalendarEvent, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
 import { sendAppointmentConfirmation, sendAppointmentChangeNotice, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
 import { computeOpenSlots, centralDateString } from "./aiBooking";
 import { resolveSelection, type MenuService } from "./pricing";
+import { expandTimeBlocks } from "./timeBlocks";
+import { sendCampaignNow } from "./campaigns";
 import { generateDaySlots, type DayHours } from "./_core/availability";
 import { centralWallClock, formatCentralDate, formatCentralTime } from "./_core/time";
 
@@ -757,6 +764,7 @@ const appointmentsRouter = router({
         startTime: z.date().optional(),
         endTime: z.date().optional(),
         notes: z.string().optional(),
+        homework: z.string().max(4000).optional(),
         serviceType: z.string().optional(),
         price: z.number().optional(),
       })
@@ -860,6 +868,102 @@ const appointmentsRouter = router({
         console.error("[appointments.update] client change notice failed:", err);
       }
 
+      return { success: true };
+    }),
+});
+
+// ─── Personal time blocks ────────────────────────────────────────────────────
+const timeBlocksRouter = router({
+  /** Concrete block instances (weekly blocks expanded) inside a range. */
+  list: adminProcedure
+    .input(z.object({ from: z.date(), to: z.date() }))
+    .query(async ({ input }) => {
+      const rows = await listTimeBlocksForRange(input.from, input.to);
+      return expandTimeBlocks(rows, input.from, input.to);
+    }),
+
+  create: adminProcedure
+    .input(
+      z.object({
+        title: z.string().max(120).optional(),
+        startTime: z.date(),
+        endTime: z.date(),
+        weekly: z.boolean().default(false),
+        until: z.date().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      if (input.endTime.getTime() <= input.startTime.getTime()) {
+        throw new Error("The end time must be after the start time.");
+      }
+      if (input.endTime.getTime() - input.startTime.getTime() > 24 * 60 * 60 * 1000) {
+        throw new Error("A block can't be longer than 24 hours.");
+      }
+      const title = input.title?.trim() || "Personal";
+      const { insertId } = await createTimeBlock({
+        title,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        recurrence: input.weekly ? "weekly" : "none",
+        recurrenceUntil: input.weekly ? (input.until ?? null) : null,
+        googleEventId: null,
+      });
+
+      // Mirror to Google Calendar so her phone shows the block too. Never
+      // fails the block itself.
+      try {
+        const settings = await getBusinessSettings();
+        if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
+          let recurrence: string[] | undefined;
+          if (input.weekly) {
+            const until = input.until
+              ? `;UNTIL=${input.until.toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`
+              : "";
+            recurrence = [`RRULE:FREQ=WEEKLY${until}`];
+          }
+          const result = await createCalendarEvent(
+            settings.googleRefreshToken ?? null,
+            settings.googleCalendarId ?? null,
+            {
+              summary: title,
+              description: "Blocked from the booking dashboard",
+              startTime: input.startTime,
+              endTime: input.endTime,
+              recurrence,
+            }
+          );
+          if (result.success && result.eventId) {
+            await updateTimeBlock(insertId, { googleEventId: result.eventId });
+          }
+        }
+      } catch (err) {
+        console.warn("[timeBlocks] calendar mirror failed:", err);
+      }
+
+      return { success: true, id: insertId };
+    }),
+
+  /** Deletes the whole block (every future week for a weekly one). */
+  delete: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const block = await getTimeBlockById(input.id);
+      if (!block) return { success: true };
+      if (block.googleEventId) {
+        try {
+          const settings = await getBusinessSettings();
+          if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
+            await cancelCalendarEvent(
+              settings.googleRefreshToken ?? null,
+              settings.googleCalendarId ?? null,
+              block.googleEventId
+            );
+          }
+        } catch (err) {
+          console.warn("[timeBlocks] calendar cleanup failed:", err);
+        }
+      }
+      await deleteTimeBlock(input.id);
       return { success: true };
     }),
 });
@@ -1310,6 +1414,16 @@ const bookingRouter = router({
       let busy: { startTime: Date | string; endTime: Date | string }[] = (
         await listAppointments({ from: dayStart, to: dayEnd })
       ).filter((a) => a.status !== "cancelled");
+
+      // Owner's personal block-outs (lunch, appointments) remove availability
+      // with no client-facing detail.
+      const blocks = await listTimeBlocksForRange(dayStart, dayEnd);
+      busy = busy.concat(
+        expandTimeBlocks(blocks, dayStart, dayEnd).map((b) => ({
+          startTime: b.startTime,
+          endTime: b.endTime,
+        }))
+      );
 
       // Also block out the owner's external calendar busy times (incl. personal
       // events) when the calendar is connected. Never let this break booking.
@@ -2278,6 +2392,7 @@ const campaignsRouter = router({
         lastVisitAfter: z.string().optional(),
         serviceType: z.string().optional(),
       }).optional(),
+      imageUrl: z.string().max(512).optional(),
       scheduledAt: z.date().optional(),
     }))
     .mutation(async ({ input }) => {
@@ -2298,11 +2413,21 @@ const campaignsRouter = router({
       name: z.string().optional(),
       body: z.string().optional(),
       subject: z.string().optional(),
+      imageUrl: z.string().max(512).nullable().optional(),
     }))
     .mutation(async ({ input }) => {
       const { id, ...data } = input;
       await updateCampaign(id, data as any);
       return { success: true };
+    }),
+
+  /** Deliver a campaign right now (SMS to consented clients, email to the rest). */
+  send: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const result = await sendCampaignNow(input.id);
+      if (!result.ok) throw new Error(result.error ?? "Send failed");
+      return result;
     }),
 });
 
@@ -2643,6 +2768,7 @@ const toCustomerAppointment = (a: Appointment) => ({
   status: a.status,
   depositStatus: a.depositStatus,
   depositAmountCents: a.depositAmountCents,
+  homework: a.homework,
 });
 
 async function resolveOwnClientId(user: Parameters<typeof ensureUserClientLink>[0]): Promise<number | null> {
@@ -3130,6 +3256,7 @@ export const appRouter = router({
   clients: clientsRouter,
   messages: messagesRouter,
   appointments: appointmentsRouter,
+  timeBlocks: timeBlocksRouter,
   settings: settingsRouter,
   analytics: analyticsRouter,
   admin: adminRouter,

@@ -69,6 +69,7 @@ type CustomerAppointment = {
   status: string;
   depositStatus: string;
   depositAmountCents: number | null;
+  homework?: string | null;
 };
 
 /** Thin progress bar in the design's style. */
@@ -235,6 +236,15 @@ export default function Account() {
 
   const activePackage = pkgData?.packages.find((p) => p.status === "active");
   const pendingForms = (forms ?? []).filter((f) => !f.completed);
+
+  // Most recent session instructions — surfaced up top so they aren't missed.
+  const latestHomework = useMemo(() => {
+    return (
+      [...upcoming, ...past]
+        .filter((a) => a.homework?.trim() && a.status !== "cancelled")
+        .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())[0] ?? null
+    );
+  }, [upcoming, past]);
 
   if (loading || (user && meLoading)) {
     return (
@@ -566,6 +576,22 @@ export default function Account() {
             </div>
           )}
 
+          {/* Homework from the latest session */}
+          {latestHomework && (
+            <div className="mb-12">
+              <h2 className="text-xl font-medium text-white mb-2">Your Homework</h2>
+              <div className="rounded-2xl border border-primary/25 bg-primary/[0.06] p-6 max-w-2xl">
+                <p className="microlabel mb-2.5">
+                  From your {fmtShortDate(latestHomework.startTime)}{" "}
+                  {latestHomework.serviceType.split(" — ")[0]} session
+                </p>
+                <p className="text-[14.5px] text-white/85 whitespace-pre-wrap leading-relaxed">
+                  {latestHomework.homework}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Past visits */}
           <div className="mb-12">
             <div className="flex items-baseline gap-3 mb-2">
@@ -579,21 +605,28 @@ export default function Account() {
             ) : (
               <div className="border-t border-white/[0.08]">
                 {past.map((a) => (
-                  <div
-                    key={a.id}
-                    className="flex items-center gap-4 py-4 border-b border-white/[0.06]"
-                  >
-                    <p className="text-[13px] text-white/45 w-28 shrink-0">{fmtShortDate(a.startTime)}</p>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[14.5px] font-medium text-white truncate">{a.serviceType}</p>
-                      <p className="text-[12.5px] text-white/40 mt-0.5 capitalize">{a.status.replace("_", " ")}</p>
+                  <div key={a.id} className="py-4 border-b border-white/[0.06]">
+                    <div className="flex items-center gap-4">
+                      <p className="text-[13px] text-white/45 w-28 shrink-0">{fmtShortDate(a.startTime)}</p>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[14.5px] font-medium text-white truncate">{a.serviceType}</p>
+                        <p className="text-[12.5px] text-white/40 mt-0.5 capitalize">{a.status.replace("_", " ")}</p>
+                      </div>
+                      {a.price != null && (
+                        <p className="text-sm text-white/85 shrink-0">${a.price}</p>
+                      )}
+                      <Button variant="outline" size="sm" className="shrink-0" asChild>
+                        <a href="/book">Rebook</a>
+                      </Button>
                     </div>
-                    {a.price != null && (
-                      <p className="text-sm text-white/85 shrink-0">${a.price}</p>
+                    {a.homework?.trim() && a.id !== latestHomework?.id && (
+                      <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
+                        <p className="microlabel mb-1.5">Homework from this visit</p>
+                        <p className="text-[13.5px] text-white/70 whitespace-pre-wrap leading-relaxed">
+                          {a.homework}
+                        </p>
+                      </div>
                     )}
-                    <Button variant="outline" size="sm" className="shrink-0" asChild>
-                      <a href="/book">Rebook</a>
-                    </Button>
                   </div>
                 ))}
               </div>
