@@ -100,6 +100,12 @@ import {
   getTimeBlockById,
   updateTimeBlock,
   deleteTimeBlock,
+  listBlogPosts,
+  getBlogPostBySlug,
+  getBlogPostById,
+  createBlogPost,
+  updateBlogPost,
+  deleteBlogPost,
 } from "./db";
 import { notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey , centralWeekday, centralHour } from "./_core/time";
@@ -968,6 +974,120 @@ const timeBlocksRouter = router({
     }),
 });
 
+// ─── Blog ─────────────────────────────────────────────────────────────────────
+function slugifyTitle(title: string): string {
+  return (
+    title
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 200) || "post"
+  );
+}
+
+async function uniqueBlogSlug(base: string, excludeId?: number): Promise<string> {
+  for (let n = 0; n < 50; n++) {
+    const candidate = n === 0 ? base : `${base}-${n + 1}`;
+    const existing = await getBlogPostBySlug(candidate);
+    if (!existing || existing.id === excludeId) return candidate;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}
+
+const blogRouter = router({
+  list: adminProcedure.query(async () => listBlogPosts(false)),
+
+  create: adminProcedure
+    .input(
+      z.object({
+        title: z.string().min(1).max(255),
+        content: z.string().min(1).max(60_000),
+        excerpt: z.string().max(1000).optional(),
+        coverImageUrl: z.string().max(512).optional(),
+        published: z.boolean().default(false),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const slug = await uniqueBlogSlug(slugifyTitle(input.title));
+      const { insertId } = await createBlogPost({
+        slug,
+        title: input.title.trim(),
+        excerpt: input.excerpt?.trim() || null,
+        content: input.content,
+        coverImageUrl: input.coverImageUrl || null,
+        published: input.published,
+        publishedAt: input.published ? new Date() : null,
+      });
+      return { success: true, id: insertId, slug };
+    }),
+
+  update: adminProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        title: z.string().min(1).max(255).optional(),
+        content: z.string().min(1).max(60_000).optional(),
+        excerpt: z.string().max(1000).nullable().optional(),
+        coverImageUrl: z.string().max(512).nullable().optional(),
+        published: z.boolean().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const existing = await getBlogPostById(input.id);
+      if (!existing) throw new Error("Post not found.");
+      const { id, ...data } = input;
+      const patch: Record<string, unknown> = { ...data };
+      if (input.title && input.title.trim() !== existing.title) {
+        patch.title = input.title.trim();
+        patch.slug = await uniqueBlogSlug(slugifyTitle(input.title), id);
+      }
+      // First publish stamps the public date; unpublishing keeps it for later.
+      if (input.published === true && !existing.publishedAt) {
+        patch.publishedAt = new Date();
+      }
+      await updateBlogPost(id, patch as any);
+      return { success: true };
+    }),
+
+  delete: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await deleteBlogPost(input.id);
+      return { success: true };
+    }),
+});
+
+const blogPublicRouter = router({
+  /** Published posts, newest first, for the public /blog page. */
+  list: publicProcedure.query(async () => {
+    const posts = await listBlogPosts(true);
+    return posts.map((p) => ({
+      slug: p.slug,
+      title: p.title,
+      excerpt: p.excerpt,
+      coverImageUrl: p.coverImageUrl,
+      publishedAt: p.publishedAt ?? p.createdAt,
+    }));
+  }),
+
+  bySlug: publicProcedure
+    .input(z.object({ slug: z.string().min(1).max(220) }))
+    .query(async ({ input }) => {
+      const post = await getBlogPostBySlug(input.slug);
+      if (!post || !post.published) return null;
+      return {
+        slug: post.slug,
+        title: post.title,
+        excerpt: post.excerpt,
+        content: post.content,
+        coverImageUrl: post.coverImageUrl,
+        publishedAt: post.publishedAt ?? post.createdAt,
+      };
+    }),
+});
+
 // ─── Settings ─────────────────────────────────────────────────────────────────
 const settingsRouter = router({
   get: adminProcedure.query(async () => {
@@ -1229,32 +1349,57 @@ const adminRouter = router({
 
   /** Everything the Insights screen needs for a given range. */
   insights: adminProcedure
-    .input(z.object({ range: z.enum(["thisWeek", "lastWeek", "fourWeek"]).default("thisWeek") }))
+    .input(
+      z.object({
+        range: z.enum(["thisWeek", "lastWeek", "fourWeek", "custom"]).default("thisWeek"),
+        // Custom range bounds, inclusive, as Central-time YYYY-MM-DD.
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      })
+    )
     .query(async ({ input }) => {
       const now = new Date();
       const thisWeekStart = centralWeekStart(now);
-      const weeks = input.range === "fourWeek" ? 4 : 1;
-      const start =
-        input.range === "thisWeek"
-          ? thisWeekStart
-          : input.range === "lastWeek"
-            ? new Date(thisWeekStart.getTime() - 7 * 86_400_000)
-            : new Date(thisWeekStart.getTime() - 3 * 7 * 86_400_000);
-      const end =
-        input.range === "lastWeek" ? thisWeekStart : new Date(thisWeekStart.getTime() + 7 * 86_400_000);
+      let start: Date;
+      let end: Date;
+      if (input.range === "custom") {
+        if (!input.from || !input.to) throw new Error("Pick both a start and an end date.");
+        const [fy, fm, fd] = input.from.split("-").map(Number);
+        const [ty, tm, td] = input.to.split("-").map(Number);
+        start = centralWallClock(fy, fm, fd, 0, 0);
+        end = new Date(centralWallClock(ty, tm, td, 0, 0).getTime() + 86_400_000);
+        if (end.getTime() <= start.getTime()) throw new Error("The end date must be on or after the start date.");
+        if (end.getTime() - start.getTime() > 366 * 86_400_000) throw new Error("Custom ranges are limited to one year.");
+      } else {
+        start =
+          input.range === "thisWeek"
+            ? thisWeekStart
+            : input.range === "lastWeek"
+              ? new Date(thisWeekStart.getTime() - 7 * 86_400_000)
+              : new Date(thisWeekStart.getTime() - 3 * 7 * 86_400_000);
+        end =
+          input.range === "lastWeek" ? thisWeekStart : new Date(thisWeekStart.getTime() + 7 * 86_400_000);
+      }
+      const rangeMs = end.getTime() - start.getTime();
+      const weeks = rangeMs / (7 * 86_400_000);
 
       const appts = (await listAppointments({ from: start, to: end })).filter(isRealSession);
-      const priorStart = new Date(start.getTime() - weeks * 7 * 86_400_000);
+      // Prior period = the same number of days immediately before the range.
+      const priorStart = new Date(start.getTime() - rangeMs);
       const priorAppts = (await listAppointments({ from: priorStart, to: start })).filter(isRealSession);
 
       const revenue = appts.reduce((n, a) => n + (a.price ?? 0), 0);
       const priorRevenue = priorAppts.reduce((n, a) => n + (a.price ?? 0), 0);
 
-      // Daily bars, Monday-first; completed vs booked kept separate so the
-      // UI can render booked-but-not-done as faint.
-      const days = Array.from({ length: 7 }, (_, i) => ({ completed: 0, booked: 0 }));
+      // Daily bars bucketed by Central weekday, Monday-first — correct even
+      // when a custom range doesn't start on a Monday. Completed vs booked
+      // kept separate so the UI can render booked-but-not-done as faint.
+      const WEEKDAY_IDX: Record<string, number> = {
+        monday: 0, tuesday: 1, wednesday: 2, thursday: 3, friday: 4, saturday: 5, sunday: 6,
+      };
+      const days = Array.from({ length: 7 }, () => ({ completed: 0, booked: 0 }));
       for (const a of appts) {
-        const dayIdx = Math.min(6, Math.max(0, Math.floor((a.startTime.getTime() - start.getTime()) / 86_400_000) % 7));
+        const dayIdx = WEEKDAY_IDX[centralWeekday(a.startTime)] ?? 0;
         if (a.status === "completed") days[dayIdx].completed += a.price ?? 0;
         else days[dayIdx].booked += a.price ?? 0;
       }
@@ -3270,6 +3415,8 @@ export const appRouter = router({
   contact: contactRouter,
   reviews: reviewsRouter,
   reviewPublic: reviewPublicRouter,
+  blog: blogRouter,
+  blogPublic: blogPublicRouter,
   referrals: referralsRouter,
   expenses: expensesRouter,
   invoices: invoicesRouter,

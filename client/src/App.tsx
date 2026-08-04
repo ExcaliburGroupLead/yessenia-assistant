@@ -30,6 +30,9 @@ import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import ContactPage from "./pages/ContactPage";
 import Reviews from "./pages/Reviews";
+import Blog from "./pages/Blog";
+import BlogPostPage from "./pages/BlogPostPage";
+import BlogAdmin from "./pages/BlogAdmin";
 import Referrals from "./pages/Referrals";
 import Expenses from "./pages/Expenses";
 import Invoices from "./pages/Invoices";
@@ -52,6 +55,8 @@ function Router() {
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/contact" component={ContactPage} />
+      <Route path="/blog" component={Blog} />
+      <Route path="/blog/:slug" component={BlogPostPage} />
 
       {/* Customer routes — any signed-in user */}
       <Route path="/account" component={Account} />
@@ -72,6 +77,7 @@ function Router() {
       <Route path="/invoices" component={Invoices} />
       <Route path="/products" component={ShopAdmin} />
       <Route path="/marketing" component={Marketing} />
+      <Route path="/blog-admin" component={BlogAdmin} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/settings" component={Settings} />
 

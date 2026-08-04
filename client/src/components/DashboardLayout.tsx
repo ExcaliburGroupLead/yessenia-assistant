@@ -33,6 +33,7 @@ const MORE_NAV = [
   { label: "Invoices", path: "/invoices" },
   { label: "Shop", path: "/products" },
   { label: "Marketing", path: "/marketing" },
+  { label: "Blog", path: "/blog-admin" },
   { label: "Analytics", path: "/analytics" },
 ];
 
