@@ -2,6 +2,7 @@ import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import crypto from "crypto";
 import type { Express, Request, Response } from "express";
 import * as db from "../db";
+import { effectiveRole } from "./authz";
 import { getSessionCookieOptions } from "./cookies";
 import { createSessionToken } from "./session";
 
@@ -113,8 +114,9 @@ export function registerMagicLinkRoutes(app: Express) {
         ...getSessionCookieOptions(req),
         maxAge: ONE_YEAR_MS,
       });
-      console.log(`[Auth] magic-link login: ${row.email} (${user?.role ?? "user"})`);
-      res.redirect(302, user?.role === "admin" ? "/overview" : "/account");
+      const role = user ? effectiveRole(user) : "user";
+      console.log(`[Auth] magic-link login: ${row.email} (${role})`);
+      res.redirect(302, role === "admin" ? "/overview" : "/account");
     } catch (err) {
       console.error("[MagicLink] callback failed:", err);
       res.redirect("/login?error=auth_failed");
