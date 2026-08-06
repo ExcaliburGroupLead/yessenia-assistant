@@ -2,6 +2,7 @@ import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import type { Express, Request, Response } from "express";
 import { google } from "googleapis";
 import * as db from "../db";
+import { effectiveRole, ownerAllowlistConfigured } from "./authz";
 import { getSessionCookieOptions } from "./cookies";
 import { ENV } from "./env";
 import { createSessionToken } from "./session";
@@ -80,14 +81,18 @@ export function registerOAuthRoutes(app: Express) {
         lastSignedIn: new Date(),
       });
 
-      // Make the first user who signs in an admin (the owner)
       const user = await db.getUserByOpenId(googleId);
-      let role: "user" | "admin" = user?.role ?? "user";
+      let role: "user" | "admin" = user ? effectiveRole(user) : "user";
       if (user) {
-        const allUsers = await db.listUsers();
-        if (allUsers.length === 1 && user.role !== "admin") {
-          await db.updateUserRole(user.id, "admin");
-          role = "admin";
+        // First-user-becomes-admin is a bootstrap convenience for pristine dev
+        // databases only — with an owner allowlist configured, the allowlist
+        // alone decides who is admin.
+        if (!ownerAllowlistConfigured()) {
+          const allUsers = await db.listUsers();
+          if (allUsers.length === 1 && user.role !== "admin") {
+            await db.updateUserRole(user.id, "admin");
+            role = "admin";
+          }
         }
         // Link this login to its CRM client record (matched by verified email)
         // so customers see their own appointments. Never blocks login.

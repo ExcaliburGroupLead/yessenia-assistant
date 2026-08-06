@@ -56,6 +56,7 @@ import {
   type BlogPost,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { isOwnerIdentity, ownerAllowlistConfigured } from "./_core/authz";
 import { normalizePhone, phoneTail } from "./phone";
 
 /**
@@ -107,20 +108,18 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   if (user.role !== undefined) {
     values.role = user.role;
     updateSet.role = user.role;
-  } else if (
-    user.openId === ENV.ownerOpenId ||
-    (ENV.ownerEmail &&
-      user.email &&
-      ENV.ownerEmail
-        .split(",")
-        .map((e) => e.trim().toLowerCase())
-        .filter(Boolean)
-        .includes(user.email.toLowerCase()))
-  ) {
-    // The email comes from Google OAuth (ownership verified), so matching
-    // OWNER_EMAIL is a safe way to grant Yessenia admin on first sign-in.
-    values.role = "admin";
-    updateSet.role = "admin";
+  } else if (ownerAllowlistConfigured()) {
+    // The owner allowlist is authoritative: sign-in reconciles the stored role
+    // in BOTH directions, so an email removed from OWNER_EMAIL loses its
+    // stored admin the next time that account signs in. (Requests are already
+    // gated by effectiveRole regardless — this just keeps the row honest.)
+    // The email is verified by Google OAuth / the magic-link inbox, so
+    // matching on it is safe.
+    const role = isOwnerIdentity({ openId: user.openId, email: user.email ?? null })
+      ? ("admin" as const)
+      : ("user" as const);
+    values.role = role;
+    updateSet.role = role;
   }
   if (!values.lastSignedIn) values.lastSignedIn = new Date();
   if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();

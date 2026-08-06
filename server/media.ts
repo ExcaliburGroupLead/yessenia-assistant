@@ -10,6 +10,7 @@ import { randomBytes } from "crypto";
 import type { Express, Request, Response } from "express";
 import { parse as parseCookieHeader } from "cookie";
 import { COOKIE_NAME } from "@shared/const";
+import { effectiveRole } from "./_core/authz";
 import { verifySessionToken } from "./_core/session";
 import * as db from "./db";
 
@@ -22,7 +23,7 @@ async function requireAdmin(req: Request): Promise<boolean> {
     const session = await verifySessionToken(cookies[COOKIE_NAME]);
     if (!session) return false;
     const user = await db.getUserByOpenId(session.openId);
-    return user?.role === "admin";
+    return !!user && effectiveRole(user) === "admin";
   } catch {
     return false;
   }
