@@ -37,7 +37,7 @@ export default function LandingPage() {
 
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden">
+    <div className="h-screen-dynamic flex flex-col overflow-hidden">
       <PublicNav
         right={
           <>
@@ -87,8 +87,8 @@ export default function LandingPage() {
               {panel.word}
             </span>
 
-            {/* Hover CTA */}
-            <span className="absolute bottom-8 right-8 inline-flex items-center rounded-full border border-white/30 bg-black/40 backdrop-blur-md px-5 py-2.5 text-sm text-white opacity-0 translate-y-2 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0">
+            {/* CTA: always visible on touch screens, hover-reveal on desktop */}
+            <span className="absolute bottom-8 right-5 md:right-8 inline-flex items-center rounded-full border border-white/30 bg-black/40 backdrop-blur-md px-5 py-2.5 text-sm text-white transition-all duration-300 opacity-100 translate-y-0 md:opacity-0 md:translate-y-2 md:group-hover:opacity-100 md:group-hover:translate-y-0">
               {panel.cta} →
             </span>
           </a>

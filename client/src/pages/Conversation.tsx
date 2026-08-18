@@ -91,7 +91,7 @@ export default function Conversation() {
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col h-screen overflow-hidden">
+      <div className="flex flex-col h-screen-dynamic overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b bg-background flex items-center gap-3 shrink-0">
           <Button variant="ghost" size="icon" onClick={() => setLocation("/inbox")} className="h-8 w-8">

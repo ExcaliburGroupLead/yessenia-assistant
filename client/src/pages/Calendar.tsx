@@ -211,7 +211,7 @@ export default function Calendar() {
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col h-screen overflow-hidden">
+      <div className="flex flex-col h-screen-dynamic overflow-hidden">
         {/* Header */}
         <div className="px-6 py-5 border-b bg-background shrink-0">
           <div className="flex items-center justify-between">
