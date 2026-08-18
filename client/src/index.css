@@ -227,3 +227,14 @@
     }
   }
 }
+
+@layer utilities {
+  /* Full-height screens that end exactly at the visible viewport on mobile.
+     100vh on phones is the LARGEST viewport (URL bar collapsed), which leaves
+     a scrollable dead zone under the last section; 100dvh tracks the real
+     visible height. The vh line is the fallback for pre-2022 browsers. */
+  .h-screen-dynamic {
+    height: 100vh;
+    height: 100dvh;
+  }
+}
