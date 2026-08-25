@@ -46,7 +46,12 @@ async function normalizeLegacyLiveData() {
   if (!db) return;
 
   const [row] = await db.select().from(businessSettings).limit(1);
-  const services = (row?.services ?? []) as Array<Record<string, unknown>>;
+  // Raw row read: MariaDB returns JSON columns as strings (JSON is a LONGTEXT
+  // alias there), so normalize like db.ts does before treating it as an array.
+  const rawServices = row?.services ?? [];
+  const services = (
+    typeof rawServices === "string" ? JSON.parse(rawServices || "[]") : rawServices
+  ) as Array<Record<string, unknown>>;
   if (row && services.some((s) => Array.isArray((s as { variants?: unknown }).variants))) {
     const flat: Array<{ name: string; durationMinutes: number; price: number; description: string }> = [];
     for (const svc of services) {

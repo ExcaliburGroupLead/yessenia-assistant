@@ -1521,11 +1521,14 @@ const bookingRouter = router({
     const settings = await getBusinessSettings();
     if (!settings) return null;
     const { isStripeConfigured, getDepositAmountCents } = await import("./integrations/stripe");
+    const { getTwilioPhone } = await import("./integrations/twilio");
     const depositEnabled = isStripeConfigured();
     return {
       businessName: settings.businessName,
       ownerName: settings.ownerName,
       phone: settings.phone,
+      /** The Twilio text line the AI answers on — for the "text us" banner. */
+      smsTextLine: getTwilioPhone(),
       email: settings.email,
       services: settings.services ?? [],
       ...groupServicesForBooking((settings.services ?? []) as FlatService[]),

@@ -1,11 +1,43 @@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
 
 /**
  * Shared chrome for the public marketing/booking pages, per the design brief:
  * frosted top nav with the wordmark left and page links right, and a slim
  * footer ("© · Licensed & Insured · Houston, TX").
  */
+
+/** "(832) 479-1171" from "+18324791171"; anything unrecognized passes through. */
+function formatUsPhone(e164: string): string {
+  const digits = e164.replace(/\D/g, "");
+  const ten = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  if (ten.length !== 10) return e164;
+  return `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}`;
+}
+
+/**
+ * Thin strip above the nav advertising the text-to-book line. The number
+ * comes from the server (the Twilio line the AI answers on) — when texting
+ * isn't configured, the banner simply doesn't render.
+ */
+function TextToBookBanner() {
+  const { data: info } = trpc.booking.info.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+  const line = info?.smsTextLine;
+  if (!line) return null;
+  return (
+    <a
+      href={`sms:${line}`}
+      className="block bg-primary/15 border-b border-primary/20 text-center px-4 py-2 text-[13px] text-white/90 hover:bg-primary/25 transition-colors"
+    >
+      <span aria-hidden="true">💬 </span>
+      Text <span className="font-semibold text-white whitespace-nowrap">{formatUsPhone(line)}</span> to
+      book — our assistant replies in seconds
+    </a>
+  );
+}
 
 export function PublicNav({
   right,
@@ -16,6 +48,7 @@ export function PublicNav({
 }) {
   return (
     <header className={cn("frost border-b border-white/[0.08] sticky top-0 z-40", className)}>
+      <TextToBookBanner />
       <div className="max-w-[1400px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
         <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white whitespace-nowrap">
           Yessie's Bodywork
