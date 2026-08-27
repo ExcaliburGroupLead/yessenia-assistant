@@ -759,32 +759,38 @@ export default function BookingPage() {
         )}
       </AnimatePresence>
 
-      {/* ─── Navigation ────────────────────────────────────────────────── */}
+      {/* ─── Navigation: floating action bar ───────────────────────────────
+           Steps run several screens tall on phones, so the Back/Continue pair
+           pins to the bottom of the viewport instead of hiding at the end of
+           the scroll. Sticky (not fixed) so it settles into the flow above
+           the footer once you reach the bottom. */}
       {step !== "success" && (
-        <div className="flex items-center justify-between mt-12">
-          {stepIndex > 0 ? (
-            <Button variant="outline" onClick={goBack}>
-              Back
-            </Button>
-          ) : (
-            <div />
-          )}
-          <Button
-            onClick={goNext}
-            disabled={!canProceed() || bookMutation.isPending}
-            className="min-w-[130px]"
-          >
-            {bookMutation.isPending ? (
-              <span className="flex items-center gap-2">
-                <span className="h-3.5 w-3.5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
-                Booking...
-              </span>
-            ) : step === "review" ? (
-              info.depositEnabled ? "Continue to Payment" : "Confirm Booking"
+        <div className="sticky bottom-0 z-30 -mx-5 sm:-mx-8 mt-12 px-5 sm:px-8 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] bg-[rgb(12_20_15/0.92)] backdrop-blur-xl border-t border-white/[0.1]">
+          <div className="flex items-center justify-between gap-3 max-w-5xl mx-auto">
+            {stepIndex > 0 ? (
+              <Button variant="outline" onClick={goBack}>
+                Back
+              </Button>
             ) : (
-              "Continue"
+              <div />
             )}
-          </Button>
+            <Button
+              onClick={goNext}
+              disabled={!canProceed() || bookMutation.isPending}
+              className="min-w-[130px] flex-1 sm:flex-none sm:min-w-[170px]"
+            >
+              {bookMutation.isPending ? (
+                <span className="flex items-center gap-2">
+                  <span className="h-3.5 w-3.5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+                  Booking...
+                </span>
+              ) : step === "review" ? (
+                info.depositEnabled ? "Continue to Payment" : "Confirm Booking"
+              ) : (
+                "Continue"
+              )}
+            </Button>
+          </div>
         </div>
       )}
 

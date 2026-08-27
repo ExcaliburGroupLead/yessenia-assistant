@@ -360,8 +360,10 @@ export default function IntakePage() {
               })}
             </div>
 
-            {/* Submit */}
-            <div className="mt-8 pt-6 border-t border-white/[0.08]">
+            {/* Submit — pinned to the viewport bottom so it's reachable from
+                anywhere in a long medical form; settles into the flow at the
+                end of the scroll. */}
+            <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 mt-8 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-[rgb(12_20_15/0.92)] backdrop-blur-xl border-t border-white/[0.1]">
               <Button
                 onClick={() => {
                   submitMutation.mutate({
