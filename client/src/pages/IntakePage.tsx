@@ -360,10 +360,11 @@ export default function IntakePage() {
               })}
             </div>
 
-            {/* Submit — pinned to the viewport bottom so it's reachable from
-                anywhere in a long medical form; settles into the flow at the
-                end of the scroll. */}
-            <div className="sticky bottom-0 z-30 -mx-4 sm:-mx-6 mt-8 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-[rgb(12_20_15/0.92)] backdrop-blur-xl border-t border-white/[0.1]">
+            {/* Submit — fixed to the viewport bottom so it's on screen at
+                every scroll position in a long medical form. The spacer
+                keeps the last field clear of the bar. */}
+            <div className="h-28" aria-hidden="true" />
+            <div className="fixed inset-x-0 bottom-0 z-30 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-[rgb(12_20_15/0.92)] backdrop-blur-xl border-t border-white/[0.1] [&>*]:max-w-lg [&>*]:mx-auto">
               <Button
                 onClick={() => {
                   submitMutation.mutate({
