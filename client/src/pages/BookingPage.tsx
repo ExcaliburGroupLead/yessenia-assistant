@@ -664,6 +664,14 @@ export default function BookingPage() {
                   cancel at least 48 hours before your appointment.
                 </p>
               )}
+              {(info as { paymentMode?: string }).paymentMode === "zelle" &&
+                selection &&
+                !urlContext.clientPackageId && (
+                  <p className="text-xs text-white/45 mt-4 leading-relaxed">
+                    Total ${selection.totalPrice} — payment is by Zelle at your visit. Nothing is
+                    charged online; we'll show you the Zelle code after you confirm.
+                  </p>
+                )}
               {urlContext.clientPackageId && (
                 <p className="text-xs text-[#c6cf9d] mt-4 leading-relaxed">
                   This session will be drawn from your package — no payment needed today.
@@ -725,6 +733,9 @@ export default function BookingPage() {
                     {selection.totalMinutes} minutes · ${selection.totalPrice}
                   </p>
                 </div>
+                {(info as { paymentMode?: string }).paymentMode === "zelle" && (
+                  <p className="text-[13px] text-white/60 shrink-0">Zelle at your visit</p>
+                )}
               </div>
             )}
 
@@ -736,6 +747,38 @@ export default function BookingPage() {
                 <p>Arrive 5 minutes early — tea is on us</p>
               </div>
             </div>
+
+            {/* Zelle payment card — payment is at the visit; give them the
+                code now so it's saved on their phone. */}
+            {(info as { paymentMode?: string }).paymentMode === "zelle" &&
+              selection &&
+              (() => {
+                const zelle = (info as unknown as { zelle?: { name: string; phone: string; qrUrl: string } }).zelle;
+                if (!zelle) return null;
+                return (
+                  <div className="max-w-xl mx-auto mt-9 rounded-2xl border border-primary/40 bg-primary/10 p-6 text-left">
+                    <p className="microlabel mb-2">How you'll pay</p>
+                    <p className="text-[15px] text-white/85 leading-relaxed">
+                      We take Zelle — <span className="font-medium text-white">${selection.totalPrice}</span>,
+                      due at your visit. Screenshot or scan the code so it's ready.
+                    </p>
+                    <div className="mt-4 flex items-center gap-5 flex-wrap">
+                      <div className="rounded-xl bg-white p-3 shrink-0">
+                        <img src={zelle.qrUrl} alt="Zelle QR code" className="w-36 h-36" />
+                      </div>
+                      <div>
+                        <p className="text-[14.5px] font-medium text-white">{zelle.name}</p>
+                        <p className="text-[13.5px] text-white/60 mt-0.5">{zelle.phone}</p>
+                        <p className="text-[12.5px] text-white/45 mt-2 leading-relaxed">
+                          In your bank app: Zelle → scan code,
+                          <br />
+                          or send to the number above.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
             <div className="flex items-center justify-center gap-3 mt-10">
               <Button

@@ -127,10 +127,13 @@ describe("admin gate on dashboard routers", () => {
   });
 
   it("shop checkout degrades gracefully when Stripe is not configured", async () => {
-    // No STRIPE_SECRET_KEY in the test env → flagged off, no DB touched.
+    // Default payment mode is now "zelle" (no DB in the test env → settings
+    // undefined → zelle default): checkout is refused with the zelle reason
+    // before any Stripe or DB touch. Product 1 doesn't exist here, so the
+    // not_found guard answers once past the mode gate.
     await expect(anon.shop.checkout({ productId: 1 })).resolves.toEqual({
       success: false,
-      reason: "not_configured",
+      reason: "not_found",
       url: null,
     });
   });

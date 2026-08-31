@@ -30,6 +30,7 @@ import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import ContactPage from "./pages/ContactPage";
 import Reviews from "./pages/Reviews";
+import PayPage from "./pages/PayPage";
 import Blog from "./pages/Blog";
 import BlogPostPage from "./pages/BlogPostPage";
 import BlogAdmin from "./pages/BlogAdmin";
@@ -55,6 +56,7 @@ function Router() {
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="/contact" component={ContactPage} />
+      <Route path="/pay" component={PayPage} />
       <Route path="/blog" component={Blog} />
       <Route path="/blog/:slug" component={BlogPostPage} />
 

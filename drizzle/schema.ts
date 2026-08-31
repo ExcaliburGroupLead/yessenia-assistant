@@ -256,6 +256,12 @@ export const businessSettings = mysqlTable("business_settings", {
   // Booking requirements: gates on the way to a CONFIRMED appointment.
   // requireDeposit only applies while Stripe is configured.
   requireDeposit: boolean("requireDeposit").default(true).notNull(),
+  /**
+   * How clients pay. "zelle" (interim default): bookings confirm with no
+   * online charge and payment is collected by Zelle at the visit. "stripe":
+   * card checkout before confirmation — flip at credential-swap time.
+   */
+  paymentMode: mysqlEnum("paymentMode", ["stripe", "zelle"]).default("zelle").notNull(),
   requireIntakeSigned: boolean("requireIntakeSigned").default(true).notNull(),
   // Win-back nudges to lapsed clients. Default OFF: this is closer to
   // marketing than transactional, so Yessenia must opt in deliberately.

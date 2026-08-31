@@ -171,6 +171,7 @@ export default function Settings() {
   const [handOffThreshold, setHandOffThreshold] = useState(0.5);
   const [agentMode, setAgentMode] = useState<"auto" | "handoff_all" | "paused">("handoff_all");
   const [requireDeposit, setRequireDeposit] = useState(true);
+  const [paymentMode, setPaymentMode] = useState<"stripe" | "zelle">("zelle");
   const [requireIntakeSigned, setRequireIntakeSigned] = useState(true);
   const [rebookRemindersEnabled, setRebookRemindersEnabled] = useState(false);
   const [rebookAfterDays, setRebookAfterDays] = useState(45);
@@ -213,6 +214,7 @@ export default function Settings() {
       setHandOffThreshold(settings.handOffThreshold ?? 0.5);
       setAgentMode(settings.agentMode ?? "handoff_all");
       setRequireDeposit(settings.requireDeposit ?? true);
+      setPaymentMode(((settings as { paymentMode?: "stripe" | "zelle" }).paymentMode ?? "zelle"));
       setRequireIntakeSigned(settings.requireIntakeSigned ?? true);
       setRebookRemindersEnabled(settings.rebookRemindersEnabled ?? false);
       setRebookAfterDays(settings.rebookAfterDays ?? 45);
@@ -348,6 +350,7 @@ export default function Settings() {
       email: businessEmail,
       cancellationPolicy,
       requireDeposit,
+      paymentMode,
       requireIntakeSigned,
       rebookRemindersEnabled,
       rebookAfterDays,
@@ -466,6 +469,34 @@ export default function Settings() {
                     Shown on the booking page and included in every confirmation and reminder.
                   </p>
                 </div>
+              </div>
+            </section>
+
+            <section className={PANEL}>
+              <p className="microlabel">How Clients Pay</p>
+              <p className="mt-1 text-xs text-white/45">
+                Zelle is active now — bookings confirm instantly and clients see your Zelle QR
+                (payment at the visit). Switch to Stripe once your Stripe account is connected.
+              </p>
+              <div className="mt-4 flex gap-2">
+                {([
+                  { key: "zelle", label: "Zelle — pay at visit" },
+                  { key: "stripe", label: "Card via Stripe" },
+                ] as const).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setPaymentMode(opt.key)}
+                    className={cn(
+                      "h-9 px-4 rounded-full text-[13px] border transition-colors",
+                      paymentMode === opt.key
+                        ? "bg-white text-black border-white"
+                        : "border-white/[0.18] text-white/70 hover:border-white/35 hover:text-white"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </section>
 
