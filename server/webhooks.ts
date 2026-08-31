@@ -63,6 +63,7 @@ import {
 } from "./db";
 import { isResendConfigured, sendResendEmail } from "./integrations/resend";
 import { isQuietHours } from "./_core/time";
+import { ZELLE } from "@shared/const";
 import { processMessage, getEffectiveAgentMode, resolveAction, buildClientSummary } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
 import { clients } from "../drizzle/schema";
@@ -1215,16 +1216,17 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
     console.warn("[Confirmation] intake link skipped:", err);
   }
 
-  // Payment link: when Stripe is live and this appointment hasn't been paid,
-  // hold the slot and ask for payment — the Stripe webhook confirms the
-  // booking when the payment completes.
+  // Payment link (stripe mode only): when Stripe is live and this appointment
+  // hasn't been paid, hold the slot and ask for payment — the Stripe webhook
+  // confirms the booking when the payment completes.
+  const paymentMode = settings?.paymentMode ?? "zelle";
   let payUrl: string | null = null;
   try {
     const { isStripeConfigured: stripeReady, createDepositCheckoutSession } = await import(
       "./integrations/stripe"
     );
     const base = getPublicBaseUrl();
-    if (stripeReady() && base && appt.depositStatus !== "paid") {
+    if (paymentMode === "stripe" && stripeReady() && base && appt.depositStatus !== "paid") {
       let amountCents = Math.round((appt.price ?? 0) * 100);
       if (amountCents <= 0) {
         const { priceSelectionCents } = await import("./pricing");
@@ -1257,11 +1259,34 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
     console.warn("[Confirmation] payment link skipped:", err);
   }
 
+  // Zelle-mode payment instructions (no online charge — payment at the visit).
+  const publicBase = getPublicBaseUrl();
+  const priceTag = appt.price != null && appt.price > 0 ? ` ($${appt.price})` : "";
+  let zelleSmsLine = "";
+  let zelleTextBlock = "";
+  let zelleHtmlBlock = "";
+  if (paymentMode === "zelle") {
+    zelleSmsLine = publicBase
+      ? ` Payment${priceTag} is by Zelle at your visit — save the QR & details here: ${publicBase}/pay.`
+      : ` Payment${priceTag} is by Zelle at your visit — send to ${ZELLE.phone} (${ZELLE.recipientName}).`;
+    zelleTextBlock =
+      `\n\nPayment${priceTag} is by Zelle at your visit — send to ${ZELLE.phone} (${ZELLE.recipientName}).` +
+      (publicBase ? `\nSave the QR code & details: ${publicBase}/pay` : "");
+    zelleHtmlBlock =
+      `<p style="font-size: 0.9em;">Payment${priceTag} is by Zelle at your visit — send to ${ZELLE.phone} (${ZELLE.recipientName}).` +
+      (publicBase ? ` <a href="${publicBase}/pay">Save the QR &amp; details</a>.` : "") +
+      `</p>` +
+      (publicBase
+        ? `<p><img src="${publicBase}${ZELLE.qrPath}" width="180" alt="Zelle QR code" /></p>`
+        : "");
+  }
+
   // SMS confirmation
   if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
     const smsBody =
       buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) +
       (payUrl ? ` Your time is held — complete your payment to lock it in: ${payUrl}` : "") +
+      zelleSmsLine +
       (intakeUrl ? ` Please complete your intake & consent forms before your visit: ${intakeUrl}` : "");
     const result = await sendSms(client.phone, smsBody);
     if (result.success) {
@@ -1299,12 +1324,14 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
     const body =
       built.body +
       (payUrl ? `\n\nYour time is held — complete your payment to lock it in:\n${payUrl}` : "") +
+      zelleTextBlock +
       (intakeUrl ? `\n\nPlease complete your intake & consent forms before your visit:\n${intakeUrl}` : "");
     const htmlBody =
       built.htmlBody +
       (payUrl
         ? `<p style="font-size: 0.9em;">Your time is held — <a href="${payUrl}">complete your payment</a> to lock it in.</p>`
         : "") +
+      zelleHtmlBlock +
       (intakeUrl
         ? `<p style="font-size: 0.9em;">Please <a href="${intakeUrl}">complete your intake &amp; consent forms</a> before your visit.</p>`
         : "");
@@ -1447,6 +1474,9 @@ export async function sendPendingReminders(): Promise<void> {
   const businessPhone = settings?.phone ?? null;
   const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
 
+  const zelleActive = (settings?.paymentMode ?? "zelle") === "zelle";
+  const reminderBase = getPublicBaseUrl();
+
   for (const appt of upcoming) {
     if (appt.reminderSentAt) continue; // Already sent
     if (appt.status === "cancelled" || appt.status === "no_show") continue;
@@ -1454,9 +1484,17 @@ export async function sendPendingReminders(): Promise<void> {
     const client = await getClientById(appt.clientId);
     if (!client) continue;
 
+    // In Zelle mode the day-before reminder doubles as the bring-payment
+    // nudge — the booking itself carried no upfront payment ask.
+    const zelleTail =
+      zelleActive && appt.price != null && appt.price > 0
+        ? ` Friendly reminder: payment ($${appt.price}) is by Zelle at your visit — ${ZELLE.phone}${reminderBase ? `, or save the code: ${reminderBase}/pay` : ""}.`
+        : "";
+
     // SMS reminder
     if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
-      const smsBody = buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy);
+      const smsBody =
+        buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) + zelleTail;
       const result = await sendSms(client.phone, smsBody);
       if (result.success) {
         await updateAppointment(appt.id, { reminderSentAt: new Date() });
@@ -1478,7 +1516,7 @@ export async function sendPendingReminders(): Promise<void> {
 
     // Email reminder — Resend primary; Gmail deferred fallback.
     if (client.email && (client.channel === "email" || client.channel === "both")) {
-      const { subject, body, htmlBody } = buildReminderEmail(
+      const built = buildReminderEmail(
         client.name,
         appt.serviceType,
         appt.startTime,
@@ -1487,6 +1525,10 @@ export async function sendPendingReminders(): Promise<void> {
         businessPhone,
         cancellationPolicy
       );
+      const subject = built.subject;
+      const body = built.body + (zelleTail ? `\n\n${zelleTail.trim()}` : "");
+      const htmlBody =
+        built.htmlBody + (zelleTail ? `<p style="font-size: 0.9em;">${zelleTail.trim()}</p>` : "");
       let sent = false;
       if (isResendConfigured()) {
         const result = await sendResendEmail({ to: client.email, subject, text: body, html: htmlBody });
@@ -1566,6 +1608,12 @@ export async function maybeSendDailyDigest(now: Date = new Date()): Promise<bool
       lines.push(
         `${todays.length} appt${todays.length === 1 ? "" : "s"}: ${listed.join(", ")}${todays.length > 5 ? ", …" : ""}`
       );
+    }
+    // Zelle mode: tell her what she should collect across today's visits.
+    const digestSettings = await getBusinessSettings();
+    if ((digestSettings?.paymentMode ?? "zelle") === "zelle" && todays.length > 0) {
+      const expected = todays.reduce((n, a) => n + (a.price ?? 0), 0);
+      if (expected > 0) lines.push(`Expected by Zelle today: $${Math.round(expected)}.`);
     }
     lines.push(
       pendingReview.length > 0

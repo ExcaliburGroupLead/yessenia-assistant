@@ -1,4 +1,4 @@
-import { COOKIE_NAME } from "@shared/const";
+import { COOKIE_NAME, ZELLE } from "@shared/const";
 import { randomUUID } from "crypto";
 import { normalizePhone } from "./phone";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -532,6 +532,7 @@ const messagesRouter = router({
           cancellationPolicy: "24-hour cancellation notice required.",
           bookingBufferMinutes: 15,
           requireDeposit: true,
+          paymentMode: "zelle",
           requireIntakeSigned: true,
           rebookRemindersEnabled: false,
           rebookAfterDays: 45,
@@ -1120,6 +1121,7 @@ const settingsRouter = router({
         googleCalendarId: z.string().optional(),
         agentMode: z.enum(["auto", "handoff_all", "paused"]).optional(),
         requireDeposit: z.boolean().optional(),
+        paymentMode: z.enum(["stripe", "zelle"]).optional(),
         requireIntakeSigned: z.boolean().optional(),
         rebookRemindersEnabled: z.boolean().optional(),
         rebookAfterDays: z.number().int().min(7).max(365).optional(),
@@ -1522,13 +1524,18 @@ const bookingRouter = router({
     if (!settings) return null;
     const { isStripeConfigured, getDepositAmountCents } = await import("./integrations/stripe");
     const { getTwilioPhone } = await import("./integrations/twilio");
-    const depositEnabled = isStripeConfigured();
+    const paymentMode = settings.paymentMode ?? "zelle";
+    // Card checkout only applies in stripe mode — in zelle mode bookings
+    // confirm with no online charge and payment happens at the visit.
+    const depositEnabled = paymentMode === "stripe" && isStripeConfigured();
     return {
       businessName: settings.businessName,
       ownerName: settings.ownerName,
       phone: settings.phone,
       /** The Twilio text line the AI answers on — for the "text us" banner. */
       smsTextLine: getTwilioPhone(),
+      paymentMode,
+      zelle: { name: ZELLE.recipientName, phone: ZELLE.phone, qrUrl: ZELLE.qrPath },
       email: settings.email,
       services: settings.services ?? [],
       ...groupServicesForBooking((settings.services ?? []) as FlatService[]),
@@ -1722,9 +1729,14 @@ const bookingRouter = router({
 
       let apptId: number;
       try {
-        // Owner requires a deposit: if payments aren't configured, refuse the
-        // booking with a clear message rather than silently booking it free.
-        if (!usedPackage && (settings?.requireDeposit ?? true)) {
+        // Stripe mode with the deposit rule on but Stripe unconfigured: refuse
+        // with a clear message rather than silently booking it free. In zelle
+        // mode bookings confirm without an online charge (payment at visit).
+        if (
+          !usedPackage &&
+          (settings?.paymentMode ?? "zelle") === "stripe" &&
+          (settings?.requireDeposit ?? true)
+        ) {
           const { isStripeConfigured: stripeReady } = await import("./integrations/stripe");
           if (!stripeReady()) {
             throw new Error(
@@ -1835,10 +1847,11 @@ const bookingRouter = router({
       const depositBaseUrl =
         process.env.PUBLIC_BASE_URL ||
         `${(ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https"}://${ctx.req.headers.host || "localhost:3000"}`;
-      // Uniform rule: whenever Stripe is live, every non-package booking pays
-      // upfront — same requirement as SMS bookings; the Settings toggle only
-      // governs behavior while payment processing is unavailable.
-      if (!usedPackage && isStripeConfigured()) {
+      // Uniform rule in stripe mode: whenever Stripe is live, every
+      // non-package booking pays upfront — same requirement as SMS bookings;
+      // the requireDeposit toggle only governs behavior while payment
+      // processing is unavailable. Zelle mode never charges online.
+      if (!usedPackage && (settings?.paymentMode ?? "zelle") === "stripe" && isStripeConfigured()) {
         // Full charge for the selected service + any add-ons — same resolver
         // that validated the selection above; the browser's price is never
         // trusted.
@@ -2600,12 +2613,16 @@ const shopRouter = router({
     .input(z.object({ productId: z.number() }))
     .mutation(async ({ input, ctx }) => {
       const { isStripeConfigured, createProductCheckoutSession } = await import("./integrations/stripe");
-      if (!isStripeConfigured()) {
+      const zelleMode = ((await getBusinessSettings())?.paymentMode ?? "zelle") === "zelle";
+      if (!zelleMode && !isStripeConfigured()) {
         return { success: false as const, reason: "not_configured" as const, url: null };
       }
       const product = await getProductById(input.productId);
       if (!product || !product.isActive) {
         return { success: false as const, reason: "not_found" as const, url: null };
+      }
+      if (zelleMode) {
+        return { success: false as const, reason: "zelle" as const, url: null, totalCents: product.priceCents };
       }
       const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
       const host = ctx.req.headers.host || "localhost:3000";
@@ -2644,7 +2661,8 @@ const shopRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const { isStripeConfigured, createCartCheckoutSession } = await import("./integrations/stripe");
-      if (!isStripeConfigured()) {
+      const zelleMode = ((await getBusinessSettings())?.paymentMode ?? "zelle") === "zelle";
+      if (!zelleMode && !isStripeConfigured()) {
         return { success: false as const, reason: "not_configured" as const, url: null };
       }
       if (input.items.length === 0 && (input.packageIds?.length ?? 0) === 0) {
@@ -2676,6 +2694,14 @@ const shopRouter = router({
           imageUrl: product.imageUrl,
           quantity,
         });
+      }
+      // Zelle mode: no online charge — hand the client the DB-priced total so
+      // the UI can show Zelle instructions (fulfillment arranged by text).
+      if (zelleMode) {
+        const totalCents =
+          lines.reduce((n, l) => n + l.priceCents * l.quantity, 0) +
+          packageLines.reduce((n, p) => n + p.priceCents, 0);
+        return { success: false as const, reason: "zelle" as const, url: null, totalCents };
       }
       const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
       const host = ctx.req.headers.host || "localhost:3000";
@@ -2797,12 +2823,16 @@ const packagesRouter = router({
     .input(z.object({ packageId: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
       const { isStripeConfigured, createPackageCheckoutSession } = await import("./integrations/stripe");
-      if (!isStripeConfigured()) {
+      const zelleMode = ((await getBusinessSettings())?.paymentMode ?? "zelle") === "zelle";
+      if (!zelleMode && !isStripeConfigured()) {
         return { success: false as const, reason: "not_configured" as const, url: null };
       }
       const pkg = await getPackageById(input.packageId);
       if (!pkg || !pkg.isActive) {
         return { success: false as const, reason: "not_found" as const, url: null };
+      }
+      if (zelleMode) {
+        return { success: false as const, reason: "zelle" as const, url: null, totalCents: pkg.priceCents };
       }
       const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
       const host = ctx.req.headers.host || "localhost:3000";

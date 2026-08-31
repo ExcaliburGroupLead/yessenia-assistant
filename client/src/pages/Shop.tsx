@@ -1,6 +1,12 @@
 import { Badge } from "@/components/ui/badge";
 import { AuthNavButton } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Sheet,
@@ -60,10 +66,18 @@ export default function Shop() {
   const { data: products, isLoading } = trpc.shop.products.useQuery();
   const { data: allPackages } = trpc.packages.list.useQuery();
 
+  const [zelleTotalCents, setZelleTotalCents] = useState<number | null>(null);
+
   const checkoutMutation = trpc.shop.checkoutCart.useMutation({
     onSuccess: (res) => {
       if (res.success && res.url) {
         window.location.href = res.url;
+        return;
+      }
+      if (res.reason === "zelle") {
+        // No online charge — show the Zelle instructions with the DB-priced total.
+        setZelleTotalCents((res as { totalCents?: number }).totalCents ?? null);
+        setCartOpen(false);
         return;
       }
       if (res.reason === "not_configured") setCheckoutUnavailable(true);
@@ -492,6 +506,53 @@ export default function Shop() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Zelle checkout — no online charge; order arranged by text. */}
+      <Dialog open={zelleTotalCents != null} onOpenChange={(o) => !o && setZelleTotalCents(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pay by Zelle</DialogTitle>
+          </DialogHeader>
+          {(() => {
+            const zelle = (info as unknown as { zelle?: { name: string; phone: string; qrUrl: string } } | undefined)?.zelle;
+            const textLine = (info as unknown as { smsTextLine?: string | null } | undefined)?.smsTextLine;
+            return (
+              <div className="space-y-4 pt-2">
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Your total is{" "}
+                  <span className="font-semibold text-foreground">
+                    ${((zelleTotalCents ?? 0) / 100).toFixed(2)}
+                  </span>
+                  . Send it by Zelle, then text us your name and what you ordered so we can set it
+                  aside for you.
+                </p>
+                {zelle && (
+                  <div className="flex items-center gap-5 flex-wrap">
+                    <div className="rounded-xl bg-white border p-3 shrink-0">
+                      <img src={zelle.qrUrl} alt="Zelle QR code" className="w-32 h-32" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">{zelle.name}</p>
+                      <p className="text-sm text-muted-foreground mt-0.5">{zelle.phone}</p>
+                      {textLine && (
+                        <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
+                          Text your order to{" "}
+                          <a className="underline underline-offset-2" href={`sms:${textLine}`}>
+                            {textLine}
+                          </a>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+                <Button className="w-full" onClick={() => setZelleTotalCents(null)}>
+                  Done
+                </Button>
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
