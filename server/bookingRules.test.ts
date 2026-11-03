@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { isBookingConfirmable } from "./_core/bookingRules";
 
 const base = {
+  paymentMode: "stripe" as const,
+  coveredByPackage: false,
   requireDeposit: true,
   stripeConfigured: true,
   depositStatus: "none",
@@ -10,6 +12,31 @@ const base = {
 };
 
 describe("isBookingConfirmable", () => {
+  it.each([true, false])(
+    "confirms Zelle after intake regardless of optional Stripe configuration (%s)",
+    (stripeConfigured) => {
+      const zelle = { ...base, paymentMode: "zelle" as const, stripeConfigured };
+      expect(isBookingConfirmable(zelle)).toBe(false);
+      expect(isBookingConfirmable({ ...zelle, intakeComplete: true })).toBe(true);
+    },
+  );
+
+  it.each(["stripe", "zelle"] as const)(
+    "a package-covered %s booking needs intake but no additional payment",
+    (paymentMode) => {
+      const covered = { ...base, paymentMode, coveredByPackage: true };
+      expect(isBookingConfirmable(covered)).toBe(false);
+      expect(isBookingConfirmable({ ...covered, intakeComplete: true })).toBe(true);
+    },
+  );
+
+  it.each(["none", "pending", "failed", "refunded"])(
+    "keeps an uncovered Stripe booking unconfirmed with deposit status %s",
+    (depositStatus) => {
+      expect(isBookingConfirmable({ ...base, intakeComplete: true, depositStatus })).toBe(false);
+    },
+  );
+
   it("blocks until both deposit and intake are satisfied", () => {
     expect(isBookingConfirmable(base)).toBe(false);
     expect(isBookingConfirmable({ ...base, depositStatus: "paid" })).toBe(false);

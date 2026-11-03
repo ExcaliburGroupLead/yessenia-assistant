@@ -1,66 +1,35 @@
 # RUNBOOK — Yessie's Bodywork Assistant
 
-## Cutover: pointing the EXISTING live site at `main` (one time)
+## Deployment and migration gate (2026-11-03)
 
-The Railway project **HFC-Recovery** already runs the site from the old
-branch `claude/plan-auth-messaging-TJcqU` with real customer data. `main`
-now contains everything that branch had (magic-link login, privacy/terms,
-contact page, OpenAI-compatible AI, trust proxy) plus all newer work, and
-its deploy sequence was verified against a replica of the live schema:
-`reconcile.js` sets aside the old `client_packages` table as
-`client_packages_legacy` (data preserved), then `drizzle-kit push` adds the
-new tables/columns without touching existing rows.
+No deployment or production access was performed during this assessment. Historical
+notes identified Railway HFC-Recovery and branch claude/plan-auth-messaging-TJcqU;
+those are unverified references, not an instruction to change the live source.
+See [TODO.md](TODO.md) for current acceptance gaps and next work.
 
-1. Railway → HFC-Recovery → the app service → **Settings → Source**: change
-   the tracked branch to `main`. Leave build/start settings alone —
-   `railway.json` in the repo takes precedence.
-2. **Variables** to add (keep every existing one, especially
-   `OPENAI_API_KEY` and `DATABASE_URL`):
-   - `OWNER_EMAIL` = the Gmail Yessenia signs in with (grants admin on
-     first sign-in — magic-link or Google)
-   - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` if Google sign-in is
-     wanted alongside magic-link (see the Google OAuth steps below)
-3. Deploy. Watch the logs for `[Reconcile]` and `[Bootstrap]` lines. If the
-   deploy fails, the previous build keeps serving — nothing breaks.
-4. Verify: open the site, sign in by magic link, check a known client's
-   appointments and waivers, and confirm the admin dashboard loads.
-5. Old data reference: `client_packages_legacy` and `service_packages`
-   still hold the April-era package purchases/definitions (read-only);
-   recreate the definitions in **Settings → Packages** when convenient.
+The proposed startup runs `node dist/migrate.js && pnpm start`. It applies committed
+SQL and stops on any error. It no longer runs `drizzle-kit push --force` or renames
+legacy purchases automatically. Never interpret a duplicate-column/table error as
+successful migration. MySQL DDL may already have committed earlier statements;
+stopping the new server does not roll back database changes.
 
-## First deploy — activating the site on a FRESH project (not the current situation)
+Before a production cutover: identify the actual live revision and migration
+journal, take and restore a backup into an isolated environment, compare schema and
+customer entitlement data, prepare a reviewed additive migration/baseline plan,
+rehearse it with preservation checks, and obtain deployment approval. A database
+created by schema push may have no compatible journal; the runner deliberately
+fails rather than guess which migrations completed. Do not delete/reset the journal
+or retry forced schema sync to bypass this gate.
 
-1. Go to https://railway.app and sign in with your GitHub account.
-2. **New Project → Deploy from GitHub repo** → pick `yessenia-assistant`
-   (branch `main`). Railway reads `railway.json` and builds automatically.
-3. In the same project: **+ New → Database → MySQL.**
-4. Open the app service → **Variables** and add:
-   - `DATABASE_URL` = `${{ MySQL.MYSQL_URL }}` (use the purple "reference"
-     picker so it points at the database you just created)
-   - `JWT_SECRET` = any long random string (40+ characters)
-   - `NODE_ENV` = `production`
-   - `OWNER_EMAIL` = the Gmail address Yessenia will sign in with —
-     that account becomes the admin automatically on first login
-5. App service → **Settings → Networking → Generate Domain.** Copy the
-   `https://….up.railway.app` URL, then add one more variable:
-   - `PUBLIC_BASE_URL` = that URL
-6. Google sign-in (needed to log into the dashboard):
-   1. https://console.cloud.google.com → create a project →
-      **APIs & Services → OAuth consent screen** (External, add your email).
-   2. **Credentials → Create Credentials → OAuth client ID → Web application.**
-   3. Authorized JavaScript origin: your Railway URL.
-      Authorized redirect URI: `https://YOUR-RAILWAY-URL/api/auth/google/callback`
-   4. Copy the Client ID and Client Secret into Railway variables
-      `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-7. Railway redeploys after each variable change. When it's green, open the
-   site: the database migrates itself and Yessenia's real services, hours,
-   forms, shop products, and packages are created automatically on first
-   boot — the site is bookable immediately.
-8. Sign in with the `OWNER_EMAIL` Google account → you land on the admin
-   Overview. Later, add Stripe/Twilio/Resend/Calendar keys from `TODO.md`
-   to switch on payments, texts, email, and calendar sync — each feature
-   activates the moment its keys exist.
+`server/reconcile.ts` remains a historical explicit utility, not a startup step.
+It only archives legacy purchases; it does not import balances into the current
+portal. Do not run it on production without an approved cutover plan. A fresh local
+database supports `pnpm db:migrate` followed by `pnpm db:seed:qa`.
 
+Payment mode defaults to Zelle collected at the visit. Stripe is optional and adding
+its keys does not switch the mode. Google sign-in is optional alongside magic-link;
+magic-link delivery requires a working authorized email provider outside local mocks.
+Do not connect Gmail until the OAuth/push security work in TODO.md is complete.
 
 Plain-language operations guide. Written so anyone (Yessenia or a stand-in)
 can keep the system healthy without the developer. Commands are one per line —
@@ -105,8 +74,8 @@ set status to **Blocked** (no sends of any kind).
 3. Wait about a minute, then visit `https://<your-domain>/api/health` and
    confirm it shows `{"status":"ok"}`.
 
-Database migrations run automatically every time the app starts — never run
-them by hand.
+Committed migrations run before the proposed Railway server start. If they fail,
+stop and inspect an isolated restored copy; do not force schema changes.
 
 ## 3. Find the logs
 

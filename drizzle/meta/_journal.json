@@ -120,6 +120,13 @@
       "when": 1784734882694,
       "tag": "0016_burly_carlie_cooper",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1793665114254,
+      "tag": "0017_complete_application_schema",
+      "breakpoints": true
     }
   ]
 }

@@ -105,3 +105,23 @@ export async function deleteAppointments(ids: number[]): Promise<void> {
     await db().execute("DELETE FROM appointments WHERE id = ?", [id]);
   }
 }
+
+/** Find an actually open business date; fixed day offsets can land on closed
+ * days or short opening windows. Still fail if no usable day exists. */
+export async function availableDate(request: import("@playwright/test").APIRequestContext, minimumSlots = 1) {
+  for (let offset = 5; offset < 19; offset++) {
+    const key = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date(Date.now() + offset * 86_400_000));
+    const input = encodeURIComponent(JSON.stringify({ json: { date: key, durationMinutes: 60 } }));
+    const response = await request.get(`/api/trpc/booking.availability?input=${input}`);
+    if (!response.ok()) throw new Error(`Availability query failed (${response.status()})`);
+    const body = await response.json();
+    const slots = body.result.data.json.slots as Array<{ time: string; display: string }>;
+    if (slots.length >= minimumSlots) {
+      const [year, month, day] = key.split("-").map(Number);
+      return { key, year, month, day, slots };
+    }
+  }
+  throw new Error(`No business date with ${minimumSlots} slots in the next 5–18 days`);
+}

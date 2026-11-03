@@ -578,6 +578,8 @@ export async function maybeConfirmAppointment(appointmentId: number): Promise<bo
     }
 
     const ok = isBookingConfirmable({
+      paymentMode: settings?.paymentMode ?? "zelle",
+      coveredByPackage: appt.clientPackageId != null,
       requireDeposit: settings?.requireDeposit ?? true,
       stripeConfigured: isStripeConfigured(),
       depositStatus: appt.depositStatus,

@@ -7,6 +7,7 @@
 import { expect, test } from "@playwright/test";
 import {
   appointmentsForEmail,
+  availableDate,
   cleanupEmail,
   notificationLogFor,
 } from "./helpers";
@@ -29,8 +30,8 @@ test.afterAll(async () => {
   await cleanupEmail(email);
 });
 
-test("new client books a Deep Tissue session end-to-end", async ({ page }) => {
-  const target = centralDatePlus(6);
+test("new client books a Deep Tissue session end-to-end", async ({ page, request }) => {
+  const target = await availableDate(request);
   const today = centralDatePlus(0);
 
   await page.goto("/book");
