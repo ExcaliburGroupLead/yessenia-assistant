@@ -84,7 +84,6 @@ import {
   listWaitlistEntries,
   listWaitlistByClient,
   markWaitlistBooked,
-  recordClientCancellation,
   listPackages,
   getPackageById,
   getClientPackageById,
@@ -3037,7 +3036,7 @@ const accountRouter = router({
       const cancellation = await cancelAppointmentWithPackageReturn(input.appointmentId, clientId);
       const appt = cancellation.appointment;
       const hoursUntil = (appt.startTime.getTime() - Date.now()) / 3_600_000;
-      const withinFreeWindow = hoursUntil >= 48;
+      const withinFreeWindow = cancellation.withinFreeWindow ?? hoursUntil >= 48;
       if (!cancellation.cancelled) {
         return { success: true, refunded: appt.depositStatus === "refunded", withinFreeWindow, refundError: null };
       }
@@ -3065,9 +3064,7 @@ const accountRouter = router({
         }
       }
 
-      // Cancellation-policy bookkeeping (counts + auto-flag repeat offenders)
-      // and offer the freed slot to anyone on the waitlist.
-      await recordClientCancellation(clientId, { late: !withinFreeWindow });
+      // Counters committed with cancellation; offer the freed slot to the waitlist.
       await notifyWaitlistForFreedSlot(appt).catch(() => undefined);
 
       const client = await getClientById(clientId);

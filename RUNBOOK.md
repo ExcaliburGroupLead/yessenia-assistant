@@ -31,6 +31,27 @@ its keys does not switch the mode. Google sign-in is optional alongside magic-li
 magic-link delivery requires a working authorized email provider outside local mocks.
 Do not connect Gmail until the OAuth/push security work in TODO.md is complete.
 
+## Recovery queue boundary
+
+Migration 0021 records future appointment changes atomically in appointment_outbox.
+Application records are executionMode=record_only and state=held. Existing inline
+provider effects still run under their existing settings; no recovery worker is wired
+into startup or the scheduler. Held rows do not prove delivery and must never be
+promoted or replayed automatically: legacy inline calls may already have delivered.
+Refund records are review-only and the new worker refuses to execute them.
+
+`pnpm test:outbox:transactions` creates a fresh localhost-only synthetic database and
+explicit mock fixtures. The worker accepts injected mock adapters, checks the actual
+mysql2 host, rejects production, and has no live integration imports. It records mock
+receipts in its own table; it does not mark customer notification logs sent.
+
+Uncertain means the provider may have accepted an operation. Preserve the durable
+identity and receipt; reconcile before taking further action. Do not clear the state
+or reset attempts to force a resend/refund. A future live migration requires separate
+per-channel preparation, idempotency and stale-revision handling, plus authorization
+for provider checks. It must not reuse record-only historical rows as pending jobs.
+See TODO.md for tested recovery scenarios and remaining acceptance gates.
+
 Plain-language operations guide. Written so anyone (Yessenia or a stand-in)
 can keep the system healthy without the developer. Commands are one per line —
 copy and paste them exactly, in order.

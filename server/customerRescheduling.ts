@@ -1,3 +1,4 @@
+import { recordAppointmentEffects } from "./appointmentEffects";
 import { createHash } from "node:crypto";
 import { and, eq, gt, lt } from "drizzle-orm";
 import {
@@ -161,6 +162,9 @@ export async function rescheduleCustomer(
       .update(appointments)
       .set({ startTime: start, endTime: end, reminderSentAt: null })
       .where(eq(appointments.id, appt.id));
+    if (appt.startTime.getTime() !== start.getTime()) {
+      await recordAppointmentEffects(tx, appt, { ...appt, startTime: start, endTime: end }, "customer_moved");
+    }
     await tx
       .insert(rescheduleRequests)
       .values({

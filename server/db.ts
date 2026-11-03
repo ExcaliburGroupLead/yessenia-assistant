@@ -1,3 +1,4 @@
+import { recordAppointmentEffects, appointmentLifecycleChanged } from "./appointmentEffects";
 import { and, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
@@ -512,7 +513,10 @@ async function attemptCreateAppointmentChecked(
       bookingRequestHash: pkg ? packageBookingRequestHash(data) : null,
       bookingRequestId: pkg ? data.bookingRequestId : null,
     } as any);
-    return { insertId: insertIdOf(res) };
+    const insertId = insertIdOf(res);
+    const [created] = await tx.select().from(appointments).where(eq(appointments.id, insertId));
+    await recordAppointmentEffects(tx, null, created, "created");
+    return { insertId };
   });
 }
 
@@ -536,18 +540,22 @@ export async function assertScheduleSlotFree(tx: PackageTransaction, start: Date
 export async function confirmAppointmentIfScheduled(id: number): Promise<boolean> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const [result] = await db.update(appointments).set({ status: "confirmed" })
-    .where(and(eq(appointments.id, id), eq(appointments.status, "scheduled")));
-  return result.affectedRows > 0;
+  return db.transaction(async tx => {
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (!current || current.status !== "scheduled") return false;
+    await tx.update(appointments).set({ status: "confirmed" }).where(eq(appointments.id, id));
+    await recordAppointmentEffects(tx, current, { ...current, status: "confirmed" }, "confirmed");
+    return true;
+  });
 }
 
 export async function updateAppointment(id: number, data: Partial<Appointment>) {
-  if ("bookingRequestId" in data || "bookingRequestHash" in data) {
+  if ("bookingRequestId" in data || "bookingRequestHash" in data || "effectRevision" in data) {
     throw new Error("Booking request identity is immutable.");
   }
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  if (data.status || data.startTime || data.endTime) {
+  if (data.status || data.startTime || data.endTime || data.serviceType || data.durationMinutes) {
     await withPackageTransactionRetry(async () => db.transaction(async (tx) => {
       await lockSchedule(tx);
       const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
@@ -560,6 +568,8 @@ export async function updateAppointment(id: number, data: Partial<Appointment>) 
       const packageSessionReturnedAt = data.status ? await applyPackageStatusTransition(tx, current, data.status) : current.packageSessionReturnedAt;
       await tx.update(appointments).set({ ...data, packageSessionReturnedAt })
         .where(eq(appointments.id, id));
+      const next = { ...current, ...data, packageSessionReturnedAt };
+      if (appointmentLifecycleChanged(current, next)) await recordAppointmentEffects(tx, current, next, "admin_changed");
     }));
     return;
   }
@@ -617,6 +627,8 @@ export async function cancelAppointmentWithPackageReturn(id: number, clientId: n
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   return withPackageTransactionRetry(() => db.transaction(async (tx) => {
+    const [client] = await tx.select().from(clients).where(eq(clients.id, clientId)).for("update");
+    if (!client) throw new Error("Client not found");
     const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
     if (!current || current.clientId !== clientId) throw new Error("Appointment not found");
     if (current.status === "cancelled") return { cancelled: false, appointment: current };
@@ -624,8 +636,17 @@ export async function cancelAppointmentWithPackageReturn(id: number, clientId: n
       throw new Error("This appointment can no longer be cancelled online.");
     }
     const packageSessionReturnedAt = await applyPackageStatusTransition(tx, current, "cancelled");
+    const occurredAt = new Date();
+    const withinFreeWindow = current.startTime.getTime() - occurredAt.getTime() >= 48 * 3_600_000;
+    const cancellationCount = client.cancellationCount + 1;
+    const lateCancellationCount = client.lateCancellationCount + (withinFreeWindow ? 0 : 1);
+    const flag = !client.isFlagged && lateCancellationCount + client.noShowCount >= AUTO_FLAG_STRIKES;
+    await tx.update(clients).set({ cancellationCount, lateCancellationCount,
+      ...(flag ? { isFlagged: true, flagReason: `Auto-flagged: ${lateCancellationCount} late cancellation(s) + ${client.noShowCount} no-show(s)` } : {}),
+    }).where(eq(clients.id, clientId));
     await tx.update(appointments).set({ status: "cancelled", packageSessionReturnedAt }).where(eq(appointments.id, id));
-    return { cancelled: true, appointment: current };
+    await recordAppointmentEffects(tx, current, { ...current, status: "cancelled", packageSessionReturnedAt }, "customer_cancelled", occurredAt);
+    return { cancelled: true, appointment: current, withinFreeWindow };
   }));
 }
 
@@ -1510,11 +1531,15 @@ async function attemptRescheduleChecked(
   if (!db) throw new Error("DB unavailable");
   await db.transaction(async (tx) => {
     await lockSchedule(tx);
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (!current) throw new Error("Appointment not found");
     await assertScheduleSlotFree(tx, start, end, id);
     await tx
       .update(appointments)
       .set({ startTime: start, endTime: end, reminderSentAt: null })
       .where(eq(appointments.id, id));
+    const next = { ...current, startTime: start, endTime: end };
+    if (appointmentLifecycleChanged(current, next)) await recordAppointmentEffects(tx, current, next, "admin_changed");
   });
 }
 

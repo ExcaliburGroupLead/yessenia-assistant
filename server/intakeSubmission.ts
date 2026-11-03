@@ -1,3 +1,4 @@
+import { recordAppointmentEffects } from "./appointmentEffects";
 import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
@@ -100,6 +101,7 @@ export async function submitIntakeAtomically(input: {
           requireIntakeSigned: settings?.requireIntakeSigned ?? true, intakeComplete: true,
         })) {
           await tx.update(appointments).set({ status: "confirmed" }).where(eq(appointments.id, appointment.id));
+          await recordAppointmentEffects(tx, appointment, { ...appointment, status: "confirmed" }, "confirmed");
         }
       }
     }

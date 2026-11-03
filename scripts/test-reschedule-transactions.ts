@@ -105,6 +105,7 @@ try {
     [JSON.stringify(hours)]
   );
   const first = await book(1);
+  const firstRevision = (await row(first)).effectRevision;
   const move = await request(first, at(2));
   const results = await Promise.all(
     Array.from({ length: 8 }, () => rescheduleCustomer(move, emptyBusy))
@@ -123,6 +124,16 @@ try {
   console.log(
     "PASS eight concurrent exact retries: one move and receipt; committed retry needs no provider"
   );
+
+  assert.equal((await row(first)).effectRevision, firstRevision + 1);
+  const [moveEffects] = await conn.query<mysql.RowDataPacket[]>("SELECT * FROM appointment_outbox WHERE appointmentId=? AND revision=? ORDER BY kind", [first, firstRevision + 1]);
+  assert.deepEqual(moveEffects.map(effect => effect.kind).sort(), ["calendar_sync", "owner_notice", "state_observation"]);
+  assert(moveEffects.every(effect => effect.executionMode === "record_only" && effect.state === "held" && effect.attempts === 0));
+  await rescheduleCustomer(move, emptyBusy);
+  const [replayedEffects] = await conn.query<mysql.RowDataPacket[]>("SELECT * FROM appointment_outbox WHERE appointmentId=? AND revision=? ORDER BY kind", [first, firstRevision + 1]);
+  assert.deepEqual(replayedEffects, moveEffects);
+  assert.equal((await row(first)).effectRevision, firstRevision + 1);
+  console.log("PASS concurrent move/replay records one revision and exactly three held non-executable intents");
 
   const competing = await book(3);
   const left = await request(competing, at(4)),

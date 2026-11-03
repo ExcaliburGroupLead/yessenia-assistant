@@ -73,6 +73,51 @@ event exclusion and client retry identity. Owner policy decisions remain pending
   existing large-client-bundle warning remains. Local QA schema migrated through 0020.
   Checkpoint is reviewable on this feature branch; no merge or deployment.
 
+## Continuation — durable postcommit recovery (mock execution only)
+
+Base: clean `f8e51e5287a7a0ffdd5765fbeac2df0221ca6a60`, same branch.
+Goal: persist revisioned future-effect records atomically with appointment changes,
+then verify bounded leasing/retry/crash recovery through injected mock adapters.
+Existing inline provider paths remain unchanged. New records are permanently tagged
+record_only and held; they are not an authorization to replay historical sends or
+refunds. Only explicit localhost synthetic fixtures use the mock execution lane.
+No worker startup hook, real adapter, credentials or provider settings will be added.
+Refund eligibility is recorded for review under existing rules, never executed by
+this worker. Implementation also moves own-account cancellation counters into the
+transaction using the existing 48-hour/three-strike rules. Owner policy remains pending.
+
+### Recovery checkpoint implementation and evidence
+
+- Migration 0021 adds effectRevision, held appointment_outbox records and a worker
+  claim mutex. Booking, customer/admin move/status, cancellation and intake/conditional
+  confirmation hooks record atomically; identical/no-op retries add no effects.
+  Gate confirmation records a confirmation_observation without superseding pending
+  booking work. Historic rows start at revision 0; no historical effects are backfilled.
+- Records contain IDs, lifecycle times/status and cancellation eligibility only;
+  no clinical answers/notes, contact details, credentials or payment references copied.
+  Per-channel message preparation/recipient consent belongs to the next live adapter
+  migration. Existing inline provider calls remain unchanged and can still fail after
+  commit; record_only is not a delivered status and never becomes runnable automatically.
+- Mock worker imports no provider integration, has no server startup hook, verifies
+  actual mysql2 connection host is loopback and rejects production/custom streams/sockets.
+  It only executes explicit mock fixtures, always excludes refund_review, bounds claims
+  and leases, caps attempts at five (default three), backs off and fences acknowledgements.
+  Stable outbox IDs deduplicate idempotent mock delivery across restarts.
+- Ambiguous non-idempotent outcomes, exhausted ambiguity, changed provider contracts,
+  and effects accepted after a revision change require reconciliation. Older uncertain
+  or pending-ambiguous effects block newer same-kind dispatch, including during backoff.
+  Do not reset those states blindly. No exactly-once live-delivery claim is made.
+- Own-account cancellation counters and existing three-strike auto-flagging now commit
+  with cancellation/package return. Refund review captures the existing 48-hour boundary
+  at cancellation time; the new worker cannot refund, including in mock mode.
+- Verified: 19 synthetic MySQL recovery groups (rollback, commit-before-worker crash,
+  eight workers, lost acknowledgement, stable-key replay, pre-dispatch crash, stale
+  lease/revision, ambiguity/backoff/exhaustion, channel partial success, cancellation
+  conservation and policy preservation); 13 move groups; 6 intake groups; 15 package
+  groups; 5 migration groups. Full browser suite: 17 pass / 1 optional Stripe skip.
+  Unit/API suite: 163 tests including 11 worker boundary checks. Typecheck/build pass;
+  pre-existing client bundle-size warning remains. Only local synthetic databases used.
+
 ## Current changes and validation
 
 - Reproduced missing paymentMode/homework/campaign image columns and missing
@@ -187,29 +232,40 @@ These findings are code inspection unless explicitly identified as tested above.
 - [x] Transactional package booking/cancellation and durable request-ID retry conservation,
   including delayed retries after cancellation, reschedule and completion.
 - [ ] Owner service eligibility and completed/no-show correction policy acceptance.
-- [ ] Durable postcommit effects for notification/calendar/refund recovery.
+- [x] Atomic record-only effect intents and mock-only crash/retry worker with fencing.
+- [x] Own-account cancellation counters/flags commit once with the cancellation.
+- [ ] Production postcommit recovery: prepare per-channel payloads, migrate inline calls,
+  provider-specific idempotency/reconciliation, and authorized integration validation.
 - [x] Customer reschedule availability parity, including concurrent conflict tests.
 - [ ] Gmail OAuth/push hardening and watch lifecycle before connection.
 - [ ] Zelle shop/package fulfillment decision and implementation.
 - [ ] Authorized provider test-mode checks and owner customer/admin walkthrough.
 - [ ] Live-target/schema/journal verification, restore rehearsal and deployment approval.
 
-Next actionable package: durable future-effect intents, first for appointment calendar
-synchronization and notifications with a mocked worker. Insert unique intents in the
-same domain transaction; add appointment revisions, bounded leases, retry state and
-provider receipts. Suppress obsolete revisions. Split confirmation preparation from
-channel delivery before enabling retries: the existing whole confirmation function
-can create intake tokens/checkouts. Do not automatically replay historical effects.
-Provider calls remain disabled during this package; no live integration approval implied.
+Highest-priority remaining acceptance gates (bounded delivery work):
 
-Recovery acceptance: injected crashes before/after commit and provider acceptance,
-concurrent workers, expired leases, partial channel success, cancellation/move
-supersession, unavailable providers. Use deterministic Calendar event IDs, Stripe
-idempotency keys plus persisted refund receipts and verified Resend idempotency
-semantics. Interrupted Twilio/Gmail/owner notification dispatch without verified
-provider deduplication must become uncertain, not blindly resent. Cancellation
-counters also need transactional conservation. Gmail OAuth/push hardening remains
-an independent next package before any owner-authorized connection.
+1. **Engineering, safe without live access:** Gmail OAuth/push hardening before any
+   connection: admin/session-bound single-use state, authenticated push, persisted
+   cursor/pagination/deduplication, watch lifecycle, mocked regressions.
+2. **Engineering:** migrate each existing inline effect deliberately to durable
+   dispatch. Split preparation from per-channel delivery first (confirmation currently
+   creates intake tokens/checkouts), persist immutable approved recipients/payloads,
+   verify opt-outs, add deterministic Calendar IDs and reconciliation. Current records
+   are observations, not prepared messages; never promote/backfill held records.
+   No live worker is enabled. Provider-specific money/send replay needs separate review.
+3. **Engineering:** durable nonpackage booking request identity; atomic combined admin
+   time/status edits; transactional admin/AI no-show/cancellation counters. These are
+   existing correctness gaps, not new features. Customer package/intake/move cases pass.
+4. **Owner decisions:** completion target/deadline, historical intake treatment, package
+   service eligibility and completed/no-show corrections, Zelle shop/package fulfillment,
+   cancellation/refund policy acceptance and communication channels. Current rules stay.
+5. **Authorized integration/cutover checks:** provider sandbox behavior, owner journey
+   walkthrough, verified live schema/journal/branch, backup restore rehearsal and explicit
+   merge/deployment approval. Test counts do not establish live readiness.
+
+Next independent actionable package is Gmail OAuth/push hardening with mocks. Live
+recovery remains blocked on the deliberate adapter migration and provider-specific
+acceptance above; this mock queue is not a replacement for the inline dispatcher.
 
 ## Decisions and risks
 
@@ -242,7 +298,7 @@ an independent next package before any owner-authorized connection.
 4. `pnpm db:migrate`, `pnpm db:seed:qa`; seed prints synthetic login links.
 5. `pnpm check`, `pnpm test`, `pnpm test:migrations`,
    `pnpm test:intake:transactions`, `pnpm test:packages:transactions`,
-   `pnpm test:reschedule:transactions`, `pnpm build`.
+   `pnpm test:reschedule:transactions`, `pnpm test:outbox:transactions`, `pnpm build`.
    Transaction suites also create and retain their own localhost-only synthetic DBs.
    Migration tests default to mysql://root@127.0.0.1:3307/mysql or use
    MIGRATION_TEST_DATABASE_URL (localhost only). They create unique databases and

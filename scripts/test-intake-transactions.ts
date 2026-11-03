@@ -60,6 +60,17 @@ try {
   assert((await submit(one.token)).allCompleted, "Earlier-form replay after final token consumption succeeds");
   await assert.rejects(submit(one.token, 2, {}), /already been used/);
   console.log("PASS invalid answers rejected; 8 concurrent clicks and lost-response retries save once; final form confirms atomically");
+  assert.equal((await rows("SELECT effectRevision FROM appointments WHERE id=?", [one.appointmentId]))[0].effectRevision, 0);
+  const confirmationEffects = await rows("SELECT * FROM appointment_outbox WHERE appointmentId=?", [one.appointmentId]);
+  assert.equal(confirmationEffects.length, 1);
+  assert.equal(confirmationEffects[0].kind, "confirmation_observation");
+  assert.equal(confirmationEffects[0].revision, 0);
+  assert.equal(confirmationEffects[0].executionMode, "record_only");
+  assert.equal(confirmationEffects[0].state, "held");
+  await Promise.all(Array.from({ length: 8 }, () => submit(one.token, 2)));
+  assert.deepEqual(await rows("SELECT * FROM appointment_outbox WHERE appointmentId=?", [one.appointmentId]), confirmationEffects);
+  assert.equal((await rows("SELECT effectRevision FROM appointments WHERE id=?", [one.appointmentId]))[0].effectRevision, 0);
+  console.log("PASS intake confirmation retains effect revision and records one held confirmation observation; replays create none");
 
   const parallel = await fixture("parallel");
   await Promise.all([submit(parallel.token), submit(parallel.token, 2)]);

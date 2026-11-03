@@ -148,6 +148,13 @@
       "when": 1793667376650,
       "tag": "0020_atomic_customer_rescheduling",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1793668096319,
+      "tag": "0021_durable_effect_intents",
+      "breakpoints": true
     }
   ]
 }

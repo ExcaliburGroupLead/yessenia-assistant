@@ -155,6 +155,7 @@ export type InsertMessage = typeof messages.$inferInsert;
 
 // ─── Appointments ─────────────────────────────────────────────────────────────
 export const appointments = mysqlTable("appointments", {
+  effectRevision: int("effectRevision").default(0).notNull(),
   id: int("id").autoincrement().primaryKey(),
   clientId: int("clientId").notNull(),
   serviceType: varchar("serviceType", { length: 128 }).notNull(),
@@ -738,3 +739,30 @@ export const legacyClientPackages = mysqlTable("client_packages_legacy", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+
+/** Recovery is record-only for application writes; no live dispatcher exists. */
+export const outboxGuard = mysqlTable("outbox_guard", { id: int("id").primaryKey() });
+export const appointmentOutbox = mysqlTable("appointment_outbox", {
+  id: int("id").autoincrement().primaryKey(),
+  appointmentId: int("appointmentId").notNull(),
+  revision: int("revision").notNull(),
+  kind: mysqlEnum("kind", ["state_observation", "confirmation_observation", "calendar_sync", "booking_notice", "change_notice", "owner_notice", "waitlist_notice", "refund_review"]).notNull(),
+  executionMode: mysqlEnum("executionMode", ["record_only", "mock"]).default("record_only").notNull(),
+  payload: json("payload").$type<Record<string, unknown>>().notNull(),
+  state: mysqlEnum("state", ["held", "pending", "leased", "delivered", "exhausted", "uncertain", "superseded"]).default("held").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  maxAttempts: int("maxAttempts").default(3).notNull(),
+  availableAt: timestamp("availableAt").defaultNow().notNull(),
+  leaseToken: varchar("leaseToken", { length: 64 }),
+  leaseUntil: timestamp("leaseUntil"),
+  dispatchStartedAt: timestamp("dispatchStartedAt"),
+  replaySafety: mysqlEnum("replaySafety", ["idempotent", "non_idempotent"]),
+  providerReceipt: varchar("providerReceipt", { length: 255 }),
+  lastErrorCode: varchar("lastErrorCode", { length: 64 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+}, t => ({
+  identity: uniqueIndex("idx_outbox_identity").on(t.appointmentId, t.revision, t.kind),
+  due: index("idx_outbox_due").on(t.executionMode, t.state, t.availableAt),
+}));
