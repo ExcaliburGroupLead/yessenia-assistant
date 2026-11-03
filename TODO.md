@@ -168,9 +168,11 @@ Held recovery records and disabled live recovery remain unchanged.
 - Validation: 209 unit/API tests, including39 mocked Gmail adapter/HTTP/ingestion cases;
   9 Gmail SQL groups,6 admin SQL groups,6 public-booking SQL groups,5 migration groups,
   6 intake groups,13 rescheduling groups,15 package groups,19 recovery groups; typecheck
-  and build passed (existing bundle-size warning). Browser run:17 passed,1 optional
-  Stripe skip,1 socket-disconnect transport failure in intake load; that full intake
-  journey passed its focused rerun. Final combined browser pass is in progress.
+  and build passed (existing bundle-size warning). Final combined browser suite:
+  **18 passed,1 optional Stripe skip**. An earlier socket-disconnect in intake load
+  passed both its focused rerun and the final full suite. No expected-failure marker
+  or test retry setting was added. Implementation checkpoint0451435 was pushed and
+  remote-verified; this follow-up records the completed combined verification.
   Synthetic databases only. One browser startup attempt raced server readiness and hit
   the environment's pnpm auto-start path; rerun uses the health-checked stable server.
 
