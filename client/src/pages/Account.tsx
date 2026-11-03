@@ -90,14 +90,14 @@ export default function Account() {
   const { data: me, isLoading: meLoading } = trpc.account.me.useQuery(undefined, {
     enabled: !!user,
   });
-  const { data: appts, isLoading: apptsLoading } = trpc.account.appointments.useQuery(undefined, {
+  const { data: appts, isLoading: apptsLoading, error: apptsError, refetch: reloadAppointments } = trpc.account.appointments.useQuery(undefined, {
     enabled: !!user,
   });
   const { data: forms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
   const { data: myWaitlist } = trpc.account.waitlist.useQuery(undefined, { enabled: !!user });
   const { data: orders } = trpc.account.orders.useQuery(undefined, { enabled: !!user });
   const { data: pkgData } = trpc.account.packages.useQuery(undefined, { enabled: !!user });
-  const { data: balance } = trpc.account.balance.useQuery(undefined, { enabled: !!user });
+  const { data: balance, isLoading: balanceLoading, error: balanceError, refetch: reloadBalance } = trpc.account.balance.useQuery(undefined, { enabled: !!user });
   const { data: referral } = trpc.account.referralInfo.useQuery(undefined, { enabled: !!user });
 
   const utils = trpc.useUtils();
@@ -325,9 +325,16 @@ export default function Account() {
               </div>
               {apptsLoading ? (
                 <Skeleton className="h-24 bg-white/[0.06]" />
+              ) : apptsError ? (
+                <div role="alert" className="text-sm text-white/70">
+                  <p>We couldn't load your appointments. Please retry before booking again.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void reloadAppointments()}>Retry appointments</Button>
+                </div>
               ) : nextSession ? (
                 <>
                   <h2 className="text-xl font-medium text-white">{nextSession.serviceType}</h2>
+                  <p className="text-sm text-white/70 mt-2">Appointment status: <span className="capitalize">{nextSession.status.replaceAll("_", " ")}</span></p>
+                  <p className="text-sm text-white/60 mt-1">{nextSession.depositStatus === "paid" ? "Payment recorded or covered by your package." : nextSession.depositStatus === "refunded" ? "Payment refunded." : nextSession.depositStatus === "pending" ? "Online payment is pending." : "No payment recorded for this visit. Follow your booking payment instructions."}</p>
                   <p className="text-sm text-white/70 mt-1.5">
                     {fmtDate(nextSession.startTime)} · {fmtTime(nextSession.startTime)}
                   </p>
@@ -379,8 +386,13 @@ export default function Account() {
 
             {/* Balance */}
             <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
-              <p className="microlabel mb-4">Balance</p>
-              {balance ? (
+              <p className="microlabel mb-4">Invoice balance</p>
+              {balanceLoading ? <Skeleton className="h-24 bg-white/[0.06]" /> : balanceError ? (
+                <div role="alert" className="text-sm text-white/70">
+                  <p>We couldn't load your invoice balance.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void reloadBalance()}>Retry invoice balance</Button>
+                </div>
+              ) : balance ? (
                 <>
                   <p className="text-[28px] font-medium text-white">${balance.total.toFixed(2)}</p>
                   <p className="text-[13px] text-white/45 mt-1 flex-1">
@@ -399,7 +411,7 @@ export default function Account() {
               ) : (
                 <div className="flex-1 flex flex-col">
                   <p className="text-[28px] font-medium text-white">$0.00</p>
-                  <p className="text-[13px] text-white/45 mt-1">Nothing owed — you're all clear.</p>
+                  <p className="text-[13px] text-white/45 mt-1">No unpaid invoices. Session payment may still be due at your visit.</p>
                 </div>
               )}
             </div>

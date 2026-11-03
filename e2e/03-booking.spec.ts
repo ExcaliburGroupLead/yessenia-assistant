@@ -64,8 +64,9 @@ test("new client books a Deep Tissue session end-to-end", async ({ page, request
   await page.getByRole("button", { name: "Confirm Booking" }).click();
 
   // Success (inline — no Stripe redirect in this configuration).
-  await expect(page.getByRole("heading", { name: "You're all set, Evan." })).toBeVisible();
-  await expect(page.getByText(`Confirmation sent to ${email}`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your booking is saved." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Manage my appointment" })).toBeVisible();
+  await expect(page.getByText(/Confirmation sent to/)).toHaveCount(0);
   // First-time client with active intake templates → forms link.
   await expect(page.getByRole("link", { name: "Fill out my forms now" })).toBeVisible();
 

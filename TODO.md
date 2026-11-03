@@ -10,7 +10,8 @@ Working branch: `codex/yessenia-delivery-foundations`. No AGENTS.md or repositor
 requested continuity workflow for future sessions. Granola research is complete for
 available access: no relevant notes in the last 30 days on the Pariveda account;
 transcript access denied by plan. Older requirements remain unknown.
-Completion target (test-ready or live customer use) and deadline need owner input.
+Completion target is a finished usable product. This work prepares a production-ready
+release candidate; actual provider activation and live cutover remain separately gated.
 No live service, customer data, or provider account was accessed.
 
 User workflow: keep these notes current, commit and push coherent checkpoints to
@@ -176,6 +177,54 @@ Held recovery records and disabled live recovery remain unchanged.
   Synthetic databases only. One browser startup attempt raced server readiness and hit
   the environment's pnpm auto-start path; rerun uses the health-checked stable server.
 
+## Continuation — finite finished-product v1 release candidate
+
+Base: clean7552c689c965d7942b3a7e7d0c4d96ed3d45c571 on the existing feature branch.
+User clarified finished usable product; stop asking generic test-ready/live questions.
+Goal: finite practice-management v1 contract, coherent truthful customer booking/forms/
+payment instructions/account states, usable owner schedule/intake/payment visibility
+and visit controls, explicit manual recovery, role verification, actual synthetic backup
+restore rehearsal. Existing Zelle-at-visit design remains. Optional commerce/automation
+is retained but not represented as verified v1 production capability. No new provider
+settings, credentials, real sends/payments, production data access, merge or deployment.
+Historical customer records are not reclassified. See RELEASE.md for the finite matrix.
+
+### Finished-product candidate checkpoint — implementation and evidence
+
+- RELEASE.md defines ten finite core acceptance areas, conditional/deferred features,
+  recommended owner defaults, and exact activation gates. The finished-product goal
+  is settled; optional automation and commerce are not expanded to fill the backlog.
+- Customer booking, intake and account screens distinguish saved/confirmed/paid,
+  surface load failures, and avoid unverified email/payment promises. Package-covered
+  visits never request a second Zelle payment. Redirect query strings cannot prove
+  paid or active purchases, and cannot erase a saved cart.
+- Owner Calendar now exposes forms-on-file and payment readiness, client/forms and
+  invoice links, explicit manual confirmation, cancel/no-show/complete controls, and
+  visible errors. Historical form presence semantics are preserved. Invoice Paid is
+  bookkeeping only; RUNBOOK describes daily operations and manual recovery.
+- Public contact no longer overwrites existing client names/phones. It waits for the
+  persistence pipeline and returns a sanitized failure rather than false success.
+- Shop Zelle checkout is explicitly a manual inquiry: no order, reserved stock or
+  package activation is promised. Contact the practice before paying for selections.
+- Verification on Node22: typecheck, 232 unit/API tests and production build passed.
+  Migration5, admin7 and public-booking6 SQL scenario groups passed this checkpoint.
+  Earlier intake/package/reschedule/outbox/Gmail suites remain unchanged and passing
+  at their documented checkpoints. Build retains its large-client-bundle warning.
+- Actual mysqldump/restore rehearsal passed3 groups: all38 tables including migration
+  journal preserved byte-equivalent row snapshots; repeat migrate was a no-op;
+  package balance and appointment/intake links intact. Synthetic databases retained:
+  yessenia_restore_1793670956780_source and _restored. Private local artifact
+  /tmp/yessenia_restore_1793670956780.sql, SHA256
+  f0e6a51578410362ac032a0e22d142adf1cf46379f744d0fb97a22509d5cc168.
+  No production backup or data was accessed, and no dump is committed.
+- Combined browser validation:25 passed,1 optional Stripe skip (no credentials).
+  Includes actual synthetic owner invoice draft→sent→paid, persisted paidAt/total,
+  separate customer balance isolation and customer admin-write denial. No notification
+  or provider transfer occurred. This is not live-provider or production-readiness proof.
+- Candidate acceptance: V1-01 through V1-09 have local executable evidence; V1-10
+  operating documentation is complete, with owner walkthrough/acceptance pending.
+  RELEASE.md lists the remaining real-provider, historical-data and cutover gates.
+
 ## Current changes and validation
 
 - Reproduced missing paymentMode/homework/campaign image columns and missing
@@ -303,41 +352,24 @@ These findings are code inspection unless explicitly identified as tested above.
 - [ ] Authorized provider test-mode checks and owner customer/admin walkthrough.
 - [ ] Live-target/schema/journal verification, restore rehearsal and deployment approval.
 
-Remaining acceptance gates — deliberately bounded:
+Remaining acceptance gates are now consolidated in RELEASE.md. Core local v1
+implementation is bounded by its ten acceptance areas. The next actionable package
+is an owner synthetic walkthrough and policy/contact review, followed by explicitly
+authorized configuration/provider and isolated live-copy migration/restore checks.
 
-1. **Live side-effect reliability:** split confirmation preparation from per-channel
-   delivery, migrate existing inline calls deliberately, enforce consent and provider
-   idempotency/reconciliation. Existing held records are observations, never executable
-   historical jobs. Interrupted Stripe checkout also needs explicit recovery. No live
-   recovery worker is enabled; do not claim launch readiness from mock recovery tests.
-2. **Gmail activation:** owner chooses the mailbox and historical import/resync scope;
-   then implement/rehearse the approved initial/full sync and watch setup/renewal. Initial
-   connection and expired history stop at resync_required; notification/watch IDs never
-   replace the committed cursor. Authorized provider checks must verify pinned origin,
-   OAuth grant, signed push audience/service identity/subscription, watch and renewals.
-3. **Operational acceptance and cutover:** owner customer/admin walkthrough, money and
-   package entitlement reconciliation, verified live revision/schema/journal, backup
-   restore rehearsal, and explicit merge/deployment approval. Other AI/admin direct
-   side-effect bookkeeping remains outside the newly atomic owner-edit/account paths.
-
-Consolidated owner decisions (not new feature requests):
-
-- Completion target: test-ready handoff versus live customer use, and deadline.
-- Payment/fulfillment rules: Zelle shop/package purchases, package eligibility and
-  completed/no-show corrections, cancellation/refund acceptance. Existing configured
-  Stripe charges upfront even with the deposit toggle off; this nuance was preserved.
-- Intake acceptance: required forms/signatures and treatment of historical invalid
-  completion records. Existing historical records were not rewritten.
-- Communication scope: required channels and Gmail mailbox/history scope; AI mode
-  needs owner acceptance and was not changed in this task.
-
-Next delivery package should be selected from those gates. No further adjacent feature
-expansion is needed to make this checkpoint reviewable. Safe mocked adapter work can
-continue independently, but live provider actions and cutover still require authorization.
+Material decisions: keep Zelle-at-visit and manual shop/package inquiries; approve
+consistent cancellation/intake policy (implemented refund boundary48h versus some
+seed/reference copy24h); choose one verified customer email/auth channel; explicitly
+map any historical intake/entitlement corrections. Keep optional Gmail/AI/live recovery
+inactive until accepted. Automatic recovery would require deliberate per-channel
+migration, consent and provider idempotency/reconciliation; held observations must
+never be promoted into historical sends. This is conditional activation work, not
+an open-ended requirement to add more features before reviewing the candidate.
 
 ## Decisions and risks
 
-1. Owner: finish target/deadline and requirements not recovered from available Granola history.
+1. Finished usable v1 is the target. Older meeting requirements were not recovered;
+   owner acceptance of RELEASE.md is the remaining scope confirmation.
 2. Owner: Zelle shop/package workflow, service eligibility, cancellation policy,
    required intake/signature policy and initial communication channels.
 3. Keep AI in review mode and promotional reminders off pending owner acceptance.
@@ -368,7 +400,7 @@ continue independently, but live provider actions and cutover still require auth
    `pnpm test:intake:transactions`, `pnpm test:packages:transactions`,
    `pnpm test:reschedule:transactions`, `pnpm test:outbox:transactions`,
    `pnpm test:gmail:transactions`, `pnpm test:admin:transactions`,
-   `pnpm test:public-booking:transactions`, `pnpm build`.
+   `pnpm test:public-booking:transactions`, `pnpm test:restore`, `pnpm build`.
    Transaction suites also create and retain their own localhost-only synthetic DBs.
    Migration tests default to mysql://root@127.0.0.1:3307/mysql or use
    MIGRATION_TEST_DATABASE_URL (localhost only). They create unique databases and
@@ -376,8 +408,9 @@ continue independently, but live provider actions and cutover still require auth
 6. `pnpm dev`, then `pnpm test:e2e`. Set PLAYWRIGHT_CHROMIUM_PATH if using a system
    Chromium. Browser tests mutate synthetic QA data only; Stripe remains skipped
    without explicitly authorized test credentials.
-7. Continue P0 intake/package/reschedule/Gmail work above, update this note and push
-   coherent tested checkpoints. Do not run schema push or automatic reconciliation
+7. Follow RELEASE.md activation gates: owner walkthrough and policy decisions first,
+   then explicitly authorized integration/cutover verification. Update this note and
+   push coherent checkpoints. Do not run schema push or automatic reconciliation
    against production.
 
 `todo.md` now points here. Older TODO claims remain in Git history, not in the

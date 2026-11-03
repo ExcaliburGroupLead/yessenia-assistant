@@ -32,6 +32,51 @@ magic-link delivery requires a working authorized email provider outside local m
 Gmail authorization/push hardening is covered by mocked tests; provider activation
 requires the mailbox/history scope, initial sync and watch prerequisites below.
 
+## v1 owner daily workflow and manual recovery
+
+1. Open Calendar for the business day. Review appointment status, active forms-on-file
+   and payment label; use the client record/forms link for details. A missing form
+   must not be inferred complete from an email being sent. Manual Confirm is an
+   explicit override and does not alter form answers or record payment.
+2. At the visit, confirm the service and collect Zelle using the approved practice
+   instructions. Package-covered sessions consume the existing session balance;
+   do not ask for the full service payment again. Appointment Complete and Paid
+   are separate facts.
+3. Use Invoices to record received money: choose the correct client, enter the
+   service/amount, and set Paid only after independently confirming receipt.
+   This records bookkeeping; it does not transfer money, issue a refund or settle
+   an external checkout. Customers see only their own invoice balance.
+4. Move/cancel/no-show through Calendar or the customer's own portal as appropriate.
+   Check visible errors. If a combined admin update fails, the prior time/status
+   and package accounting are preserved. Do not create a second booking to resolve
+   an uncertain first response; use the saved booking/account first.
+5. For missing notifications/calendar updates, inspect the persisted appointment,
+   message/notification history and provider evidence before acting. Held outbox rows
+   are observations, not unsent jobs. Uncertain Gmail processing may already have
+   caused a message/action; never clear receipts or blindly resend/refund.
+6. For interrupted checkout, check recorded payment/provider evidence before asking
+   the customer to pay again. For Zelle shop/package selections, confirm availability
+   and fulfillment before payment; the public selection dialog itself creates no order.
+
+A customer query error is not an empty schedule or zero amount owed. Invoice balance
+covers invoices only; payment at the visit can still be due. A return URL is not proof
+of payment. Historical intake/entitlement changes require explicit owner decisions.
+See RELEASE.md for final policy/provider/cutover gates and optional-feature boundaries.
+
+## Local backup/restore rehearsal
+
+`pnpm test:restore` creates two new synthetic databases on the loopback-only MySQL
+container (default yessenia-pmo-mysql on127.0.0.1:3307). It uses actual MySQL8.4
+mysqldump with a single-transaction snapshot, routines/triggers/events, then restores
+only into its newly created empty target. It compares every table's rows and journal,
+reruns migrations without changes, and checks package balance and intake links.
+No existing database is dropped or restored over. The private SQL artifact is retained
+under /tmp with mode0600 and a reported SHA256; it contains synthetic fixtures only
+and is never committed. Run with Node22 and the pinned pnpm runtime.
+
+This verifies the mechanics on the candidate schema, not production data fidelity.
+An authorized real backup/restore plus legacy mapping remains a cutover gate.
+
 ## Gmail activation and recovery boundary
 
 The application requires effective admin access and session-bound single-use state

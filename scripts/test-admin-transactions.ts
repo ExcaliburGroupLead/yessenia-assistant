@@ -89,6 +89,14 @@ try {
   assert.deepEqual(await effects(rollback), rollbackEffects);
   assert.equal((await rows("SELECT noShowCount FROM clients WHERE id=1"))[0].noShowCount, 1);
   console.log("PASS late effects failure rolls back appointment, no-show count and revision atomically");
+  const { getAppointmentReadiness } = await import("../server/appointmentReadiness");
+  await conn.query("INSERT INTO intake_form_templates (name,category,fields,isActive) VALUES ('Synthetic active','waiver','[]',true),('Synthetic second','medical','[]',true),('Synthetic inactive','waiver','[]',false)");
+  await conn.query("INSERT INTO intake_submissions (clientId,templateId,responses) VALUES (1,1,'{}'),(1,1,'{}'),(1,3,'{}')");
+  const readiness = await getAppointmentReadiness([editable, cancellable]);
+  assert.equal(readiness.find(item => item.appointmentId === editable)?.paymentLabel, "Zelle at visit");
+  assert.equal(readiness.find(item => item.appointmentId === cancellable)?.paymentLabel, "Covered by package");
+  assert(readiness.every(item => item.formsOnFile === 1 && item.activeForms === 2 && !item.intakeComplete));
+  console.log("PASS owner requirements read actual payment/package state and active-template presence without rewriting historical submissions");
   console.log(`Synthetic database retained: ${name}`);
 } finally {
   const appDb = await db.getDb();

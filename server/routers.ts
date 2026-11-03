@@ -1,3 +1,4 @@
+import { getAppointmentReadiness } from "./appointmentReadiness";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
 import { rescheduleCustomer } from "./customerRescheduling";
 import { queryOpenSlots } from "./availabilityService";
@@ -660,6 +661,10 @@ const messagesRouter = router({
 
 // ─── Appointments ─────────────────────────────────────────────────────────────
 const appointmentsRouter = router({
+  readiness: adminProcedure
+    .input(z.object({ appointmentIds: z.array(z.number().int().positive()).max(100) }))
+    .query(({ input }) => getAppointmentReadiness(input.appointmentIds)),
+
   list: adminProcedure
     .input(
       z.object({
@@ -2082,24 +2087,21 @@ const contactRouter = router({
 
       const clientId = await upsertClientByEmail(input.email, input.name);
 
-      if (input.phone) {
-        await updateClient(clientId, { name: input.name, phone: input.phone });
-      } else {
-        await updateClient(clientId, { name: input.name });
-      }
-
+      // Anonymous contact input is not authority to overwrite an existing profile.
+      // Preserve submitted details in the inquiry for owner verification instead.
       const bodyParts = [
         `[Contact form submission from ${input.name}]`,
+        input.phone ? `Submitted phone (unverified): ${input.phone}` : "",
         input.subject ? `Subject: ${input.subject}` : "",
         input.message,
       ].filter(Boolean);
 
-      // Fire the AI pipeline async so the user gets a quick response.
-      ingestAndProcess({
-        clientId,
-        body: bodyParts.join("\n\n"),
-        channel: "email",
-      }).catch((err) => console.error("[Contact] Pipeline error:", err));
+      // Acknowledge only after the existing pipeline has durably stored the message.
+      try {
+        await ingestAndProcess({ clientId, body: bodyParts.join("\n\n"), channel: "email" });
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "We couldn’t finish processing your message. Please contact us directly if you need urgent help." });
+      }
 
       return { success: true };
     }),

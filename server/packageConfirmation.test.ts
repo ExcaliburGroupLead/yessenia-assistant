@@ -43,6 +43,7 @@ describe("confirmation payment links", () => {
       price: 0,
       serviceType: "Massage",
       depositStatus: "none",
+      status: "scheduled",
     });
     await sendAppointmentConfirmation(1);
     expect(mocks.checkout).not.toHaveBeenCalled();
@@ -56,6 +57,7 @@ describe("confirmation payment links", () => {
       price: 115,
       serviceType: "Massage",
       depositStatus: "none",
+      status: "scheduled",
     });
     await sendAppointmentConfirmation(1);
     expect(mocks.checkout).toHaveBeenCalledWith(

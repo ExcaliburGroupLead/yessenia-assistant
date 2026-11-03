@@ -109,7 +109,7 @@ export default function Calendar() {
   const [from] = useState(() => new Date(2020, 0, 1));
   const [to] = useState(() => new Date(2030, 11, 31));
 
-  const { data: appointments, isLoading } = trpc.appointments.list.useQuery(
+  const { data: appointments, isLoading, error: appointmentsError, refetch: retryAppointments } = trpc.appointments.list.useQuery(
     { from, to },
     { refetchInterval: 30000 }
   );
@@ -158,6 +158,8 @@ export default function Calendar() {
   const updateMutation = trpc.appointments.update.useMutation({
     onSuccess: () => {
       utils.appointments.list.invalidate();
+      utils.appointments.readiness.invalidate();
+      utils.clients.list.invalidate();
       toast.success("Appointment updated");
     },
     onError: (err) => toast.error(err.message || "Failed to update appointment"),
@@ -189,6 +191,11 @@ export default function Calendar() {
   const selectedDayBlocks = selectedDay
     ? blocksByDay.get(format(selectedDay, "yyyy-MM-dd")) ?? []
     : [];
+
+  const readinessQuery = trpc.appointments.readiness.useQuery(
+    { appointmentIds: selectedDayAppts.map(appointment => appointment.id) },
+    { enabled: selectedDayAppts.length > 0, refetchInterval: 30000 },
+  );
 
   const handleCreateAppt = () => {
     const client = clients?.find((c) => c.id === parseInt(newAppt.clientId));
@@ -596,8 +603,9 @@ export default function Calendar() {
                   .map((appt) => {
                     const StatusIcon = STATUS_ICONS[appt.status] ?? Clock;
                     const client = clients?.find((c) => c.id === appt.clientId);
+                    const readiness = readinessQuery.data?.find(row => row.appointmentId === appt.id);
                     return (
-                      <Card key={appt.id} className="overflow-hidden">
+                      <Card key={appt.id} className="overflow-hidden" data-testid={`owner-appointment-${appt.id}`}>
                         <div className={`h-1 ${
                           appt.status === "confirmed" ? "bg-emerald-500" :
                           appt.status === "completed" ? "bg-slate-400" :
@@ -613,7 +621,7 @@ export default function Calendar() {
                                 {format(new Date(appt.startTime), "h:mm a")} — {format(new Date(appt.endTime), "h:mm a")}
                               </p>
                               {client && (
-                                <p className="text-xs text-primary mt-0.5">{client.name}</p>
+                                <a href={`/clients/${client.id}`} className="text-xs text-primary mt-0.5 underline">{client.name} · Client record &amp; forms</a>
                               )}
                             </div>
                             <Badge variant="outline" className={`text-xs px-1.5 py-0 h-5 ${STATUS_COLORS[appt.status]}`}>
@@ -624,6 +632,16 @@ export default function Calendar() {
                           {appt.price && (
                             <p className="text-xs text-muted-foreground">${appt.price} · {appt.durationMinutes}min</p>
                           )}
+                          <div className="text-xs space-y-1" aria-label="Booking requirements">
+                            {readiness ? <>
+                              <p>{readiness.paymentLabel}</p>
+                              {readiness.paymentLabel === "Zelle at visit" && <p className="text-muted-foreground">
+                                <a href="/invoices" className="underline">Record visit payment in Invoices</a>. Choose this client and mark the visit invoice Paid after receiving payment. Invoice payments are tracked separately from this booking.
+                              </p>}
+                              <p>{readiness.activeForms === 0 ? "No active intake forms" : `Forms on file: ${readiness.formsOnFile}/${readiness.activeForms}${readiness.intakeRequired ? "" : " (optional)"}`}</p>
+                              {!readiness.intakeComplete && readiness.intakeRequired && <p className="text-amber-700">Intake forms still needed</p>}
+                            </> : <p>{readinessQuery.isError ? "Booking requirements unavailable" : "Loading booking requirements…"}</p>}
+                          </div>
                           {appt.notes && (
                             <p className="text-xs text-muted-foreground italic">{appt.notes}</p>
                           )}
@@ -633,35 +651,37 @@ export default function Calendar() {
                                 size="sm"
                                 variant="outline"
                                 className="flex-1 h-7 text-xs"
+                                disabled={updateMutation.isPending}
                                 onClick={() => updateMutation.mutate({ id: appt.id, status: "confirmed" })}
                               >
-                                Confirm
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs text-destructive hover:text-destructive"
-                                onClick={() => updateMutation.mutate({ id: appt.id, status: "cancelled" })}
-                              >
-                                Cancel
+                                Confirm manually
                               </Button>
                             </div>
                           )}
+                          {appt.status === "scheduled" && <p className="text-xs text-muted-foreground">Manual confirmation does not complete forms or record payment.</p>}
                           {appt.status === "confirmed" && (
                             <Button
                               size="sm"
                               variant="outline"
                               className="w-full h-7 text-xs"
+                              disabled={updateMutation.isPending}
                               onClick={() => updateMutation.mutate({ id: appt.id, status: "completed" })}
                             >
                               Mark Complete
                             </Button>
                           )}
+                          {(appt.status === "scheduled" || appt.status === "confirmed") && <div className="flex gap-1.5">
+                            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={updateMutation.isPending}
+                              onClick={() => { if (window.confirm("Cancel this appointment?")) updateMutation.mutate({ id: appt.id, status: "cancelled" }); }}>Cancel</Button>
+                            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={updateMutation.isPending}
+                              onClick={() => { if (window.confirm("Mark this appointment as a no-show?")) updateMutation.mutate({ id: appt.id, status: "no_show" }); }}>Mark No-show</Button>
+                          </div>}
                           {(appt.status === "scheduled" || appt.status === "confirmed") && (
                             <Button
                               size="sm"
                               variant="outline"
                               className="w-full h-7 text-xs"
+                              disabled={updateMutation.isPending}
                               onClick={() => {
                                 const st = new Date(appt.startTime);
                                 const mins =
@@ -697,6 +717,10 @@ export default function Calendar() {
             )}
           </div>
         </div>
+
+        {appointmentsError && <div role="alert" className="text-sm text-red-700">Could not load appointments. <Button variant="outline" onClick={() => retryAppointments()}>Retry schedule</Button></div>}
+        {readinessQuery.isError && <div role="alert" className="text-sm text-red-700">Could not load booking requirements. <Button variant="outline" onClick={() => readinessQuery.refetch()}>Retry requirements</Button></div>}
+        {updateMutation.error && <p role="alert" className="text-sm text-red-700">{updateMutation.error.message || "The appointment was not updated. Please try again."}</p>}
 
         {/* Reschedule dialog */}
         <Dialog open={!!resched} onOpenChange={(o) => !o && setResched(null)}>

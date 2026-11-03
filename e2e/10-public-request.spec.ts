@@ -70,7 +70,7 @@ test("public attempt survives failed sends and reload, rotates only for a delibe
   await reachReview(page);
   acknowledge = true;
   await page.getByRole("button", { name: "Confirm Booking" }).click();
-  await expect(page.getByRole("heading", { name: "You're all set, Public." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your booking is saved." })).toBeVisible();
   expect(submitted[3].bookingRequestId).toBe(second);
   expect(attempt()).toBeNull();
   expect(await page.evaluate((key) => sessionStorage.getItem(key), storageKey)).toBeNull();

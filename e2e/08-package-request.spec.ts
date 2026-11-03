@@ -36,6 +36,8 @@ test("package attempt survives failed sends and reload, rotates only for a delib
     await page.getByLabel("Email Address").fill("package.browser@example.com");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("checkbox").check();
+    await expect(page.getByText("One package session", { exact: true })).toBeVisible();
+    await expect(page.getByText(/The full session total.*due now/)).toHaveCount(0);
   }
   const attempt = () => new URL(page.url()).searchParams.get("attempt");
 
@@ -70,7 +72,10 @@ test("package attempt survives failed sends and reload, rotates only for a delib
   await reachReview(page);
   acknowledge = true;
   await page.getByRole("button", { name: "Confirm Booking" }).click();
-  await expect(page.getByRole("heading", { name: "You're all set, Package." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your booking is saved." })).toBeVisible();
+  await expect(page.getByText("This session is covered by your package. No separate session payment is requested.")).toBeVisible();
+  await expect(page.getByText("How you'll pay", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Zelle at your visit", { exact: true })).toHaveCount(0);
   expect(submitted[3].bookingRequestId).toBe(second);
   expect(attempt()).toBeNull();
   expect(await page.evaluate((key) => sessionStorage.getItem(key), storageKey)).toBeNull();

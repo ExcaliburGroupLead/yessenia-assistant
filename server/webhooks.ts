@@ -140,7 +140,7 @@ export async function ingestAndProcess(opts: {
 
   const settings = await getBusinessSettings();
   const client = await getClientById(clientId);
-  if (!client) return;
+  if (!client) throw new Error("Client unavailable; message was not saved.");
 
   // Save the inbound message
   const insertResult = await createMessage({
@@ -1083,7 +1083,8 @@ function getPublicBaseUrl(): string | null {
 export async function sendAppointmentConfirmation(appointmentId: number): Promise<void> {
   const { getAppointmentById } = await import("./db");
   const appt = await getAppointmentById(appointmentId);
-  if (!appt) return;
+  if (!appt || !["scheduled", "confirmed"].includes(appt.status)) return;
+  const confirmationState = appt.status === "confirmed" ? "confirmed" : "saved";
 
   const client = await getClientById(appt.clientId);
   if (!client) return;
@@ -1171,7 +1172,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   let zelleSmsLine = "";
   let zelleTextBlock = "";
   let zelleHtmlBlock = "";
-  if (paymentMode === "zelle") {
+  if (paymentMode === "zelle" && !appt.clientPackageId && appt.depositStatus !== "paid") {
     zelleSmsLine = publicBase
       ? ` Payment${priceTag} is by Zelle at your visit — save the QR & details here: ${publicBase}/pay.`
       : ` Payment${priceTag} is by Zelle at your visit — send to ${ZELLE.phone} (${ZELLE.recipientName}).`;
@@ -1190,8 +1191,9 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   // SMS confirmation
   if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
     const smsBody =
-      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) +
+      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, confirmationState) +
       (payUrl ? ` Your time is held — complete your payment to lock it in: ${payUrl}` : "") +
+      (appt.clientPackageId ? " This session is covered by your package." : appt.depositStatus === "paid" ? " Payment is already recorded for this visit." : "") +
       zelleSmsLine +
       (intakeUrl ? ` Please complete your intake & consent forms before your visit: ${intakeUrl}` : "");
     const result = await sendSms(client.phone, smsBody);
@@ -1224,16 +1226,19 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
       appt.price ?? null,
       businessName,
       businessPhone,
-      cancellationPolicy
+      cancellationPolicy,
+      confirmationState
     );
     const subject = built.subject;
     const body =
       built.body +
+      (appt.clientPackageId ? "\n\nThis session is covered by your package. No separate session payment is requested." : appt.depositStatus === "paid" ? "\n\nPayment is already recorded for this visit." : "") +
       (payUrl ? `\n\nYour time is held — complete your payment to lock it in:\n${payUrl}` : "") +
       zelleTextBlock +
       (intakeUrl ? `\n\nPlease complete your intake & consent forms before your visit:\n${intakeUrl}` : "");
     const htmlBody =
       built.htmlBody +
+      (appt.clientPackageId ? "<p>This session is covered by your package. No separate session payment is requested.</p>" : appt.depositStatus === "paid" ? "<p>Payment is already recorded for this visit.</p>" : "") +
       (payUrl
         ? `<p style="font-size: 0.9em;">Your time is held — <a href="${payUrl}">complete your payment</a> to lock it in.</p>`
         : "") +

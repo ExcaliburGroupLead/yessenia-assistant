@@ -24,7 +24,8 @@
     "test:outbox:transactions": "tsx scripts/test-outbox-transactions.ts",
     "test:admin:transactions": "tsx scripts/test-admin-transactions.ts",
     "test:gmail:transactions": "tsx scripts/test-gmail-transactions.ts",
-    "test:public-booking:transactions": "tsx scripts/test-public-booking-transactions.ts"
+    "test:public-booking:transactions": "tsx scripts/test-public-booking-transactions.ts",
+    "test:restore": "tsx scripts/test-restore.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",

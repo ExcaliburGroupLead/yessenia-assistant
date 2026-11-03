@@ -17,6 +17,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { Check, Leaf, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 type ShopProduct = {
   id: number;
@@ -80,19 +81,16 @@ export default function Shop() {
         setCartOpen(false);
         return;
       }
-      if (res.reason === "not_configured") setCheckoutUnavailable(true);
+      setCheckoutUnavailable(true);
+      toast.error("Checkout is unavailable. Your cart is saved; contact us for help.");
     },
-    onError: () => setCheckoutUnavailable(true),
+    onError: () => { setCheckoutUnavailable(true); toast.error("We couldn’t start checkout. Your cart is saved; please try again or contact us."); },
   });
 
   // Returning from Stripe Checkout
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get("purchase");
     if (p === "success" || p === "cancelled") setBanner(p);
-    if (p === "success") {
-      localStorage.removeItem(CART_KEY);
-      setCart([]);
-    }
   }, []);
 
   useEffect(() => {
@@ -217,10 +215,10 @@ export default function Shop() {
             <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/15 bg-white/[0.06] backdrop-blur-xl p-4">
               <Check className="h-4 w-4 text-chart-2 mt-0.5 shrink-0" />
               <div className="text-sm">
-                <p className="font-medium text-white">Thank you — your order is confirmed!</p>
+                <p className="font-medium text-white">Check your order status</p>
                 <p className="text-white/55 mt-0.5">
-                  A receipt has been emailed to you. We'll be in touch about delivery or studio
-                  pickup.
+                  A checkout return does not confirm payment. Sign in to your account to check your
+                  order before purchasing again. Your cart is saved until you clear it.
                 </p>
               </div>
             </div>
@@ -229,8 +227,7 @@ export default function Shop() {
             <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
               <X className="h-4 w-4 text-white/45 mt-0.5 shrink-0" />
               <p className="text-sm text-white/55">
-                Checkout cancelled — your card was not charged. Your cart is right where you left
-                it.
+                Checkout was interrupted. Check your account or payment receipt before trying again. Your cart is saved.
               </p>
             </div>
           )}
@@ -511,40 +508,21 @@ export default function Shop() {
       <Dialog open={zelleTotalCents != null} onOpenChange={(o) => !o && setZelleTotalCents(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Pay by Zelle</DialogTitle>
+            <DialogTitle>Confirm your selection with us</DialogTitle>
           </DialogHeader>
           {(() => {
-            const zelle = (info as unknown as { zelle?: { name: string; phone: string; qrUrl: string } } | undefined)?.zelle;
             const textLine = (info as unknown as { smsTextLine?: string | null } | undefined)?.smsTextLine;
             return (
               <div className="space-y-4 pt-2">
                 <p className="text-sm text-muted-foreground leading-relaxed">
-                  Your total is{" "}
+                  Your selection total is{" "}
                   <span className="font-semibold text-foreground">
                     ${((zelleTotalCents ?? 0) / 100).toFixed(2)}
                   </span>
-                  . Send it by Zelle, then text us your name and what you ordered so we can set it
-                  aside for you.
+                  . This page has not placed an order, reserved items or activated a package. Contact us to confirm availability and payment instructions before sending money.
                 </p>
-                {zelle && (
-                  <div className="flex items-center gap-5 flex-wrap">
-                    <div className="rounded-xl bg-white border p-3 shrink-0">
-                      <img src={zelle.qrUrl} alt="Zelle QR code" className="w-32 h-32" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium">{zelle.name}</p>
-                      <p className="text-sm text-muted-foreground mt-0.5">{zelle.phone}</p>
-                      {textLine && (
-                        <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                          Text your order to{" "}
-                          <a className="underline underline-offset-2" href={`sms:${textLine}`}>
-                            {textLine}
-                          </a>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <Button asChild variant="outline" className="w-full"><a href="/contact">Contact us about this selection</a></Button>
+                {textLine && <p className="text-sm text-muted-foreground">Or text your selection to <a className="underline" href={`sms:${textLine}`}>{textLine}</a>.</p>}
                 <Button className="w-full" onClick={() => setZelleTotalCents(null)}>
                   Done
                 </Button>

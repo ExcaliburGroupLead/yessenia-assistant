@@ -519,7 +519,8 @@ export function buildConfirmationEmail(
   price: number | null,
   businessName: string,
   businessPhone: string | null,
-  cancellationPolicy?: string
+  cancellationPolicy?: string,
+  confirmationState: "confirmed" | "saved" = "confirmed"
 ): { subject: string; body: string; htmlBody: string } {
   const policy =
     cancellationPolicy?.trim() || "24-hour cancellation notice required.";
@@ -528,12 +529,14 @@ export function buildConfirmationEmail(
   const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
   const endTimeStr = formatCentralTime(endTime);
 
-  const subject = `Appointment Confirmed — ${serviceType} on ${dateStr}`;
+  const title = confirmationState === "confirmed" ? "Appointment Confirmed" : "Booking Saved";
+  const statusText = confirmationState === "confirmed" ? "Your appointment has been confirmed." : "Your booking is saved. Check your account for any remaining forms or payment steps.";
+  const subject = `${title} — ${serviceType} on ${dateStr}`;
 
   const body = [
     `Hi ${clientName},`,
     "",
-    `Your appointment has been confirmed! Here are the details:`,
+    `${statusText} Here are the details:`,
     "",
     `  Service: ${serviceType}`,
     `  Date: ${dateStr}`,
@@ -554,10 +557,10 @@ export function buildConfirmationEmail(
   const htmlBody = `
     <div style="font-family: Georgia, serif; max-width: 560px; margin: 0 auto; color: #2c2c2c;">
       <h2 style="color: #5c4a3a; border-bottom: 1px solid #e8e0d5; padding-bottom: 12px;">
-        Appointment Confirmed ✓
+        ${title}
       </h2>
       <p>Hi <strong>${clientName}</strong>,</p>
-      <p>Your appointment has been confirmed. Here are the details:</p>
+      <p>${statusText} Here are the details:</p>
       <table style="width:100%; border-collapse: collapse; margin: 16px 0; background: #faf8f5; border-radius: 8px;">
         <tr><td style="padding: 10px 16px; font-weight: bold; width: 40%;">Service</td><td style="padding: 10px 16px;">${serviceType}</td></tr>
         <tr style="background:#f3ede6"><td style="padding: 10px 16px; font-weight: bold;">Date</td><td style="padding: 10px 16px;">${dateStr}</td></tr>

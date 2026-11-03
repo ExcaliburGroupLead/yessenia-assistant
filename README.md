@@ -5,7 +5,8 @@ A full-stack practice management platform built for **Yessie's Bodywork | Perfor
 Built to replace GlossGenius with a fully custom, AI-powered solution that handles client communications, appointment scheduling, and business operations from a single dashboard.
 
 Current delivery status, tested behavior, open defects and restart instructions
-are tracked in [TODO.md](TODO.md). The feature list below describes implemented
+are tracked in [TODO.md](TODO.md). The finite finished-product v1 scope and
+activation gates are in [RELEASE.md](RELEASE.md). The feature list below describes implemented
 capabilities; it is not a production acceptance checklist.
 
 ## Features

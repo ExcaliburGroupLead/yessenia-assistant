@@ -1,6 +1,6 @@
 /** Synthetic customer journey: book, complete every required form, confirm. */
 import { expect, test } from "@playwright/test";
-import { appointmentsForEmail, availableDate, cleanupEmail, db } from "./helpers";
+import { appointmentsForEmail, availableDate, cleanupEmail, db, mintMagicLink } from "./helpers";
 import type { IntakeFormTemplate } from "../drizzle/schema";
 
 const email = `e2e.intake.${Date.now()}@example.com`;
@@ -28,6 +28,11 @@ test("booking success link enforces required intake and confirms the appointment
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Confirm Booking" }).click();
 
+  await expect(page.getByRole("heading", { name: "Your booking is saved." })).toBeVisible();
+  await expect(page.getByText("Booking saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Confirmed", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/due at your visit/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Manage my appointment" })).toBeVisible();
   const intakeLink = page.getByRole("link", { name: "Fill out my forms now" });
   await expect(intakeLink).toBeVisible();
   const intakePath = (await intakeLink.getAttribute("href"))!;
@@ -77,6 +82,8 @@ test("booking success link enforces required intake and confirms the appointment
   }
   await expect(page.getByRole("heading", { name: "All forms completed." })).toBeVisible();
   expect((await appointmentsForEmail(email))[0].status).toBe("confirmed");
+  await expect(page.getByText(/Your forms are saved/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to my account" })).toBeVisible();
   const [submissions] = await db().execute("SELECT templateId, signedAt FROM intake_submissions WHERE clientId = ?", [appointment.clientId]);
   const rows = submissions as Array<{ templateId: number; signedAt: Date | null }>;
   expect(rows).toHaveLength(templates.length);
@@ -94,4 +101,9 @@ test("booking success link enforces required intake and confirms the appointment
   });
   expect(replay.ok()).toBeFalsy();
   expect((await replay.json()).error.json.message).toMatch(/already been used/);
+  // Synthetic magic-link delivery completes the forms → account handoff.
+  await page.goto(await mintMagicLink(email));
+  await expect(page.getByText(/Appointment status:.*confirmed/)).toBeVisible();
+  await expect(page.getByText("No unpaid invoices. Session payment may still be due at your visit.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reschedule", exact: true })).toBeVisible();
 });

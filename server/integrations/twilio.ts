@@ -159,14 +159,15 @@ export function buildConfirmationSms(
   serviceType: string,
   startTime: Date,
   businessName: string,
-  cancellationPolicy?: string
+  cancellationPolicy?: string,
+  confirmationState: "confirmed" | "saved" = "confirmed"
 ): string {
   const dateStr = formatCentralDate(startTime);
   const timeStr = formatCentralTime(startTime);
   const policy = cancellationPolicy?.trim() || "24hr cancellation notice required.";
   return (
-    `Hi ${clientName}! Your ${serviceType} appointment at ${businessName} is confirmed ` +
-    `for ${dateStr} at ${timeStr}. ${policy} Reply CANCEL to cancel. See you soon! 💆`
+    `Hi ${clientName}! Your ${serviceType} appointment at ${businessName} is ${confirmationState === "confirmed" ? "confirmed" : "booked"} ` +
+    `for ${dateStr} at ${timeStr}. ${policy} Reply CANCEL to cancel. ${confirmationState === "confirmed" ? "See you soon! 💆" : "Check your account for any remaining forms or payment steps."}`
   );
 }
 

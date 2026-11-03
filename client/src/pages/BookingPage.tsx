@@ -109,7 +109,7 @@ export default function BookingPage() {
     return { year: now.getFullYear(), month: now.getMonth() };
   });
 
-  const { data: info, isLoading: infoLoading } = trpc.booking.info.useQuery();
+  const { data: info, isLoading: infoLoading, refetch: reloadInfo } = trpc.booking.info.useQuery();
 
   const groups: ServiceGroup[] = (info as any)?.groups ?? [];
   const enhancements: Enhancement[] = (info as any)?.enhancements ?? [];
@@ -130,12 +130,13 @@ export default function BookingPage() {
     return { group, variant, extras, totalMinutes, totalPrice, serviceName };
   }, [groups, enhancements, selectedGroup, variantByGroup, selectedEnhancements]);
 
-  const { data: availability, isLoading: slotsLoading } = trpc.booking.availability.useQuery(
+  const { data: availability, isLoading: slotsLoading, error: availabilityError, refetch: reloadAvailability } = trpc.booking.availability.useQuery(
     { date: selectedDate, durationMinutes: selection?.totalMinutes ?? 60 },
     { enabled: !!selectedDate && !!selection }
   );
 
   const [paymentRecoveryRequired, setPaymentRecoveryRequired] = useState(false);
+  const [checkoutReturn, setCheckoutReturn] = useState(false);
   const [intakePath, setIntakePath] = useState<string | null>(null);
   const bookMutation = trpc.booking.create.useMutation({
     onSuccess: (data) => {
@@ -154,7 +155,8 @@ export default function BookingPage() {
       }
       const d = data as { checkoutUrl?: string; intakePath?: string | null; paymentRecoveryRequired?: boolean } | undefined;
       setPaymentRecoveryRequired(Boolean(d?.paymentRecoveryRequired));
-      if (d?.intakePath) setIntakePath(d.intakePath);
+      setCheckoutReturn(false);
+      setIntakePath(d?.intakePath ?? null);
       if (d?.checkoutUrl) {
         window.location.href = d.checkoutUrl;
         return;
@@ -169,6 +171,8 @@ export default function BookingPage() {
   // Returning from Stripe Checkout after paying the deposit.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("deposit") === "success") {
+      // A redirect query is not proof that the payment webhook succeeded.
+      setCheckoutReturn(true);
       setStep("success");
     }
   }, []);
@@ -192,6 +196,10 @@ export default function BookingPage() {
     bookMutation.reset();
     setIntakePath(null);
     setPaymentRecoveryRequired(false);
+    setCheckoutReturn(false);
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("deposit");
+    window.history.replaceState(window.history.state, "", cleanUrl);
     setSelectedGroup(null);
     setSelectedEnhancements([]);
     setSelectedDate("");
@@ -309,7 +317,9 @@ export default function BookingPage() {
     return (
       <BookingShell>
         <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
-          <p className="text-white/55">Online booking is not available at this time.</p>
+          <p role="alert" className="text-white/55">We couldn't load online booking. Please try again or contact the practice.</p>
+          <Button onClick={() => void reloadInfo()}>Try again</Button>
+          <a href="/contact" className="text-sm text-white/70 underline">Contact the practice</a>
         </div>
       </BookingShell>
     );
@@ -553,6 +563,11 @@ export default function BookingPage() {
                         <Skeleton key={i} className="h-11 rounded-full bg-white/[0.06]" />
                       ))}
                     </div>
+                  ) : availabilityError ? (
+                    <div role="alert" className="text-sm text-white/70">
+                      <p>We couldn't check available times. Please try again.</p>
+                      <Button variant="outline" className="mt-3" onClick={() => void reloadAvailability()}>Retry available times</Button>
+                    </div>
                   ) : !availability?.slots.length ? (
                     <div className="text-center py-8 px-4 bg-white/[0.04] border border-white/10 rounded-2xl">
                       <p className="text-sm text-white/55">No open times on this date.</p>
@@ -659,7 +674,7 @@ export default function BookingPage() {
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Review &amp; confirm
             </h1>
-            <p className="text-[15px] text-white/55 mt-3">One last look before we lock it in.</p>
+            <p className="text-[15px] text-white/55 mt-3">Review your appointment details before booking.</p>
 
             <div className="max-w-xl mt-9">
               <div className="rounded-2xl border border-white/12 bg-[rgb(35_32_28/0.8)] backdrop-blur-xl p-6 space-y-5">
@@ -672,7 +687,7 @@ export default function BookingPage() {
                         ` · + ${selection.extras.map((e) => e.name).join(" + ")}`}
                     </p>
                   </div>
-                  <span className="text-[16px] font-medium text-white">${selection.totalPrice}</span>
+                  <span className="text-[16px] font-medium text-white">{urlContext.clientPackageId ? "Package session" : `$${selection.totalPrice}`}</span>
                 </div>
                 <div className="h-px bg-white/[0.08]" />
                 <div>
@@ -690,8 +705,8 @@ export default function BookingPage() {
                 </div>
                 <div className="h-px bg-white/[0.08]" />
                 <div className="flex items-center justify-between">
-                  <span className="text-[15px] font-medium text-white">Total</span>
-                  <span className="text-[18px] font-medium text-white">${selection.totalPrice}</span>
+                  <span className="text-[15px] font-medium text-white">{urlContext.clientPackageId ? "Package use" : "Total"}</span>
+                  <span className="text-[18px] font-medium text-white">{urlContext.clientPackageId ? "One package session" : `$${selection.totalPrice}`}</span>
                 </div>
               </div>
 
@@ -709,7 +724,7 @@ export default function BookingPage() {
                 </span>
               </label>
 
-              {info.depositEnabled && selection && (
+              {info.depositEnabled && selection && !urlContext.clientPackageId && (
                 <p className="text-xs text-white/45 mt-4 leading-relaxed">
                   The full session total — ${selection.totalPrice} — is due now to confirm your
                   booking; you'll be taken to a secure checkout next. It's fully refundable if you
@@ -745,17 +760,17 @@ export default function BookingPage() {
             transition={{ duration: 0.5, ease: EASE }}
             className="text-center py-10"
           >
-            <p className="eyebrow mb-5">{paymentRecoveryRequired ? "Payment pending" : "Confirmed"}</p>
+            <p className="eyebrow mb-5">{checkoutReturn ? "Payment status unverified" : paymentRecoveryRequired ? "Payment pending" : "Booking saved"}</p>
             <h1 className="text-4xl sm:text-5xl font-medium text-white leading-tight">
-              {paymentRecoveryRequired ? "Your booking is saved." : `You're all set${firstName ? `, ${firstName}` : ""}.`}
+              {checkoutReturn ? "Check your appointment status." : "Your booking is saved."}
             </h1>
             {intakePath && (
               <div className="max-w-xl mx-auto mt-8 rounded-2xl border border-primary/40 bg-primary/10 p-5 text-left">
                 <p className="text-[15px] font-medium text-white">One more step — your intake forms</p>
                 <p className="text-sm text-white/60 mt-1 leading-relaxed">
-                  Before your first session we need your medical history and signed liability
-                  waiver. It takes about three minutes — you can also do it later from the link
-                  in your confirmation.
+                  Please complete your required intake and consent forms. Your appointment may
+                  remain pending until its requirements are complete. You can also find your
+                  forms and appointment status in your account.
                 </p>
                 <a
                   href={intakePath}
@@ -765,7 +780,8 @@ export default function BookingPage() {
                 </a>
               </div>
             )}
-            {paymentRecoveryRequired && <p className="max-w-xl mx-auto mt-5 text-white/70">Payment still needs to be completed. Check your email for a payment link or contact us for help. Please do not book the same appointment again.</p>}
+            {checkoutReturn && <p className="max-w-xl mx-auto mt-5 text-white/70">Returning from checkout does not verify payment. Check your account for the recorded payment and appointment status. If anything is unclear, contact us before booking again.</p>}
+            {paymentRecoveryRequired && <p className="max-w-xl mx-auto mt-5 text-white/70">Payment still needs to be completed. Contact us to check the payment and finish this booking. Please do not book the same appointment again.</p>}
             {!paymentRecoveryRequired && selection && selectedSlot && (
               <p className="text-[17px] text-white/70 mt-4">
                 See you{" "}
@@ -783,10 +799,10 @@ export default function BookingPage() {
                 <div>
                   <p className="text-[15px] font-medium text-white">{selection.group.name}</p>
                   <p className="text-[13px] text-white/45 mt-0.5">
-                    {selection.totalMinutes} minutes · ${selection.totalPrice}
+                    {selection.totalMinutes} minutes · {urlContext.clientPackageId ? "Covered by your package" : `$${selection.totalPrice}`}
                   </p>
                 </div>
-                {(info as { paymentMode?: string }).paymentMode === "zelle" && (
+                {!urlContext.clientPackageId && (info as { paymentMode?: string }).paymentMode === "zelle" && (
                   <p className="text-[13px] text-white/60 shrink-0">Zelle at your visit</p>
                 )}
               </div>
@@ -795,15 +811,15 @@ export default function BookingPage() {
             <div className="max-w-xl mx-auto mt-9 text-left">
               <p className="eyebrow mb-4">What happens next</p>
               <div className="space-y-2.5 text-[14.5px] text-white/70">
-                {!paymentRecoveryRequired && <p>Confirmation sent to {contactInfo.email || "your email"}</p>}
-                <p>Text reminder 24 hours before your session</p>
-                <p>Arrive 5 minutes early — tea is on us</p>
+                <p>Check your account for your appointment status and any remaining forms.</p>
+                <p>Your account remains available even if an email or text has not arrived.</p>
+                <p>Please arrive 5 minutes early.</p>
               </div>
             </div>
 
             {/* Zelle payment card — payment is at the visit; give them the
                 code now so it's saved on their phone. */}
-            {(info as { paymentMode?: string }).paymentMode === "zelle" &&
+            {!urlContext.clientPackageId && !checkoutReturn && (info as { paymentMode?: string }).paymentMode === "zelle" &&
               selection &&
               (() => {
                 const zelle = (info as unknown as { zelle?: { name: string; phone: string; qrUrl: string } }).zelle;
@@ -833,7 +849,9 @@ export default function BookingPage() {
                 );
               })()}
 
-            <div className="flex items-center justify-center gap-3 mt-10">
+            {!checkoutReturn && urlContext.clientPackageId && <p className="max-w-xl mx-auto mt-6 text-white/75">This session is covered by your package. No separate session payment is requested.</p>}
+            <div className="flex items-center justify-center gap-3 mt-10 flex-wrap">
+              <Button asChild><a href="/account">Manage my appointment</a></Button>
               <Button
                 onClick={startNewBooking}
               >
