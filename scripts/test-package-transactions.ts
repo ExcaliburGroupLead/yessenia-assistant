@@ -1,5 +1,6 @@
 /** Local-only package accounting regression. Retains its synthetic DB for review. */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import mysql from "mysql2/promise";
 import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
@@ -36,7 +37,7 @@ async function appointment(id: number) {
   return rows[0];
 }
 const booking = (clientId: number, clientPackageId: number, slot = nextSlot()) => ({
-  clientId, clientPackageId, ...slot, serviceType: "Synthetic package session", durationMinutes: 60,
+  clientId, clientPackageId, bookingRequestId: randomUUID(), ...slot, serviceType: "Synthetic package session", durationMinutes: 60,
   price: 0, notes: "Synthetic data only", status: "scheduled" as const,
 });
 
@@ -51,7 +52,7 @@ try {
   assert.equal(identical.filter((r) => r.replayed).length, 1);
   assert.deepEqual(await balance(pkg), { sessionsUsed: 1, status: "completed" });
   assert.equal((await db.findPackageBookingReplay(request))?.id, identical[0].insertId);
-  assert.equal(await db.findPackageBookingReplay({ ...request, notes: "different request" }), undefined);
+  await assert.rejects(db.findPackageBookingReplay({ ...request, notes: "different request" }), /different details/);
   console.log("PASS concurrent exact retries: one appointment, one draw, existing result replayed");
 
   const cancellations = await Promise.all([
@@ -66,6 +67,9 @@ try {
   assert.equal(await db.confirmAppointmentIfScheduled(identical[0].insertId), false);
   assert.deepEqual(await balance(pkg), { sessionsUsed: 0, status: "active" });
   assert.equal((await appointment(identical[0].insertId)).status, "cancelled");
+  await assert.rejects(db.createAppointmentChecked(request), /already cancelled/);
+  await assert.rejects(db.findPackageBookingReplay(request), /already cancelled/);
+  assert.deepEqual(await balance(pkg), { sessionsUsed: 0, status: "active" });
   await db.updateAppointment(identical[0].insertId, { status: "scheduled" });
   await db.updateAppointment(identical[0].insertId, { status: "scheduled" });
   assert.deepEqual(await balance(pkg), { sessionsUsed: 1, status: "completed" });
@@ -74,6 +78,43 @@ try {
   await db.updateAppointment(identical[0].insertId, { status: "cancelled" });
   assert.deepEqual(await balance(pkg), { sessionsUsed: 0, status: "active" });
   console.log("PASS concurrent/repeated cancellation and admin reactivation: one return/draw per transition");
+
+  const movedPackage = await purchase(1, 2);
+  const originalRequest = booking(1, movedPackage);
+  const original = await db.createAppointmentChecked(originalRequest);
+  const movedSlot = nextSlot();
+  await db.rescheduleAppointmentChecked(original.insertId, movedSlot.startTime, movedSlot.endTime);
+  await assert.rejects(db.createAppointmentChecked(originalRequest), /rescheduled or changed/);
+  await assert.rejects(db.findPackageBookingReplay(originalRequest), /rescheduled or changed/);
+  await assert.rejects(db.createAppointmentChecked({ ...originalRequest, ...movedSlot }), /different details/);
+  const moved = await appointment(original.insertId);
+  assert.equal(moved.bookingRequestId, originalRequest.bookingRequestId);
+  assert.equal(moved.startTime.getTime(), movedSlot.startTime.getTime());
+  assert.deepEqual(await balance(movedPackage), { sessionsUsed: 1, status: "active" });
+  console.log("PASS delayed retries after reschedule preserve the original receipt and cannot recreate or debit");
+
+  const conflictRequest = booking(1, await purchase(1, 2));
+  const conflicting = await Promise.allSettled([
+    db.createAppointmentChecked(conflictRequest),
+    db.createAppointmentChecked({ ...conflictRequest, ...nextSlot() }),
+  ]);
+  assert.equal(conflicting.filter((r) => r.status === "fulfilled").length, 1);
+  const conflictFailure = conflicting.find((r) => r.status === "rejected") as PromiseRejectedResult;
+  assert.match(conflictFailure.reason.message, /different details/);
+  assert.deepEqual(await balance(conflictRequest.clientPackageId), { sessionsUsed: 1, status: "active" });
+  console.log("PASS concurrent reuse of one request ID with different payloads accepts only one");
+
+  const crossPackageOne = await purchase(1);
+  const crossPackageTwo = await purchase(1);
+  const crossRequest = booking(1, crossPackageOne);
+  const crossRace = await Promise.allSettled([
+    db.createAppointmentChecked(crossRequest),
+    db.createAppointmentChecked({ ...crossRequest, clientPackageId: crossPackageTwo, ...nextSlot() }),
+  ]);
+  assert.equal(crossRace.filter((r) => r.status === "fulfilled").length, 1);
+  assert.match((crossRace.find((r) => r.status === "rejected") as PromiseRejectedResult).reason.message, /different details/);
+  assert.equal((await balance(crossPackageOne)).sessionsUsed + (await balance(crossPackageTwo)).sessionsUsed, 1);
+  console.log("PASS unique client/request receipt prevents concurrent reuse across different packages");
 
   const scarce = await purchase(1);
   const distinct = await Promise.allSettled([
@@ -147,8 +188,10 @@ try {
 
   for (const status of ["completed", "no_show"] as const) {
     const id = await purchase(1);
-    const result = await db.createAppointmentChecked(booking(1, id));
+    const request = booking(1, id);
+    const result = await db.createAppointmentChecked(request);
     await db.updateAppointment(result.insertId, { status });
+    await assert.rejects(db.createAppointmentChecked(request), /already ended/);
     await assert.rejects(db.updateAppointment(result.insertId, { status: "cancelled" }), /owner reconciliation/);
     assert.deepEqual(await balance(id), { sessionsUsed: 1, status: "completed" });
     const unchanged = await appointment(result.insertId);
@@ -156,6 +199,12 @@ try {
     assert.equal(unchanged.packageSessionReturnedAt, null);
   }
   console.log("PASS completed/no-show package cancellation requires reconciliation without credit or status change");
+
+  const missingKey = booking(1, await purchase(1));
+  await assert.rejects(db.createAppointmentChecked({ ...missingKey, bookingRequestId: null }), /request ID is required/);
+  await assert.rejects(db.updateAppointment(original.insertId, { bookingRequestId: randomUUID() }), /immutable/);
+  assert.deepEqual(await balance(missingKey.clientPackageId), { sessionsUsed: 0, status: "active" });
+  console.log("PASS package booking requires a valid request ID and later updates cannot overwrite receipts");
   console.log(`Synthetic database retained: ${name}`);
 } finally {
   const applicationDb = await db.getDb();

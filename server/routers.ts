@@ -1623,6 +1623,8 @@ const bookingRouter = router({
         smsConsent: z.boolean().default(false),
         /** Draw this session from a purchased package (must belong to the booking client). */
         clientPackageId: z.number().int().positive().optional(),
+        /** Stable across retries of a package booking, including response loss. */
+        bookingRequestId: z.string().uuid().optional(),
         /** Referral code from a share link (/book?ref=YB…). */
         ref: z.string().max(32).optional(),
       })
@@ -1633,6 +1635,7 @@ const bookingRouter = router({
       let packageOwnerId: number | null = null;
       if (input.clientPackageId) {
         if (!ctx.user) throw new Error("Sign in to use your purchased package.");
+        if (!input.bookingRequestId) throw new Error("Please reload the booking page before using your package.");
         packageOwnerId = await resolveOwnClientId(ctx.user);
         if (!packageOwnerId) throw new Error("No client profile is linked to this account yet.");
       }
@@ -1674,6 +1677,8 @@ const bookingRouter = router({
           clientId: packageOwnerId!, clientPackageId: input.clientPackageId,
           serviceType: input.serviceName, durationMinutes, startTime, endTime,
           notes: input.notes ?? null,
+          price: 0,
+          bookingRequestId: input.bookingRequestId,
         });
         if (replay) return packageRetryResponse(replay.id);
       }
@@ -1771,6 +1776,7 @@ const bookingRouter = router({
           reminderSentAt: null,
           confirmationSentAt: null,
           clientPackageId: input.clientPackageId ?? null,
+          bookingRequestId: input.clientPackageId ? input.bookingRequestId : null,
         });
         apptId = apptResult.insertId;
         if (apptResult.replayed) return packageRetryResponse(apptId);

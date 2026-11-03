@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { appointments, clientPackages, type Appointment } from "../drizzle/schema";
 import type { getDb } from "./db";
+import { createHash } from "node:crypto";
 
 type Database = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 export type PackageTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -27,21 +28,48 @@ export async function consumeLockedPackage(
   }).where(eq(clientPackages.id, pkg.id));
 }
 
-/** The authenticated customer's exact retry, never a similar/new appointment. */
+/** Canonical server-resolved booking payload; never changed by later edits. */
+export function packageBookingRequestHash(data: BookingData): string {
+  return createHash("sha256").update(JSON.stringify({
+    clientId: data.clientId,
+    clientPackageId: data.clientPackageId,
+    serviceType: data.serviceType,
+    durationMinutes: data.durationMinutes ?? 60,
+    startTime: new Date(data.startTime).toISOString(),
+    endTime: new Date(data.endTime).toISOString(),
+    price: data.price ?? 0,
+    notes: data.notes ?? null,
+  })).digest("hex");
+}
+
+export function requirePackageBookingRequestId(data: BookingData): void {
+  if (!data.bookingRequestId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.bookingRequestId)) {
+    throw new Error("A valid booking request ID is required to redeem a package. Refresh the booking page and try again.");
+  }
+}
+
+/** Request identity survives cancellation/rescheduling, so retries never re-debit. */
 export async function findLockedPackageReplay(tx: PackageTransaction, data: BookingData) {
   if (!data.clientPackageId) return undefined;
-  const candidates = await tx.select().from(appointments).where(and(
-    eq(appointments.clientPackageId, data.clientPackageId),
+  requirePackageBookingRequestId(data);
+  const [existing] = await tx.select().from(appointments).where(and(
     eq(appointments.clientId, data.clientId),
-    eq(appointments.startTime, data.startTime),
+    eq(appointments.bookingRequestId, data.bookingRequestId!),
   )).for("update");
-  return candidates.find((a) =>
-    (a.status === "scheduled" || a.status === "confirmed") &&
-    a.packageSessionReturnedAt === null &&
-    a.endTime.getTime() === new Date(data.endTime).getTime() &&
-    a.serviceType === data.serviceType && a.durationMinutes === data.durationMinutes &&
-    (a.notes ?? null) === (data.notes ?? null),
-  );
+  if (!existing) return undefined;
+  if (existing.bookingRequestHash !== packageBookingRequestHash(data)) {
+    throw new Error("This booking attempt was already used with different details. Check your appointments before starting a new booking.");
+  }
+  if (existing.status === "cancelled") {
+    throw new Error("This booking was already cancelled. No new session was booked. Start a new booking if you want another appointment.");
+  }
+  if (!["scheduled", "confirmed"].includes(existing.status)) {
+    throw new Error("This booking has already ended. No new session was booked. View your appointments before starting a new booking.");
+  }
+  if (existing.packageSessionReturnedAt || packageBookingRequestHash(existing) !== existing.bookingRequestHash) {
+    throw new Error("This booking was rescheduled or changed. No new session was booked. View your appointments for the current details.");
+  }
+  return existing;
 }
 
 /** Caller holds the appointment lock; accounting and status commit together. */

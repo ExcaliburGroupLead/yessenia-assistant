@@ -149,6 +149,9 @@ export const appointments = mysqlTable("appointments", {
   homework: text("homework"),
   /** Marks an atomic package return; retained so reactivation cannot double-credit. */
   packageSessionReturnedAt: timestamp("packageSessionReturnedAt"),
+  /** Durable client request identity; unchanged by rescheduling/cancellation. */
+  bookingRequestId: varchar("bookingRequestId", { length: 36 }),
+  bookingRequestHash: varchar("bookingRequestHash", { length: 64 }),
   reminderSentAt: timestamp("reminderSentAt"),
   confirmationSentAt: timestamp("confirmationSentAt"),
   // Stripe deposit (behind STRIPE_SECRET_KEY flag)
@@ -164,6 +167,7 @@ export const appointments = mysqlTable("appointments", {
   clientIdx: index("idx_appointments_client").on(t.clientId),
   startIdx: index("idx_appointments_start").on(t.startTime),
   checkoutIdx: index("idx_appointments_checkout").on(t.stripeCheckoutSessionId),
+  bookingRequestIdx: uniqueIndex("idx_appointments_booking_request").on(t.clientId, t.bookingRequestId),
 }));
 
 export type Appointment = typeof appointments.$inferSelect;

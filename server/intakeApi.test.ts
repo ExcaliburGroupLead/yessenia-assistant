@@ -24,6 +24,8 @@ describe("public intake transaction boundary", () => {
     await expect(caller.intakePublic.submit(input)).rejects.toMatchObject({
       code: "INTERNAL_SERVER_ERROR", message: expect.stringContaining("retries will not create a duplicate"),
     });
+    expect(log).toHaveBeenCalledWith("[Intake] Transaction failed", { code: "unknown" });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private database detail");
     log.mockRestore();
   });
 });

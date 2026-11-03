@@ -23,7 +23,11 @@ Base: clean `5c9fa809a380a2b47fc21b9c09890bf1064f9044` on the same feature branc
 Goal: serialize intake writes and retain retry receipts so repeated/concurrent
 requests cannot duplicate submissions; preserve historical records and their
 current treatment. Then make package draw/booking/cancellation transactional.
-Implementation complete; combined validation passed and GitHub checkpoint prepared.
+Checkpoint 3 committed/pushed: `b925f46` (remote verified). Combined validation passed.
+Review found and closed a request-retry boundary: natural matching only found active
+bookings, so a delayed retry after cancellation could look new. Checkpoint 4 now uses
+persistent per-request IDs/fingerprints; full combined verification passed.
+No historical rows were backfilled or changed.
 Intended changes: additive receipt schema, transaction helpers, synthetic MySQL
 concurrency/retry tests and API regressions. Owner product decisions remain pending;
 they do not block this correctness work. No production or provider access.
@@ -85,6 +89,19 @@ they do not block this correctness work. No production or provider access.
 - An intermediate browser attempt was disrupted by competing file-watch servers;
   the final full suite passed against one stable local server. No integration
   credentials, production data or real sends were used.
+- Checkpoint 4: additive 0019 adds nullable appointment request ID/hash and a unique
+  client/request constraint. New package attempts require an ID; its fingerprint
+  is immutable. Same-key payload conflicts and delayed retries after cancellation,
+  reschedule or completion cannot create a new booking/debit. Legacy rows unchanged.
+  Browser attempts survive failed sends/reloads; explicit new booking rotates the
+  ID, acknowledged success clears persistence for future visits. Removed obsolete
+  non-transactional intake writers and verified error logs omit clinical SQL details.
+- Focused verification: package API 14/14; 15 real-MySQL package scenario groups;
+  browser retry lifecycle 1/1; migration groups 5/5 through 0019. Final combined
+  Node 22 checks passed: typecheck, build, 136 unit/API tests, 17 browser tests with
+  1 optional Stripe skip. Build retains the existing large-client-bundle warning.
+  The browser request-ID test intercepts booking responses (no package spent);
+  real balance/retry invariants are verified separately against isolated MySQL.
 
 ## Verified code baseline, not proof of production readiness
 
@@ -126,7 +143,8 @@ These findings are code inspection unless explicitly identified as tested above.
 - [x] New intake validation and synthetic booking→forms→confirmed journey.
 - [x] Atomic/idempotent intake submission and confirmation; invalid new forms rejected.
 - [ ] Owner decision on historical intake completion (records not changed).
-- [x] Transactional package booking/cancellation and exact retry balance conservation.
+- [x] Transactional package booking/cancellation and durable request-ID retry conservation,
+  including delayed retries after cancellation, reschedule and completion.
 - [ ] Owner service eligibility and completed/no-show correction policy acceptance.
 - [ ] Durable postcommit effects for notification/calendar/refund recovery.
 - [ ] Customer reschedule availability parity, including concurrent conflict tests.
@@ -155,10 +173,10 @@ and add durable postcommit effects; these do not require live credentials to tes
    return markers cannot safely reactivate without reconciliation. Completed/no-show
    package cancellation corrections require owner policy rather than guessing a credit.
    Calendar/messages/refunds are postcommit effects: a process crash can omit them;
-   retries suppress duplication but durable recovery is still needed. Booking replay
-   currently recognizes an exact active appointment, not a durable client request ID;
-   a delayed booking retry after cancellation may be treated as a new booking. Add
-   explicit request receipts before claiming retry safety across later state changes.
+   retries suppress duplication but durable recovery is still needed. New committed
+   package requests now retain identity across cancellation/reschedule/completion.
+   Pre-commit failures leave no booking/receipt, and historical bookings have no
+   request IDs; neither case is silently backfilled.
 6. Existing claims of “keys only” or test counts are not launch criteria. Unresolved
    authorization/intake/Gmail issues prevent a live-readiness claim.
 

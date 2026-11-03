@@ -25,7 +25,7 @@ import { appRouter } from "./routers";
 
 const input = { name: "QA Client", phone: "+15005550006", email: "qa@example.com",
   serviceName: "Deep Tissue Massage — 60 Min", durationMinutes: 60, price: 115,
-  startTime: "2030-11-04T16:00:00.000Z", clientPackageId: 3 };
+  startTime: "2030-11-04T16:00:00.000Z", clientPackageId: 3, bookingRequestId: "94f65890-e6dd-4a96-96a7-56614df19458" };
 const user = { id: 1, openId: "qa", email: input.email, name: input.name, loginMethod: "magic",
   role: "user" as const, clientId: 7, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() };
 const caller = (signedIn = true) => appRouter.createCaller({ user: signedIn ? user : null,
@@ -47,6 +47,14 @@ beforeEach(() => {
 });
 
 describe("package redemption requires authenticated ownership", () => {
+  it("requires a durable request ID for package redemption", async () => {
+    await expect(caller().booking.create({ ...input, bookingRequestId: undefined })).rejects.toThrow(/reload the booking page/);
+    expect(db.createAppointmentChecked).not.toHaveBeenCalled();
+  });
+  it("rejects malformed request IDs", async () => {
+    await expect(caller().booking.create({ ...input, bookingRequestId: "not-a-uuid" })).rejects.toThrow();
+    expect(db.createAppointmentChecked).not.toHaveBeenCalled();
+  });
   it("rejects anonymous contact spoofing before touching client data", async () => {
     await expect(caller(false).booking.create(input)).rejects.toThrow(/Sign in/);
     expect(db.findClientByEmailOrPhone).not.toHaveBeenCalled();
@@ -74,7 +82,7 @@ describe("package redemption requires authenticated ownership", () => {
   it("allows the authenticated owner to book using their package", async () => {
     await expect(caller().booking.create(input)).resolves.toMatchObject({ success: true, appointmentId: 9, clientId: 7 });
     expect(db.createAppointmentChecked).toHaveBeenCalledTimes(1);
-    expect(db.createAppointmentChecked).toHaveBeenCalledWith(expect.objectContaining({ clientId: 7, clientPackageId: 3, price: 0 }));
+    expect(db.createAppointmentChecked).toHaveBeenCalledWith(expect.objectContaining({ clientId: 7, clientPackageId: 3, price: 0, bookingRequestId: input.bookingRequestId }));
   });
   it("returns an exact retry before rejecting the now-occupied slot", async () => {
     vi.mocked(db.findPackageBookingReplay).mockResolvedValue({ id: 9 } as Appointment);
@@ -89,8 +97,16 @@ describe("package redemption requires authenticated ownership", () => {
     expect(notifyOwner).not.toHaveBeenCalled();
     expect(db.createNotification).not.toHaveBeenCalled();
   });
+  it.each(["already cancelled", "rescheduled or changed", "different details"])(
+    "surfaces durable replay rejection (%s) without attempting another booking", async (reason) => {
+      vi.mocked(db.findPackageBookingReplay).mockRejectedValue(new Error(reason));
+      await expect(caller().booking.create(input)).rejects.toThrow(reason);
+      expect(db.createAppointmentChecked).not.toHaveBeenCalled();
+      expect(notifyOwner).not.toHaveBeenCalled();
+    },
+  );
   it("still allows anonymous bookings that do not redeem a package", async () => {
-    await expect(caller(false).booking.create({ ...input, clientPackageId: undefined })).resolves.toMatchObject({ success: true });
+    await expect(caller(false).booking.create({ ...input, clientPackageId: undefined, bookingRequestId: undefined })).resolves.toMatchObject({ success: true });
     expect(db.ensureUserClientLink).not.toHaveBeenCalled();
     expect(db.findPackageBookingReplay).not.toHaveBeenCalled();
   });

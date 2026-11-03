@@ -77,6 +77,23 @@ const MONTH_NAMES = [
 ];
 const DAY_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+// Keep an uncertain package booking tied to the same attempt across reloads.
+// The URL fallback also works when browser storage is unavailable.
+function packageBookingRequestId(packageId: number, startNew = false): string {
+  const url = new URL(window.location.href);
+  const key = `yessie-package-booking:${packageId}`;
+  let candidate = startNew ? null : url.searchParams.get("attempt");
+  if (!candidate && !startNew) {
+    try { candidate = sessionStorage.getItem(key); } catch { /* URL remains durable. */ }
+  }
+  const requestId = candidate && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)
+    ? candidate : crypto.randomUUID();
+  try { sessionStorage.setItem(key, requestId); } catch { /* URL remains durable. */ }
+  url.searchParams.set("attempt", requestId);
+  window.history.replaceState(window.history.state, "", url);
+  return requestId;
+}
+
 // ─── Main component ──────────────────────────────────────────────────────────
 export default function BookingPage() {
   const [step, setStep] = useState<BookingStep>("service");
@@ -121,6 +138,19 @@ export default function BookingPage() {
   const [intakePath, setIntakePath] = useState<string | null>(null);
   const bookMutation = trpc.booking.create.useMutation({
     onSuccess: (data) => {
+      if (urlContext.clientPackageId && bookingRequestId) {
+        // Acknowledged success ends persistence for future visits. Keep this
+        // mounted page's ID so another click still refers to the same booking.
+        const key = `yessie-package-booking:${urlContext.clientPackageId}`;
+        try {
+          if (sessionStorage.getItem(key) === bookingRequestId) sessionStorage.removeItem(key);
+        } catch { /* The URL fallback is cleared below. */ }
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("attempt") === bookingRequestId) {
+          url.searchParams.delete("attempt");
+          window.history.replaceState(window.history.state, "", url);
+        }
+      }
       const d = data as { checkoutUrl?: string; intakePath?: string | null } | undefined;
       if (d?.intakePath) setIntakePath(d.intakePath);
       if (d?.checkoutUrl) {
@@ -130,7 +160,7 @@ export default function BookingPage() {
       setStep("success");
     },
     onError: (e) => {
-      toast.error(e.message || "Something went wrong — nothing was booked. Please try again.");
+      toast.error(e.message || "We couldn't confirm the result. Retry or check your appointments before booking again.");
     },
   });
 
@@ -150,6 +180,24 @@ export default function BookingPage() {
       clientPackageId: Number.isFinite(pkg) && pkg > 0 ? pkg : undefined,
     };
   });
+  const [bookingRequestId, setBookingRequestId] = useState(() =>
+    urlContext.clientPackageId ? packageBookingRequestId(urlContext.clientPackageId) : undefined,
+  );
+
+  const startNewPackageBooking = () => {
+    if (!urlContext.clientPackageId || bookMutation.isPending) return;
+    setBookingRequestId(packageBookingRequestId(urlContext.clientPackageId, true));
+    bookMutation.reset();
+    setIntakePath(null);
+    setSelectedGroup(null);
+    setSelectedEnhancements([]);
+    setSelectedDate("");
+    setSelectedSlot(null);
+    setSmsConsent(false);
+    const now = new Date();
+    setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
+    setStep("service");
+  };
 
   // Waitlist (offered when a chosen date has no open times)
   const [showWaitlist, setShowWaitlist] = useState(false);
@@ -217,6 +265,7 @@ export default function BookingPage() {
         smsConsent,
         ref: urlContext.ref,
         clientPackageId: urlContext.clientPackageId,
+        bookingRequestId: urlContext.clientPackageId ? bookingRequestId : undefined,
       });
       return;
     }
@@ -802,6 +851,15 @@ export default function BookingPage() {
         )}
       </AnimatePresence>
 
+      {urlContext.clientPackageId && (bookMutation.isError || step === "success") && (
+        <div className="mt-8 text-center text-sm text-white/65 space-y-3">
+          <p>Booking another session? Check <a href="/account" className="underline">My appointments</a> first. Existing appointments stay unchanged.</p>
+          <Button variant="outline" onClick={startNewPackageBooking} disabled={bookMutation.isPending}>
+            Start a new package booking
+          </Button>
+        </div>
+      )}
+
       {/* ─── Navigation: floating action bar ───────────────────────────────
            Fixed to the viewport bottom so Back/Continue stay on screen at
            every scroll position — the wizard steps run several screens tall
@@ -812,8 +870,8 @@ export default function BookingPage() {
           <div className="fixed inset-x-0 bottom-0 z-30 px-5 sm:px-8 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] bg-[rgb(12_20_15/0.92)] backdrop-blur-xl border-t border-white/[0.1]">
             <div className="max-w-5xl mx-auto">
               {bookMutation.isError && (
-                <p className="text-destructive text-sm text-center mb-2.5">
-                  Something went wrong. Please try again.
+                <p role="alert" className="text-destructive text-sm text-center mb-2.5">
+                  {bookMutation.error.message || "We couldn't confirm the result. Retry or check your appointments."}
                 </p>
               )}
               <div className="flex items-center justify-between gap-3">

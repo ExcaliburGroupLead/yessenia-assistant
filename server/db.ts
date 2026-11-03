@@ -59,7 +59,7 @@ import { ENV } from "./_core/env";
 import { isOwnerIdentity, ownerAllowlistConfigured } from "./_core/authz";
 import { normalizePhone, phoneTail } from "./phone";
 import { randomUUID } from "node:crypto";
-import { applyPackageStatusTransition, consumeLockedPackage, findLockedPackageReplay, lockOwnedPackage, type BookingData } from "./packageTransactions";
+import { applyPackageStatusTransition, consumeLockedPackage, findLockedPackageReplay, lockOwnedPackage, packageBookingRequestHash, requirePackageBookingRequestId, type BookingData } from "./packageTransactions";
 
 /**
  * Extract the auto-increment id from a drizzle/mysql2 insert result, whatever
@@ -462,7 +462,7 @@ export async function createAppointmentChecked(
   try {
     return await attemptCreateAppointmentChecked(data);
   } catch (err) {
-    if (!isLockContention(err)) throw err;
+    if (!isLockContention(err) && !(data.clientPackageId && isPackageRequestDuplicate(err))) throw err;
     // Deadlock victim of a simultaneous booking: the winner has committed, so
     // one retry sees their row and produces a clean SlotTakenError instead of
     // leaking a raw driver error to the client.
@@ -475,11 +475,21 @@ export async function createAppointmentChecked(
   }
 }
 
+function isPackageRequestDuplicate(err: unknown): boolean {
+  let error = err as { code?: string; message?: string; cause?: unknown } | undefined;
+  for (let depth = 0; error && depth < 4; depth++) {
+    if (error.code === "ER_DUP_ENTRY" && error.message?.includes("idx_appointments_booking_request")) return true;
+    error = error.cause as typeof error;
+  }
+  return false;
+}
+
 async function attemptCreateAppointmentChecked(
   data: typeof appointments.$inferInsert,
 ): Promise<{ insertId: number; replayed?: boolean }> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
+  if (data.clientPackageId) requirePackageBookingRequestId(data);
   const start = data.startTime instanceof Date ? data.startTime : new Date(data.startTime as any);
   const end = data.endTime instanceof Date ? data.endTime : new Date(data.endTime as any);
   // Bound the locked range: any appointment overlapping [start,end) must start
@@ -510,7 +520,11 @@ async function attemptCreateAppointmentChecked(
     if (conflicts.length > 0) throw new SlotTakenError();
 
     if (pkg) await consumeLockedPackage(tx, pkg);
-    const res = await tx.insert(appointments).values(data as any);
+    const res = await tx.insert(appointments).values({
+      ...data,
+      bookingRequestHash: pkg ? packageBookingRequestHash(data) : null,
+      bookingRequestId: pkg ? data.bookingRequestId : null,
+    } as any);
     return { insertId: insertIdOf(res) };
   });
 }
@@ -525,6 +539,9 @@ export async function confirmAppointmentIfScheduled(id: number): Promise<boolean
 }
 
 export async function updateAppointment(id: number, data: Partial<Appointment>) {
+  if ("bookingRequestId" in data || "bookingRequestHash" in data) {
+    throw new Error("Booking request identity is immutable.");
+  }
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   if (data.status) {
@@ -856,19 +873,6 @@ export async function listClientSubmissions(clientId: number): Promise<(IntakeSu
   return rows as any;
 }
 
-export async function createIntakeSubmission(data: {
-  clientId: number;
-  templateId: number;
-  responses: Record<string, unknown>;
-  signedAt?: Date;
-  ipAddress?: string;
-}) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  const result = await db.insert(intakeSubmissions).values(data as any);
-  return result[0];
-}
-
 export async function hasClientCompletedTemplate(clientId: number, templateId: number): Promise<boolean> {
   const db = await getDb();
   if (!db) return false;
@@ -901,12 +905,6 @@ export async function getIntakeToken(token: string): Promise<IntakeToken | undef
   if (!db) return undefined;
   const result = await db.select().from(intakeTokens).where(eq(intakeTokens.token, token)).limit(1);
   return result[0];
-}
-
-export async function markIntakeTokenUsed(token: string) {
-  const db = await getDb();
-  if (!db) return;
-  await db.update(intakeTokens).set({ usedAt: new Date() }).where(eq(intakeTokens.token, token));
 }
 
 // ─── Reviews ─────────────────────────────────────────────────────────────────

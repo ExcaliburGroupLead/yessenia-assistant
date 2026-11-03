@@ -134,6 +134,13 @@
       "when": 1793665915871,
       "tag": "0018_atomic_intake_and_package_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1793666528801,
+      "tag": "0019_durable_package_booking_requests",
+      "breakpoints": true
     }
   ]
 }
