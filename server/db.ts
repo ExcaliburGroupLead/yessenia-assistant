@@ -58,6 +58,8 @@ import {
 import { ENV } from "./_core/env";
 import { isOwnerIdentity, ownerAllowlistConfigured } from "./_core/authz";
 import { normalizePhone, phoneTail } from "./phone";
+import { randomUUID } from "node:crypto";
+import { applyPackageStatusTransition, consumeLockedPackage, findLockedPackageReplay, lockOwnedPackage, type BookingData } from "./packageTransactions";
 
 /**
  * Extract the auto-increment id from a drizzle/mysql2 insert result, whatever
@@ -456,7 +458,7 @@ function isLockContention(err: unknown): boolean {
  */
 export async function createAppointmentChecked(
   data: typeof appointments.$inferInsert,
-): Promise<{ insertId: number }> {
+): Promise<{ insertId: number; replayed?: boolean }> {
   try {
     return await attemptCreateAppointmentChecked(data);
   } catch (err) {
@@ -475,7 +477,7 @@ export async function createAppointmentChecked(
 
 async function attemptCreateAppointmentChecked(
   data: typeof appointments.$inferInsert,
-): Promise<{ insertId: number }> {
+): Promise<{ insertId: number; replayed?: boolean }> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   const start = data.startTime instanceof Date ? data.startTime : new Date(data.startTime as any);
@@ -485,6 +487,13 @@ async function attemptCreateAppointmentChecked(
   const lookbackStart = new Date(start.getTime() - 6 * 60 * 60 * 1000);
 
   return db.transaction(async (tx) => {
+    const pkg = data.clientPackageId
+      ? await lockOwnedPackage(tx, data.clientPackageId, data.clientId)
+      : null;
+    if (pkg) {
+      const replay = await findLockedPackageReplay(tx, data);
+      if (replay) return { insertId: replay.id, replayed: true };
+    }
     const conflicts = await tx
       .select({ id: appointments.id })
       .from(appointments)
@@ -500,15 +509,109 @@ async function attemptCreateAppointmentChecked(
 
     if (conflicts.length > 0) throw new SlotTakenError();
 
+    if (pkg) await consumeLockedPackage(tx, pkg);
     const res = await tx.insert(appointments).values(data as any);
     return { insertId: insertIdOf(res) };
   });
 }
 
+/** Gate checks may race cancellation; confirmation must never reactivate it. */
+export async function confirmAppointmentIfScheduled(id: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db.update(appointments).set({ status: "confirmed" })
+    .where(and(eq(appointments.id, id), eq(appointments.status, "scheduled")));
+  return result.affectedRows > 0;
+}
+
 export async function updateAppointment(id: number, data: Partial<Appointment>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
+  if (data.status) {
+    await withPackageTransactionRetry(async () => db.transaction(async (tx) => {
+      const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+      if (!current) throw new Error("Appointment not found.");
+      if (current.clientPackageId && current.status === "cancelled" && data.status !== "cancelled") {
+        const start = data.startTime ?? current.startTime;
+        const end = data.endTime ?? current.endTime;
+        const conflicts = await tx.select({ id: appointments.id }).from(appointments).where(and(
+          gte(appointments.startTime, new Date(start.getTime() - 6 * 60 * 60 * 1000)),
+          lt(appointments.startTime, end), gt(appointments.endTime, start),
+          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
+          sql`${appointments.id} != ${id}`,
+        )).for("update");
+        if (conflicts.length) throw new SlotTakenError();
+      }
+      const packageSessionReturnedAt = await applyPackageStatusTransition(tx, current, data.status!);
+      await tx.update(appointments).set({ ...data, packageSessionReturnedAt })
+        .where(eq(appointments.id, id));
+    }));
+    return;
+  }
   await db.update(appointments).set(data as any).where(eq(appointments.id, id));
+}
+
+async function withPackageTransactionRetry<T>(operation: () => Promise<T>): Promise<T> {
+  try { return await operation(); }
+  catch (err) {
+    if (!isLockContention(err)) throw err;
+    return operation();
+  }
+}
+
+/** Check an exact package retry before availability rejects its occupied slot. */
+export async function findPackageBookingReplay(data: BookingData): Promise<Appointment | undefined> {
+  if (!data.clientPackageId) return undefined;
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return withPackageTransactionRetry(() => db.transaction(async (tx) => {
+    await lockOwnedPackage(tx, data.clientPackageId!, data.clientId);
+    return findLockedPackageReplay(tx, data);
+  }));
+}
+
+export async function getAppointmentIntakePath(appointmentId: number): Promise<string | null> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return withPackageTransactionRetry(() => db.transaction(async (tx) => {
+    const [appointment] = await tx.select().from(appointments)
+      .where(eq(appointments.id, appointmentId)).for("update");
+    if (!appointment || !["scheduled", "confirmed"].includes(appointment.status)) return null;
+    const templates = await tx.select({ id: intakeFormTemplates.id }).from(intakeFormTemplates)
+      .where(eq(intakeFormTemplates.isActive, true));
+    const completed = await tx.select({ templateId: intakeSubmissions.templateId }).from(intakeSubmissions)
+      .where(eq(intakeSubmissions.clientId, appointment.clientId));
+    if (templates.every((t) => completed.some((s) => s.templateId === t.id))) return null;
+    const [existing] = await tx.select().from(intakeTokens).where(and(
+      eq(intakeTokens.appointmentId, appointmentId),
+      sql`${intakeTokens.usedAt} IS NULL`,
+      gt(intakeTokens.expiresAt, new Date()),
+    )).orderBy(desc(intakeTokens.id)).limit(1);
+    if (existing) return `/intake/${existing.token}`;
+    const token = randomUUID().replace(/-/g, "");
+    await tx.insert(intakeTokens).values({
+      token, appointmentId, clientId: appointment.clientId,
+      expiresAt: new Date(Date.now() + 7 * 86_400_000),
+    });
+    return `/intake/${token}`;
+  }));
+}
+
+/** Own-account cancellation: exactly one balance return and status transition. */
+export async function cancelAppointmentWithPackageReturn(id: number, clientId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return withPackageTransactionRetry(() => db.transaction(async (tx) => {
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (!current || current.clientId !== clientId) throw new Error("Appointment not found");
+    if (current.status === "cancelled") return { cancelled: false, appointment: current };
+    if (current.status === "completed" || current.status === "no_show" || current.startTime <= new Date()) {
+      throw new Error("This appointment can no longer be cancelled online.");
+    }
+    const packageSessionReturnedAt = await applyPackageStatusTransition(tx, current, "cancelled");
+    await tx.update(appointments).set({ status: "cancelled", packageSessionReturnedAt }).where(eq(appointments.id, id));
+    return { cancelled: true, appointment: current };
+  }));
 }
 
 // ─── Business Settings ────────────────────────────────────────────────────────
@@ -1367,44 +1470,6 @@ export async function updateClientPackage(id: number, data: Partial<ClientPackag
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(clientPackages).set(data as any).where(eq(clientPackages.id, id));
-}
-
-/**
- * Atomically draw one session from an active package with sessions left.
- * Returns true when the draw succeeded; flips status to completed on the last
- * session. The WHERE guard makes concurrent double-draws impossible.
- */
-export async function drawPackageSession(id: number): Promise<boolean> {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  const [result] = await db
-    .update(clientPackages)
-    .set({ sessionsUsed: sql`sessionsUsed + 1` })
-    .where(
-      and(
-        eq(clientPackages.id, id),
-        eq(clientPackages.status, "active"),
-        sql`sessionsUsed < sessionsTotal`
-      )
-    );
-  const drew = ((result as any)?.affectedRows ?? 0) > 0;
-  if (drew) {
-    await db
-      .update(clientPackages)
-      .set({ status: "completed" })
-      .where(and(eq(clientPackages.id, id), sql`sessionsUsed >= sessionsTotal`));
-  }
-  return drew;
-}
-
-/** Give a drawn session back (booking cancelled). Reactivates if needed. */
-export async function returnPackageSession(id: number) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  await db
-    .update(clientPackages)
-    .set({ sessionsUsed: sql`GREATEST(sessionsUsed - 1, 0)`, status: "active" })
-    .where(and(eq(clientPackages.id, id), sql`sessionsUsed > 0`));
 }
 
 /**

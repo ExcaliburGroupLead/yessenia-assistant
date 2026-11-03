@@ -7,13 +7,26 @@ fixes; preserve customer data and Zelle-at-visit payment design. Starting tree w
 clean at `dc42574b2c5ff76698333f4db26924c1bcb4dd9f`, also verified as remote main.
 Working branch: `codex/yessenia-delivery-foundations`. No AGENTS.md or repository
 .agents/skills instructions were present initially; AGENTS.md now preserves the
-requested continuity workflow for future sessions. Granola requirements are pending.
+requested continuity workflow for future sessions. Granola research is complete for
+available access: no relevant notes in the last 30 days on the Pariveda account;
+transcript access denied by plan. Older requirements remain unknown.
 Completion target (test-ready or live customer use) and deadline need owner input.
 No live service, customer data, or provider account was accessed.
 
 User workflow: keep these notes current, commit and push coherent checkpoints to
 GitHub for other machines. Ordinary commits are sufficient; cryptographic signing
 is not required. Do not merge or deploy without approval.
+
+## Continuation started — atomic correctness
+
+Base: clean `5c9fa809a380a2b47fc21b9c09890bf1064f9044` on the same feature branch.
+Goal: serialize intake writes and retain retry receipts so repeated/concurrent
+requests cannot duplicate submissions; preserve historical records and their
+current treatment. Then make package draw/booking/cancellation transactional.
+Implementation complete; combined validation passed and GitHub checkpoint prepared.
+Intended changes: additive receipt schema, transaction helpers, synthetic MySQL
+concurrency/retry tests and API regressions. Owner product decisions remain pending;
+they do not block this correctness work. No production or provider access.
 
 ## Current changes and validation
 
@@ -55,13 +68,30 @@ is not required. Do not merge or deploy without approval.
   Migration suite also passed under the required Node 22 runtime.
 - README now uses Node 22, pinned pnpm and committed migrations; AGENTS.md records
   the persistent delivery goal and notes/checkpoint workflow.
+- Checkpoint 3: additive 0018 introduces new intake retry receipts and a package
+  return timestamp. Intake answers/receipt/token/confirmation commit together;
+  identical requests replay safely, conflicting answers never overwrite, invalid
+  new submissions cannot add completion, and historical rows/treatment stay intact.
+- Package debit+appointment insertion and cancellation return are transactional.
+  Exact authenticated retries of active bookings reuse the appointment and recover
+  missing intake links. Cancellation returns once; reactivation re-debits and checks
+  conflicts. A stale confirmation cannot reactivate a cancelled appointment.
+- Node 22 validation: 131 unit/API tests, 16 browser passes + 1 optional Stripe skip,
+  typecheck/build and 5 migration scenarios passed. Real MySQL suites passed 5 intake
+  groups (including 8-way repeated clicks, lost response, rollback and preservation)
+  and 11 package scenarios (races, scarce balance, insert rollback, cancellation,
+  ownership, expiry, reactivation, stale confirmation and missing-link recovery).
+  Unit count changed because mocked intake tests were replaced by transaction tests.
+- An intermediate browser attempt was disrupted by competing file-watch servers;
+  the final full suite passed against one stable local server. No integration
+  credentials, production data or real sends were used.
 
 ## Verified code baseline, not proof of production readiness
 
 | Journey | Implemented | Missing evidence or defects |
 | --- | --- | --- |
-| Discover → book | Public services, server-authoritative pricing, Central-time availability, overlap guard, Zelle default and optional Stripe; synthetic booking→intake→confirmed verified | Package session draw and appointment insert remain separate compensating operations |
-| Intake/waivers | Token links, templates, validated new submissions, admin views; booking→required forms→confirmation tested | Legacy invalid submissions still count; concurrent submit/replay can duplicate rows before token use |
+| Discover → book | Public services, server-authoritative pricing, Central-time availability, overlap guard, Zelle default and optional Stripe; atomic package debit+booking with exact retry recovery | External notifications/calendar/refunds lack durable recovery after a crash |
+| Intake/waivers | Validated atomic new submissions, retry receipts and transactionally linked confirmation | Historical invalid submissions retain prior treatment pending owner decision |
 | Customer portal | Magic-link/Google login, own sessions, reschedule/cancel, forms, profile/packages/balances | Reschedule API bypasses business hours/time blocks/calendar checks |
 | Admin | CRM, inbox, schedule, forms, invoices, settings, shop/marketing/analytics guarded by admin procedures | End-to-end owner workflow coverage and money/balance reconciliation |
 | Payments | Zelle at visit; Stripe checkout/webhooks/refund/card plumbing | Zelle shop returns instructions without saved order; manual package fulfillment undecided; live/test-provider verification absent |
@@ -72,8 +102,9 @@ is not required. Do not merge or deploy without approval.
 | Priority / package | Acceptance criteria | Dependency / owner |
 | --- | --- | --- |
 | P0 foundations (this branch) | Fresh install + repeat + additive upgrade + legacy refusal; preserved balances; truthful test results; no forced startup sync | Engineering; production cutover is separate |
-| P0 intake integrity (partially delivered) | New submissions validated and linked; next serialize token/form submission and make retries idempotent; assess old incomplete/unsigned records without altering clinical data | Engineering; owner confirms policy for historical completion |
-| P0 package integrity (ownership delivered) | Authenticated ownership tests pass; next transactional draw+booking, idempotent retry/cancellation and exact balance conservation | Engineering; service eligibility/cancellation rules need owner confirmation |
+| Intake transaction integrity (delivered) | Validated answers, one row per token/form, exact retry recovery, rollback and atomic confirmation; historical records untouched | Owner still decides historical completion treatment |
+| Package balance integrity (delivered) | Atomic debit+booking; exact authenticated retry; cancellation return once; reactivation re-debits with conflict guard; missing intake link recovered | Owner service eligibility and completed/no-show correction policy still pending |
+| P1 durable effects | Persist work for calendar, messages and refunds with idempotent retry/reconciliation; crash after booking/cancel commit must not lose required effects | Engineering; mock providers first |
 | P0/P1 reschedule parity | Public booking and account API apply identical hours/grid/buffer/time-block/calendar rules; exclude moved appointment; concurrent requests have one winner | Engineering; admin override policy separate |
 | P0 before Gmail connect | Admin-only OAuth with session-bound single-use state; authenticated Pub/Sub; persisted cursor/pagination/dedupe/retries; watch setup/renewal; mocked tests | Engineering, then owner-authorized provider setup |
 | P1 Zelle fulfillment | Decide inquiry-only versus purchase for shop/packages; if purchase, persist order, verified-payment record, audited idempotent fulfillment | Owner decision then engineering |
@@ -93,35 +124,41 @@ These findings are code inspection unless explicitly identified as tested above.
 - [x] Browser regressions report real results; local customer/admin smoke paths pass.
 - [x] Zelle/package confirmation gating and authenticated package ownership.
 - [x] New intake validation and synthetic booking→forms→confirmed journey.
-- [ ] Atomic/idempotent intake submission; historical completion review.
-- [ ] Transactional package balance lifecycle and service eligibility acceptance.
+- [x] Atomic/idempotent intake submission and confirmation; invalid new forms rejected.
+- [ ] Owner decision on historical intake completion (records not changed).
+- [x] Transactional package booking/cancellation and exact retry balance conservation.
+- [ ] Owner service eligibility and completed/no-show correction policy acceptance.
+- [ ] Durable postcommit effects for notification/calendar/refund recovery.
 - [ ] Customer reschedule availability parity, including concurrent conflict tests.
 - [ ] Gmail OAuth/push hardening and watch lifecycle before connection.
 - [ ] Zelle shop/package fulfillment decision and implementation.
 - [ ] Authorized provider test-mode checks and owner customer/admin walkthrough.
 - [ ] Live-target/schema/journal verification, restore rehearsal and deployment approval.
 
-Next actionable package: atomic intake submission. Lock the token in one database
-transaction, validate expiry/use again under the lock, check for a completed template,
-insert at most once per token/template, and finalize token use only after required
-forms complete. Test concurrent duplicate submissions and interrupted retries; do
-not modify historical clinical records as a shortcut. Then apply the same reliability
-review to package draw/booking and customer rescheduling.
+Next actionable package: customer reschedule availability parity. Reuse booking
+hours/grid/buffer/time-block/calendar rules, exclude the moved appointment, reject
+direct API attempts outside those rules, and prove concurrent booking/reschedule
+has one winner. Keep admin override policy explicit. Then harden Gmail OAuth/push
+and add durable postcommit effects; these do not require live credentials to test.
 
 ## Decisions and risks
 
-1. Owner: finish target/deadline; authoritative requirements once Granola connects.
+1. Owner: finish target/deadline and requirements not recovered from available Granola history.
 2. Owner: Zelle shop/package workflow, service eligibility, cancellation policy,
    required intake/signature policy and initial communication channels.
 3. Keep AI in review mode and promotional reminders off pending owner acceptance.
 4. Actual Railway deployment branch, schema, journal, backups and provider readiness
    are unverified. Legacy purchase data must be mapped/reconciled before cutover;
    archiving a table alone does not restore customer entitlements in the new portal.
-5. Existing intake rows were not rewritten: old incomplete/unsigned submissions
-   still satisfy the current completion query. New token checks/insertion/final use
-   are not one transaction, so unused-token retries can duplicate forms. Package
-   draw and booking insertion are also separate with compensation. These are
-   tracked engineering gaps, not owner-access blockers.
+5. Existing intake rows were not rewritten and retain prior completion semantics.
+   New writes are validated and transactional. Package cancellations recorded before
+   return markers cannot safely reactivate without reconciliation. Completed/no-show
+   package cancellation corrections require owner policy rather than guessing a credit.
+   Calendar/messages/refunds are postcommit effects: a process crash can omit them;
+   retries suppress duplication but durable recovery is still needed. Booking replay
+   currently recognizes an exact active appointment, not a durable client request ID;
+   a delayed booking retry after cancellation may be treated as a new booking. Add
+   explicit request receipts before claiming retry safety across later state changes.
 6. Existing claims of “keys only” or test counts are not launch criteria. Unresolved
    authorization/intake/Gmail issues prevent a live-readiness claim.
 
@@ -133,7 +170,9 @@ review to package draw/booking and customer rescheduling.
    Set DATABASE_URL only to that local database, JWT_SECRET to a local test value,
    MESSAGING_MOCK=on; leave all real provider credentials absent.
 4. `pnpm db:migrate`, `pnpm db:seed:qa`; seed prints synthetic login links.
-5. `pnpm check`, `pnpm test`, `pnpm test:migrations`, `pnpm build`.
+5. `pnpm check`, `pnpm test`, `pnpm test:migrations`,
+   `pnpm test:intake:transactions`, `pnpm test:packages:transactions`, `pnpm build`.
+   Transaction suites also create and retain their own localhost-only synthetic DBs.
    Migration tests default to mysql://root@127.0.0.1:3307/mysql or use
    MIGRATION_TEST_DATABASE_URL (localhost only). They create unique databases and
    retain them for inspection, never dropping an existing database.

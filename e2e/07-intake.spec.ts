@@ -44,7 +44,9 @@ test("booking success link enforces required intake and confirms the appointment
   expect(templates.length).toBeGreaterThan(0);
   await intakeLink.click();
 
+  let lastSubmitted: { token: string; templateId: number; responses: Record<string, unknown> } | undefined;
   for (const [index, template] of templates.entries()) {
+    const responses: Record<string, unknown> = {};
     await page.getByRole("button", { name: new RegExp(template.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).click();
     const submit = page.getByRole("button", { name: `Submit ${template.name}`, exact: true });
     if (index === 0) {
@@ -54,15 +56,22 @@ test("booking success link enforces required intake and confirms the appointment
     }
     for (const field of template.fields) {
       if (!field.required || field.type === "heading" || field.type === "paragraph") continue;
-      if (field.type === "checkbox") await page.locator(`[id="${field.id}"]`).check();
+      if (field.type === "checkbox") {
+        responses[field.id] = true;
+        await page.locator(`[id="${field.id}"]`).check();
+      }
       else if (field.type === "select" || field.type === "radio") {
+        responses[field.id] = field.options![0];
         await page.getByRole("button", { name: field.options![0], exact: true }).click();
       } else if (field.type === "signature") {
+        responses[field.id] = "Intake QA";
         await page.getByPlaceholder("Type your full legal name as signature").fill("Intake QA");
       } else {
-        await page.locator(`[id="${field.id}"]`).fill(field.type === "date" ? "2026-11-03" : "QA synthetic answer");
+        responses[field.id] = field.type === "date" ? "2026-11-03" : "QA synthetic answer";
+        await page.locator(`[id="${field.id}"]`).fill(responses[field.id] as string);
       }
     }
+    lastSubmitted = { token, templateId: template.id, responses };
     await submit.click();
     await expect(submit).not.toBeVisible();
   }
@@ -74,6 +83,12 @@ test("booking success link enforces required intake and confirms the appointment
   for (const template of templates.filter((t) => t.fields.some((f) => f.type === "signature" && f.required))) {
     expect(rows.find((r) => r.templateId === template.id)?.signedAt).not.toBeNull();
   }
+  // Simulate a lost final response: resend the accepted answers after token use.
+  const identicalRetry = await request.post("/api/trpc/intakePublic.submit", { data: { json: lastSubmitted } });
+  expect(identicalRetry.ok()).toBeTruthy();
+  expect((await identicalRetry.json()).result.data.json).toEqual({ success: true, allCompleted: true });
+  const [afterRetry] = await db().execute("SELECT id FROM intake_submissions WHERE clientId = ?", [appointment.clientId]);
+  expect(afterRetry).toHaveLength(templates.length);
   const replay = await request.post("/api/trpc/intakePublic.submit", {
     data: { json: { token, templateId: templates[0].id, responses: {} } },
   });

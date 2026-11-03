@@ -90,6 +90,7 @@ export async function cleanupEmail(email: string): Promise<void> {
   for (const { id } of clientRows as Array<{ id: number }>) {
     await conn.execute("DELETE FROM notification_log WHERE clientId = ?", [id]);
     await conn.execute("DELETE FROM messages WHERE clientId = ?", [id]);
+    await conn.execute("DELETE r FROM intake_submission_receipts r JOIN intake_tokens t ON t.id = r.tokenId WHERE t.clientId = ?", [id]);
     await conn.execute("DELETE FROM intake_tokens WHERE clientId = ?", [id]);
     await conn.execute("DELETE FROM intake_submissions WHERE clientId = ?", [id]);
     await conn.execute("DELETE FROM appointments WHERE clientId = ?", [id]);

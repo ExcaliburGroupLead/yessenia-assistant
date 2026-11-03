@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "./_core/context";
-import type { BusinessSettings, Client, ClientPackage } from "../drizzle/schema";
+import type { Appointment, BusinessSettings, Client } from "../drizzle/schema";
 
 vi.mock("./db", async (importOriginal) => ({
   ...await importOriginal<typeof import("./db")>(),
   ensureUserClientLink: vi.fn(), getBusinessSettings: vi.fn(), findClientByEmailOrPhone: vi.fn(),
-  getClientPackageById: vi.fn(), drawPackageSession: vi.fn(), returnPackageSession: vi.fn(),
+  findPackageBookingReplay: vi.fn(), getAppointmentIntakePath: vi.fn(),
   createAppointmentChecked: vi.fn(), createClient: vi.fn(), updateClient: vi.fn(),
   markWaitlistBooked: vi.fn(), createNotification: vi.fn(), listIntakeTemplates: vi.fn(),
 }));
@@ -20,6 +20,7 @@ vi.mock("./webhooks", async (importOriginal) => ({
 import * as db from "./db";
 import { computeOpenSlots } from "./aiBooking";
 import { maybeConfirmAppointment } from "./webhooks";
+import { notifyOwner } from "./_core/notification";
 import { appRouter } from "./routers";
 
 const input = { name: "QA Client", phone: "+15005550006", email: "qa@example.com",
@@ -38,8 +39,8 @@ beforeEach(() => {
   ] } as BusinessSettings);
   vi.mocked(computeOpenSlots).mockResolvedValue([{ time: input.startTime, display: "10:00 AM" }]);
   vi.mocked(db.findClientByEmailOrPhone).mockResolvedValue({ id: 7, name: input.name } as Client);
-  vi.mocked(db.getClientPackageById).mockResolvedValue({ id: 3, clientId: 7, status: "active", expiresAt: null } as ClientPackage);
-  vi.mocked(db.drawPackageSession).mockResolvedValue(true);
+  vi.mocked(db.findPackageBookingReplay).mockResolvedValue(undefined);
+  vi.mocked(db.getAppointmentIntakePath).mockResolvedValue("/intake/synthetic");
   vi.mocked(db.createAppointmentChecked).mockResolvedValue({ insertId: 9 });
   vi.mocked(db.listIntakeTemplates).mockResolvedValue([]);
   vi.mocked(maybeConfirmAppointment).mockResolvedValue(true);
@@ -49,12 +50,12 @@ describe("package redemption requires authenticated ownership", () => {
   it("rejects anonymous contact spoofing before touching client data", async () => {
     await expect(caller(false).booking.create(input)).rejects.toThrow(/Sign in/);
     expect(db.findClientByEmailOrPhone).not.toHaveBeenCalled();
-    expect(db.drawPackageSession).not.toHaveBeenCalled();
+    expect(db.createAppointmentChecked).not.toHaveBeenCalled();
   });
   it("rejects signed-in accounts without a verified client link", async () => {
     vi.mocked(db.ensureUserClientLink).mockResolvedValue(null);
     await expect(caller().booking.create(input)).rejects.toThrow(/No client profile/);
-    expect(db.drawPackageSession).not.toHaveBeenCalled();
+    expect(db.createAppointmentChecked).not.toHaveBeenCalled();
   });
   it.each([undefined, { id: 8, name: "Other Client" } as Client])(
     "rejects contact details that do not resolve to the signed-in client", async (client) => {
@@ -62,23 +63,35 @@ describe("package redemption requires authenticated ownership", () => {
       await expect(caller().booking.create(input)).rejects.toThrow(/contact details linked/);
       expect(db.createClient).not.toHaveBeenCalled();
       expect(db.updateClient).not.toHaveBeenCalled();
-      expect(db.drawPackageSession).not.toHaveBeenCalled();
+      expect(db.createAppointmentChecked).not.toHaveBeenCalled();
     },
   );
   it("rejects another client's package even with own contact details", async () => {
-    vi.mocked(db.getClientPackageById).mockResolvedValue({ id: 3, clientId: 8, status: "active" } as ClientPackage);
+    vi.mocked(db.findPackageBookingReplay).mockRejectedValue(new Error("That package doesn't belong to this account."));
     await expect(caller().booking.create(input)).rejects.toThrow(/doesn't belong/);
-    expect(db.drawPackageSession).not.toHaveBeenCalled();
+    expect(db.createAppointmentChecked).not.toHaveBeenCalled();
   });
   it("allows the authenticated owner to book using their package", async () => {
     await expect(caller().booking.create(input)).resolves.toMatchObject({ success: true, appointmentId: 9, clientId: 7 });
-    expect(db.drawPackageSession).toHaveBeenCalledTimes(1);
-    expect(db.drawPackageSession).toHaveBeenCalledWith(3);
+    expect(db.createAppointmentChecked).toHaveBeenCalledTimes(1);
     expect(db.createAppointmentChecked).toHaveBeenCalledWith(expect.objectContaining({ clientId: 7, clientPackageId: 3, price: 0 }));
+  });
+  it("returns an exact retry before rejecting the now-occupied slot", async () => {
+    vi.mocked(db.findPackageBookingReplay).mockResolvedValue({ id: 9 } as Appointment);
+    vi.mocked(computeOpenSlots).mockResolvedValue([]);
+    await expect(caller().booking.create(input)).resolves.toMatchObject({ appointmentId: 9, intakePath: "/intake/synthetic" });
+    expect(db.createAppointmentChecked).not.toHaveBeenCalled();
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+  it("suppresses duplicate effects when a concurrent booking wins inside the transaction", async () => {
+    vi.mocked(db.createAppointmentChecked).mockResolvedValue({ insertId: 9, replayed: true });
+    await expect(caller().booking.create(input)).resolves.toMatchObject({ appointmentId: 9, intakePath: "/intake/synthetic" });
+    expect(notifyOwner).not.toHaveBeenCalled();
+    expect(db.createNotification).not.toHaveBeenCalled();
   });
   it("still allows anonymous bookings that do not redeem a package", async () => {
     await expect(caller(false).booking.create({ ...input, clientPackageId: undefined })).resolves.toMatchObject({ success: true });
     expect(db.ensureUserClientLink).not.toHaveBeenCalled();
-    expect(db.drawPackageSession).not.toHaveBeenCalled();
+    expect(db.findPackageBookingReplay).not.toHaveBeenCalled();
   });
 });

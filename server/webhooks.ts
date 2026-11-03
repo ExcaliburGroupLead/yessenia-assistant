@@ -564,7 +564,7 @@ export async function maybeConfirmAppointment(appointmentId: number): Promise<bo
     if (!appt || appt.status !== "scheduled") return false;
     const settings = await getBusinessSettings();
     const { isStripeConfigured } = await import("./integrations/stripe");
-    const { listIntakeTemplates, hasClientCompletedTemplate, updateAppointment: ua } =
+    const { listIntakeTemplates, hasClientCompletedTemplate, confirmAppointmentIfScheduled } =
       await import("./db");
     const { isBookingConfirmable } = await import("./_core/bookingRules");
 
@@ -586,10 +586,9 @@ export async function maybeConfirmAppointment(appointmentId: number): Promise<bo
       requireIntakeSigned: settings?.requireIntakeSigned ?? true,
       intakeComplete,
     });
-    if (ok) {
-      await ua(appointmentId, { status: "confirmed" });
-    }
-    return ok;
+    // The appointment may have been cancelled after the initial read. Never
+    // reactivate or debit a package from a stale confirmation check.
+    return ok ? confirmAppointmentIfScheduled(appointmentId) : false;
   } catch (err) {
     console.error("[bookingRules] confirm check failed:", err);
     return false;

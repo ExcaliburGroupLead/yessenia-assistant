@@ -8,6 +8,7 @@ import {
   mediumtext,
   mysqlEnum,
   mysqlTable,
+  uniqueIndex,
   text,
   timestamp,
   varchar,
@@ -146,6 +147,8 @@ export const appointments = mysqlTable("appointments", {
   notes: text("notes"),
   /** Post-session instructions the client sees in their portal. */
   homework: text("homework"),
+  /** Marks an atomic package return; retained so reactivation cannot double-credit. */
+  packageSessionReturnedAt: timestamp("packageSessionReturnedAt"),
   reminderSentAt: timestamp("reminderSentAt"),
   confirmationSentAt: timestamp("confirmationSentAt"),
   // Stripe deposit (behind STRIPE_SECRET_KEY flag)
@@ -392,6 +395,18 @@ export const intakeTokens = mysqlTable("intake_tokens", {
 });
 
 export type IntakeToken = typeof intakeTokens.$inferSelect;
+
+/** Retry receipts only for new atomic submissions; historical forms stay untouched. */
+export const intakeSubmissionReceipts = mysqlTable("intake_submission_receipts", {
+  id: int("id").autoincrement().primaryKey(),
+  tokenId: int("tokenId").notNull(),
+  templateId: int("templateId").notNull(),
+  submissionId: int("submissionId").notNull(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  tokenTemplate: uniqueIndex("idx_intake_receipt_token_template").on(t.tokenId, t.templateId),
+}));
 
 // ─── Reviews ─────────────────────────────────────────────────────────────────
 export const reviews = mysqlTable("reviews", {

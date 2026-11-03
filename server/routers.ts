@@ -1,7 +1,8 @@
 import { COOKIE_NAME, ZELLE } from "@shared/const";
 import { randomUUID } from "crypto";
 import { normalizePhone } from "./phone";
-import { validateIntakeResponses } from "./intakeValidation";
+import { submitIntakeAtomically } from "./intakeSubmission";
+import { TRPCError } from "@trpc/server";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -39,16 +40,13 @@ import {
   getAnalyticsMetrics,
   findClientByEmailOrPhone,
   listIntakeTemplates,
-  getIntakeTemplate,
   createIntakeTemplate,
   updateIntakeTemplate,
   deleteIntakeTemplate,
   listClientSubmissions,
-  createIntakeSubmission,
   hasClientCompletedTemplate,
   createIntakeToken,
   getIntakeToken,
-  markIntakeTokenUsed,
   listReviews,
   getReviewByToken,
   createReview,
@@ -89,8 +87,9 @@ import {
   getPackageById,
   getClientPackageById,
   listClientPackages,
-  drawPackageSession,
-  returnPackageSession,
+  findPackageBookingReplay,
+  getAppointmentIntakePath,
+  cancelAppointmentWithPackageReturn,
   rescheduleAppointmentChecked,
   getUnpaidInvoiceForClient,
   getInvoiceById,
@@ -1658,6 +1657,26 @@ const bookingRouter = router({
       }
       const durationMinutes = selection.totalMinutes;
       const endTime = new Date(startTime.getTime() + durationMinutes * 60 * 1000);
+      const bookingClient = await findClientByEmailOrPhone(input.email, input.phone);
+      if (input.clientPackageId && bookingClient?.id !== packageOwnerId) {
+        throw new Error("Use the contact details linked to your signed-in account to redeem a package.");
+      }
+      const packageRetryResponse = async (appointmentId: number) => ({
+        success: true,
+        appointmentId,
+        clientId: packageOwnerId!,
+        intakePath: await getAppointmentIntakePath(appointmentId),
+        startTime: startTime.toISOString(),
+        endTime: endTime.toISOString(),
+      });
+      if (input.clientPackageId) {
+        const replay = await findPackageBookingReplay({
+          clientId: packageOwnerId!, clientPackageId: input.clientPackageId,
+          serviceType: input.serviceName, durationMinutes, startTime, endTime,
+          notes: input.notes ?? null,
+        });
+        if (replay) return packageRetryResponse(replay.id);
+      }
       const openSlots = await computeOpenSlots(centralDateString(startTime), durationMinutes);
       if (!openSlots.some((s) => new Date(s.time).getTime() === startTime.getTime())) {
         throw new Error(
@@ -1666,12 +1685,8 @@ const bookingRouter = router({
       }
 
       // Find or create client
-      let client = await findClientByEmailOrPhone(input.email, input.phone);
+      let client = bookingClient;
       let clientId: number;
-
-      if (input.clientPackageId && client?.id !== packageOwnerId) {
-        throw new Error("Use the contact details linked to your signed-in account to redeem a package.");
-      }
 
       if (client) {
         clientId = client.id;
@@ -1722,23 +1737,9 @@ const bookingRouter = router({
         }
       }
 
-      // Package draw-down: validate ownership and pull one session atomically
-      // before the slot is taken; give it back if the booking fails.
-      let usedPackage = false;
-      let effectivePrice = selection.totalPrice;
-      if (input.clientPackageId) {
-        const pkg = await getClientPackageById(input.clientPackageId);
-        if (!pkg || pkg.clientId !== clientId) {
-          throw new Error("That package doesn't belong to this account.");
-        }
-        if (pkg.status !== "active" || (pkg.expiresAt && pkg.expiresAt < new Date())) {
-          throw new Error("That package is no longer active.");
-        }
-        const drew = await drawPackageSession(pkg.id);
-        if (!drew) throw new Error("That package has no sessions left.");
-        usedPackage = true;
-        effectivePrice = 0; // session is covered by the package
-      }
+      // Package balance and slot creation commit in one database transaction.
+      const usedPackage = Boolean(input.clientPackageId);
+      const effectivePrice = usedPackage ? 0 : selection.totalPrice;
 
       let apptId: number;
       try {
@@ -1772,10 +1773,8 @@ const bookingRouter = router({
           clientPackageId: input.clientPackageId ?? null,
         });
         apptId = apptResult.insertId;
+        if (apptResult.replayed) return packageRetryResponse(apptId);
       } catch (err) {
-        if (usedPackage && input.clientPackageId) {
-          await returnPackageSession(input.clientPackageId).catch(() => undefined);
-        }
         if (err instanceof SlotTakenError) {
           throw new Error("Sorry, that time was just booked. Please choose another slot.");
         }
@@ -1922,24 +1921,7 @@ const bookingRouter = router({
       // forms. The confirmation email/SMS carries the same link as backup.
       let intakePath: string | null = null;
       try {
-        const requiredTemplates = await listIntakeTemplates(true);
-        let needsForms = false;
-        for (const t of requiredTemplates) {
-          if (!(await hasClientCompletedTemplate(clientId, t.id))) {
-            needsForms = true;
-            break;
-          }
-        }
-        if (needsForms) {
-          const token = randomUUID().replace(/-/g, "");
-          await createIntakeToken({
-            token,
-            clientId,
-            appointmentId: apptId,
-            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-          });
-          intakePath = `/intake/${token}`;
-        }
+        intakePath = await getAppointmentIntakePath(apptId);
       } catch (err) {
         console.error("[booking.create] intake link mint failed:", err);
       }
@@ -2132,38 +2114,17 @@ const intakePublicRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const tokenRecord = await getIntakeToken(input.token);
-      if (!tokenRecord) throw new Error("Invalid link");
-      if (tokenRecord.expiresAt <= new Date()) throw new Error("Link expired");
-      if (tokenRecord.usedAt) throw new Error("This link has already been used");
-
-      const template = await getIntakeTemplate(input.templateId);
-      if (!template?.isActive) throw new Error("This form is no longer available");
-      const validated = validateIntakeResponses(template.fields, input.responses);
-
-      await createIntakeSubmission({
-        clientId: tokenRecord.clientId,
-        templateId: input.templateId,
-        responses: validated.responses,
-        signedAt: validated.signed ? new Date() : undefined,
-      });
-
-      // Check if all active templates are now completed
-      const templates = await listIntakeTemplates(true);
-      const allDone = await Promise.all(
-        templates.map((t) => hasClientCompletedTemplate(tokenRecord.clientId, t.id))
-      );
-
-      // If all done, mark token as used and re-check the booking gates for the
-      // linked appointment (intake requirement may now be satisfied).
-      if (allDone.every(Boolean)) {
-        await markIntakeTokenUsed(input.token);
-        if (tokenRecord.appointmentId) {
-          await maybeConfirmAppointment(tokenRecord.appointmentId).catch(() => undefined);
-        }
+      try {
+        return await submitIntakeAtomically(input);
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        // Driver errors may include the SQL/clinical answers: log only the code.
+        console.error("[Intake] Transaction failed", {
+          code: (error as any)?.code ?? (error as any)?.cause?.code ?? "unknown",
+        });
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR",
+          message: "We couldn't save your form. Please retry with the same answers; retries will not create a duplicate." });
       }
-
-      return { success: true, allCompleted: allDone.every(Boolean) };
     }),
 });
 
@@ -3112,19 +3073,15 @@ const accountRouter = router({
       if (!clientId) {
         throw new Error("No client profile is linked to this account yet.");
       }
-      const appt = await getAppointmentById(input.appointmentId);
-      if (!appt || appt.clientId !== clientId) {
-        throw new Error("Appointment not found");
-      }
-      if (appt.status === "cancelled" || appt.status === "completed" || appt.status === "no_show") {
-        throw new Error("This appointment can no longer be cancelled online.");
-      }
-      if (appt.startTime.getTime() <= Date.now()) {
-        throw new Error("This appointment has already started.");
-      }
-
+      // Claim the cancellation and return any package session in one commit.
+      // Concurrent/retried requests do not repeat refunds or notifications.
+      const cancellation = await cancelAppointmentWithPackageReturn(input.appointmentId, clientId);
+      const appt = cancellation.appointment;
       const hoursUntil = (appt.startTime.getTime() - Date.now()) / 3_600_000;
       const withinFreeWindow = hoursUntil >= 48;
+      if (!cancellation.cancelled) {
+        return { success: true, refunded: appt.depositStatus === "refunded", withinFreeWindow, refundError: null };
+      }
 
       let refunded = false;
       let refundError: string | null = null;
@@ -3135,15 +3092,7 @@ const accountRouter = router({
         if (!result.success) refundError = result.error ?? "refund failed";
       }
 
-      await updateAppointment(appt.id, {
-        status: "cancelled",
-        ...(refunded ? { depositStatus: "refunded" as const } : {}),
-      });
-
-      // A cancelled package session goes back on the balance.
-      if (appt.clientPackageId) {
-        await returnPackageSession(appt.clientPackageId).catch(() => undefined);
-      }
+      if (refunded) await updateAppointment(appt.id, { depositStatus: "refunded" });
 
       // Remove the calendar event so the slot reopens everywhere.
       if (appt.googleEventId) {

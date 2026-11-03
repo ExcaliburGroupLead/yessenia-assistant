@@ -17,7 +17,9 @@
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "db:migrate": "tsx server/migrate.ts",
     "db:seed:qa": "tsx server/seedQa.ts",
-    "test:migrations": "tsx scripts/test-migrations.ts"
+    "test:migrations": "tsx scripts/test-migrations.ts",
+    "test:intake:transactions": "tsx scripts/test-intake-transactions.ts",
+    "test:packages:transactions": "tsx scripts/test-package-transactions.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",
