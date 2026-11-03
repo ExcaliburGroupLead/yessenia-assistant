@@ -1,6 +1,7 @@
 import { COOKIE_NAME, ZELLE } from "@shared/const";
 import { randomUUID } from "crypto";
 import { normalizePhone } from "./phone";
+import { validateIntakeResponses } from "./intakeValidation";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -1628,6 +1629,14 @@ const bookingRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      // Contact details on this public route are not proof of package ownership.
+      // Resolve ownership from the signed-in identity before any client writes.
+      let packageOwnerId: number | null = null;
+      if (input.clientPackageId) {
+        if (!ctx.user) throw new Error("Sign in to use your purchased package.");
+        packageOwnerId = await resolveOwnClientId(ctx.user);
+        if (!packageOwnerId) throw new Error("No client profile is linked to this account yet.");
+      }
       // Resolve the selection against the live menu FIRST — duration and price
       // are derived server-side (the endpoint is public; the browser's numbers
       // are advisory at best), and the requested time must be a slot the
@@ -1659,6 +1668,10 @@ const bookingRouter = router({
       // Find or create client
       let client = await findClientByEmailOrPhone(input.email, input.phone);
       let clientId: number;
+
+      if (input.clientPackageId && client?.id !== packageOwnerId) {
+        throw new Error("Use the contact details linked to your signed-in account to redeem a package.");
+      }
 
       if (client) {
         clientId = client.id;
@@ -1922,6 +1935,7 @@ const bookingRouter = router({
           await createIntakeToken({
             token,
             clientId,
+            appointmentId: apptId,
             expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
           });
           intakePath = `/intake/${token}`;
@@ -2083,7 +2097,7 @@ const intakePublicRouter = router({
     .query(async ({ input }) => {
       const tokenRecord = await getIntakeToken(input.token);
       if (!tokenRecord) throw new Error("Invalid or expired link");
-      if (tokenRecord.expiresAt < new Date()) throw new Error("This link has expired");
+      if (tokenRecord.expiresAt <= new Date()) throw new Error("This link has expired");
       if (tokenRecord.usedAt) throw new Error("This link has already been used");
 
       const client = await getClientById(tokenRecord.clientId);
@@ -2120,13 +2134,18 @@ const intakePublicRouter = router({
     .mutation(async ({ input }) => {
       const tokenRecord = await getIntakeToken(input.token);
       if (!tokenRecord) throw new Error("Invalid link");
-      if (tokenRecord.expiresAt < new Date()) throw new Error("Link expired");
+      if (tokenRecord.expiresAt <= new Date()) throw new Error("Link expired");
+      if (tokenRecord.usedAt) throw new Error("This link has already been used");
+
+      const template = await getIntakeTemplate(input.templateId);
+      if (!template?.isActive) throw new Error("This form is no longer available");
+      const validated = validateIntakeResponses(template.fields, input.responses);
 
       await createIntakeSubmission({
         clientId: tokenRecord.clientId,
         templateId: input.templateId,
-        responses: input.responses,
-        signedAt: input.isSigned ? new Date() : undefined,
+        responses: validated.responses,
+        signedAt: validated.signed ? new Date() : undefined,
       });
 
       // Check if all active templates are now completed

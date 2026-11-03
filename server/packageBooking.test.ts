@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { TrpcContext } from "./_core/context";
+import type { BusinessSettings, Client, ClientPackage } from "../drizzle/schema";
+
+vi.mock("./db", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./db")>(),
+  ensureUserClientLink: vi.fn(), getBusinessSettings: vi.fn(), findClientByEmailOrPhone: vi.fn(),
+  getClientPackageById: vi.fn(), drawPackageSession: vi.fn(), returnPackageSession: vi.fn(),
+  createAppointmentChecked: vi.fn(), createClient: vi.fn(), updateClient: vi.fn(),
+  markWaitlistBooked: vi.fn(), createNotification: vi.fn(), listIntakeTemplates: vi.fn(),
+}));
+vi.mock("./aiBooking", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./aiBooking")>(), computeOpenSlots: vi.fn(),
+}));
+vi.mock("./_core/notification", () => ({ notifyOwner: vi.fn() }));
+vi.mock("./webhooks", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./webhooks")>(),
+  sendAppointmentConfirmation: vi.fn(), maybeConfirmAppointment: vi.fn(),
+}));
+import * as db from "./db";
+import { computeOpenSlots } from "./aiBooking";
+import { maybeConfirmAppointment } from "./webhooks";
+import { appRouter } from "./routers";
+
+const input = { name: "QA Client", phone: "+15005550006", email: "qa@example.com",
+  serviceName: "Deep Tissue Massage — 60 Min", durationMinutes: 60, price: 115,
+  startTime: "2030-11-04T16:00:00.000Z", clientPackageId: 3 };
+const user = { id: 1, openId: "qa", email: input.email, name: input.name, loginMethod: "magic",
+  role: "user" as const, clientId: 7, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date() };
+const caller = (signedIn = true) => appRouter.createCaller({ user: signedIn ? user : null,
+  req: { headers: { host: "localhost:3000" }, protocol: "http" }, res: {} } as TrpcContext);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(db.ensureUserClientLink).mockResolvedValue(7);
+  vi.mocked(db.getBusinessSettings).mockResolvedValue({ paymentMode: "zelle", services: [
+    { name: input.serviceName, durationMinutes: 60, price: 115 },
+  ] } as BusinessSettings);
+  vi.mocked(computeOpenSlots).mockResolvedValue([{ time: input.startTime, display: "10:00 AM" }]);
+  vi.mocked(db.findClientByEmailOrPhone).mockResolvedValue({ id: 7, name: input.name } as Client);
+  vi.mocked(db.getClientPackageById).mockResolvedValue({ id: 3, clientId: 7, status: "active", expiresAt: null } as ClientPackage);
+  vi.mocked(db.drawPackageSession).mockResolvedValue(true);
+  vi.mocked(db.createAppointmentChecked).mockResolvedValue({ insertId: 9 });
+  vi.mocked(db.listIntakeTemplates).mockResolvedValue([]);
+  vi.mocked(maybeConfirmAppointment).mockResolvedValue(true);
+});
+
+describe("package redemption requires authenticated ownership", () => {
+  it("rejects anonymous contact spoofing before touching client data", async () => {
+    await expect(caller(false).booking.create(input)).rejects.toThrow(/Sign in/);
+    expect(db.findClientByEmailOrPhone).not.toHaveBeenCalled();
+    expect(db.drawPackageSession).not.toHaveBeenCalled();
+  });
+  it("rejects signed-in accounts without a verified client link", async () => {
+    vi.mocked(db.ensureUserClientLink).mockResolvedValue(null);
+    await expect(caller().booking.create(input)).rejects.toThrow(/No client profile/);
+    expect(db.drawPackageSession).not.toHaveBeenCalled();
+  });
+  it.each([undefined, { id: 8, name: "Other Client" } as Client])(
+    "rejects contact details that do not resolve to the signed-in client", async (client) => {
+      vi.mocked(db.findClientByEmailOrPhone).mockResolvedValue(client);
+      await expect(caller().booking.create(input)).rejects.toThrow(/contact details linked/);
+      expect(db.createClient).not.toHaveBeenCalled();
+      expect(db.updateClient).not.toHaveBeenCalled();
+      expect(db.drawPackageSession).not.toHaveBeenCalled();
+    },
+  );
+  it("rejects another client's package even with own contact details", async () => {
+    vi.mocked(db.getClientPackageById).mockResolvedValue({ id: 3, clientId: 8, status: "active" } as ClientPackage);
+    await expect(caller().booking.create(input)).rejects.toThrow(/doesn't belong/);
+    expect(db.drawPackageSession).not.toHaveBeenCalled();
+  });
+  it("allows the authenticated owner to book using their package", async () => {
+    await expect(caller().booking.create(input)).resolves.toMatchObject({ success: true, appointmentId: 9, clientId: 7 });
+    expect(db.drawPackageSession).toHaveBeenCalledTimes(1);
+    expect(db.drawPackageSession).toHaveBeenCalledWith(3);
+    expect(db.createAppointmentChecked).toHaveBeenCalledWith(expect.objectContaining({ clientId: 7, clientPackageId: 3, price: 0 }));
+  });
+  it("still allows anonymous bookings that do not redeem a package", async () => {
+    await expect(caller(false).booking.create({ ...input, clientPackageId: undefined })).resolves.toMatchObject({ success: true });
+    expect(db.ensureUserClientLink).not.toHaveBeenCalled();
+    expect(db.drawPackageSession).not.toHaveBeenCalled();
+  });
+});

@@ -4,6 +4,10 @@ A full-stack practice management platform built for **Yessie's Bodywork | Perfor
 
 Built to replace GlossGenius with a fully custom, AI-powered solution that handles client communications, appointment scheduling, and business operations from a single dashboard.
 
+Current delivery status, tested behavior, open defects and restart instructions
+are tracked in [TODO.md](TODO.md). The feature list below describes implemented
+capabilities; it is not a production acceptance checklist.
+
 ## Features
 
 ### Public-Facing
@@ -60,8 +64,8 @@ Built to replace GlossGenius with a fully custom, AI-powered solution that handl
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+
-- pnpm
+- Node.js 22.x
+- pnpm 10.4.1 (see packageManager in package.json)
 - MySQL 8+
 
 ### Local Development
@@ -71,11 +75,8 @@ Built to replace GlossGenius with a fully custom, AI-powered solution that handl
 git clone https://github.com/ExcaliburGroupLead/yessenia-assistant.git
 cd yessenia-assistant
 
-# Remove wouter patch (not needed locally)
-npx json -I -f package.json -e 'delete this.pnpm'
-
 # Install dependencies
-pnpm install
+pnpm install --frozen-lockfile
 
 # Configure environment
 cat > .env << 'EOF'
@@ -87,7 +88,7 @@ EOF
 
 # Set up database
 mysql -u root -e "CREATE DATABASE IF NOT EXISTS yessenia;"
-pnpm db:push
+pnpm db:migrate
 
 # Seed with real business data
 DATABASE_URL=mysql://root@localhost:3306/yessenia npx tsx -e "import { seedDatabase } from './server/seed.ts'; seedDatabase().then(() => { console.log('Seeded!'); process.exit(0); });"
@@ -116,7 +117,8 @@ This is idempotent and local-only (it refuses non-local databases and
   the server console instead of being sent
 - **Appointments** — one completed, two upcoming inside business hours, so the
   dashboard has history and the booked slots vanish from public availability
-- `requireDeposit` is switched off so public booking completes without Stripe
+- Zelle is the default payment mode; Stripe is optional. QA also switches
+  `requireDeposit` off for local testing
 
 In development, all outbound messaging (Twilio SMS, Resend/Gmail email) is
 **mocked by default**: sends are printed to the console with a `[MOCK …]`
@@ -137,6 +139,10 @@ environment (`server/testEnv.ts`), so `pnpm test` never makes network calls.
 For local testing without Google OAuth, visit `http://localhost:3000/api/dev-login` to bypass authentication.
 
 ### Production Deployment (Railway)
+
+Read the migration/cutover gate in [RUNBOOK.md](RUNBOOK.md) and the current
+[delivery checklist](TODO.md) first. These build commands do not establish launch
+readiness or authorize changes to an existing live database.
 
 ```bash
 # Build

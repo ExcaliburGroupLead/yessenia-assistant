@@ -1,6 +1,7 @@
 /** Regression coverage for previously fixed calendar and booking validation bugs. */
 import { expect, test } from "@playwright/test";
 import { cleanupEmail } from "./helpers";
+import { centralWallClock } from "../server/_core/time";
 
 function datePlus(days: number, timeZone: string) {
   const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
@@ -75,8 +76,9 @@ test.describe("booking API rejects unavailable times", () => {
   }
 
   test("a 3 AM (outside business hours) booking is rejected", async ({ request }) => {
-    const tomorrow = datePlus(1, "UTC").key;
-    const res = await tryBook(request, `${tomorrow}T08:00:00.000Z`); // 3:00 AM Central (CDT)
+    const tomorrow = datePlus(1, "America/Chicago");
+    const start = centralWallClock(tomorrow.year, tomorrow.month, tomorrow.day, 3);
+    const res = await tryBook(request, start.toISOString());
     const body = await res.json();
     expect(body?.error?.json?.message).toContain("That time isn't available");
   });

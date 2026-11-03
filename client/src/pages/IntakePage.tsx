@@ -390,8 +390,8 @@ export default function IntakePage() {
                 )}
               </Button>
               {submitMutation.isError && (
-                <p className="text-destructive text-sm text-center mt-3">
-                  Something went wrong. Please try again.
+                <p role="alert" className="text-destructive text-sm text-center mt-3">
+                  {submitMutation.error.message || "Something went wrong. Please try again."}
                 </p>
               )}
             </div>

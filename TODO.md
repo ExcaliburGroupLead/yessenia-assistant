@@ -6,7 +6,8 @@ Goal: continue delivery from current main with a PMO assessment and tested local
 fixes; preserve customer data and Zelle-at-visit payment design. Starting tree was
 clean at `dc42574b2c5ff76698333f4db26924c1bcb4dd9f`, also verified as remote main.
 Working branch: `codex/yessenia-delivery-foundations`. No AGENTS.md or repository
-.agents/skills instructions were present. Granola requirements are pending.
+.agents/skills instructions were present initially; AGENTS.md now preserves the
+requested continuity workflow for future sessions. Granola requirements are pending.
 Completion target (test-ready or live customer use) and deadline need owner input.
 No live service, customer data, or provider account was accessed.
 
@@ -41,15 +42,26 @@ is not required. Do not merge or deploy without approval.
   107 unit tests passed; 15 browser tests passed with 1 optional Stripe skip.
   Migration suite passed all five scenarios. Earlier browser failures were
   reproduced and resolved, not skipped. Build warns about large client bundles.
-- Next active package: intake integrity and authenticated package redemption.
-  These are not fixed by the foundation checkpoint.
+- Checkpoint 1 pushed and verified: `245ee9128e75a4e5c3dc0a9042b34b0a064ea9c5`.
+- Checkpoint 2: intake submission validates required answers, checkbox consent,
+  choices, dates and populated typed signatures against active templates; rejects
+  expired/used tokens and unknown/inactive templates; ignores claimed isSigned.
+  Success-page intake tokens now link their appointment, and validation errors are
+  shown in the form. Typed signatures are not identity verification.
+- Package redemption now requires a signed-in client matching both the submitted
+  contact identity and purchased package. Anonymous ordinary bookings still work.
+- Checkpoint 2 validation: 135 unit/API tests pass (28 added); typecheck and build
+  pass. Full browser suite: 16 passed, 1 optional Stripe test skipped.
+  Migration suite also passed under the required Node 22 runtime.
+- README now uses Node 22, pinned pnpm and committed migrations; AGENTS.md records
+  the persistent delivery goal and notes/checkpoint workflow.
 
 ## Verified code baseline, not proof of production readiness
 
 | Journey | Implemented | Missing evidence or defects |
 | --- | --- | --- |
-| Discover → book | Public services, server-authoritative pricing, Central-time availability, transactional overlap guard, Zelle default and optional Stripe | Full booking → intake → confirmed acceptance coverage; package authorization issue below |
-| Intake/waivers | Token links, editable templates, submissions, admin views | Required answers/signatures not validated server-side; used token submit not rejected; success-page token omits appointmentId |
+| Discover → book | Public services, server-authoritative pricing, Central-time availability, overlap guard, Zelle default and optional Stripe; synthetic booking→intake→confirmed verified | Package session draw and appointment insert remain separate compensating operations |
+| Intake/waivers | Token links, templates, validated new submissions, admin views; booking→required forms→confirmation tested | Legacy invalid submissions still count; concurrent submit/replay can duplicate rows before token use |
 | Customer portal | Magic-link/Google login, own sessions, reschedule/cancel, forms, profile/packages/balances | Reschedule API bypasses business hours/time blocks/calendar checks |
 | Admin | CRM, inbox, schedule, forms, invoices, settings, shop/marketing/analytics guarded by admin procedures | End-to-end owner workflow coverage and money/balance reconciliation |
 | Payments | Zelle at visit; Stripe checkout/webhooks/refund/card plumbing | Zelle shop returns instructions without saved order; manual package fulfillment undecided; live/test-provider verification absent |
@@ -60,8 +72,8 @@ is not required. Do not merge or deploy without approval.
 | Priority / package | Acceptance criteria | Dependency / owner |
 | --- | --- | --- |
 | P0 foundations (this branch) | Fresh install + repeat + additive upgrade + legacy refusal; preserved balances; truthful test results; no forced startup sync | Engineering; production cutover is separate |
-| P0 intake integrity | Reject expired/used tokens and unknown/inactive templates; enforce required responses and actual signatures; bind booking success token to appointment; full synthetic booking→forms→confirmed test | Engineering; owner confirms intake/signature policy |
-| P0 package authorization | Redeem only authenticated owner's package; spoofed contact details cannot spend another client's sessions; concurrency/retry/cancellation preserve balances once | Engineering; service eligibility/cancellation rules need owner confirmation |
+| P0 intake integrity (partially delivered) | New submissions validated and linked; next serialize token/form submission and make retries idempotent; assess old incomplete/unsigned records without altering clinical data | Engineering; owner confirms policy for historical completion |
+| P0 package integrity (ownership delivered) | Authenticated ownership tests pass; next transactional draw+booking, idempotent retry/cancellation and exact balance conservation | Engineering; service eligibility/cancellation rules need owner confirmation |
 | P0/P1 reschedule parity | Public booking and account API apply identical hours/grid/buffer/time-block/calendar rules; exclude moved appointment; concurrent requests have one winner | Engineering; admin override policy separate |
 | P0 before Gmail connect | Admin-only OAuth with session-bound single-use state; authenticated Pub/Sub; persisted cursor/pagination/dedupe/retries; watch setup/renewal; mocked tests | Engineering, then owner-authorized provider setup |
 | P1 Zelle fulfillment | Decide inquiry-only versus purchase for shop/packages; if purchase, persist order, verified-payment record, audited idempotent fulfillment | Owner decision then engineering |
@@ -74,6 +86,28 @@ rescheduleAppointment; `server/webhooks.ts` Google OAuth/Gmail push and
 maybeConfirmAppointment; `server/integrations/gmail.ts` watch helper.
 These findings are code inspection unless explicitly identified as tested above.
 
+## Durable completion checklist
+
+- [x] Reproducible fresh database plus data-preserving additive upgrade tests.
+- [x] Startup fails on schema drift; no forced sync/automatic legacy rename.
+- [x] Browser regressions report real results; local customer/admin smoke paths pass.
+- [x] Zelle/package confirmation gating and authenticated package ownership.
+- [x] New intake validation and synthetic booking→forms→confirmed journey.
+- [ ] Atomic/idempotent intake submission; historical completion review.
+- [ ] Transactional package balance lifecycle and service eligibility acceptance.
+- [ ] Customer reschedule availability parity, including concurrent conflict tests.
+- [ ] Gmail OAuth/push hardening and watch lifecycle before connection.
+- [ ] Zelle shop/package fulfillment decision and implementation.
+- [ ] Authorized provider test-mode checks and owner customer/admin walkthrough.
+- [ ] Live-target/schema/journal verification, restore rehearsal and deployment approval.
+
+Next actionable package: atomic intake submission. Lock the token in one database
+transaction, validate expiry/use again under the lock, check for a completed template,
+insert at most once per token/template, and finalize token use only after required
+forms complete. Test concurrent duplicate submissions and interrupted retries; do
+not modify historical clinical records as a shortcut. Then apply the same reliability
+review to package draw/booking and customer rescheduling.
+
 ## Decisions and risks
 
 1. Owner: finish target/deadline; authoritative requirements once Granola connects.
@@ -83,7 +117,12 @@ These findings are code inspection unless explicitly identified as tested above.
 4. Actual Railway deployment branch, schema, journal, backups and provider readiness
    are unverified. Legacy purchase data must be mapped/reconciled before cutover;
    archiving a table alone does not restore customer entitlements in the new portal.
-5. Existing claims of “keys only” or test counts are not launch criteria. Unresolved
+5. Existing intake rows were not rewritten: old incomplete/unsigned submissions
+   still satisfy the current completion query. New token checks/insertion/final use
+   are not one transaction, so unused-token retries can duplicate forms. Package
+   draw and booking insertion are also separate with compensation. These are
+   tracked engineering gaps, not owner-access blockers.
+6. Existing claims of “keys only” or test counts are not launch criteria. Unresolved
    authorization/intake/Gmail issues prevent a live-readiness claim.
 
 ## Restart on another machine
