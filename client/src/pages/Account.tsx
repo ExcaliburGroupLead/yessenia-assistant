@@ -160,13 +160,14 @@ export default function Account() {
   const [rescheduleTarget, setRescheduleTarget] = useState<CustomerAppointment | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleSlot, setRescheduleSlot] = useState<string | null>(null);
-  const { data: rescheduleSlots, isLoading: rescheduleSlotsLoading } =
-    trpc.booking.availability.useQuery(
-      { date: rescheduleDate, durationMinutes: rescheduleTarget?.durationMinutes ?? 60 },
+  const { data: rescheduleSlots, isLoading: rescheduleSlotsLoading, error: rescheduleSlotsError } =
+    trpc.account.rescheduleAvailability.useQuery(
+      { date: rescheduleDate, appointmentId: rescheduleTarget?.id ?? 0 },
       { enabled: !!rescheduleDate && !!rescheduleTarget }
     );
   const rescheduleMutation = trpc.account.reschedule.useMutation({
-    onSuccess: () => {
+    onSuccess: (_result, input) => {
+      sessionStorage.removeItem(`reschedule:${input.appointmentId}:${input.expectedStartTime}:${input.startTime}`);
       utils.account.appointments.invalidate();
       setRescheduleTarget(null);
       setRescheduleDate("");
@@ -819,13 +820,15 @@ export default function Account() {
                 <Label className="text-xs text-white/70 mb-2 block">Available times</Label>
                 {rescheduleSlotsLoading ? (
                   <Skeleton className="h-20 bg-white/[0.06]" />
+                ) : rescheduleSlotsError ? (
+                  <p role="alert" className="text-sm text-red-300">Unable to verify availability. Please try again shortly.</p>
                 ) : !rescheduleSlots?.slots.length ? (
                   <p className="text-sm text-white/50 py-2">
                     No open times that day — try another date.
                   </p>
                 ) : (
                   <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
-                    {rescheduleSlots.slots.map((slot: { time: string; display: string }) => (
+                    {rescheduleSlots.slots.filter(slot => new Date(slot.time).getTime() !== new Date(rescheduleTarget!.startTime).getTime()).map((slot: { time: string; display: string }) => (
                       <button
                         key={slot.time}
                         onClick={() => setRescheduleSlot(slot.time)}
@@ -851,6 +854,8 @@ export default function Account() {
                   rescheduleMutation.mutate({
                     appointmentId: rescheduleTarget.id,
                     startTime: rescheduleSlot,
+                    expectedStartTime: new Date(rescheduleTarget.startTime).toISOString(),
+                    requestId: rescheduleRequestId(rescheduleTarget.id, rescheduleTarget.startTime, rescheduleSlot),
                   });
                 }
               }}
@@ -862,4 +867,14 @@ export default function Account() {
       </Dialog>
     </div>
   );
+}
+
+// Persist each logical move across network retries and page reloads.
+function rescheduleRequestId(id: number, previous: string | Date, next: string) {
+  const key = `reschedule:${id}:${new Date(previous).toISOString()}:${next}`;
+  const existing = sessionStorage.getItem(key);
+  if (existing) return existing;
+  const value = crypto.randomUUID();
+  sessionStorage.setItem(key, value);
+  return value;
 }

@@ -1227,7 +1227,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
       "./integrations/stripe"
     );
     const base = getPublicBaseUrl();
-    if (paymentMode === "stripe" && stripeReady() && base && appt.depositStatus !== "paid") {
+    if (paymentMode === "stripe" && !appt.clientPackageId && stripeReady() && base && appt.depositStatus !== "paid") {
       let amountCents = Math.round((appt.price ?? 0) * 100);
       if (amountCents <= 0) {
         const { priceSelectionCents } = await import("./pricing");

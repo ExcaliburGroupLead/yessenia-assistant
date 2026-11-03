@@ -35,6 +35,26 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+/** Single-practitioner schedule serialization; created by committed migration. */
+export const scheduleGuard = mysqlTable("schedule_guard", {
+  id: int("id").primaryKey(),
+});
+
+/** Durable identity of a customer's committed appointment move. */
+export const rescheduleRequests = mysqlTable("reschedule_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId").notNull(),
+  appointmentId: int("appointmentId").notNull(),
+  requestId: varchar("requestId", { length: 36 }).notNull(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  previousStartTime: timestamp("previousStartTime").notNull(),
+  startTime: timestamp("startTime").notNull(),
+  endTime: timestamp("endTime").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  clientRequest: uniqueIndex("idx_reschedule_client_request").on(t.clientId, t.requestId),
+}));
+
 // ─── Clients ─────────────────────────────────────────────────────────────────
 export const clients = mysqlTable("clients", {
   id: int("id").autoincrement().primaryKey(),

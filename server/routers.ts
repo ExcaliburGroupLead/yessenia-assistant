@@ -1,3 +1,5 @@
+import { rescheduleCustomer } from "./customerRescheduling";
+import { queryOpenSlots } from "./availabilityService";
 import { COOKIE_NAME, ZELLE } from "@shared/const";
 import { randomUUID } from "crypto";
 import { normalizePhone } from "./phone";
@@ -111,13 +113,12 @@ import { notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey , centralWeekday, centralHour } from "./_core/time";
 import { processMessage, buildSystemInfo, buildClientSummary, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
-import { syncAppointmentToCalendar, createCalendarEvent, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
+import { syncAppointmentToCalendar, createCalendarEvent, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured } from "./integrations/googleCalendar";
 import { sendAppointmentConfirmation, sendAppointmentChangeNotice, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
 import { computeOpenSlots, centralDateString } from "./aiBooking";
 import { resolveSelection, type MenuService } from "./pricing";
 import { expandTimeBlocks } from "./timeBlocks";
 import { sendCampaignNow } from "./campaigns";
-import { generateDaySlots, type DayHours } from "./_core/availability";
 import { centralWallClock, formatCentralDate, formatCentralTime } from "./_core/time";
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
@@ -1556,55 +1557,7 @@ const bookingRouter = router({
       })
     )
     .query(async ({ input }) => {
-      const settings = await getBusinessSettings();
-      if (!settings) return { slots: [] };
-
-      const bufferMinutes = settings.bookingBufferMinutes ?? 15;
-      const businessHours = settings.businessHours as Record<string, DayHours> | null;
-
-      // Pull the day's appointments using America/Chicago day bounds; drop cancelled.
-      const [y, mo, d] = input.date.split("-").map(Number);
-      const dayStart = centralWallClock(y, mo, d, 0, 0);
-      const dayEnd = centralWallClock(y, mo, d, 23, 59, 59, 999);
-      let busy: { startTime: Date | string; endTime: Date | string }[] = (
-        await listAppointments({ from: dayStart, to: dayEnd })
-      ).filter((a) => a.status !== "cancelled");
-
-      // Owner's personal block-outs (lunch, appointments) remove availability
-      // with no client-facing detail.
-      const blocks = await listTimeBlocksForRange(dayStart, dayEnd);
-      busy = busy.concat(
-        expandTimeBlocks(blocks, dayStart, dayEnd).map((b) => ({
-          startTime: b.startTime,
-          endTime: b.endTime,
-        }))
-      );
-
-      // Also block out the owner's external calendar busy times (incl. personal
-      // events) when the calendar is connected. Never let this break booking.
-      if (isCalendarConfigured(settings.googleRefreshToken)) {
-        try {
-          const gbusy = await getCalendarBusyTimes(
-            settings.googleRefreshToken ?? null,
-            settings.googleCalendarId ?? null,
-            dayStart,
-            dayEnd,
-          );
-          busy = busy.concat(gbusy.map((b) => ({ startTime: b.start, endTime: b.end })));
-        } catch (err) {
-          console.error("[availability] calendar busy fetch failed:", err);
-        }
-      }
-
-      const slots = generateDaySlots({
-        dateStr: input.date,
-        durationMinutes: input.durationMinutes,
-        bufferMinutes,
-        businessHours,
-        busy,
-      });
-
-      return { slots };
+      return { slots: await computeOpenSlots(input.date, input.durationMinutes) };
     }),
 
   /** Create a booking — auto-creates or finds client */
@@ -3177,32 +3130,24 @@ const accountRouter = router({
    * Move the customer's own upcoming appointment to a new slot. Same overlap
    * guard as booking; the calendar event and reminders follow the new time.
    */
+  rescheduleAvailability: protectedProcedure
+    .input(z.object({ appointmentId: z.number(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
+    .query(async ({ ctx, input }) => {
+      const clientId = await resolveOwnClientId(ctx.user);
+      const appt = await getAppointmentById(input.appointmentId);
+      if (!clientId || !appt || appt.clientId !== clientId) throw new Error("Appointment not found");
+      return { slots: await queryOpenSlots({ date: input.date, durationMinutes: appt.durationMinutes, excludeAppointment: appt, strictCalendar: true }) };
+    }),
   reschedule: protectedProcedure
-    .input(z.object({ appointmentId: z.number(), startTime: z.string() }))
+    .input(z.object({ appointmentId: z.number(), startTime: z.string(), expectedStartTime: z.string(), requestId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const clientId = await resolveOwnClientId(ctx.user);
       if (!clientId) throw new Error("No client profile is linked to this account yet.");
-      const appt = await getAppointmentById(input.appointmentId);
-      if (!appt || appt.clientId !== clientId) throw new Error("Appointment not found");
-      if (appt.status === "cancelled" || appt.status === "completed" || appt.status === "no_show") {
-        throw new Error("This appointment can no longer be rescheduled online.");
-      }
-      if (appt.startTime.getTime() <= Date.now()) {
-        throw new Error("This appointment has already started.");
-      }
+      const result = await rescheduleCustomer({ ...input, clientId });
+      if (result.replayed) return { success: true };
+      const appt = result.previousAppointment;
       const start = new Date(input.startTime);
-      if (Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) {
-        throw new Error("Please pick a future time.");
-      }
-      const end = new Date(start.getTime() + appt.durationMinutes * 60 * 1000);
-      try {
-        await rescheduleAppointmentChecked(appt.id, start, end);
-      } catch (err) {
-        if (err instanceof SlotTakenError) {
-          throw new Error("Sorry, that time was just booked. Please choose another slot.");
-        }
-        throw err;
-      }
+      const end = new Date(start.getTime() + appt.durationMinutes * 60_000);
 
       // Move the calendar event with the appointment.
       const settings = await getBusinessSettings();

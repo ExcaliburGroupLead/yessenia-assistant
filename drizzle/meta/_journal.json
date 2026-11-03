@@ -141,6 +141,13 @@
       "when": 1793666528801,
       "tag": "0019_durable_package_booking_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1793667376650,
+      "tag": "0020_atomic_customer_rescheduling",
+      "breakpoints": true
     }
   ]
 }

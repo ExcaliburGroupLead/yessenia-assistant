@@ -59,6 +59,8 @@ import { ENV } from "./_core/env";
 import { isOwnerIdentity, ownerAllowlistConfigured } from "./_core/authz";
 import { normalizePhone, phoneTail } from "./phone";
 import { randomUUID } from "node:crypto";
+import { lockSchedule } from "./scheduling";
+import type { PackageTransaction } from "./packageTransactions";
 import { applyPackageStatusTransition, consumeLockedPackage, findLockedPackageReplay, lockOwnedPackage, packageBookingRequestHash, requirePackageBookingRequestId, type BookingData } from "./packageTransactions";
 
 /**
@@ -492,11 +494,9 @@ async function attemptCreateAppointmentChecked(
   if (data.clientPackageId) requirePackageBookingRequestId(data);
   const start = data.startTime instanceof Date ? data.startTime : new Date(data.startTime as any);
   const end = data.endTime instanceof Date ? data.endTime : new Date(data.endTime as any);
-  // Bound the locked range: any appointment overlapping [start,end) must start
-  // within 6h before `start` (longer than any service), so this is sufficient.
-  const lookbackStart = new Date(start.getTime() - 6 * 60 * 60 * 1000);
 
   return db.transaction(async (tx) => {
+    await lockSchedule(tx);
     const pkg = data.clientPackageId
       ? await lockOwnedPackage(tx, data.clientPackageId, data.clientId)
       : null;
@@ -504,20 +504,7 @@ async function attemptCreateAppointmentChecked(
       const replay = await findLockedPackageReplay(tx, data);
       if (replay) return { insertId: replay.id, replayed: true };
     }
-    const conflicts = await tx
-      .select({ id: appointments.id })
-      .from(appointments)
-      .where(
-        and(
-          gte(appointments.startTime, lookbackStart),
-          lt(appointments.startTime, end),
-          gt(appointments.endTime, start),
-          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
-        ),
-      )
-      .for("update");
-
-    if (conflicts.length > 0) throw new SlotTakenError();
+    await assertScheduleSlotFree(tx, start, end);
 
     if (pkg) await consumeLockedPackage(tx, pkg);
     const res = await tx.insert(appointments).values({
@@ -527,6 +514,22 @@ async function attemptCreateAppointmentChecked(
     } as any);
     return { insertId: insertIdOf(res) };
   });
+}
+
+/** Caller holds schedule_guard; boundaries match generateDaySlots exactly. */
+export async function assertScheduleSlotFree(tx: PackageTransaction, start: Date, end: Date, excludeId?: number) {
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+    throw new Error("The end time must be after the start time.");
+  }
+  const [settings] = await tx.select().from(businessSettings).limit(1);
+  const buffer = (settings?.bookingBufferMinutes ?? 15) * 60_000;
+  const conflicts = await tx.select({ id: appointments.id }).from(appointments).where(and(
+    lt(appointments.startTime, new Date(end.getTime() + buffer)),
+    gt(appointments.endTime, new Date(start.getTime() - buffer)),
+    sql`${appointments.status} != 'cancelled'`,
+    excludeId === undefined ? undefined : sql`${appointments.id} != ${excludeId}`,
+  )).for("update");
+  if (conflicts.length) throw new SlotTakenError();
 }
 
 /** Gate checks may race cancellation; confirmation must never reactivate it. */
@@ -544,22 +547,17 @@ export async function updateAppointment(id: number, data: Partial<Appointment>) 
   }
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  if (data.status) {
+  if (data.status || data.startTime || data.endTime) {
     await withPackageTransactionRetry(async () => db.transaction(async (tx) => {
+      await lockSchedule(tx);
       const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
       if (!current) throw new Error("Appointment not found.");
-      if (current.clientPackageId && current.status === "cancelled" && data.status !== "cancelled") {
+      if (data.startTime || data.endTime || (current.status === "cancelled" && data.status && data.status !== "cancelled")) {
         const start = data.startTime ?? current.startTime;
         const end = data.endTime ?? current.endTime;
-        const conflicts = await tx.select({ id: appointments.id }).from(appointments).where(and(
-          gte(appointments.startTime, new Date(start.getTime() - 6 * 60 * 60 * 1000)),
-          lt(appointments.startTime, end), gt(appointments.endTime, start),
-          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
-          sql`${appointments.id} != ${id}`,
-        )).for("update");
-        if (conflicts.length) throw new SlotTakenError();
+        await assertScheduleSlotFree(tx, start, end, id);
       }
-      const packageSessionReturnedAt = await applyPackageStatusTransition(tx, current, data.status!);
+      const packageSessionReturnedAt = data.status ? await applyPackageStatusTransition(tx, current, data.status) : current.packageSessionReturnedAt;
       await tx.update(appointments).set({ ...data, packageSessionReturnedAt })
         .where(eq(appointments.id, id));
     }));
@@ -663,12 +661,12 @@ export async function getBusinessSettings(): Promise<BusinessSettings | undefine
 export async function upsertBusinessSettings(data: Partial<BusinessSettings>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const existing = await getBusinessSettings();
-  if (existing) {
-    await db.update(businessSettings).set(data as any).where(eq(businessSettings.id, existing.id));
-  } else {
-    await db.insert(businessSettings).values(data as any);
-  }
+  await db.transaction(async (tx) => {
+    await lockSchedule(tx);
+    const [existing] = await tx.select().from(businessSettings).limit(1);
+    if (existing) await tx.update(businessSettings).set(data as any).where(eq(businessSettings.id, existing.id));
+    else await tx.insert(businessSettings).values(data as any);
+  });
 }
 
 // ─── Notification Log ─────────────────────────────────────────────────────────
@@ -1324,8 +1322,11 @@ export async function listTimeBlocksForRange(from: Date, to: Date): Promise<Time
 export async function createTimeBlock(data: InsertTimeBlock): Promise<{ insertId: number }> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const res = await db.insert(timeBlocks).values(data);
-  return { insertId: insertIdOf(res) };
+  return db.transaction(async (tx) => {
+    await lockSchedule(tx);
+    const res = await tx.insert(timeBlocks).values(data);
+    return { insertId: insertIdOf(res) };
+  });
 }
 
 export async function getTimeBlockById(id: number): Promise<TimeBlock | undefined> {
@@ -1338,13 +1339,19 @@ export async function getTimeBlockById(id: number): Promise<TimeBlock | undefine
 export async function updateTimeBlock(id: number, data: Partial<TimeBlock>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.update(timeBlocks).set(data as any).where(eq(timeBlocks.id, id));
+  await db.transaction(async (tx) => {
+    await lockSchedule(tx);
+    await tx.update(timeBlocks).set(data as any).where(eq(timeBlocks.id, id));
+  });
 }
 
 export async function deleteTimeBlock(id: number) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.delete(timeBlocks).where(eq(timeBlocks.id, id));
+  await db.transaction(async (tx) => {
+    await lockSchedule(tx);
+    await tx.delete(timeBlocks).where(eq(timeBlocks.id, id));
+  });
 }
 
 // ─── Media uploads ───────────────────────────────────────────────────────────
@@ -1501,22 +1508,9 @@ async function attemptRescheduleChecked(
 ): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const lookbackStart = new Date(start.getTime() - 6 * 60 * 60 * 1000);
   await db.transaction(async (tx) => {
-    const conflicts = await tx
-      .select({ id: appointments.id })
-      .from(appointments)
-      .where(
-        and(
-          gte(appointments.startTime, lookbackStart),
-          lt(appointments.startTime, end),
-          gt(appointments.endTime, start),
-          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
-          sql`${appointments.id} != ${id}`,
-        ),
-      )
-      .for("update");
-    if (conflicts.length > 0) throw new SlotTakenError();
+    await lockSchedule(tx);
+    await assertScheduleSlotFree(tx, start, end, id);
     await tx
       .update(appointments)
       .set({ startTime: start, endTime: end, reminderSentAt: null })

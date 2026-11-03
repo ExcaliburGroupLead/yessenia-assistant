@@ -32,6 +32,47 @@ Intended changes: additive receipt schema, transaction helpers, synthetic MySQL
 concurrency/retry tests and API regressions. Owner product decisions remain pending;
 they do not block this correctness work. No production or provider access.
 
+## Continuation — customer rescheduling
+
+Base: clean `77b99175dd3d504fc3ab3801f7184442f82488b9`, same feature branch.
+Goal: apply existing booking hours/grid/duration/buffer/time-block/calendar policies
+on customer rescheduling, with atomic moves, durable retries, ownership checks and
+synthetic race tests. Preserve appointment/package/intake identifiers and do not
+invent cancellation cutoffs or owner override policy. Assess postcommit recovery
+separately; any provider verification uses mocks only. Planned changes: shared local
+schedule lock, reschedule receipts, protected availability endpoint, calendar exact-
+event exclusion and client retry identity. Owner policy decisions remain pending.
+
+### Rescheduling checkpoint implementation
+
+- Migration 0020 adds a single-practitioner scheduling mutex and unique per-client
+  reschedule receipts. Local slot writers share the mutex and buffered conflict
+  checks; moves atomically release the old slot, reserve the new slot and record
+  the retry receipt. Invalid attempts roll back without a receipt.
+- Protected customer availability derives duration/ownership server-side and
+  excludes only the current appointment. Customer mutation rechecks hours, grid,
+  duration, buffers, weekly blocks and local conflicts under the schedule lock.
+  Expected old start rejects stale competing moves. Browser retries retain their
+  request UUID, cleared after acknowledged success. Errors are visible.
+- External availability is fetched before locking, fails closed for customer
+  moves and excludes only the exact owned calendar event using paginated events.
+  Unrelated overlaps and all-day/DST boundaries remain busy. Event-list permissions
+  are needed; offsetless provider dateTime values fail closed. No provider called.
+- Existing public booking calendar-failure fallback is unchanged. External changes
+  after a snapshot cannot be locked by MySQL; postcommit calendar/messages can still
+  be lost or arrive out of order. No cross-provider atomicity claim is made.
+- Admin time moves retain their existing hours override behavior, but obey local
+  buffered conflicts. Owners can still add a block overlapping an existing booking;
+  resolving that policy is separate. Historical receipts/data are not backfilled.
+- Fixed confirmation checkout generation for package-covered appointments; mocked
+  regressions preserve optional Stripe checkout for uncovered appointments.
+- Validation: 152 unit/API tests; 5 migration groups; 5 intake and 15 package MySQL
+  groups; 12 rescheduling MySQL groups; full browser suite 17 passed / 1 optional
+  Stripe skip. Retry-specific customer browser checks: 3 passed, including failed
+  transport followed by the same request ID. Final typecheck and build passed;
+  existing large-client-bundle warning remains. Local QA schema migrated through 0020.
+  Checkpoint is reviewable on this feature branch; no merge or deployment.
+
 ## Current changes and validation
 
 - Reproduced missing paymentMode/homework/campaign image columns and missing
@@ -109,7 +150,7 @@ they do not block this correctness work. No production or provider access.
 | --- | --- | --- |
 | Discover → book | Public services, server-authoritative pricing, Central-time availability, overlap guard, Zelle default and optional Stripe; atomic package debit+booking with exact retry recovery | External notifications/calendar/refunds lack durable recovery after a crash |
 | Intake/waivers | Validated atomic new submissions, retry receipts and transactionally linked confirmation | Historical invalid submissions retain prior treatment pending owner decision |
-| Customer portal | Magic-link/Google login, own sessions, reschedule/cancel, forms, profile/packages/balances | Reschedule API bypasses business hours/time blocks/calendar checks |
+| Customer portal | Magic-link/Google login, own sessions, reschedule/cancel, forms, profile/packages/balances | Customer moves now enforce booking policy atomically; provider recovery remains postcommit |
 | Admin | CRM, inbox, schedule, forms, invoices, settings, shop/marketing/analytics guarded by admin procedures | End-to-end owner workflow coverage and money/balance reconciliation |
 | Payments | Zelle at visit; Stripe checkout/webhooks/refund/card plumbing | Zelle shop returns instructions without saved order; manual package fulfillment undecided; live/test-provider verification absent |
 | Communications | Twilio signature checks, Resend/Gmail sends, calendar sync and AI review modes | Gmail connect/push security and watch lifecycle incomplete; actual provider readiness unverified |
@@ -147,17 +188,28 @@ These findings are code inspection unless explicitly identified as tested above.
   including delayed retries after cancellation, reschedule and completion.
 - [ ] Owner service eligibility and completed/no-show correction policy acceptance.
 - [ ] Durable postcommit effects for notification/calendar/refund recovery.
-- [ ] Customer reschedule availability parity, including concurrent conflict tests.
+- [x] Customer reschedule availability parity, including concurrent conflict tests.
 - [ ] Gmail OAuth/push hardening and watch lifecycle before connection.
 - [ ] Zelle shop/package fulfillment decision and implementation.
 - [ ] Authorized provider test-mode checks and owner customer/admin walkthrough.
 - [ ] Live-target/schema/journal verification, restore rehearsal and deployment approval.
 
-Next actionable package: customer reschedule availability parity. Reuse booking
-hours/grid/buffer/time-block/calendar rules, exclude the moved appointment, reject
-direct API attempts outside those rules, and prove concurrent booking/reschedule
-has one winner. Keep admin override policy explicit. Then harden Gmail OAuth/push
-and add durable postcommit effects; these do not require live credentials to test.
+Next actionable package: durable future-effect intents, first for appointment calendar
+synchronization and notifications with a mocked worker. Insert unique intents in the
+same domain transaction; add appointment revisions, bounded leases, retry state and
+provider receipts. Suppress obsolete revisions. Split confirmation preparation from
+channel delivery before enabling retries: the existing whole confirmation function
+can create intake tokens/checkouts. Do not automatically replay historical effects.
+Provider calls remain disabled during this package; no live integration approval implied.
+
+Recovery acceptance: injected crashes before/after commit and provider acceptance,
+concurrent workers, expired leases, partial channel success, cancellation/move
+supersession, unavailable providers. Use deterministic Calendar event IDs, Stripe
+idempotency keys plus persisted refund receipts and verified Resend idempotency
+semantics. Interrupted Twilio/Gmail/owner notification dispatch without verified
+provider deduplication must become uncertain, not blindly resent. Cancellation
+counters also need transactional conservation. Gmail OAuth/push hardening remains
+an independent next package before any owner-authorized connection.
 
 ## Decisions and risks
 
@@ -189,7 +241,8 @@ and add durable postcommit effects; these do not require live credentials to tes
    MESSAGING_MOCK=on; leave all real provider credentials absent.
 4. `pnpm db:migrate`, `pnpm db:seed:qa`; seed prints synthetic login links.
 5. `pnpm check`, `pnpm test`, `pnpm test:migrations`,
-   `pnpm test:intake:transactions`, `pnpm test:packages:transactions`, `pnpm build`.
+   `pnpm test:intake:transactions`, `pnpm test:packages:transactions`,
+   `pnpm test:reschedule:transactions`, `pnpm build`.
    Transaction suites also create and retain their own localhost-only synthetic DBs.
    Migration tests default to mysql://root@127.0.0.1:3307/mysql or use
    MIGRATION_TEST_DATABASE_URL (localhost only). They create unique databases and

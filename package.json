@@ -19,7 +19,8 @@
     "db:seed:qa": "tsx server/seedQa.ts",
     "test:migrations": "tsx scripts/test-migrations.ts",
     "test:intake:transactions": "tsx scripts/test-intake-transactions.ts",
-    "test:packages:transactions": "tsx scripts/test-package-transactions.ts"
+    "test:packages:transactions": "tsx scripts/test-package-transactions.ts",
+    "test:reschedule:transactions": "tsx scripts/test-reschedule-transactions.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",
