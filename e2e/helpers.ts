@@ -93,6 +93,8 @@ export async function cleanupEmail(email: string): Promise<void> {
     await conn.execute("DELETE r FROM intake_submission_receipts r JOIN intake_tokens t ON t.id = r.tokenId WHERE t.clientId = ?", [id]);
     await conn.execute("DELETE FROM intake_tokens WHERE clientId = ?", [id]);
     await conn.execute("DELETE FROM intake_submissions WHERE clientId = ?", [id]);
+    await conn.execute("DELETE FROM public_booking_requests WHERE clientId = ?", [id]);
+    await conn.execute("DELETE o FROM appointment_outbox o JOIN appointments a ON a.id=o.appointmentId WHERE a.clientId = ?", [id]);
     await conn.execute("DELETE FROM appointments WHERE clientId = ?", [id]);
     await conn.execute("DELETE FROM clients WHERE id = ?", [id]);
   }

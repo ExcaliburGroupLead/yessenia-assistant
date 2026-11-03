@@ -29,7 +29,39 @@ database supports `pnpm db:migrate` followed by `pnpm db:seed:qa`.
 Payment mode defaults to Zelle collected at the visit. Stripe is optional and adding
 its keys does not switch the mode. Google sign-in is optional alongside magic-link;
 magic-link delivery requires a working authorized email provider outside local mocks.
-Do not connect Gmail until the OAuth/push security work in TODO.md is complete.
+Gmail authorization/push hardening is covered by mocked tests; provider activation
+requires the mailbox/history scope, initial sync and watch prerequisites below.
+
+## Gmail activation and recovery boundary
+
+The application requires effective admin access and session-bound single-use state
+for OAuth. Configure a trusted PUBLIC_BASE_URL (or the existing Railway domain) before
+an authorized connection; query parameters and Host headers cannot select callbacks.
+Existing broad Google scopes are unchanged. Connected mailbox identity is separate
+from business contact email. This work did not configure grants, credentials or accounts.
+
+Authenticated push requires GMAIL_PUBSUB_AUDIENCE, GMAIL_PUBSUB_SERVICE_ACCOUNT and
+GMAIL_PUBSUB_SUBSCRIPTION matching the authorized Google subscription. These are code
+configuration prerequisites, not values populated by this task. Invalid/missing auth
+fails closed even outside production; verified notifications only wake a sync from
+its committed cursor. Never put notification historyId into that cursor.
+
+New connections and expired cursors require an approved initial/history resync scope.
+No automatic old-mail import or cursor reset is performed. recordGmailWatch persists a
+verified response and preserves the cursor on renewal; an explicit approved baseline
+fences in-flight fetches. Actual initial/full sync and watch setup/renewal wiring remain
+release gates. Google requires full sync when history expires; scope must be reviewed.
+
+Inbox rows commit with cursor advancement. Processing failures/interruption become
+uncertain and are surfaced in Settings; reconcile before retrying because downstream
+AI/messages may already have acted. Disconnect/reconnect fences stale database writes,
+but cannot atomically cancel an external call already in flight. The future live
+provider recovery migration must handle that boundary. Do not blindly reset receipts.
+
+Local regression: pnpm test:gmail:transactions (fresh synthetic database; no providers).
+Official references: [Google push authentication](https://cloud.google.com/pubsub/docs/authenticate-push-subscriptions),
+[Gmail synchronization](https://developers.google.com/workspace/gmail/api/guides/sync),
+[history pagination](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.history/list).
 
 ## Recovery queue boundary
 

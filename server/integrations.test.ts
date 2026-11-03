@@ -233,7 +233,7 @@ describe("Gmail — getGmailAuthUrl", () => {
     process.env.GOOGLE_CLIENT_ID = "test-client-id.apps.googleusercontent.com";
     process.env.GOOGLE_CLIENT_SECRET = "test-secret";
 
-    const url = getGmailAuthUrl("https://myapp.example.com");
+    const url = getGmailAuthUrl("https://myapp.example.com", "synthetic-state-0123456789abcdef0123456789abcdef");
 
     expect(url).toContain("accounts.google.com");
     expect(url).toContain("gmail");
@@ -276,23 +276,21 @@ describe("integrations.status (tRPC)", () => {
     const ctx = createAuthContext();
     const caller = appRouter.createCaller(ctx);
 
+    const db = await import("./db");
+    const gmail = await import("./gmailState");
+    const settings = vi.spyOn(db, "getBusinessSettings").mockResolvedValue(undefined);
+    const sync = vi.spyOn(gmail, "getGmailSyncStatus").mockResolvedValue(undefined);
     try {
       const status = await caller.integrations.status();
       expect(status).toHaveProperty("twilio");
       expect(status).toHaveProperty("gmail");
       expect(typeof status.twilio.configured).toBe("boolean");
       expect(typeof status.gmail.configured).toBe("boolean");
-      expect(typeof status.gmail.connected).toBe("boolean");
-    } catch (err: unknown) {
-      // DB may not be available in test env — that's acceptable
-      const message = err instanceof Error ? err.message : String(err);
-      expect(
-        message.includes("DB") ||
-        message.includes("database") ||
-        message.includes("ECONNREFUSED") ||
-        message.includes("doesn't exist") ||
-        message.includes("unavailable")
-      ).toBe(true);
+      expect(status.gmail.connected).toBe(false);
+      expect(status.gmail.syncStatus).toBe("inactive");
+    } finally {
+      settings.mockRestore();
+      sync.mockRestore();
     }
   });
 });

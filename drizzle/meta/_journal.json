@@ -155,6 +155,20 @@
       "when": 1793668096319,
       "tag": "0021_durable_effect_intents",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1793668839460,
+      "tag": "0022_gmail_trust_and_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1793669140856,
+      "tag": "0023_public_booking_receipts",
+      "breakpoints": true
     }
   ]
 }

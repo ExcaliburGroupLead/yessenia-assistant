@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 /** Regression coverage for previously fixed calendar and booking validation bugs. */
 import { expect, test } from "@playwright/test";
 import { cleanupEmail } from "./helpers";
@@ -62,6 +63,7 @@ test.describe("booking API rejects unavailable times", () => {
     return request.post("/api/trpc/booking.create", {
       data: {
         json: {
+          bookingRequestId: randomUUID(),
           name: "API Probe",
           phone: "(713) 555-0777",
           email,

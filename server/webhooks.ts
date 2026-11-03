@@ -1,3 +1,4 @@
+import { registerGmailRoutes } from "./gmailRoutes";
 /**
  * Webhook Routes
  * ──────────────
@@ -30,11 +31,6 @@ import {
   getStatusCallbackUrl,
 } from "./integrations/twilio";
 import {
-  decodeGmailPushNotification,
-  exchangeCodeForTokens,
-  fetchNewMessages,
-  getGmailAuthUrl,
-  isGoogleConfigured,
   sendEmail,
   buildConfirmationEmail,
   buildReminderEmail,
@@ -171,17 +167,9 @@ export async function ingestAndProcess(opts: {
   // Append to client's rolling message window
   await appendClientMessage(clientId, body);
 
-  // Get the inserted message ID
-  const db = await getDb();
-  if (!db) return;
-  const [savedMsg] = await db
-    .select()
-    .from((await import("../drizzle/schema")).messages)
-    .where(eq((await import("../drizzle/schema")).messages.clientId, clientId))
-    .orderBy((await import("drizzle-orm") as any).desc((await import("../drizzle/schema")).messages.createdAt))
-    .limit(1);
-
-  if (!savedMsg) return;
+  // Use the insert receipt, never the latest client row: concurrent messages
+  // must not attach AI decisions or notifications to each other's message.
+  const savedMsg = { id: insertIdOf(insertResult), senderType: "client" };
 
   // Mark as processing
   await updateMessage(savedMsg.id, { status: "processing" });
@@ -740,92 +728,9 @@ export function registerWebhooks(app: Express): void {
     }
   });
 
-  // ── Gmail Pub/Sub push notification ──────────────────────────────────────
-
-  app.post("/api/webhooks/gmail/push", async (req: Request, res: Response) => {
-    try {
-      // Google sends: { message: { data: base64, messageId, publishTime }, subscription }
-      const pubsubMessage = (req.body as any)?.message;
-      if (!pubsubMessage?.data) {
-        return res.status(400).send("Missing Pub/Sub message data");
-      }
-
-      const payload = decodeGmailPushNotification(pubsubMessage.data as string);
-      console.log(`[Gmail] Push notification for ${payload.emailAddress}, historyId: ${payload.historyId}`);
-
-      const settings = await getBusinessSettings();
-      if (!settings?.googleRefreshToken) {
-        console.warn("[Gmail] No refresh token stored — ignoring push notification");
-        return res.status(200).send("OK"); // Acknowledge to prevent retries
-      }
-
-      // Fetch new messages since last known historyId
-      // We store the last processed historyId in business_settings.googleCalendarId (repurposed)
-      // In production you'd add a dedicated column; for now we use a simple approach
-      const newMessages = await fetchNewMessages(settings.googleRefreshToken, payload.historyId);
-
-      for (const email of newMessages) {
-        if (!email.body && !email.subject) continue;
-        const messageBody = email.body || `[Subject: ${email.subject}]`;
-
-        const clientId = await upsertClientByEmail(email.fromEmail, email.from);
-
-        ingestAndProcess({
-          clientId,
-          body: messageBody,
-          channel: "email",
-          emailThreadId: email.threadId,
-        }).catch((err) => console.error("[Gmail] Pipeline error:", err));
-      }
-
-      return res.status(200).send("OK");
-    } catch (err) {
-      console.error("[Gmail] Webhook error:", err);
-      return res.status(200).send("OK"); // Always 200 to prevent Pub/Sub retries on our errors
-    }
-  });
-
-  // ── Gmail OAuth: start ────────────────────────────────────────────────────
-
-  app.get("/api/oauth/google/start", (req: Request, res: Response) => {
-    if (!isGoogleConfigured()) {
-      return res.status(503).json({ error: "Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET." });
-    }
-    const origin = (req.query.origin as string) || `${req.protocol}://${req.get("host")}`;
-    const authUrl = getGmailAuthUrl(origin);
-    return res.redirect(authUrl);
-  });
-
-  // ── Gmail OAuth: callback ─────────────────────────────────────────────────
-
-  app.get("/api/oauth/google/callback", async (req: Request, res: Response) => {
-    try {
-      const code = req.query.code as string;
-      const error = req.query.error as string;
-
-      if (error) {
-        console.warn("[Gmail OAuth] User denied access:", error);
-        return res.redirect("/?gmail_error=access_denied");
-      }
-      if (!code) {
-        return res.status(400).json({ error: "Missing authorization code" });
-      }
-
-      const origin = `${req.protocol}://${req.get("host")}`;
-      const tokens = await exchangeCodeForTokens(code, origin);
-
-      // Store refresh token and connected email in business_settings
-      await upsertBusinessSettings({
-        googleRefreshToken: tokens.refreshToken,
-        email: tokens.email,
-      });
-
-      console.log(`[Gmail OAuth] Connected: ${tokens.email}`);
-      return res.redirect("/settings?gmail_connected=1");
-    } catch (err) {
-      console.error("[Gmail OAuth] Callback error:", err);
-      return res.redirect("/settings?gmail_error=token_exchange_failed");
-    }
+  registerGmailRoutes(app, async email => {
+    const clientId = await upsertClientByEmail(email.fromEmail, email.fromName);
+    await ingestAndProcess({ clientId, body: email.body || `[Subject: ${email.subject}]`, channel: "email", emailThreadId: email.threadId });
   });
 
   // ── Stripe deposit webhook ────────────────────────────────────────────────

@@ -118,6 +118,62 @@ transaction using the existing 48-hour/three-strike rules. Owner policy remains 
   Unit/API suite: 163 tests including 11 worker boundary checks. Typecheck/build pass;
   pre-existing client bundle-size warning remains. Only local synthetic databases used.
 
+## Continuation — Gmail trust boundaries and existing booking/admin integrity
+
+Base: clean `96fe9bb99c4790b3b1aaa96c16c4889b9cb91757`, existing feature branch.
+Confirmed flaws: Gmail OAuth start/callback lack admin and state checks, accept a
+request-selected origin, and overwrite the business email; push accepts unsigned
+requests and uses notification historyId as its starting cursor, acknowledges failed
+fetches and launches untracked processing. Planned fix: session-bound single-use
+OAuth state, pinned origin, verified Pub/Sub identity/audience/subscription, dedicated
+mailbox/cursor plus durable message receipts, bounded pagination and explicit expired
+cursor/uncertain-processing states. No automatic historical full sync or new grants.
+Existing broad OAuth scopes are retained pending owner least-privilege review.
+Independent package: atomically apply admin time/status edits with synthetic tests.
+Nonpackage retry identity will be assessed within this bounded delivery scope.
+No mailbox/provider/security settings changes; all verification uses mocks/synthetic data.
+Held recovery records and disabled live recovery remain unchanged.
+
+### Gmail/admin/public-booking checkpoint — implementation and evidence
+
+- Migration 0022 adds hashed, expiring, single-use OAuth state tied to effective admin,
+  exact session and configured origin; dedicated Gmail mailbox/cursor/generation and
+  durable inbox receipts. Callback stores the mailbox separately and never overwrites
+  business contact email. Start/callback reject nonadmins, replay and request-chosen origins.
+- Push verifies Google-signed ID token, exact audience, verified service-account email,
+  issuer/expiry, subscription and mailbox before provider reads. Fetch starts at the
+  stored cursor, paginates/deduplicates, and commits all messages with cursor advancement.
+  Transient failures return retryable503; expired/uninitialized history requires explicit
+  resync. Downstream crash/ambiguous outcomes become visible uncertain receipts, not
+  blindly replayed sends. Concurrent ingestion now uses its actual insert ID rather than
+  the latest message for a client. No real Gmail/LLM/send calls used in verification.
+- Watch response persistence cannot overwrite an unprocessed cursor or silently repair
+  expired history; an approved new baseline invalidates in-flight sync claims. Watch
+  setup/renewal helpers are validated but not automatically wired or invoked. Old mailbox
+  identity and scope are not guessed from business email. Broad existing OAuth scopes
+  remain unchanged pending owner grant review; no credentials/grants were configured.
+- Atomic admin update derives time range from the locked original, then commits combined
+  edits, package draw/return, once-only no-show count and one effect revision together.
+  Failed status/credit/effect writes cannot leave a partial time move. Existing owner
+  hours override and local buffer/conflict policies remain unchanged.
+- Migration 0023 adds ordinary public request receipts. Client resolution/create, booking,
+  request receipt and held effects commit together under schedule guard. Full normalized
+  contacts/selection/consent/referral/notes must match for replay; request ID alone never
+  reveals booking details. Mismatched existing contacts require sign-in/contact correction.
+  Identical retries suppress provider effects and preserve pending-payment recovery state.
+  The browser persists UUIDs across failures/reloads for ordinary and package bookings.
+- Stripe interruption replay does not recreate checkout or claim payment confirmation.
+  Configured Stripe's existing upfront-charge behavior was preserved; Zelle stays default.
+  Historical bookings are not backfilled; held recovery execution mode remains unchanged.
+- Validation: 209 unit/API tests, including39 mocked Gmail adapter/HTTP/ingestion cases;
+  9 Gmail SQL groups,6 admin SQL groups,6 public-booking SQL groups,5 migration groups,
+  6 intake groups,13 rescheduling groups,15 package groups,19 recovery groups; typecheck
+  and build passed (existing bundle-size warning). Browser run:17 passed,1 optional
+  Stripe skip,1 socket-disconnect transport failure in intake load; that full intake
+  journey passed its focused rerun. Final combined browser pass is in progress.
+  Synthetic databases only. One browser startup attempt raced server readiness and hit
+  the environment's pnpm auto-start path; rerun uses the health-checked stable server.
+
 ## Current changes and validation
 
 - Reproduced missing paymentMode/homework/campaign image columns and missing
@@ -196,9 +252,9 @@ transaction using the existing 48-hour/three-strike rules. Owner policy remains 
 | Discover → book | Public services, server-authoritative pricing, Central-time availability, overlap guard, Zelle default and optional Stripe; atomic package debit+booking with exact retry recovery | External notifications/calendar/refunds lack durable recovery after a crash |
 | Intake/waivers | Validated atomic new submissions, retry receipts and transactionally linked confirmation | Historical invalid submissions retain prior treatment pending owner decision |
 | Customer portal | Magic-link/Google login, own sessions, reschedule/cancel, forms, profile/packages/balances | Customer moves now enforce booking policy atomically; provider recovery remains postcommit |
-| Admin | CRM, inbox, schedule, forms, invoices, settings, shop/marketing/analytics guarded by admin procedures | End-to-end owner workflow coverage and money/balance reconciliation |
+| Admin | CRM and owner tools; time/status/package/no-show edits now atomic with held effect records | Owner workflow acceptance, provider effects and financial reconciliation |
 | Payments | Zelle at visit; Stripe checkout/webhooks/refund/card plumbing | Zelle shop returns instructions without saved order; manual package fulfillment undecided; live/test-provider verification absent |
-| Communications | Twilio signature checks, Resend/Gmail sends, calendar sync and AI review modes | Gmail connect/push security and watch lifecycle incomplete; actual provider readiness unverified |
+| Communications | Twilio signature checks, Resend/Gmail sends, calendar sync and AI review modes | Gmail authorization/push/cursor protections tested with mocks; approved baseline, watch lifecycle wiring and provider readiness remain |
 
 ## Prioritized execution plan
 
@@ -237,35 +293,45 @@ These findings are code inspection unless explicitly identified as tested above.
 - [ ] Production postcommit recovery: prepare per-channel payloads, migrate inline calls,
   provider-specific idempotency/reconciliation, and authorized integration validation.
 - [x] Customer reschedule availability parity, including concurrent conflict tests.
-- [ ] Gmail OAuth/push hardening and watch lifecycle before connection.
+- [x] Gmail admin/session-state authorization, authenticated push, durable cursor/inbox and mocked regressions.
+- [ ] Approved Gmail initial/history-resync scope, watch setup/renewal wiring and authorized provider checks.
+- [x] Atomic combined admin edits/package transitions/no-show counters.
+- [x] Durable ordinary public booking identity and complete-request-bound retry recovery.
 - [ ] Zelle shop/package fulfillment decision and implementation.
 - [ ] Authorized provider test-mode checks and owner customer/admin walkthrough.
 - [ ] Live-target/schema/journal verification, restore rehearsal and deployment approval.
 
-Highest-priority remaining acceptance gates (bounded delivery work):
+Remaining acceptance gates — deliberately bounded:
 
-1. **Engineering, safe without live access:** Gmail OAuth/push hardening before any
-   connection: admin/session-bound single-use state, authenticated push, persisted
-   cursor/pagination/deduplication, watch lifecycle, mocked regressions.
-2. **Engineering:** migrate each existing inline effect deliberately to durable
-   dispatch. Split preparation from per-channel delivery first (confirmation currently
-   creates intake tokens/checkouts), persist immutable approved recipients/payloads,
-   verify opt-outs, add deterministic Calendar IDs and reconciliation. Current records
-   are observations, not prepared messages; never promote/backfill held records.
-   No live worker is enabled. Provider-specific money/send replay needs separate review.
-3. **Engineering:** durable nonpackage booking request identity; atomic combined admin
-   time/status edits; transactional admin/AI no-show/cancellation counters. These are
-   existing correctness gaps, not new features. Customer package/intake/move cases pass.
-4. **Owner decisions:** completion target/deadline, historical intake treatment, package
-   service eligibility and completed/no-show corrections, Zelle shop/package fulfillment,
-   cancellation/refund policy acceptance and communication channels. Current rules stay.
-5. **Authorized integration/cutover checks:** provider sandbox behavior, owner journey
-   walkthrough, verified live schema/journal/branch, backup restore rehearsal and explicit
-   merge/deployment approval. Test counts do not establish live readiness.
+1. **Live side-effect reliability:** split confirmation preparation from per-channel
+   delivery, migrate existing inline calls deliberately, enforce consent and provider
+   idempotency/reconciliation. Existing held records are observations, never executable
+   historical jobs. Interrupted Stripe checkout also needs explicit recovery. No live
+   recovery worker is enabled; do not claim launch readiness from mock recovery tests.
+2. **Gmail activation:** owner chooses the mailbox and historical import/resync scope;
+   then implement/rehearse the approved initial/full sync and watch setup/renewal. Initial
+   connection and expired history stop at resync_required; notification/watch IDs never
+   replace the committed cursor. Authorized provider checks must verify pinned origin,
+   OAuth grant, signed push audience/service identity/subscription, watch and renewals.
+3. **Operational acceptance and cutover:** owner customer/admin walkthrough, money and
+   package entitlement reconciliation, verified live revision/schema/journal, backup
+   restore rehearsal, and explicit merge/deployment approval. Other AI/admin direct
+   side-effect bookkeeping remains outside the newly atomic owner-edit/account paths.
 
-Next independent actionable package is Gmail OAuth/push hardening with mocks. Live
-recovery remains blocked on the deliberate adapter migration and provider-specific
-acceptance above; this mock queue is not a replacement for the inline dispatcher.
+Consolidated owner decisions (not new feature requests):
+
+- Completion target: test-ready handoff versus live customer use, and deadline.
+- Payment/fulfillment rules: Zelle shop/package purchases, package eligibility and
+  completed/no-show corrections, cancellation/refund acceptance. Existing configured
+  Stripe charges upfront even with the deposit toggle off; this nuance was preserved.
+- Intake acceptance: required forms/signatures and treatment of historical invalid
+  completion records. Existing historical records were not rewritten.
+- Communication scope: required channels and Gmail mailbox/history scope; AI mode
+  needs owner acceptance and was not changed in this task.
+
+Next delivery package should be selected from those gates. No further adjacent feature
+expansion is needed to make this checkpoint reviewable. Safe mocked adapter work can
+continue independently, but live provider actions and cutover still require authorization.
 
 ## Decisions and risks
 
@@ -298,7 +364,9 @@ acceptance above; this mock queue is not a replacement for the inline dispatcher
 4. `pnpm db:migrate`, `pnpm db:seed:qa`; seed prints synthetic login links.
 5. `pnpm check`, `pnpm test`, `pnpm test:migrations`,
    `pnpm test:intake:transactions`, `pnpm test:packages:transactions`,
-   `pnpm test:reschedule:transactions`, `pnpm test:outbox:transactions`, `pnpm build`.
+   `pnpm test:reschedule:transactions`, `pnpm test:outbox:transactions`,
+   `pnpm test:gmail:transactions`, `pnpm test:admin:transactions`,
+   `pnpm test:public-booking:transactions`, `pnpm build`.
    Transaction suites also create and retain their own localhost-only synthetic DBs.
    Migration tests default to mysql://root@127.0.0.1:3307/mysql or use
    MIGRATION_TEST_DATABASE_URL (localhost only). They create unique databases and

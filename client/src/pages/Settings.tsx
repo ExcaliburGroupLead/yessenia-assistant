@@ -1023,7 +1023,7 @@ export default function Settings() {
                     <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm">
                       <div className="flex items-center justify-between">
                         <span className="text-white/55">Connected Account</span>
-                        <span className="text-white/85">{integrationStatus.gmail.connectedEmail}</span>
+                        <span className="text-white/85">{integrationStatus.gmail.connectedEmail ?? "Mailbox verification required"}</span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-white/55">Push Webhook URL</span>
@@ -1048,6 +1048,12 @@ export default function Settings() {
                         </div>
                       </div>
                     </div>
+                    {integrationStatus.gmail.syncStatus !== "ready" && (
+                      <p className="text-sm text-amber-200" role="status">Incoming mail is paused until mailbox verification, history scope and watch setup are completed. Existing email is not imported automatically.</p>
+                    )}
+                    {integrationStatus.gmail.uncertainMessages > 0 && (
+                      <p className="text-sm text-amber-200" role="status">{integrationStatus.gmail.uncertainMessages} incoming message(s) require reconciliation before retrying.</p>
+                    )}
                     <div className="border-t border-white/[0.08] pt-4 space-y-3">
                       <p className="text-sm text-white/85">Send Test Email</p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

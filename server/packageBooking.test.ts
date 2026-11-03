@@ -17,6 +17,8 @@ vi.mock("./webhooks", async (importOriginal) => ({
   ...await importOriginal<typeof import("./webhooks")>(),
   sendAppointmentConfirmation: vi.fn(), maybeConfirmAppointment: vi.fn(),
 }));
+vi.mock("./publicBooking", () => ({ createPublicBooking: vi.fn(), findPublicBookingReplay: vi.fn() }));
+import { createPublicBooking, findPublicBookingReplay } from "./publicBooking";
 import * as db from "./db";
 import { computeOpenSlots } from "./aiBooking";
 import { maybeConfirmAppointment } from "./webhooks";
@@ -105,9 +107,63 @@ describe("package redemption requires authenticated ownership", () => {
       expect(notifyOwner).not.toHaveBeenCalled();
     },
   );
-  it("still allows anonymous bookings that do not redeem a package", async () => {
-    await expect(caller(false).booking.create({ ...input, clientPackageId: undefined, bookingRequestId: undefined })).resolves.toMatchObject({ success: true });
+  it("requires a request ID for anonymous bookings too", async () => {
+    await expect(caller(false).booking.create({ ...input, clientPackageId: undefined, bookingRequestId: undefined })).rejects.toThrow(/reload the booking page/);
     expect(db.ensureUserClientLink).not.toHaveBeenCalled();
     expect(db.findPackageBookingReplay).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("anonymous durable booking route", () => {
+  const publicInput = { ...input, clientPackageId: undefined };
+  it("passes server-resolved totals and complete identity to the atomic public path", async () => {
+    vi.mocked(createPublicBooking).mockResolvedValue({ appointment: { id: 9, clientId: 7 } as Appointment, replayed: false, createdClient: false });
+    await expect(caller(false).booking.create({ ...publicInput, price: 1, durationMinutes: 15 })).resolves.toMatchObject({ appointmentId: 9, clientId: 7 });
+    expect(createPublicBooking).toHaveBeenCalledWith(expect.objectContaining({ requestId: input.bookingRequestId, email: input.email, phone: input.phone, name: input.name, price: 115, durationMinutes: 60 }));
+    expect(db.createClient).not.toHaveBeenCalled();
+    expect(db.findClientByEmailOrPhone).not.toHaveBeenCalled();
+  });
+  it("returns a matching replay before availability and suppresses duplicate side effects", async () => {
+    vi.mocked(findPublicBookingReplay).mockResolvedValue({ id: 9, clientId: 7 } as Appointment);
+    await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 9, intakePath: "/intake/synthetic" });
+    expect(computeOpenSlots).not.toHaveBeenCalled();
+    expect(createPublicBooking).not.toHaveBeenCalled();
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+  it("returns explicit payment recovery for a saved unpaid Stripe booking without another checkout", async () => {
+    const settings = await db.getBusinessSettings();
+    vi.mocked(db.getBusinessSettings).mockResolvedValue({ ...settings, paymentMode: "stripe" } as BusinessSettings);
+    vi.mocked(findPublicBookingReplay).mockResolvedValue({ id: 9, clientId: 7, depositStatus: "pending" } as Appointment);
+    await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ paymentRecoveryRequired: true, intakePath: null });
+    expect(createPublicBooking).not.toHaveBeenCalled();
+    expect(notifyOwner).not.toHaveBeenCalled();
+    expect(db.getAppointmentIntakePath).not.toHaveBeenCalled();
+  });
+  it("does not invent pending payment when Stripe is unconfigured and the deposit rule is disabled", async () => {
+    const settings = await db.getBusinessSettings();
+    vi.mocked(db.getBusinessSettings).mockResolvedValue({ ...settings, paymentMode: "stripe", requireDeposit: false } as BusinessSettings);
+    vi.mocked(findPublicBookingReplay).mockResolvedValue({ id: 9, clientId: 7, depositStatus: "none", stripeCheckoutSessionId: null } as Appointment);
+    const result = await caller(false).booking.create(publicInput);
+    expect(result).not.toHaveProperty("paymentRecoveryRequired");
+    expect(result).toMatchObject({ intakePath: "/intake/synthetic" });
+  });
+  it("retains payment recovery for an existing checkout even if the deposit toggle is later disabled", async () => {
+    const settings = await db.getBusinessSettings();
+    vi.mocked(db.getBusinessSettings).mockResolvedValue({ ...settings, paymentMode: "stripe", requireDeposit: false } as BusinessSettings);
+    vi.mocked(findPublicBookingReplay).mockResolvedValue({ id: 9, clientId: 7, depositStatus: "pending", stripeCheckoutSessionId: "synthetic-session" } as Appointment);
+    await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ paymentRecoveryRequired: true, intakePath: null });
+  });
+  it("does not reveal IDs or intake links on a changed replay request", async () => {
+    vi.mocked(findPublicBookingReplay).mockRejectedValue(new Error("This booking attempt has different details."));
+    await expect(caller(false).booking.create(publicInput)).rejects.toThrow(/different details/);
+    expect(db.getAppointmentIntakePath).not.toHaveBeenCalled();
+    expect(createPublicBooking).not.toHaveBeenCalled();
+  });
+  it("suppresses effects for a concurrent transaction winner", async () => {
+    vi.mocked(createPublicBooking).mockResolvedValue({ appointment: { id: 9, clientId: 7 } as Appointment, replayed: true, createdClient: false });
+    await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 9 });
+    expect(notifyOwner).not.toHaveBeenCalled();
+    expect(db.createNotification).not.toHaveBeenCalled();
   });
 });

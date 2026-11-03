@@ -1,0 +1,76 @@
+/** Local synthetic public receipt tests; never invoke external integrations. */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import mysql from "mysql2/promise";
+import { drizzle } from "drizzle-orm/mysql2";
+import { migrate } from "drizzle-orm/mysql2/migrator";
+const target = new URL(process.env.PUBLIC_BOOKING_TEST_DATABASE_URL ?? "mysql://root@127.0.0.1:3307/mysql");
+assert(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname));
+assert.notEqual(process.env.NODE_ENV, "production");
+const admin = await mysql.createConnection(target.toString());
+const name = `yessenia_public_${Date.now()}`;
+await admin.query(`CREATE DATABASE \`${name}\``);
+target.pathname = `/${name}`; process.env.DATABASE_URL = target.toString();
+const conn = await mysql.createConnection(target.toString());
+const { createPublicBooking, findPublicBookingReplay } = await import("../server/publicBooking");
+const db = await import("../server/db");
+const at = (day: number) => new Date(Date.UTC(new Date().getUTCFullYear() + 2, 10, day, 16));
+const request = (day: number) => ({ requestId: randomUUID(), name: "Synthetic Public", phone: "(713) 555-0101", email: "public@example.com", smsConsent: true,
+  serviceType: "Synthetic massage", durationMinutes: 60, price: 115, startTime: at(day), endTime: new Date(at(day).getTime() + 3600000), notes: null });
+async function rows(sql: string, args: unknown[] = []) { return (await conn.query<mysql.RowDataPacket[]>(sql, args))[0]; }
+try {
+  await migrate(drizzle(conn), { migrationsFolder: "./drizzle" });
+  await conn.query("INSERT INTO business_settings (bookingBufferMinutes) VALUES (15)");
+  const first = request(1);
+  const results = await Promise.all(Array.from({ length: 8 }, () => createPublicBooking(first)));
+  assert.equal(results.filter(r => !r.replayed).length, 1);
+  assert.equal(new Set(results.map(r => r.appointment.id)).size, 1);
+  for (const table of ["clients", "appointments", "public_booking_requests"]) assert.equal((await rows(`SELECT COUNT(*) n FROM ${table}`))[0].n, 1);
+  assert.equal((await rows("SELECT COUNT(*) n FROM appointment_outbox"))[0].n, 4);
+  assert((await rows("SELECT * FROM appointment_outbox")).every(e => e.state === "held" && e.executionMode === "record_only"));
+  console.log("PASS eight concurrent anonymous first requests create one client, booking, receipt and held effect set");
+
+  assert.equal((await findPublicBookingReplay({ ...first, email: "PUBLIC@EXAMPLE.COM", phone: "+17135550101", name: "  Synthetic   Public " }))?.id, results[0].appointment.id);
+  for (const patch of [{ email: "other@example.com" }, { phone: "7135550102" }, { name: "Other Person" }, { startTime: at(2) }, { price: 1 }, { smsConsent: false }, { ref: "YB1" }, { notes: "different" }]) {
+    await assert.rejects(findPublicBookingReplay({ ...first, ...patch }), /different details/);
+  }
+  console.log("PASS replay binds full normalized contact and server-resolved request; key alone cannot retrieve a booking");
+
+  const collisionId = randomUUID();
+  const collision = await Promise.allSettled([
+    createPublicBooking({ ...request(2), requestId: collisionId }),
+    createPublicBooking({ ...request(3), requestId: collisionId, email: "another@example.com", phone: "7135550103" }),
+  ]);
+  assert.equal(collision.filter(r => r.status === "fulfilled").length, 1);
+  assert.match((collision.find(r => r.status === "rejected") as PromiseRejectedResult).reason.message, /different details/);
+  console.log("PASS global receipt rejects concurrent cross-client/request reuse without creating loser client");
+
+  await assert.rejects(createPublicBooking({ ...request(4), email: "spoof@example.com" }), /confirm your contact/);
+  await assert.rejects(createPublicBooking({ ...request(4), phone: "7135550999" }), /confirm your contact/);
+  await conn.query("UPDATE clients SET phone='(713) 555-0101' WHERE email='public@example.com'");
+  await assert.rejects(createPublicBooking({ ...request(4), email: "spoof@example.com" }), /confirm your contact/);
+  const sameClient = await createPublicBooking(request(4));
+  assert.equal(sameClient.appointment.clientId, results[0].appointment.clientId);
+  console.log("PASS mismatched one-contact identities fail closed; formatted matching contacts reuse original client");
+
+  await db.updateAppointmentAsAdmin(results[0].appointment.id, { status: "cancelled" });
+  await assert.rejects(createPublicBooking(first), /changed or ended/);
+  const movedRequest = request(5), moved = await createPublicBooking(movedRequest);
+  await db.updateAppointmentAsAdmin(moved.appointment.id, { startTime: at(6) });
+  await assert.rejects(findPublicBookingReplay(movedRequest), /changed or ended/);
+  console.log("PASS delayed retry after cancellation or reschedule cannot recreate the original appointment");
+
+  const rollback = { ...request(7), email: "rollback@example.com", phone: "7135550107" };
+  const countBefore = (await rows("SELECT COUNT(*) n FROM clients"))[0].n;
+  await conn.query("CREATE TRIGGER synthetic_public_reject BEFORE INSERT ON public_booking_requests FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic receipt failure'");
+  await assert.rejects(createPublicBooking(rollback));
+  await conn.query("DROP TRIGGER synthetic_public_reject");
+  assert.equal((await rows("SELECT COUNT(*) n FROM clients"))[0].n, countBefore);
+  assert.equal((await rows("SELECT COUNT(*) n FROM appointments WHERE bookingRequestId=?", [rollback.requestId]))[0].n, 0);
+  assert.equal((await rows("SELECT COUNT(*) n FROM appointment_outbox o LEFT JOIN appointments a ON a.id=o.appointmentId WHERE a.id IS NULL"))[0].n, 0);
+  await createPublicBooking(rollback);
+  console.log("PASS late receipt failure rolls back new client/appointment/effects; retry succeeds");
+  console.log(`Synthetic database retained: ${name}`);
+} finally {
+  await (await db.getDb() as any)?.$client?.end(); await conn.end(); await admin.end();
+}

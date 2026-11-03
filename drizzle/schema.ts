@@ -766,3 +766,49 @@ export const appointmentOutbox = mysqlTable("appointment_outbox", {
   identity: uniqueIndex("idx_outbox_identity").on(t.appointmentId, t.revision, t.kind),
   due: index("idx_outbox_due").on(t.executionMode, t.state, t.availableAt),
 }));
+
+
+export const gmailOauthStates = mysqlTable("gmail_oauth_states", {
+  stateHash: varchar("stateHash", { length: 64 }).primaryKey(),
+  userId: int("userId").notNull(),
+  sessionHash: varchar("sessionHash", { length: 64 }).notNull(),
+  origin: varchar("origin", { length: 255 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  usedAt: timestamp("usedAt"),
+});
+export const gmailSyncState = mysqlTable("gmail_sync_state", {
+  id: int("id").primaryKey(),
+  mailbox: varchar("mailbox", { length: 254 }),
+  generation: int("generation").default(0).notNull(),
+  historyId: varchar("historyId", { length: 64 }),
+  status: mysqlEnum("status", ["inactive", "ready", "resync_required"]).default("inactive").notNull(),
+  watchExpiresAt: timestamp("watchExpiresAt"),
+  syncLease: varchar("syncLease", { length: 64 }),
+  syncLeaseUntil: timestamp("syncLeaseUntil"),
+});
+export const gmailInbox = mysqlTable("gmail_inbox", {
+  id: int("id").autoincrement().primaryKey(),
+  mailbox: varchar("mailbox", { length: 254 }).notNull(),
+  generation: int("generation").notNull(),
+  messageId: varchar("messageId", { length: 128 }).notNull(),
+  threadId: varchar("threadId", { length: 128 }).notNull(),
+  fromEmail: varchar("fromEmail", { length: 254 }).notNull(),
+  fromName: varchar("fromName", { length: 512 }).notNull(),
+  subject: text("subject").notNull(),
+  body: mediumtext("body").notNull(),
+  receivedAt: timestamp("receivedAt").notNull(),
+  state: mysqlEnum("state", ["pending", "processing", "processed", "uncertain"]).default("pending").notNull(),
+  processingToken: varchar("processingToken", { length: 64 }),
+  processingUntil: timestamp("processingUntil"),
+  lastErrorCode: varchar("lastErrorCode", { length: 64 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, t => ({ identity: uniqueIndex("idx_gmail_message").on(t.mailbox,t.messageId) }));
+
+/** Anonymous booking request identity; complete normalized request hash is required to replay. */
+export const publicBookingRequests = mysqlTable("public_booking_requests", {
+  requestId: varchar("requestId", { length: 36 }).primaryKey(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  appointmentId: int("appointmentId").notNull(),
+  clientId: int("clientId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});

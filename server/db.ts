@@ -576,6 +576,52 @@ export async function updateAppointment(id: number, data: Partial<Appointment>) 
   await db.update(appointments).set(data as any).where(eq(appointments.id, id));
 }
 
+export type AdminAppointmentPatch = Partial<Pick<Appointment,
+  "status" | "startTime" | "endTime" | "notes" | "homework" | "serviceType" | "price"
+>>;
+
+/** Admin hours overrides remain allowed; accounting and the whole edit commit together. */
+export async function updateAppointmentAsAdmin(id: number, input: AdminAppointmentPatch) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [snapshot] = await db.select({ clientId: appointments.clientId }).from(appointments).where(eq(appointments.id, id));
+  if (!snapshot) throw new Error("Appointment not found.");
+  const data = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as AdminAppointmentPatch;
+  return withPackageTransactionRetry(() => db.transaction(async tx => {
+    // Match intake/cancellation's client-before-appointment order. The schedule
+    // guard also serializes these edits with bookings and customer moves.
+    const [client] = await tx.select().from(clients).where(eq(clients.id, snapshot.clientId)).for("update");
+    if (!client) throw new Error("Client not found.");
+    await lockSchedule(tx);
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (!current || current.clientId !== snapshot.clientId) throw new Error("Appointment changed. Please refresh and try again.");
+    const editsTime = data.startTime !== undefined || data.endTime !== undefined;
+    const startTime = data.startTime ?? current.startTime;
+    const endTime = data.endTime ?? (data.startTime
+      ? new Date(startTime.getTime() + current.endTime.getTime() - current.startTime.getTime())
+      : current.endTime);
+    if (editsTime || (current.status === "cancelled" && data.status && data.status !== "cancelled")) {
+      await assertScheduleSlotFree(tx, startTime, endTime, id);
+    }
+    const packageSessionReturnedAt = data.status
+      ? await applyPackageStatusTransition(tx, current, data.status)
+      : current.packageSessionReturnedAt;
+    const timesChanged = startTime.getTime() !== current.startTime.getTime() || endTime.getTime() !== current.endTime.getTime();
+    const patch = { ...data, startTime, endTime, packageSessionReturnedAt,
+      ...(timesChanged ? { reminderSentAt: null } : {}),
+    };
+    await tx.update(appointments).set(patch).where(eq(appointments.id, id));
+    if (data.status === "no_show" && current.status !== "no_show") {
+      await tx.update(clients).set({ noShowCount: client.noShowCount + 1 }).where(eq(clients.id, client.id));
+    }
+    const next = { ...current, ...patch };
+    if (appointmentLifecycleChanged(current, next)) {
+      next.effectRevision = await recordAppointmentEffects(tx, current, next, "admin_changed");
+    }
+    return { previousAppointment: current, appointment: next, timesChanged };
+  }));
+}
+
 async function withPackageTransactionRetry<T>(operation: () => Promise<T>): Promise<T> {
   try { return await operation(); }
   catch (err) {

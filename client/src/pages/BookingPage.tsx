@@ -77,11 +77,11 @@ const MONTH_NAMES = [
 ];
 const DAY_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-// Keep an uncertain package booking tied to the same attempt across reloads.
+// Keep an uncertain booking tied to the same attempt across reloads.
 // The URL fallback also works when browser storage is unavailable.
-function packageBookingRequestId(packageId: number, startNew = false): string {
+function durableBookingRequestId(packageId: number | undefined, startNew = false): string {
   const url = new URL(window.location.href);
-  const key = `yessie-package-booking:${packageId}`;
+  const key = packageId ? `yessie-package-booking:${packageId}` : "yessie-public-booking";
   let candidate = startNew ? null : url.searchParams.get("attempt");
   if (!candidate && !startNew) {
     try { candidate = sessionStorage.getItem(key); } catch { /* URL remains durable. */ }
@@ -135,13 +135,14 @@ export default function BookingPage() {
     { enabled: !!selectedDate && !!selection }
   );
 
+  const [paymentRecoveryRequired, setPaymentRecoveryRequired] = useState(false);
   const [intakePath, setIntakePath] = useState<string | null>(null);
   const bookMutation = trpc.booking.create.useMutation({
     onSuccess: (data) => {
-      if (urlContext.clientPackageId && bookingRequestId) {
+      if (bookingRequestId) {
         // Acknowledged success ends persistence for future visits. Keep this
         // mounted page's ID so another click still refers to the same booking.
-        const key = `yessie-package-booking:${urlContext.clientPackageId}`;
+        const key = urlContext.clientPackageId ? `yessie-package-booking:${urlContext.clientPackageId}` : "yessie-public-booking";
         try {
           if (sessionStorage.getItem(key) === bookingRequestId) sessionStorage.removeItem(key);
         } catch { /* The URL fallback is cleared below. */ }
@@ -151,7 +152,8 @@ export default function BookingPage() {
           window.history.replaceState(window.history.state, "", url);
         }
       }
-      const d = data as { checkoutUrl?: string; intakePath?: string | null } | undefined;
+      const d = data as { checkoutUrl?: string; intakePath?: string | null; paymentRecoveryRequired?: boolean } | undefined;
+      setPaymentRecoveryRequired(Boolean(d?.paymentRecoveryRequired));
       if (d?.intakePath) setIntakePath(d.intakePath);
       if (d?.checkoutUrl) {
         window.location.href = d.checkoutUrl;
@@ -181,14 +183,15 @@ export default function BookingPage() {
     };
   });
   const [bookingRequestId, setBookingRequestId] = useState(() =>
-    urlContext.clientPackageId ? packageBookingRequestId(urlContext.clientPackageId) : undefined,
+    durableBookingRequestId(urlContext.clientPackageId),
   );
 
-  const startNewPackageBooking = () => {
-    if (!urlContext.clientPackageId || bookMutation.isPending) return;
-    setBookingRequestId(packageBookingRequestId(urlContext.clientPackageId, true));
+  const startNewBooking = () => {
+    if (bookMutation.isPending) return;
+    setBookingRequestId(durableBookingRequestId(urlContext.clientPackageId, true));
     bookMutation.reset();
     setIntakePath(null);
+    setPaymentRecoveryRequired(false);
     setSelectedGroup(null);
     setSelectedEnhancements([]);
     setSelectedDate("");
@@ -265,7 +268,7 @@ export default function BookingPage() {
         smsConsent,
         ref: urlContext.ref,
         clientPackageId: urlContext.clientPackageId,
-        bookingRequestId: urlContext.clientPackageId ? bookingRequestId : undefined,
+        bookingRequestId,
       });
       return;
     }
@@ -742,9 +745,9 @@ export default function BookingPage() {
             transition={{ duration: 0.5, ease: EASE }}
             className="text-center py-10"
           >
-            <p className="eyebrow mb-5">Confirmed</p>
+            <p className="eyebrow mb-5">{paymentRecoveryRequired ? "Payment pending" : "Confirmed"}</p>
             <h1 className="text-4xl sm:text-5xl font-medium text-white leading-tight">
-              You're all set{firstName ? `, ${firstName}` : ""}.
+              {paymentRecoveryRequired ? "Your booking is saved." : `You're all set${firstName ? `, ${firstName}` : ""}.`}
             </h1>
             {intakePath && (
               <div className="max-w-xl mx-auto mt-8 rounded-2xl border border-primary/40 bg-primary/10 p-5 text-left">
@@ -762,7 +765,8 @@ export default function BookingPage() {
                 </a>
               </div>
             )}
-            {selection && selectedSlot && (
+            {paymentRecoveryRequired && <p className="max-w-xl mx-auto mt-5 text-white/70">Payment still needs to be completed. Check your email for a payment link or contact us for help. Please do not book the same appointment again.</p>}
+            {!paymentRecoveryRequired && selection && selectedSlot && (
               <p className="text-[17px] text-white/70 mt-4">
                 See you{" "}
                 {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
@@ -791,7 +795,7 @@ export default function BookingPage() {
             <div className="max-w-xl mx-auto mt-9 text-left">
               <p className="eyebrow mb-4">What happens next</p>
               <div className="space-y-2.5 text-[14.5px] text-white/70">
-                <p>Confirmation sent to {contactInfo.email || "your email"}</p>
+                {!paymentRecoveryRequired && <p>Confirmation sent to {contactInfo.email || "your email"}</p>}
                 <p>Text reminder 24 hours before your session</p>
                 <p>Arrive 5 minutes early — tea is on us</p>
               </div>
@@ -831,15 +835,7 @@ export default function BookingPage() {
 
             <div className="flex items-center justify-center gap-3 mt-10">
               <Button
-                onClick={() => {
-                  setStep("service");
-                  setSelectedGroup(null);
-                  setSelectedEnhancements([]);
-                  setSelectedDate("");
-                  setSelectedSlot(null);
-                  setContactInfo({ name: "", phone: "", email: "", notes: "" });
-                  setSmsConsent(false);
-                }}
+                onClick={startNewBooking}
               >
                 Book Another Session
               </Button>
@@ -851,11 +847,11 @@ export default function BookingPage() {
         )}
       </AnimatePresence>
 
-      {urlContext.clientPackageId && (bookMutation.isError || step === "success") && (
+      {(bookMutation.isError || step === "success") && (
         <div className="mt-8 text-center text-sm text-white/65 space-y-3">
           <p>Booking another session? Check <a href="/account" className="underline">My appointments</a> first. Existing appointments stay unchanged.</p>
-          <Button variant="outline" onClick={startNewPackageBooking} disabled={bookMutation.isPending}>
-            Start a new package booking
+          <Button variant="outline" onClick={startNewBooking} disabled={bookMutation.isPending}>
+            {urlContext.clientPackageId ? "Start a new package booking" : "Start a new booking"}
           </Button>
         </div>
       )}
