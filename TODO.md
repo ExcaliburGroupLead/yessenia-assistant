@@ -1,5 +1,33 @@
 # Delivery baseline and development handoff
 
+## Cancellation messaging — 2026-11-24
+
+Verified baseline `20127db1aa562bf60493be1f9414ac0398e8c5df`; isolated worktree
+/workspace/yessenia-cancellation. The original checkout retains unpublished AI/campaign
+experiments; none belong in this patch. Goal: truthful pre-cancel and refund-result
+copy and owner notifications with synthetic browser/API regressions. No change to
+refund actions, 48h cutoff, counters or package returns. The general 24h copy versus
+card-refund 48h decision remains owner-owned and is recorded in RUNBOOK.md.
+
+Completed: confirmation describes eligibility/attempts rather than promised money;
+post-response feedback reports accepted refund requests without claiming bank posting.
+Failed/missing-reference refunds surface a persistent /contact link. Owner notices
+use paid status and refund outcome, never infer retained money from cutoff alone.
+A presentation-only refundNeedsReview response flag also handles cancelled retries.
+
+Validation: typecheck/build and all 240 unit/API tests passed (8 new cancellation
+cases); all 6 synthetic browser cases passed. API mocks assert unchanged refund calls,
+refund-status writes and cancellation helper invocation. Browser tests intercept all
+API requests and block external requests; no database or application API server is
+needed (local Vite only). No providers, payments or notifications were contacted.
+Initial test harness errors (unsupported matcher, wrong button label) were corrected;
+final suites passed without skips/retries. Full database/browser suites were not rerun
+because accounting/payment implementations were unchanged. Build retains bundle warning.
+Next: owner resolves 24h general-policy versus 48h automatic-card-refund discrepancy;
+other release/provider/cutover gates remain unchanged. Publish only this scoped diff
+and preserve the separate unpublished communications experiments in the original checkout.
+
+
 ## Active session — 2026-11-03
 
 Goal: continue delivery from current main with a PMO assessment and tested local

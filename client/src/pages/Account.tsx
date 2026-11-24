@@ -138,16 +138,20 @@ export default function Account() {
 
   // ── Cancel ──────────────────────────────────────────────────────
   const [cancelTarget, setCancelTarget] = useState<CustomerAppointment | null>(null);
+  const [cancelFeedback, setCancelFeedback] = useState<{ message: string; needsReview: boolean } | null>(null);
   const cancelMutation = trpc.account.cancelAppointment.useMutation({
     onSuccess: (res) => {
       utils.account.appointments.invalidate();
       utils.account.packages.invalidate();
       setCancelTarget(null);
-      toast.success(
-        res.refunded
-          ? "Appointment cancelled — your deposit is on its way back."
-          : "Appointment cancelled."
-      );
+      const needsReview = res.refundNeedsReview || Boolean(res.refundError);
+      const message = res.refunded
+        ? "Appointment cancelled. Your card refund request was accepted; your bank may take time to post it."
+        : needsReview
+          ? "Appointment cancelled. An automatic refund has not been confirmed. Please contact the practice to review your payment."
+          : "Appointment cancelled.";
+      setCancelFeedback({ message, needsReview });
+      toast.success(message);
     },
     onError: (e) => toast.error(e.message || "Couldn't cancel — please email us through the contact page."),
   });
@@ -290,6 +294,10 @@ export default function Account() {
 
       <main className="flex-1">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 w-full">
+          {cancelFeedback && <div role="status" className="mb-6 rounded-xl border border-white/20 p-4 text-white/90">
+            <p>{cancelFeedback.message}</p>
+            {cancelFeedback.needsReview && <a href="/contact" className="underline">Contact the practice about this payment</a>}
+          </div>}
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-10">
             <div>
@@ -763,11 +771,11 @@ export default function Account() {
                 <>
                   {cancelTarget.serviceType} on {fmtDate(cancelTarget.startTime)} at{" "}
                   {fmtTime(cancelTarget.startTime)}.{" "}
-                  {cancelTargetIsFree
-                    ? cancelTarget.depositStatus === "paid"
-                      ? "You're outside the 48-hour window, so your deposit will be refunded to your card."
-                      : "You're outside the 48-hour window — no charge for cancelling."
-                    : "This is less than 48 hours before your appointment — per our policy, the deposit is retained."}
+                  {cancelTarget.depositStatus === "paid" && (cancelTarget.depositAmountCents ?? 0) > 0
+                    ? cancelTargetIsFree
+                      ? "A paid card deposit is recorded. If eligible under the current 48-hour card-refund cutoff, we’ll attempt an automatic refund after you cancel. Check the result before assuming a refund is complete."
+                      : "A paid card deposit is recorded. This is inside the current 48-hour automatic card-refund cutoff, so an automatic refund is not available."
+                    : "No paid card deposit amount is recorded for this appointment. Check the cancellation result for any payment follow-up."}
                 </>
               )}
             </AlertDialogDescription>

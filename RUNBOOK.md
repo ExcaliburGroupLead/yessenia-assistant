@@ -63,6 +63,29 @@ covers invoices only; payment at the visit can still be due. A return URL is not
 of payment. Historical intake/entitlement changes require explicit owner decisions.
 See RELEASE.md for final policy/provider/cutover gates and optional-feature boundaries.
 
+## Cancellation messaging walkthrough (2026-11-24)
+
+Use synthetic appointments and mocked providers only. This verifies wording, not
+policy approval or real money movement:
+
+- Unpaid pay-at-visit or unpaid package visit, 30h away: confirmation must not claim
+  that money was retained. Owner notification says no separate paid deposit recorded.
+- Paid card deposit, 30h away: the current code does not attempt an automatic refund.
+  Describe the current 48h automatic card-refund cutoff without inventing a new fee.
+- Paid card deposit, 60h away: confirmation describes a possible refund attempt,
+  never a guaranteed refund. Only the successful server result says the card refund
+  request was accepted; it does not claim the bank has posted the money.
+- Failed refund or missing payment reference: cancellation can still succeed, but
+  the Account result says the automatic refund is unconfirmed and links to /contact.
+  Owner should reconcile provider evidence before any manual refund or repeat charge.
+- Package return/counters remain handled by the existing cancellation transaction;
+  these copy changes do not alter credits, cutoff calculations or payment actions.
+
+**Open owner decision:** general Account/seed copy still refers to 24h, while the
+existing automatic card-refund code uses 48h. A paid 30h example makes the discrepancy
+visible in the walkthrough. This patch does not resolve, approve or change that
+policy; align all public policy text only after the owner decides.
+
 ## Local backup/restore rehearsal
 
 `pnpm test:restore` creates two new synthetic databases on the loopback-only MySQL

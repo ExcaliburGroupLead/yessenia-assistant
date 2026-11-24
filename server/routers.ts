@@ -3014,7 +3014,7 @@ const accountRouter = router({
       const hoursUntil = (appt.startTime.getTime() - Date.now()) / 3_600_000;
       const withinFreeWindow = cancellation.withinFreeWindow ?? hoursUntil >= 48;
       if (!cancellation.cancelled) {
-        return { success: true, refunded: appt.depositStatus === "refunded", withinFreeWindow, refundError: null };
+        return { success: true, refunded: appt.depositStatus === "refunded", withinFreeWindow, refundError: null, refundNeedsReview: withinFreeWindow && appt.depositStatus === "paid" && (!appt.clientPackageId || (appt.depositAmountCents ?? 0) > 0) };
       }
 
       let refunded = false;
@@ -3045,13 +3045,21 @@ const accountRouter = router({
 
       const client = await getClientById(clientId);
       const when = `${formatCentralDate(appt.startTime)} at ${formatCentralTime(appt.startTime)}`;
+      // Presentation only: a missed reference is not proof that no money was paid.
+      // Preserve refund eligibility/actions and transactional package accounting.
+      const refundNeedsReview = withinFreeWindow && appt.depositStatus === "paid" && !refunded
+        && (!appt.clientPackageId || (appt.depositAmountCents ?? 0) > 0);
       const depositNote = refunded
-        ? "deposit refunded"
+        ? "card refund request accepted; bank posting may take time"
         : refundError
-          ? `REFUND FAILED — refund manually in Stripe (${refundError})`
-          : withinFreeWindow
-            ? "no deposit to refund"
-            : "inside 48h — deposit retained";
+          ? "automatic refund not confirmed — review payment in Stripe before any manual refund"
+          : refundNeedsReview
+            ? "paid status recorded but automatic refund not confirmed — review payment reference"
+            : appt.depositStatus === "refunded"
+              ? "deposit already recorded as refunded"
+              : appt.depositStatus !== "paid" || (appt.clientPackageId && (appt.depositAmountCents ?? 0) <= 0)
+                ? "no separate paid deposit recorded"
+                : "paid status recorded; inside 48h automatic card-refund cutoff — no automatic refund attempted";
       await notifyOwner({
         title: `❌ Cancellation: ${client?.name ?? "Client"}`,
         content: `${appt.serviceType} on ${when} — ${depositNote}`,
@@ -3072,7 +3080,7 @@ const accountRouter = router({
         { clientId }
       );
 
-      return { success: true, refunded, withinFreeWindow, refundError };
+      return { success: true, refunded, withinFreeWindow, refundError, refundNeedsReview };
     }),
 
   /** The customer's own packages and membership, with draw-down progress. */
