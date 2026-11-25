@@ -1,5 +1,39 @@
 # Delivery baseline and development handoff
 
+## Email-first booking and Central alerts — 2026-11-25
+
+Base: verified a0bee1b856c86a32f994fae0e2d74c33b608f01c. Scope: optional SMS
+consent on normal Review only and Central date/time on owner online-booking alerts.
+Preserve waitlist consent, prior preferences/opt-outs, stored instants, payments and
+package/cancellation rules. Use a new synthetic database and mocked providers;
+Unpublished experiments remain untouched in the separate original checkout.
+Policy/activation gates stay open.
+
+Implemented: normal Review permits unchecked optional appointment texts. Fresh
+unchecked guests use email-only, checked guests use both; existing customer channels,
+consent timestamps and opt-outs are not overwritten by an unchecked box. Waitlist
+requirements and shared provider defaults were not changed. Owner push and persisted
+booking-alert description use existing Central date/time formatters; stored instant
+and availability/calendar date remain unchanged.
+
+Evidence: 242 unit/API tests passed; the two owner-alert API cases also explicitly
+pin UTC. Seven isolated MySQL public-booking groups passed, including preservation
+of prior consent/channel/opt-out on unchecked repeat bookings. Two real local browser
+journeys (fresh Zelle guest unchecked/checked) passed: exactly one appointment and
+one mock confirmation email each, zero SMS unchecked and one SMS checked. Friday 6PM
+Central equals midnight Saturday UTC; persisted alert and customer-selected time agree.
+The mocked API captures both owner push and persisted alert using that same instant.
+No real owner push/provider delivery was exercised. Existing bootstrap runs only in
+the new synthetic fixture DB; no production or unpublished experiment was used.
+Initial browser fixture used unavailable 6:15PM; corrected to offered 6PM grid slot.
+Old UTC owner-alert behavior was reproduced by temporarily running the new regression
+against baseline router code, then restoring and passing the fix. The original Review UI was also reproduced blocking unchecked Confirm Booking;
+fixed sources were restored afterward. Final typecheck and production build passed
+(existing bundle-size warning). Real email/SMS delivery, owner push and calendar
+provider mutation were not tested or enabled. Next: retain open owner-policy and
+activation gates; no payment, cancellation, package or campaign changes in this patch.
+
+
 ## Documentation portability — 2026-11-25
 
 Base: verified PR #52 and feature-branch head `08fbfd4d42ba9ea2ee92413b48b90aa4a485b7c0`.

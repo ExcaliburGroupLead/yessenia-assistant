@@ -1746,7 +1746,7 @@ const bookingRouter = router({
       // Notify owner
       await notifyOwner({
         title: `📅 Online Booking: ${input.name}`,
-        content: `${input.serviceName} on ${startTime.toLocaleDateString()} at ${startTime.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
+        content: `${input.serviceName} on ${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`,
       });
 
       await createNotification({
@@ -1756,7 +1756,7 @@ const bookingRouter = router({
         messageId: null,
         appointmentId: apptId,
         channel: "push",
-        body: `Online booking: ${input.name} — ${input.serviceName} on ${startTime.toLocaleDateString()}`,
+        body: `Online booking: ${input.name} — ${input.serviceName} on ${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`,
         status: "sent",
         sentAt: new Date(),
       });

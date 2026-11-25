@@ -67,8 +67,10 @@ export async function createPublicBooking(raw: PublicBookingInput) {
       // data is not overwritten; affirmative consent retains the prior behavior.
       if (input.smsConsent) await tx.update(clients).set({ smsConsent: true, smsConsentAt: new Date(), smsOptOutAt: null }).where(eq(clients.id, clientId));
     } else {
+      // Fresh guests choose email-only unless they affirmatively request texts.
+      // Unchecked requests above retain existing channels and opt-out settings.
       clientId = insertIdOf(await tx.insert(clients).values({ name: input.name, email: input.email, phone: input.phone,
-        channel: "both", status: "active", summary: `New client booked online: ${input.serviceType}`, lastMessages: [],
+        channel: input.smsConsent ? "both" : "email", status: "active", summary: `New client booked online: ${input.serviceType}`, lastMessages: [],
         smsConsent: input.smsConsent, smsConsentAt: input.smsConsent ? new Date() : null,
       }));
     }

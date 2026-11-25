@@ -256,10 +256,10 @@ export default function BookingPage() {
       case "service": return !!selection;
       case "datetime": return !!selectedDate && !!selectedSlot;
       case "details": return contactInfo.name.trim() !== "" && contactInfo.phone.trim() !== "" && contactInfo.email.includes("@");
-      case "review": return smsConsent;
+      case "review": return true;
       default: return true;
     }
-  }, [step, selection, selectedDate, selectedSlot, contactInfo, smsConsent]);
+  }, [step, selection, selectedDate, selectedSlot, contactInfo]);
 
   const goNext = () => {
     if (step === "review") {
@@ -710,7 +710,7 @@ export default function BookingPage() {
                 </div>
               </div>
 
-              {/* SMS consent (required to book) */}
+              {/* Optional appointment-text consent; email booking does not require SMS. */}
               <label className="flex items-start gap-2.5 mt-6 cursor-pointer text-left">
                 <input
                   type="checkbox"
@@ -719,7 +719,7 @@ export default function BookingPage() {
                   className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-white"
                 />
                 <span className="text-xs text-white/55 leading-relaxed">
-                  I agree to receive appointment texts (confirmations &amp; reminders) from{" "}
+                  Optional: I agree to receive appointment texts (confirmations &amp; reminders) from{" "}
                   {info.businessName}. Msg &amp; data rates may apply. Reply STOP to opt out.
                 </span>
               </label>

@@ -70,6 +70,18 @@ try {
   assert.equal((await rows("SELECT COUNT(*) n FROM appointment_outbox o LEFT JOIN appointments a ON a.id=o.appointmentId WHERE a.id IS NULL"))[0].n, 0);
   await createPublicBooking(rollback);
   console.log("PASS late receipt failure rolls back new client/appointment/effects; retry succeeds");
+  const unchecked = { ...request(10), email: "emailonly@example.com", phone: "7135550110", smsConsent: false };
+  const guest = await createPublicBooking(unchecked);
+  const preference = async (id: number) => (await rows("SELECT channel,smsConsent,smsConsentAt,smsOptOutAt FROM clients WHERE id=?",[id]))[0];
+  assert.deepEqual(await preference(guest.appointment.clientId),{channel:"email",smsConsent:0,smsConsentAt:null,smsOptOutAt:null});
+  const previous = await preference(results[0].appointment.clientId);
+  await createPublicBooking({...request(11),smsConsent:false});
+  assert.deepEqual(await preference(results[0].appointment.clientId),previous);
+  await conn.query("UPDATE clients SET smsConsent=0,smsOptOutAt='2025-01-01 00:00:00' WHERE id=?",[results[0].appointment.clientId]);
+  const optedOut = await preference(results[0].appointment.clientId);
+  await createPublicBooking({...request(12),smsConsent:false});
+  assert.deepEqual(await preference(results[0].appointment.clientId),optedOut);
+  console.log("PASS fresh unchecked guest is email-only; unchecked repeat preserves prior consent/channel and explicit opt-out");
   console.log(`Synthetic database retained: ${name}`);
 } finally {
   await (await db.getDb() as any)?.$client?.end(); await conn.end(); await admin.end();
