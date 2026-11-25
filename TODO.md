@@ -1,5 +1,23 @@
 # Delivery baseline and development handoff
 
+## Documentation portability — 2026-11-25
+
+Base: verified PR #52 and feature-branch head `08fbfd4d42ba9ea2ee92413b48b90aa4a485b7c0`.
+Goal: retain uppercase TODO.md as the restart document and remove its redundant
+case-colliding lowercase pointer. Tracked-reference search found no consumers of
+the lowercase path; README, RUNBOOK and AGENTS already use uppercase TODO.md.
+The existing cancellation and release handoff content is preserved. Prior unpublished
+communications experiments remain untouched in the separate original checkout.
+Validation: fresh Git-tree export passes README → TODO restart/handoff checks; all
+5 relative links in the five root entry-point documents resolve, and 337 tracked paths
+have no case-fold collisions. Previous TODO content is retained except the obsolete
+pointer note. No Windows/macOS filesystem was available; this verifies path
+representability, not a native case-insensitive OS checkout. Runtime suites were
+not rerun for this docs-only change. The 240 unit/API and six targeted synthetic
+browser passes belong to cancellation checkpoint 08fbfd4d, not this documentation
+checkpoint. Owner cancellation-policy and live activation/cutover gates remain open.
+
+
 ## Cancellation messaging — 2026-11-24
 
 Verified baseline `20127db1aa562bf60493be1f9414ac0398e8c5df`; isolated worktree
@@ -441,5 +459,6 @@ an open-ended requirement to add more features before reviewing the candidate.
    push coherent checkpoints. Do not run schema push or automatic reconciliation
    against production.
 
-`todo.md` now points here. Older TODO claims remain in Git history, not in the
-active execution backlog. RUNBOOK contains the migration/cutover restrictions.
+The redundant lowercase pointer was removed to support case-insensitive checkouts.
+Older TODO claims remain in Git history, not in the active execution backlog.
+RUNBOOK contains the migration/cutover restrictions.
