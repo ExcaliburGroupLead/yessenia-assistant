@@ -32,6 +32,9 @@ fixed sources were restored afterward. Final typecheck and production build pass
 (existing bundle-size warning). Real email/SMS delivery, owner push and calendar
 provider mutation were not tested or enabled. Next: retain open owner-policy and
 activation gates; no payment, cancellation, package or campaign changes in this patch.
+Implementation checkpoint138c8c0 was pushed and verified. Follow-up makes the two
+browser controls choose distinct standard-time Fridays in any season; both focused
+browser journeys passed again (2/2). This follow-up changes fixtures/notes only.
 
 
 ## Documentation portability — 2026-11-25

@@ -34,10 +34,13 @@ test.afterAll(async () => {
 for (const consent of [false, true]) test(`fresh Zelle guest books with optional texts ${consent}`, async ({ page, request }) => {
   const email = emails[Number(consent)];
   // Friday evening crosses to the next UTC date, but belongs to Friday in Chicago.
-  let days = consent ? 14 : 7;
-  while (new Intl.DateTimeFormat("en-US", {timeZone:"America/Chicago",weekday:"long"}).format(new Date(Date.now()+days*86400000)) !== "Friday"
+  let days = 7;
+  for (let occurrence=0; occurrence<=Number(consent); occurrence++) {
+    if (occurrence) days++;
+    while (new Intl.DateTimeFormat("en-US", {timeZone:"America/Chicago",weekday:"long"}).format(new Date(Date.now()+days*86400000)) !== "Friday"
     || !new Intl.DateTimeFormat("en-US", {timeZone:"America/Chicago",timeZoneName:"short"}).format(new Date(Date.now()+days*86400000)).includes("CST")) days++;
-  // Use standard time so 6PM crosses UTC midnight in any season this test runs.
+  }
+  // Use distinct standard-time Fridays so both bookings cross UTC midnight.
   const target = centralDatePlus(days);
   const info = await request.get('/api/trpc/booking.info');
   expect((await info.json()).result.data.json.paymentMode).toBe('zelle');
