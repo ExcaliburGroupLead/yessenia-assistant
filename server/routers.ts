@@ -743,7 +743,7 @@ const appointmentsRouter = router({
       if (client) {
         await notifyOwner({
           title: `📅 New Appointment: ${client.name}`,
-          content: `${input.serviceType} on ${input.startTime.toLocaleDateString()} at ${input.startTime.toLocaleTimeString()}`,
+          content: `${input.serviceType} on ${formatCentralDate(input.startTime)} at ${formatCentralTime(input.startTime)}`,
         });
         await createNotification({
           type: "booking_alert",

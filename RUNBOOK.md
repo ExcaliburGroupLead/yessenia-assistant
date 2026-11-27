@@ -63,6 +63,33 @@ covers invoices only; payment at the visit can still be due. A return URL is not
 of payment. Historical intake/entitlement changes require explicit owner decisions.
 See RELEASE.md for final policy/provider/cutover gates and optional-feature boundaries.
 
+## Owner calendar timezone walkthrough
+
+The owner calendar uses America/Chicago for day/month grouping, appointment/block
+labels, date/time form fields and query boundaries, regardless of device timezone.
+Dec 4 at 18:00 Central submits Dec 5 at 00:00Z; Jul 4 at 18:00 submits Jul 4 at 23:00Z.
+Stored instants remain authoritative; this change does not rewrite existing records.
+
+New nonexistent spring-forward times and ambiguous fall-back times are rejected
+with an explicit message. Choose an unambiguous time for a new or changed booking.
+Submitting an existing appointment's unchanged date/time preserves its original
+occurrence, seconds, and end instant, including the second repeated hour. Moving to
+a different unambiguous time keeps the existing duration logic and server conflict
+checks. No new cancellation, payment or availability policy is implied.
+
+Weekly blocks retain Central start time and elapsed duration. Their existing UTC
+compatibility behavior is now independent of server timezone: later occurrences in
+a spring gap move forward; ambiguous fall starts use the earlier occurrence. The
+saved first block always keeps its exact original instant. The block form discloses
+this behavior. Overnight tails appear on every overlapping Central day, including
+the final recurrence crossing its cutoff. This does not create historical rewrites.
+
+Synthetic verification entry points: owner Calendar → New Appointment, Reschedule
+and Block Time, exercised from UTC and America/Chicago browser contexts. The
+`pnpm test:blocks:transactions` command tests real local MySQL selection/expansion
+with new synthetic databases only; no external providers. Production/provider
+calendar equivalence remains part of the separately authorized activation gate.
+
 ## Cancellation messaging walkthrough (2026-11-24)
 
 Use synthetic appointments and mocked providers only. This verifies wording, not

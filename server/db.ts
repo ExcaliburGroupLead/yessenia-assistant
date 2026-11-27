@@ -1373,7 +1373,10 @@ export async function listDueCampaigns(now: Date = new Date()): Promise<Campaign
 }
 
 // ─── Personal time blocks ────────────────────────────────────────────────────
-/** Block rows that could produce an instance inside [from, to). */
+/** Block rows that could produce an instance inside [from, to).
+ * A final weekly occurrence can start before its cutoff yet extend into the
+ * requested day. Include the stored elapsed duration in this coarse filter;
+ * expandTimeBlocks applies the precise occurrence/cutoff bounds. */
 export async function listTimeBlocksForRange(from: Date, to: Date): Promise<TimeBlock[]> {
   const db = await getDb();
   if (!db) return [];
@@ -1381,7 +1384,7 @@ export async function listTimeBlocksForRange(from: Date, to: Date): Promise<Time
     .select()
     .from(timeBlocks)
     .where(
-      sql`(${timeBlocks.recurrence} = 'weekly' AND ${timeBlocks.startTime} < ${to} AND (${timeBlocks.recurrenceUntil} IS NULL OR ${timeBlocks.recurrenceUntil} >= ${from}))
+      sql`(${timeBlocks.recurrence} = 'weekly' AND ${timeBlocks.startTime} < ${to} AND (${timeBlocks.recurrenceUntil} IS NULL OR DATE_ADD(${timeBlocks.recurrenceUntil}, INTERVAL TIMESTAMPDIFF(SECOND, ${timeBlocks.startTime}, ${timeBlocks.endTime}) SECOND) > ${from}))
         OR (${timeBlocks.recurrence} = 'none' AND ${timeBlocks.endTime} > ${from} AND ${timeBlocks.startTime} < ${to})`,
     );
 }

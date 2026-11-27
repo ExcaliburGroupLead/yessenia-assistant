@@ -1,5 +1,34 @@
 # Delivery baseline and development handoff
 
+## Owner calendar Central timezone — 2026-11-27
+
+Base36b3428bad5c657060a6fa0c2fe6dbd9c632dd55 verified against PR branch.
+Scope: owner calendar grouping/display and wall-time form conversion, admin-create
+push, strict DST input handling and affected block regressions. Existing instants
+remain authoritative. Work in isolated cancellation worktree; original unpublished
+experiments untouched. No production, providers, payment/policy/preference changes or real sends.
+
+Implementation checkpoint: shared browser-safe Central helpers drive owner calendar
+month/day arithmetic, labels and forms. New gap/fold wall inputs fail explicitly;
+unchanged reschedules retain authoritative start/end instants, including seconds
+and the second fold. UTC admin-create push uses established Central formatters.
+Blocks appear on every overlapping Central day; query end is exclusive next Central
+midnight. First recurrence preserves the saved instant. Future recurrence explicitly
+retains UTC-baseline forward-gap/earlier-fold behavior independently of host timezone;
+its elapsed duration is unchanged. Final weekly midnight tails survive DB selection.
+No historical records were rewritten and no production incident is established.
+
+Checkpoint validation: typecheck, all 256 unit/API tests and build pass (existing
+bundle warning). Block tests 10/10 pass under UTC, Los Angeles and Tokyo; synthetic
+MySQL spring/fall midnight-tail/cutoff checks pass. Admin 7 and reschedule 13 database
+scenario groups pass, retaining duration/conflict/package semantics. Browser UTC
+cases pass and Chicago/extra overnight display checks are finishing; final browser
+results will follow in a separate documented checkpoint. Initial clock-shim failures
+were test artifacts: native browser helper checks passed and the shim was removed.
+New ambiguous wall inputs intentionally require choosing an unambiguous time; no
+first/second-occurrence picker is added. Provider/production validation remains gated.
+
+
 ## Email-first booking and Central alerts — 2026-11-25
 
 Base: verified a0bee1b856c86a32f994fae0e2d74c33b608f01c. Scope: optional SMS
