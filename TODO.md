@@ -1,5 +1,17 @@
 # Delivery baseline and development handoff
 
+## Customer Central calendar correction — 2026-11-27
+
+Starting from verified PR #52 head 614b22e058675e81956f7dcd0119435cd73c6fe1;
+the pushed owner cancellation walkthrough is preserved. Goal: Central calendar-day
+Today/Tomorrow badges, booking month/past-day controls and Account reschedule minimum;
+align the adjacent Account annual summary to the same Central year. Stored instants,
+server slot authority and payment/cancellation policies remain unchanged. Synthetic
+Tokyo/Chicago fixed-clock browser regressions will cover year rollover and DST.
+Implementation and validation pending; no production/provider access needed.
+Original unpublished communications experiments remain in the separate checkout.
+
+
 ## Owner calendar Central timezone — 2026-11-27
 
 Base36b3428bad5c657060a6fa0c2fe6dbd9c632dd55 verified against PR branch.
