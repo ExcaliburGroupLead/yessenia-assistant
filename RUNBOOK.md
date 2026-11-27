@@ -108,10 +108,42 @@ policy approval or real money movement:
 - Package return/counters remain handled by the existing cancellation transaction;
   these copy changes do not alter credits, cutoff calculations or payment actions.
 
-**Open owner decision:** general Account/seed copy still refers to 24h, while the
-existing automatic card-refund code uses 48h. A paid 30h example makes the discrepancy
-visible in the walkthrough. This patch does not resolve, approve or change that
-policy; align all public policy text only after the owner decides.
+### Owner decisions: notice, account history, and refunds
+
+General Account/seed copy refers to 24 hours. In the current implementation,
+self-service cancellation at less than 48 elapsed hours both counts as late and
+skips the automatic card refund. The late counter applies whether or not money
+was collected. At exactly 48 elapsed hours the cancellation is not late.
+
+For a mock walkthrough, use separate synthetic client records, each starting
+with one late cancellation and one no-show. Use a frozen clock for the exact
+boundary and a mock refund provider. The cases below describe expected current
+behavior from source review, not a new end-to-end result:
+
+| Who cancels and when | Cancellation history | Automatic card refund |
+| --- | --- | --- |
+| Client, paid card, 30 hours before | Total rises by one; late rises to two; combined three strikes set the client flag | No attempt |
+| Client, unpaid, 30 hours before | Same count and flag; no assumption that money was retained | No deposit to refund |
+| Owner in Calendar, paid card, 30 hours before | No change to the client's cancellation counters | No attempt from the owner's Cancel action |
+| Client, paid card and valid mock payment reference, exactly 48 hours before | Total rises by one; late count remains one and no new flag is set | Attempt eligible; distinguish the response from settlement |
+
+Check any applicable package session separately: each successful cancellation
+should return it once. Do not infer the downstream behavior of the flag or
+move real money from this walkthrough.
+
+Record each answer before aligning wording or changing runtime behavior:
+
+1. What notice is expected for a client cancellation, and when does it count
+   toward the client flag, including unpaid visits?
+2. When should an eligible paid card deposit get an automatic refund attempt?
+   This does not have to be the same cutoff as the late strike.
+3. Who reviews payment when the practice cancels or an automatic refund is
+   unconfirmed, and how should the client be told the result?
+
+If the owner changes a rule, verify just before, at, and just after each approved
+boundary in the mock customer flow, including paid/unpaid and package cases.
+Verify the owner action remains distinct unless the owner changes it explicitly.
+No payment, counter or policy rule is changed in this documentation checkpoint.
 
 ## Local backup/restore rehearsal
 
