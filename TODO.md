@@ -7,9 +7,30 @@ Goal: replace capped-list Account totals with server-side client-scoped Central-
 aggregates, keep recent history capped at20 and avoid implying scheduled time was
 measured attendance. Calendar has an explicit owner Mark Complete action and stored
 completed status; count only that recorded status, without reclassifying legacy
-confirmed/scheduled visits. Validate24completed synthetic visits, excluded statuses,
-year boundaries, another client, and upcoming-only accounts. Implementation/tests
-pending. No production, backfill, providers, policy changes, merge or deployment.
+confirmed/scheduled visits. The server now returns three scalar annualSummary fields
+from SQL COUNT/SUM over clientId + completed + Central year [start,nextStart).
+Account labels visits marked complete and scheduled hours for those visits; no
+favorite or measured-hours claim is derived from the capped recent list. No profile
+returns explicit zero; missing/error summary renders unavailable, not false zero.
+Legacy unmarked treatment is an owner question added to the existing walkthrough.
+
+Baseline browser reproduced24completed visits displayed as19sessions/19hrs; the
+upcoming-only account claimed1session/1hr. All258unit/API tests, typecheck and build
+passed (existing bundle warning). All21Chromium tests passed, preserving16Tokyo/Chicago
+timezone cases and adding repeat/upcoming-only/fractional/missing/error summaries.
+Four real disposable MySQL/API groups pass:24completed visits=1440scheduled minutes;
+Central inclusive/exclusive boundaries and rollover under UTC/Chicago/Tokyo; own-client
+scalars/rows and20recent cap; excluded statuses, upcoming-only/unlinked zero,
+anonymous denial and missingDB rejection. No outbox rows were written. Latest synthetic
+DB retained:yessenia_account_summary_1795796420002. Screenshot visually confirms
+24marked-complete visits/24scheduled hours while20past rows remain displayed.
+
+Restart: `pnpm test:account:summary` with local disposable MySQL on127.0.0.1:3307;
+customer browser cases are e2e17 and18 with all APIs/providers mocked. Live login,
+actual attendance, production legacy data and provider delivery were not verified;
+full historical browser suite was not rerun. Next: owner decides evidence/process for
+legacy completion and existing cancellation/activation/cutover gates in RUNBOOK.
+No production, backfill, providers, policy changes, merge or deployment.
 
 ## Customer Central calendar correction — 2026-11-27
 

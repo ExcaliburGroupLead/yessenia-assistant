@@ -26,7 +26,8 @@
     "test:gmail:transactions": "tsx scripts/test-gmail-transactions.ts",
     "test:public-booking:transactions": "tsx scripts/test-public-booking-transactions.ts",
     "test:restore": "tsx scripts/test-restore.ts",
-    "test:blocks:transactions": "tsx scripts/test-time-blocks.ts"
+    "test:blocks:transactions": "tsx scripts/test-time-blocks.ts",
+    "test:account:summary": "tsx scripts/test-account-summary.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",

@@ -139,6 +139,9 @@ Record each answer before aligning wording or changing runtime behavior:
    This does not have to be the same cutoff as the late strike.
 3. Who reviews payment when the practice cancels or an automatic refund is
    unconfirmed, and how should the client be told the result?
+4. Who verifies legacy visits that remain scheduled/confirmed, and what evidence
+   is required before an owner marks them complete? No elapsed-time or imported
+   history assumption is used to backfill completion in this release.
 
 If the owner changes a rule, verify just before, at, and just after each approved
 boundary in the mock customer flow, including paid/unpaid and package cases.
@@ -357,3 +360,30 @@ wall fields/instant identity before assertions. It mocks auth and all API respon
 this is not proof of live sign-in, database persistence, provider delivery or a
 continuously open tab refreshing at midnight. Reload or navigate to observe a new
 calendar day. No real customer data or provider action is involved.
+
+
+## Customer annual completion summary
+
+Account's header reads a server-side aggregate for the signed-in client's full
+America/Chicago calendar year: appointment start >= January 1 midnight and < next
+January 1 midnight. Only stored `completed` status counts. Calendar → Mark Complete
+is the explicit owner action; completed and paid remain separate. The recent other
+appointments list stays capped at20 and upcoming ordering remains unchanged.
+
+Labels say visits marked complete and scheduled hours for those visits. Duration
+comes from scheduled `durationMinutes`, not measured attendance. Upcoming confirmed
+visits, cancelled/no-show visits and legacy scheduled/confirmed visits are excluded,
+even when their scheduled time has passed. A future-dated record explicitly marked
+complete is counted by its recorded status/year; the aggregate does not certify the
+owner's entry. No records are rewritten. The previous favorite-service label was
+removed because it also inferred a full-year result from the capped list.
+
+Historical unmarked visits remain an owner evidence/policy decision in the existing
+walkthrough above. Missing/failed summary data is unavailable, never inferred as zero
+from a capped or empty list. The API returns three scalar summary fields, not more
+appointment records. Run `pnpm test:account:summary` against a loopback-only disposable MySQL service
+(default127.0.0.1:3307). It creates and retains a new synthetic database. Verify
+24synthetic one-hour completed visits despite20recent
+rows, excluded statuses, other-client isolation, both Central-year boundaries and
+an upcoming-only account. Real attendance verification, provider activation and
+production data checks remain outside this local release exercise.

@@ -1,3 +1,4 @@
+import { businessDate, parseBusinessDateTime } from "../shared/businessTime";
 import { recordAppointmentEffects, appointmentLifecycleChanged } from "./appointmentEffects";
 import { and, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
@@ -393,6 +394,26 @@ export async function listAppointments(filter?: { from?: Date; to?: Date; client
   const query = db.select().from(appointments).orderBy(appointments.startTime);
   if (conditions.length > 0) return query.where(and(...conditions));
   return query;
+}
+
+/** Full Central-calendar-year aggregate of explicitly recorded completed visits.
+ * Independent of the account history's display limit; no attendance inference. */
+export async function getClientAnnualAppointmentSummary(clientId: number, now = new Date()): Promise<{
+  year: number; completedVisits: number; scheduledMinutes: number;
+}> {
+  const db = await getDb();
+  if (!db) throw new Error("Appointment summary is unavailable. Please try again.");
+  const year = businessDate(now).getFullYear();
+  const from = parseBusinessDateTime(`${year}-01-01`, "00:00");
+  const to = parseBusinessDateTime(`${year + 1}-01-01`, "00:00");
+  const [summary] = await db.select({
+    completedVisits: sql<number>`COUNT(*)`,
+    scheduledMinutes: sql<number>`COALESCE(SUM(${appointments.durationMinutes}), 0)`,
+  }).from(appointments).where(and(
+    eq(appointments.clientId, clientId), eq(appointments.status, "completed"),
+    gte(appointments.startTime, from), lt(appointments.startTime, to),
+  ));
+  return { year, completedVisits: Number(summary.completedVisits), scheduledMinutes: Number(summary.scheduledMinutes) };
 }
 
 export async function getAppointmentById(id: number): Promise<Appointment | undefined> {

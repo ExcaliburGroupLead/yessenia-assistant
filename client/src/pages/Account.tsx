@@ -26,7 +26,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { BUSINESS_TIMEZONE } from "@shared/const";
-import { businessCalendarDaysUntil, businessDate, businessWallInput } from "@shared/businessTime";
+import { businessCalendarDaysUntil, businessWallInput } from "@shared/businessTime";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -221,24 +221,8 @@ export default function Account() {
   const nextSession = upcoming[0];
   const alsoBooked = upcoming[1];
 
-  const stats = useMemo(() => {
-    const year = businessDate().getFullYear();
-    const thisYear = [...upcoming, ...past].filter(
-      (a) => businessDate(a.startTime).getFullYear() === year && a.status !== "cancelled" && a.status !== "no_show"
-    );
-    const totalMinutes = thisYear.reduce((n, a) => n + a.durationMinutes, 0);
-    const byService = new Map<string, number>();
-    for (const a of thisYear) {
-      const base = a.serviceType.split(" — ")[0];
-      byService.set(base, (byService.get(base) ?? 0) + 1);
-    }
-    const favorite = Array.from(byService.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
-    return {
-      sessions: thisYear.length,
-      hours: Math.round(totalMinutes / 60),
-      favorite: favorite && byService.get(favorite)! >= 3 ? favorite : null,
-    };
-  }, [upcoming, past]);
+  // Full-year totals come from the server, never the capped recent history.
+  const annualSummary = apptsError ? undefined : appts?.annualSummary;
 
   const activePackage = pkgData?.packages.find((p) => p.status === "active");
   const pendingForms = (forms ?? []).filter((f) => !f.completed);
@@ -307,9 +291,10 @@ export default function Account() {
                 Welcome back{firstName ? `, ${firstName}` : ""}.
               </h1>
               <p className="microlabel mt-3 flex flex-wrap gap-x-5 gap-y-1">
-                <span>{stats.sessions} sessions this year</span>
-                {stats.hours > 0 && <span>{stats.hours} hrs on the table</span>}
-                {stats.favorite && <span>{stats.favorite} regular</span>}
+                {apptsLoading ? <span>Loading annual summary…</span> : annualSummary ? <>
+                  <span>{annualSummary.completedVisits} {annualSummary.completedVisits === 1 ? "visit" : "visits"} marked complete in {annualSummary.year}</span>
+                  {annualSummary.scheduledMinutes > 0 && <span>{new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(annualSummary.scheduledMinutes / 60)} scheduled hours for those visits</span>}
+                </> : <span>Annual summary unavailable.</span>}
               </p>
             </div>
             <Button asChild>

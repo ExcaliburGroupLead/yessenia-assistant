@@ -3,6 +3,7 @@ import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput }
 import { rescheduleCustomer } from "./customerRescheduling";
 import { queryOpenSlots } from "./availabilityService";
 import { COOKIE_NAME, ZELLE } from "@shared/const";
+import { businessDate } from "@shared/businessTime";
 import { randomUUID } from "crypto";
 import { normalizePhone } from "./phone";
 import { submitIntakeAtomically } from "./intakeSubmission";
@@ -29,6 +30,7 @@ import {
   getClientThread,
   getInboxMessages,
   listAppointments,
+  getClientAnnualAppointmentSummary,
   getAppointmentById,
   createAppointment,
   createAppointmentChecked,
@@ -3310,12 +3312,19 @@ const accountRouter = router({
   /** The customer's own appointments: upcoming (soonest first) and recent past. */
   appointments: protectedProcedure.query(async ({ ctx }) => {
     const clientId = await resolveOwnClientId(ctx.user);
-    if (!clientId) return { upcoming: [], past: [] };
-    const appts = await listAppointments({ clientId });
     const now = new Date();
+    if (!clientId) return {
+      upcoming: [], past: [],
+      annualSummary: { year: businessDate(now).getFullYear(), completedVisits: 0, scheduledMinutes: 0 },
+    };
+    const [appts, annualSummary] = await Promise.all([
+      listAppointments({ clientId }),
+      getClientAnnualAppointmentSummary(clientId, now),
+    ]);
     const isUpcoming = (a: Appointment) =>
       a.startTime >= now && a.status !== "cancelled" && a.status !== "no_show";
     return {
+      annualSummary,
       upcoming: appts.filter(isUpcoming).map(toCustomerAppointment),
       past: appts
         .filter((a) => !isUpcoming(a))

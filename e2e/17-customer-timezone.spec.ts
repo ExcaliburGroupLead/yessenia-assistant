@@ -38,7 +38,7 @@ async function fixture(page:Page, now:string, appointment=original, offered=slot
         case 'booking.availability':case 'account.rescheduleAvailability':data={slots:[{time:offered,display:'4:00 PM'}]};break;
         case 'booking.create':data={success:true,appointmentId:990017};break;
         case 'account.me':data={client:{id:990017,name:'Synthetic Customer',email:'timezone@example.test',smsConsent:false}};break;
-        case 'account.appointments':data={upcoming:[{id:990017,clientId:990017,serviceType:'Synthetic Massage',startTime:new Date(appointment),endTime:new Date(new Date(appointment).getTime()+3600000),durationMinutes:60,status:'confirmed',depositStatus:'none',price:115}],past:includePast?[{id:990018,serviceType:'Synthetic Massage',startTime:new Date('2026-06-01T18:00:00Z'),endTime:new Date('2026-06-01T19:00:00Z'),durationMinutes:60,status:'completed'}]:[]};break;
+        case 'account.appointments':data={annualSummary:{year:Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric'}).format(new Date(now))),completedVisits:includePast?1:0,scheduledMinutes:includePast?60:0},upcoming:[{id:990017,clientId:990017,serviceType:'Synthetic Massage',startTime:new Date(appointment),endTime:new Date(new Date(appointment).getTime()+3600000),durationMinutes:60,status:'confirmed',depositStatus:'none',price:115}],past:includePast?[{id:990018,serviceType:'Synthetic Massage',startTime:new Date('2026-06-01T18:00:00Z'),endTime:new Date('2026-06-01T19:00:00Z'),durationMinutes:60,status:'completed'}]:[]};break;
         case 'account.intakeForms':case 'account.waitlist':case 'account.orders':data=[];break;
         case 'account.packages':data={packages:[],membership:null};break;
         case 'account.balance':case 'account.referralInfo':data=null;break;
@@ -116,11 +116,11 @@ for(const timezoneId of ['Asia/Tokyo','America/Chicago']) test.describe(`custome
     expect(writes[0].input.expectedStartTime).toBe(original);
     expect(writes[0].input.startTime).toBe(slot);
   });
-  test('annual summary uses Central year for now and persisted appointments',async({page})=>{
+  test('annual summary displays server Central year and excludes upcoming confirmed visits',async({page})=>{
     await fixture(page,'2026-12-31T16:00:00Z','2027-01-01T01:00:00Z',slot,true);
     await page.goto('/account');
     await assertNativeTimezoneConstruction(page);
-    await expect(page.getByText('2 sessions this year',{exact:true})).toBeVisible();
+    await expect(page.getByText('1 visit marked complete in 2026',{exact:true})).toBeVisible();
   });
   for(const sample of [
     {name:'tomorrow less than24h',now:'2026-12-31T23:30:00Z',start:'2027-01-01T16:00:00Z',label:'Tomorrow',date:'2026-12-31'},
