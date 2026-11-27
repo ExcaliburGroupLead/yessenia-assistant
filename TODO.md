@@ -7,8 +7,32 @@ reply-CANCEL appointment SMS instructions with existing Account cancellation and
 Contact fallback; preserve status, forms/payment and cancellation policy wording.
 Twilio documents CANCEL as a default long-code opt-out keyword; actual production
 sender configuration is unknown. Inspect/correct runbook STOP/texts-switch/Blocked
-claims against actual guards without changing handling. Mock send paths and browser
-Account/Contact checks pending. No production, real sends, policy decisions or deploy.
+claims against actual guards without changing handling. Implemented canonical
+/account and /contact SMS directions via the existing configured-base/Railway resolver;
+without a base, use explicit website navigation rather than inventing a URL. Booked
+versus confirmed wording, pending forms/intake links, Zelle/payment and policy text
+are unchanged. Incoming keyword handling remains unchanged; misleading comments
+now acknowledge Twilio's independent CANCEL semantics and SMS-only switch scope.
+
+Runbook review distinguishes guarded SMS, campaign/bulk email and unguarded email
+paths; STOP, Appointment texts and Blocked are not universal email suppression.
+It also corrects the existing Review everything recommendation: current resolveAction
+still permits automatic replies in that mode; Paused/Human only stop automatic
+conversation replies but not unrelated sends. No AI behavior or experiment changed.
+
+Validation: six focused assertions failed against old templates; after correction,
+all266unit/API tests pass, including eight new mocked outbound/template cases for
+booked/confirmed, reminders, canonical/Railway/no-base fallback, SMS guard and intake
+preservation. All8browser cases pass (six existing cancellation scenarios and two
+Account sign-in/missing-visit Contact entry checks); typecheck/build/diff checks pass.
+An initial missing serviceType in the synthetic fixture was corrected before final
+passes. Browser APIs/auth and outbound providers were mocked; no real messages.
+
+Limits: live sender/opt-out configuration, phone link rendering, live sign-in/provider
+delivery and full historical browser suite were not verified. No database mutation
+or policy/guard/provider behavior change. Existing24/48-hour owner decision and all
+activation/cutover gates remain open. Next: owner walkthrough and separately approved
+provider verification; no production, real sends, policy decisions, merge or deploy.
 
 ## Full-year customer completion summary — 2026-11-27
 

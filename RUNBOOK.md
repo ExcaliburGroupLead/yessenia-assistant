@@ -225,14 +225,16 @@ texting agent, booking site, shop, and dashboard are all the same service.
 
 ## 1. Emergency: STOP the AI from texting clients
 
-Three options, strongest first — use the first one that works for you.
+Use Paused to stop automatic conversation replies. This does not stop
+appointment notifications, campaigns, manual sends or owner alerts.
 
 **A. From the dashboard (normal way)**
 1. Log in at the website → **Settings** → **AI** tab.
 2. Under **Agent Mode**, pick **Paused** (the red option).
 3. Click **Save AI Settings**.
-4. Result: the AI stops entirely. Incoming texts are still logged and
-   forwarded to Yessenia's phone; nothing is auto-answered.
+4. Result: incoming conversations are logged and routed to Yessenia without
+   an automatic client reply. Owner alerts are attempted through configured
+   channels; phone delivery is not guaranteed.
 
 **B. If the dashboard is unreachable (environment override)**
 1. Open the Railway project → the app service → **Variables**.
@@ -244,11 +246,14 @@ Three options, strongest first — use the first one that works for you.
 **C. Nuclear option: stop the whole app**
 1. Railway → the app service → **Settings** → **Remove deployment**
    (or scale replicas to 0).
-2. Booking site, dashboard, and all texting stop until you redeploy.
+2. This stops the app and its new send attempts. It does not retract messages
+   already accepted or queued by a provider.
 
-To silence texts for **one person only**: **Clients** → open the client →
-turn on **Human only** (agent always hands the conversation to Yessenia) or
-set status to **Blocked** (no sends of any kind).
+For **one person**, **Clients** → **Human only** stops automatic conversation
+replies; it does not stop appointment notifications or manual sends. **Blocked**
+suppresses the SMS paths described in §6, but is not an all-contact switch.
+Do not rely on **Review everything**: the current action resolver still allows
+automatic replies in that mode. Use **Paused** for the emergency stop.
 
 ## 2. Restart the app
 
@@ -301,7 +306,9 @@ action if done wrong, so slow down and double check the target.
 
 **A client says they never got a confirmation text or email.**
 - Dashboard → **Clients** → open the client → check their phone/email are
-  correct and their status isn't **Blocked**.
+  correct and their selected contact channel includes the expected channel.
+  For SMS, also check **Blocked** status and whether they opted out; for email,
+  those SMS controls do not explain suppression of appointment messages.
 - Check the client's message thread / notification history for a "failed"
   delivery status.
 - Check logs (§3) for `[Twilio]` or `[Resend]` errors around that time.
@@ -317,14 +324,53 @@ action if done wrong, so slow down and double check the target.
 2. Dashboard → **Analytics** → look for the audit log entry for that message
    (shows exactly what the client sent, what the AI decided, and why).
 3. Message the client to correct it if needed.
-4. Consider raising the **Agent Mode** to "Review everything" for a while
-   before going back to full **Auto**.
+4. Keep **Paused** until the issue is resolved. **Review everything** does not
+   currently enforce review before sending (§1).
 
-**A client wants their SMS/email stopped.**
-- They can text **STOP** to opt out automatically, or you can turn off
-  **Appointment texts** from their side, or you (Yessenia) can set their
-  status to **Blocked** from the Clients page. All three suppress every
-  future send to that client.
+**A client wants messages stopped.**
+
+These controls have different scopes; none is a universal email unsubscribe:
+
+| Control | What the application enforces |
+| --- | --- |
+| Incoming **STOP**, **STOPALL**, **UNSUBSCRIBE** or **QUIT** | When received by the app webhook, marks the client Blocked, records SMS opt-out and clears SMS consent. |
+| Customer **Account → Appointment texts** off | Records SMS opt-out and clears SMS consent. Does not block email or change client status. |
+| Owner **Clients → Blocked** | Suppresses guarded SMS paths and campaign email. Does not suppress all email. |
+
+The shared SMS guard checks Blocked status and the recorded SMS opt-out. It is
+used for manual conversation SMS, automatic conversation SMS, appointment
+confirmation/change/reminder SMS and linked-client waitlist SMS. Campaign and
+rebooking SMS additionally require affirmative SMS consent; the other guarded
+paths do not all require that separate consent flag. Selected contact channel
+is also checked for appointment and campaign messages.
+
+**Known exceptions:** integration test-send tools bypass the client guard;
+waitlist SMS without a resolved linked client has no client guard. Manual
+conversation email, automatic conversation email, appointment email, waitlist
+email and sign-in email do not enforce these SMS/Blocked controls. Human only
+or Paused stops automatic conversation replies, including email, but does not
+stop those other email paths. For an email/all-contact request, stop manual
+outreach and escalate to the developer to address remaining automated paths;
+do not promise complete suppression from these switches alone.
+
+Turning Appointment texts back on clears the app's SMS opt-out, but does not
+clear Blocked status or Twilio's independent opt-out state. The app's incoming
+START/UNSTOP handler clears Blocked status and restores SMS consent when that
+message reaches the webhook. Provider settings and delivery still need checking.
+
+**CANCEL is not a reliable appointment-cancellation instruction.** Twilio
+includes CANCEL among its default long-code opt-out keywords. The app excludes
+CANCEL from its own opt-out list, but that does not override Twilio. Production
+number/Messaging Service settings have not been verified. Direct customers to
+**Account** to cancel a booking or to contact Yessenia for help; do not equate
+an SMS opt-out with a cancelled appointment. See
+[Twilio's official opt-out documentation](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out).
+
+Implementation references: `server/db.ts` (`canSendSmsTo`),
+`server/routers.ts` (manual replies, integration tests and Account preferences), `server/webhooks.ts` (incoming keywords and appointment
+messages), `server/aiAgent.ts` (`resolveAction`), `server/campaigns.ts`,
+`server/waitlist.ts` and `server/_core/magicLink.ts`. This is a code-path review,
+not verification of live provider configuration or delivery.
 
 ## 7. Who to call
 

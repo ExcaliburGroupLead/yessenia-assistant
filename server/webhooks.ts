@@ -650,8 +650,9 @@ export function registerWebhooks(app: Express): void {
       const clientId = await upsertClientByPhone(payload.from);
 
       // Handle opt-out / opt-in keywords (app-side, in addition to Twilio's
-      // carrier-level handling). Note: "cancel" is intentionally NOT an opt-out
-      // word here — it means appointment cancellation in this product.
+      // carrier-level handling). This legacy app keyword list is narrower than
+      // Twilio's defaults (which include CANCEL for long codes). Do not instruct
+      // clients to cancel visits by SMS; use Account/Contact. Handling unchanged.
       const lowerBody = payload.body.trim().toLowerCase();
       const OPT_OUT_WORDS = ["stop", "stopall", "unsubscribe", "quit"];
       const OPT_IN_WORDS = ["start", "unstop"];
@@ -1191,7 +1192,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   // SMS confirmation
   if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
     const smsBody =
-      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, confirmationState) +
+      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, confirmationState, publicBase) +
       (payUrl ? ` Your time is held — complete your payment to lock it in: ${payUrl}` : "") +
       (appt.clientPackageId ? " This session is covered by your package." : appt.depositStatus === "paid" ? " Payment is already recorded for this visit." : "") +
       zelleSmsLine +
@@ -1405,7 +1406,7 @@ export async function sendPendingReminders(): Promise<void> {
     // SMS reminder
     if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
       const smsBody =
-        buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) + zelleTail;
+        buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, reminderBase) + zelleTail;
       const result = await sendSms(client.phone, smsBody);
       if (result.success) {
         await updateAppointment(appt.id, { reminderSentAt: new Date() });

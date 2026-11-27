@@ -2986,7 +2986,7 @@ const accountRouter = router({
           data.smsConsentAt = new Date();
           data.smsOptOutAt = null;
         } else {
-          // Treat turning the toggle off as an opt-out: all sends suppress.
+          // Record an SMS opt-out for guarded SMS paths; email is unaffected.
           data.smsOptOutAt = new Date();
         }
       }
