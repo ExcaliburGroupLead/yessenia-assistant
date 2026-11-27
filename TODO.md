@@ -28,6 +28,22 @@ were test artifacts: native browser helper checks passed and the shim was remove
 New ambiguous wall inputs intentionally require choosing an unambiguous time; no
 first/second-occurrence picker is added. Provider/production validation remains gated.
 
+Final browser checkpoint: implementation 790a8baa9db681ba5a9facaf679cd2a0190ab22d
+was pushed and remotely verified. All 16 focused Chromium cases now pass (8 each in
+UTC and America/Chicago), using native browser Date and synthetic owner API fixtures.
+Actual form submits are decoded/asserted for exact UTC start/end instants: winter
+Dec 4 18:00→Dec 5 00:00Z; summer Jul 4 18:00→Jul 4 23:00Z. Display/day grouping,
+reschedule prefill and changed submit, block start/end/until, exclusive month query
+bounds across DST, overnight blocks on both days, gap/fold rejection with no writes,
+and unchanged second-fold seconds/ms/end all pass. Final typecheck also passed.
+No application bug remained after removal of the test-only clock shim.
+
+Limits: browser API/provider responses were mocked; actual database range/transaction
+semantics were separately verified on newly created synthetic MySQL databases.
+Real owner login, production data, provider calendar sync/notifications and a full
+live-style end-to-end suite were not exercised. Prior unpublished experiments are
+unchanged. Owner policy/activation/cutover gates remain open; no merge or deployment.
+
 
 ## Email-first booking and Central alerts — 2026-11-25
 
