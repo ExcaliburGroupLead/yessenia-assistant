@@ -44,3 +44,13 @@ export function parseBusinessDateTime(date: string, time: string, original?: Dat
   if (matches.length>1) throw new Error('That time occurs twice in America/Chicago because clocks move back. Choose an unambiguous time; an unchanged existing appointment keeps its original occurrence.');
   return matches[0];
 }
+
+/** Calendar-day distance in the practice zone, independent of DST day length.
+ * UTC here is only an ordinal for the extracted civil date, not a booking instant. */
+export function businessCalendarDaysUntil(value: Date | string | number, now: Date | string | number = new Date()): number {
+  const ordinal = (input: Date | string | number) => {
+    const d = businessDate(input);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  };
+  return ordinal(value) - ordinal(now);
+}

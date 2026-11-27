@@ -8,7 +8,28 @@ Today/Tomorrow badges, booking month/past-day controls and Account reschedule mi
 align the adjacent Account annual summary to the same Central year. Stored instants,
 server slot authority and payment/cancellation policies remain unchanged. Synthetic
 Tokyo/Chicago fixed-clock browser regressions will cover year rollover and DST.
-Implementation and validation pending; no production/provider access needed.
+Implementation: shared Central civil-day distance replaces elapsed-hour rounding;
+booking initializes/resets to the Central month and compares past dates against the
+Central day; Account uses Central date minimum and year grouping. No timestamps,
+server availability rules or ordering changed. No production/provider access needed.
+
+Baseline browser evidence: Tokyo opened January instead of December and used a
+January 1 reschedule minimum at December 31 10AM Central. Same-day Today badges
+failed in both zones. Tokyo annual summary failed; Chicago booking/year controls
+passed. Actual booking/reschedule mutation fixtures retain server-provided timestamps.
+Validation: all 258 unit/API tests, typecheck and build passed (existing bundle-size
+warning). All 16 focused Chromium cases passed in Tokyo and Chicago: same-day Today,
+tomorrow under 24 hours, spring/fall DST, true Central midnight, annual year grouping,
+booking query/create and reschedule minimum/submit. An independent baseline replay
+also reproduced December 31 disabled after navigating back from the wrong month;
+the exact fixed BookingPage source was restored and both targeted booking cases
+passed again (2/2).
+
+Limits: all browser auth/API responses are synthetic and external requests blocked;
+no live login, database persistence, provider delivery or full historical browser
+suite was exercised. Fixed-clock cases load the flow at each boundary, not a tab
+kept open through midnight. Next: owner walkthrough/policy decisions and separately
+authorized integration/cutover gates in RELEASE/RUNBOOK; no merge or deployment.
 Original unpublished communications experiments remain in the separate checkout.
 
 

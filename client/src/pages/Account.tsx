@@ -26,6 +26,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { BUSINESS_TIMEZONE } from "@shared/const";
+import { businessCalendarDaysUntil, businessDate, businessWallInput } from "@shared/businessTime";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -56,7 +57,7 @@ function fmtTime(d: Date | string) {
   });
 }
 function daysUntil(d: Date | string) {
-  return Math.ceil((new Date(d).getTime() - Date.now()) / 86_400_000);
+  return businessCalendarDaysUntil(d);
 }
 
 type CustomerAppointment = {
@@ -221,9 +222,9 @@ export default function Account() {
   const alsoBooked = upcoming[1];
 
   const stats = useMemo(() => {
-    const year = new Date().getFullYear();
+    const year = businessDate().getFullYear();
     const thisYear = [...upcoming, ...past].filter(
-      (a) => new Date(a.startTime).getFullYear() === year && a.status !== "cancelled" && a.status !== "no_show"
+      (a) => businessDate(a.startTime).getFullYear() === year && a.status !== "cancelled" && a.status !== "no_show"
     );
     const totalMinutes = thisYear.reduce((n, a) => n + a.durationMinutes, 0);
     const byService = new Map<string, number>();
@@ -827,7 +828,7 @@ export default function Account() {
                 id="resched-date"
                 type="date"
                 className="mt-1.5"
-                min={(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; })()}
+                min={businessWallInput(new Date()).date}
                 value={rescheduleDate}
                 onChange={(e) => {
                   setRescheduleDate(e.target.value);

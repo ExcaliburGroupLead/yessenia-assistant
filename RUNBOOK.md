@@ -333,3 +333,27 @@ action if done wrong, so slow down and double check the target.
 - Texting/SMS delivery issues → Twilio console (twilio.com/console), then
   the developer.
 - Anything else → the developer.
+
+
+## Customer Central calendar walkthrough (2026-11-27)
+
+Use synthetic customer API fixtures with a fixed clock and blocked external requests.
+`e2e/17-customer-timezone.spec.ts` covers the ordinary /book and /account entry points
+in Asia/Tokyo and America/Chicago browser contexts. At 2026-12-31T16:00Z (December 31
+10AM Central, January 1 in Tokyo), booking opens December and December 31 remains
+queryable. The Account date minimum is December 31, and a later Central December 31
+session says Today. Booking submits the offered December 31 22:00Z slot unchanged;
+reschedule retains the original expected timestamp, including seconds/milliseconds.
+
+Tomorrow refers to the next Central calendar day, whether less than 24 elapsed
+hours away or more than 24 across the fall DST transition. At true Central midnight,
+the current date/month advance and yesterday becomes unavailable. Annual Account
+session totals use the Central year for both the present date and appointment dates.
+Server-provided upcoming ordering and slot eligibility remain authoritative; these
+UI corrections do not change business hours or cancellation/refund elapsed cutoffs.
+
+The browser fixture preserves native Date subclass construction and checks TZDate
+wall fields/instant identity before assertions. It mocks auth and all API responses;
+this is not proof of live sign-in, database persistence, provider delivery or a
+continuously open tab refreshing at midnight. Reload or navigate to observe a new
+calendar day. No real customer data or provider action is involved.

@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { businessDate, businessWallInput } from "@shared/businessTime";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -105,7 +106,7 @@ export default function BookingPage() {
   const [contactInfo, setContactInfo] = useState({ name: "", phone: "", email: "", notes: "" });
   const [smsConsent, setSmsConsent] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
-    const now = new Date();
+    const now = businessDate();
     return { year: now.getFullYear(), month: now.getMonth() };
   });
 
@@ -205,7 +206,7 @@ export default function BookingPage() {
     setSelectedDate("");
     setSelectedSlot(null);
     setSmsConsent(false);
-    const now = new Date();
+    const now = businessDate();
     setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
     setStep("service");
   };
@@ -301,11 +302,10 @@ export default function BookingPage() {
 
   const isDayEnabled = useCallback(
     (year: number, month: number, day: number) => {
-      const date = new Date(year, month, day);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (date < today) return false;
-      const dayName = date.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase();
+      // The selected civil date is a calendar key, not an appointment instant.
+      const date = new Date(Date.UTC(year, month, day));
+      if (date.toISOString().slice(0, 10) < businessWallInput(new Date()).date) return false;
+      const dayName = date.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }).toLowerCase();
       return enabledDays.has(dayName);
     },
     [enabledDays]
