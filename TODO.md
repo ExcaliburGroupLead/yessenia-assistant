@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## SMS cancellation guidance — 2026-11-27
+
+Verified base0e3078ef380ed5bb3b12be47de24060f649a0ce9, draftPR52. Goal: replace
+reply-CANCEL appointment SMS instructions with existing Account cancellation and
+Contact fallback; preserve status, forms/payment and cancellation policy wording.
+Twilio documents CANCEL as a default long-code opt-out keyword; actual production
+sender configuration is unknown. Inspect/correct runbook STOP/texts-switch/Blocked
+claims against actual guards without changing handling. Mock send paths and browser
+Account/Contact checks pending. No production, real sends, policy decisions or deploy.
+
 ## Full-year customer completion summary — 2026-11-27
 
 Base98631ecbf224ab99be2982219df2953511660938 verified; preserve owner walkthrough.
