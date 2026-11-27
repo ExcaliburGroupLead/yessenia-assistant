@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Full-year customer completion summary — 2026-11-27
+
+Base98631ecbf224ab99be2982219df2953511660938 verified; preserve owner walkthrough.
+Goal: replace capped-list Account totals with server-side client-scoped Central-year
+aggregates, keep recent history capped at20 and avoid implying scheduled time was
+measured attendance. Calendar has an explicit owner Mark Complete action and stored
+completed status; count only that recorded status, without reclassifying legacy
+confirmed/scheduled visits. Validate24completed synthetic visits, excluded statuses,
+year boundaries, another client, and upcoming-only accounts. Implementation/tests
+pending. No production, backfill, providers, policy changes, merge or deployment.
+
 ## Customer Central calendar correction — 2026-11-27
 
 Starting from verified PR #52 head 614b22e058675e81956f7dcd0119435cd73c6fe1;
