@@ -2,13 +2,36 @@
 
 ## Account move visibility rehearsal — 2026-11-28
 
-Verified base79199825f0e784ed92216365140a71e0bfc10ae0. Goal: verify customer
-self-service move across distinct Central dates, refreshed/reloaded Account state,
-old-slot absence and real synthetic mutation idempotency. Browser APIs will be
-stateful mocks; independent disposable database checks will exercise the real route.
-Existing response only says success, so do not portray requested times as a verified
-committed result before the authoritative Account refetch. No notification/policy/
-provider/auth changes. Validation and owner-walkthrough evidence pending.
+Verified base `79199825f0e784ed92216365140a71e0bfc10ae0`; notes checkpoint
+`6c02912e4e1d2007390db5d6d4400fedac9861d4`. No application change required:
+Account already refreshes the authoritative appointment list after success.
+
+- Four stateful browser cases pass: UTC desktop1440 and Tokyo touch390, successful
+  move and rejected move. Actual Account controls submit Dec4 6PM Central
+  (`2026-12-05T00:00Z`) → Dec7 3PM Central (`2026-12-07T21:00Z`). Pending state
+  retains the old card; success/refetch/reload shows one appointment at the new
+  date; failure/reload preserves the original and never shows a success toast.
+- Three real-router/disposable-MySQL groups pass: advertised availability, exact
+  persisted start/end and fresh Account reads, three identical UUID retries with
+  one revision increment/receipt/local owner notification, ownership/read isolation
+  and anonymous denial. Providers unconfigured; fetch attempts zero; customer
+  SMS/email records zero; recovery intents held. This is separate from browser
+  API mocks, not a full browser-to-database test or real authentication test.
+- Owner walkthrough now distinguishes Account visibility, optional Calendar
+  invite, later reminder and an immediate receipt. Self-service sends no immediate
+  customer SMS/email; adding that receipt remains an owner decision.
+
+Restart: `pnpm test:account:reschedule` creates and retains a new synthetic database
+on localhost:3307 (override via ACCOUNT_RESCHEDULE_TEST_DATABASE_URL, local only).
+Browser: `pnpm exec playwright test e2e/21-account-move.spec.ts` against the local QA
+stack. This rehearsal used Vite only on :3000 plus a temporary Playwright config
+(testDir=e2e, testMatch=21-account-move.spec.ts, workers=1, system Chromium);
+all API requests were intercepted and nonlocal requests aborted. No live identity,
+Calendar invite/delivery, production data or deployed scheduler verified. No
+runtime, auth, provider, payment or policy changes. Existing activation/owner gates
+remain open. Validation: 292 unit/API tests, typecheck, build and diff check pass;
+build retains the existing bundle-size warning. Four browser cases and three
+real-router/MySQL groups pass as detailed above.
 
 ## Login Contact recovery navigation — 2026-11-28
 

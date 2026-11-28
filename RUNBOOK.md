@@ -57,6 +57,13 @@ requires the mailbox/history scope, initial sync and watch prerequisites below.
 6. For interrupted checkout, check recorded payment/provider evidence before asking
    the customer to pay again. For Zelle shop/package selections, confirm availability
    and fulfillment before payment; the public selection dialog itself creates no order.
+7. For a customer self-service move, verify the refreshed Account shows the new
+   Central date/time, then reload and check the old slot is no longer current.
+   Account visibility is separate from an optional Calendar invite/update (only
+   when that integration is configured), a later reminder (subject to its normal
+   window/channel/opt-out gates), and an immediate customer receipt. The current
+   self-service route does not send immediate customer SMS/email. Whether to add
+   that separate receipt is an owner decision; no notifications are enabled here.
 
 A customer query error is not an empty schedule or zero amount owed. Invoice balance
 covers invoices only; payment at the visit can still be due. A return URL is not proof
@@ -520,3 +527,32 @@ Contact click/tap on desktop and narrow viewports. No real links, Contact forms 
 provider messages are sent. Callback tests use synthetic invalid token records.
 Live authentication, delivery, real mailbox links and provider availability remain
 unverified; these checks establish navigation and existing-signal handling only.
+
+
+## Account move visibility verification (2026-11-28)
+
+The Account reschedule mutation returns only success, then the page invalidates
+its appointments query. Read the new date/time from the refreshed authoritative
+appointment list; do not treat the requested slot as committed on failure. The
+existing generic success toast is not a delivery receipt. Repeated identical
+request IDs use the existing persisted reschedule receipt while the appointment
+still matches it, rather than creating another move or notifying again. The
+refreshed/reloaded card already shows the new slot correctly; this checkpoint
+adds verification and documentation, with no runtime/UI or notification changes.
+
+Desktop/narrow browser tests use stateful intercepted APIs, a synthetic appointment
+and actual Account form submission, then refetch/reload. Those mocks verify the
+UI response contract and presentation, not database persistence. Independent local
+MySQL tests exercise the real signed-in route and subsequent Account reads against
+a newly created synthetic database, with providers unconfigured and outbound calls
+blocked. No live identity, Calendar invitation, SMS/email delivery, production data
+or deployed scheduler is verified. Existing owner/policy/provider gates remain open.
+
+Evidence: four Account browser cases pass (UTC desktop1440/Tokyo touch390), moving
+Dec4 6PM Central to Dec7 3PM Central, plus failure controls. Three real-router/MySQL
+groups pass, including three identical retries preserving one receipt/revision
+increment/local owner notification. A local notification row is not proof of
+provider delivery: providers were unconfigured and fetch attempts were zero.
+Run `pnpm test:account:reschedule` for the localhost-only disposable database test;
+run `pnpm exec playwright test e2e/21-account-move.spec.ts` on the local QA stack.
+See TODO.md for this rehearsal's isolated Vite/mock setup and remaining limits.
