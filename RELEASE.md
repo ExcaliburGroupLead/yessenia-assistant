@@ -79,6 +79,10 @@ all other reversible candidate implementation can proceed without waiting.
 - [ ] Manual recovery responsibility is accepted, or required live provider recovery
   is completed and verified. No claim of exactly-once external effects is made.
 - [ ] Explicit merge/deployment/cutover approval and rollback owner are recorded.
+- [ ] After approved cutover, if a previously issued exact-service GlossGenius link
+  exists, sample it while signed out and record where it lands and whether the
+  intended service remains reachable. Do not assume old links redirect correctly;
+  no real links or provider settings were accessed during synthetic verification.
 
 Until those gates are satisfied, this is a reviewable release candidate, not a claim
 that the current production service is ready or has been changed.

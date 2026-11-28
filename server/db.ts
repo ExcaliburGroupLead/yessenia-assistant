@@ -1374,8 +1374,9 @@ export async function listWaitingForDate(dateKey: string): Promise<WaitlistEntry
     .orderBy(waitlistEntries.createdAt);
 }
 
-/** Mark this client's open waitlist entries for a date as booked (loop closed). */
-export async function markWaitlistBooked(clientId: number, dateKey: string, appointmentId: number) {
+/** Close only new, confidently matched requests; null legacy keys stay open. */
+export async function markWaitlistBooked(clientId: number, dateKey: string, appointmentId: number, selectionKey: string | null) {
+  if (!selectionKey) return;
   const db = await getDb();
   if (!db) return;
   await db
@@ -1384,6 +1385,7 @@ export async function markWaitlistBooked(clientId: number, dateKey: string, appo
     .where(
       and(
         eq(waitlistEntries.clientId, clientId),
+        eq(waitlistEntries.selectionKey, selectionKey),
         sql`${waitlistEntries.status} IN ('waiting','notified')`,
         sql`(${waitlistEntries.preferredDate} = ${dateKey} OR ${waitlistEntries.preferredDate} IS NULL)`
       )

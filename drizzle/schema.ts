@@ -534,6 +534,8 @@ export const waitlistEntries = mysqlTable("waitlist_entries", {
   // What they want to book.
   serviceName: varchar("serviceName", { length: 128 }).notNull(),
   durationMinutes: int("durationMinutes").notNull(),
+  /** Exact server-resolved request identity; null legacy/ambiguous rows stay open. */
+  selectionKey: varchar("selectionKey", { length: 64 }),
   price: float("price"),
   /** Preferred Central calendar date (YYYY-MM-DD). Null = any date. */
   preferredDate: varchar("preferredDate", { length: 10 }),

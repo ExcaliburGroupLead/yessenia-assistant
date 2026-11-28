@@ -621,3 +621,38 @@ Provider delivery, live calendars, production and
 historical notified-row treatment remain outside this synthetic rehearsal. Existing
 release/owner activation gates remain open. No retries, reservation, historical
 replay, provider activation or policy changes are introduced.
+
+
+## Conservative waitlist close-out (2026-11-28)
+
+New waitlist requests may record nullable selectionKey metadata derived on the
+server from the resolved menu service/variant and enhancement multiset. There are
+no stable menu IDs in current storage: the versioned key includes exact resolved
+names and durations, not price or a fuzzy label/duration comparison. Duplicate
+selected menu names, unresolved/custom requests, delimiter-bearing menu names
+that make parsing ambiguous, extra composition delimiters or
+inconsistent requested duration get no key. Metadata does not change whether the
+request can join or receive an offer. Equivalent enhancement ordering matches;
+a different enhancement, variant, service, renamed definition or duration does not.
+
+Public booking auto-closes only open rows for the same client, matching Central
+or open date, and the same nonnull key from its server-resolved selection. Null
+legacy/ambiguous rows stay open, even when their display text looks similar; there
+is no backfill, historical reopen or substitution. This may leave older requests
+for owner review, deliberately avoiding unsupported assumptions about intent.
+Migration0024 adds one nullable column without rewriting historical records.
+This is draft migration evidence only; no production schema was changed.
+
+Evidence: baseline real public booking closed an unrelated equal-duration request.
+Four disposable MySQL groups now pass through real waitlist.join, booking.create,
+Account.waitlist and listWaitingForDate. Both dated/open-date positives close;
+other service/variant/enhancement/client/date and legacy-null requests remain
+unchanged and visible. Booking replay does not close newly joined requests.
+Pre0024 data survives the additive migration with null key; repeat migration is
+unchanged. Five general migration safety groups pass. Synthetic providers only,
+zero fetch attempts; no live auth or browser UI verification was added because
+this change is server-side. See TODO.md for commands and final project checks.
+
+Provider/cutover gates remain in RELEASE.md, including a new
+post-approved-cutover signed-out sample of a previously issued exact-service
+GlossGenius link if one exists. No real link/settings access occurred here.

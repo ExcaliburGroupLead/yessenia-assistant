@@ -169,6 +169,13 @@
       "when": 1793669140856,
       "tag": "0023_public_booking_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1795881600000,
+      "tag": "0024_waitlist_selection_key",
+      "breakpoints": true
     }
   ]
 }

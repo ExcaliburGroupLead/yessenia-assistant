@@ -120,6 +120,7 @@ import { syncAppointmentToCalendar, createCalendarEvent, updateCalendarEvent, ca
 import { sendAppointmentConfirmation, sendAppointmentChangeNotice, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
 import { computeOpenSlots, centralDateString } from "./aiBooking";
 import { resolveSelection, type MenuService } from "./pricing";
+import { waitlistSelectionKey } from "./waitlistSelection";
 import { expandTimeBlocks } from "./timeBlocks";
 import { sendCampaignNow } from "./campaigns";
 import { centralWallClock, formatCentralDate, formatCentralTime } from "./_core/time";
@@ -1720,9 +1721,10 @@ const bookingRouter = router({
         }
       }
 
-      // If this client was waiting for this date, close out their entry.
+      // Only close requests with server-recorded evidence of this exact selection.
       try {
-        await markWaitlistBooked(clientId, centralDateKey(startTime), apptId);
+        await markWaitlistBooked(clientId, centralDateKey(startTime), apptId,
+          waitlistSelectionKey((settings?.services ?? []) as MenuService[], selection, input.serviceName));
       } catch {
         /* non-critical */
       }
@@ -2806,6 +2808,12 @@ const waitlistRouter = router({
         });
         clientId = (result as any).insertId;
       }
+      // Metadata is evidence for future close-out only. Unresolvable, ambiguous or
+      // inconsistent historical/custom-style requests still join without a key.
+      const menu = ((await getBusinessSettings())?.services ?? []) as MenuService[];
+      const requested = resolveSelection(menu, input.serviceName);
+      const selectionKey = requested?.totalMinutes === input.durationMinutes
+        ? waitlistSelectionKey(menu, requested, input.serviceName) : null;
       await createWaitlistEntry({
         clientId,
         name: input.name,
@@ -2813,6 +2821,7 @@ const waitlistRouter = router({
         email: input.email,
         serviceName: input.serviceName,
         durationMinutes: input.durationMinutes,
+        selectionKey,
         price: input.price ?? null,
         preferredDate: input.preferredDate ?? null,
         notes: input.notes ?? null,

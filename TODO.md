@@ -7,8 +7,33 @@ real booking route closing unrelated waitlist rows via disposable MySQL/Account.
 Add nullable server-resolved selection metadata if needed; close only confident
 service/variant/enhancement matches for same client/date or open-date. Preserve
 ambiguous legacy rows without backfill/reopen, and all offer/payment/consent rules.
-Validation pending. No production/provider access, real sends, merge or deploy.
-Add cutover-gated signed-out exact-service GlossGenius link sampling checklist.
+Baseline actual router/MySQL reproduction confirmed one Massage60 booking closed
+an unrelated OtherTherapy60 request. Added nullable selectionKey (draft0024) from
+server-resolved base/variant and enhancement multiset; same client/date/open-date
+and open status still required. No price identity, duration-only match, fuzzy
+label guess, legacy backfill or historical reopen. Unknown/duplicate/delimiter-
+ambiguous selections and mismatched requested duration get null metadata and stay
+open; join/offer rules unchanged. Menu has no stableIDs: rename/duration edits
+conservatively stop matching. Owner review may be needed for older null-key rows.
+
+Four disposable MySQL groups pass through real join, public booking and Account:
+legacy pre0024 row preserved with null key; repeated migration unchanged; exact
+service/open-date positives; equal/unequal other services, variant/addon, client,
+date/cancelled/legacy separation; retention in Account and future-offer lookup;
+identical booking replay preserves a new matching request; Heat75 versus Cold75
+remains distinct. Credentials scrubbed, messaging mocks, zero fetch attempts.
+25 metadata unit tests +10 pricing tests pass; final full suite339 tests,
+typecheck/build/diff check pass (existing bundle-size warning).
+Five migration safety groups pass (fresh/repeat, historic upgrade, partial-schema
+and two legacy refusal cases). No production schema changes.
+
+Restart: `pnpm test:waitlist:closeout` with disposable local MySQL3307; override
+WAITLIST_TEST_DATABASE_URL only to localhost. `pnpm test:migrations`
+verifies draft migration behavior. Fixed clock2027-01-01, synthetic Zelle bookings;
+real router/database/Account query exercised, no new browser UI or live auth test.
+No real provider/delivery verification. RELEASE.md now includes approved-cutover
+signed-out sampling of an old exact-service GlossGenius link if one exists; no
+real links/settings accessed. No real sends, production, merge or deployment.
 
 ## Waitlist date link and duration fit — 2026-11-28
 
