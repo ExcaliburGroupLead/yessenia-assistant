@@ -1378,7 +1378,7 @@ export async function sendPendingReminders(): Promise<void> {
   const windowStart = new Date(now.getTime() + 1 * 60 * 60 * 1000);
   const windowEnd = new Date(now.getTime() + 26 * 60 * 60 * 1000);
 
-  const { listAppointments, updateAppointment } = await import("./db");
+  const { listAppointments, isAppointmentReminderCurrent, markAppointmentReminderSent } = await import("./db");
   const upcoming = await listAppointments({ from: windowStart, to: windowEnd });
 
   const settings = await getBusinessSettings();
@@ -1407,9 +1407,12 @@ export async function sendPendingReminders(): Promise<void> {
     if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
       const smsBody =
         buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, reminderBase) + zelleTail;
+      if (!await isAppointmentReminderCurrent(appt)) continue;
       const result = await sendSms(client.phone, smsBody);
       if (result.success) {
-        await updateAppointment(appt.id, { reminderSentAt: new Date() });
+        await markAppointmentReminderSent(appt, new Date());
+        // Even a stale send was accepted: retain its actual old-slot body below.
+        // A failed comparison must not mark the moved appointment or imply recall.
         await createNotification({
           type: "reminder",
           recipient: "client",
@@ -1441,6 +1444,8 @@ export async function sendPendingReminders(): Promise<void> {
       const body = built.body + (zelleTail ? `\n\n${zelleTail.trim()}` : "");
       const htmlBody =
         built.htmlBody + (zelleTail ? `<p style="font-size: 0.9em;">${zelleTail.trim()}</p>` : "");
+      // The SMS marker does not block same-pass email, but a changed slot does.
+      if (!await isAppointmentReminderCurrent(appt)) continue;
       let sent = false;
       if (isResendConfigured()) {
         const result = await sendResendEmail({ to: client.email, subject, text: body, html: htmlBody });
@@ -1450,7 +1455,7 @@ export async function sendPendingReminders(): Promise<void> {
         sent = result.success;
       }
       if (sent) {
-        await updateAppointment(appt.id, { reminderSentAt: new Date() });
+        await markAppointmentReminderSent(appt, new Date());
         await createNotification({
           type: "reminder",
           recipient: "client",

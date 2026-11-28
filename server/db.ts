@@ -430,6 +430,39 @@ export async function createAppointment(data: typeof appointments.$inferInsert) 
   return result[0];
 }
 
+type ReminderObservation = Pick<Appointment, "id" | "clientId" | "startTime" | "endTime" | "effectRevision">;
+
+function currentReminderPredicate(observed: ReminderObservation) {
+  return and(
+    eq(appointments.id, observed.id),
+    eq(appointments.clientId, observed.clientId),
+    eq(appointments.startTime, observed.startTime),
+    eq(appointments.endTime, observed.endTime),
+    eq(appointments.effectRevision, observed.effectRevision),
+    sql`${appointments.status} NOT IN ('cancelled', 'no_show')`,
+  );
+}
+
+/** Recheck the observed schedule before each channel; an SMS marker must not skip email. */
+export async function isAppointmentReminderCurrent(observed: ReminderObservation): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const rows = await db.select({ id: appointments.id }).from(appointments)
+    .where(currentReminderPredicate(observed)).limit(1);
+  return rows.length === 1;
+}
+
+/** Atomically mark only this unchanged schedule, once. Revision fences A→B→A moves. */
+export async function markAppointmentReminderSent(observed: ReminderObservation, sentAt: Date): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db.update(appointments).set({ reminderSentAt: sentAt }).where(and(
+    currentReminderPredicate(observed),
+    sql`${appointments.reminderSentAt} IS NULL`,
+  ));
+  return result.affectedRows === 1;
+}
+
 /** Find an appointment by its Stripe Checkout session id (deposit webhook). */
 export async function getAppointmentByCheckoutSession(sessionId: string): Promise<Appointment | undefined> {
   const db = await getDb();

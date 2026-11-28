@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const m = vi.hoisted(() => ({ list: vi.fn(), client: vi.fn(), update: vi.fn(), notification: vi.fn(), sms: vi.fn(), email: vi.fn(), gmail: vi.fn(), resendReady: vi.fn(), allowed: vi.fn() }));
+const m = vi.hoisted(() => ({ list: vi.fn(), client: vi.fn(), mark: vi.fn(), current: vi.fn(), notification: vi.fn(), sms: vi.fn(), email: vi.fn(), gmail: vi.fn(), resendReady: vi.fn(), allowed: vi.fn() }));
 vi.mock('./db', () => ({
-  listAppointments: m.list, getClientById: m.client, updateAppointment: m.update,
+  listAppointments: m.list, getClientById: m.client, markAppointmentReminderSent: m.mark, isAppointmentReminderCurrent: m.current,
   createNotification: m.notification, canSendSmsTo: m.allowed,
   getBusinessSettings: async () => ({ businessName: 'Synthetic Practice', paymentMode: 'zelle', cancellationPolicy: 'Existing policy unchanged.', googleRefreshToken: 'synthetic-not-a-credential' }),
 }));
@@ -9,7 +9,7 @@ vi.mock('./integrations/twilio', async original => ({ ...await original<typeof i
 vi.mock('./integrations/resend', () => ({ isResendConfigured: m.resendReady, sendResendEmail: m.email }));
 vi.mock('./integrations/gmail', async original => ({ ...await original<typeof import('./integrations/gmail')>(), sendEmail: m.gmail }));
 import { sendPendingReminders } from './webhooks';
-const visit = (start = '2026-11-30T20:00:00Z') => ({ id: 7, clientId: 9, serviceType: 'Synthetic Massage', startTime: new Date(start), durationMinutes: 60, price: 115, status: 'confirmed', reminderSentAt: null as Date | null });
+const visit = (start = '2026-11-30T20:00:00Z') => ({ id: 7, clientId: 9, serviceType: 'Synthetic Massage', startTime: new Date(start), endTime: new Date(Date.parse(start)+3600000), effectRevision: 0, durationMinutes: 60, price: 115, status: 'confirmed', reminderSentAt: null as Date | null });
 let row: ReturnType<typeof visit>;
 beforeEach(() => {
   vi.clearAllMocks(); vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-30T16:00:00Z'));
@@ -17,7 +17,8 @@ beforeEach(() => {
   row = visit();
   m.list.mockImplementation(async ({from,to}) => row.startTime >= from && row.startTime <= to ? [{...row}] : []);
   m.client.mockResolvedValue({ id: 9, name: 'Synthetic Client', phone: '+17135550199', email: 'client@example.test', channel: 'both' });
-  m.update.mockImplementation(async (_id, patch) => Object.assign(row,patch));
+  m.current.mockImplementation(async observed => observed.id===row.id && observed.clientId===row.clientId && observed.effectRevision===row.effectRevision && observed.startTime.getTime()===row.startTime.getTime() && observed.endTime.getTime()===row.endTime.getTime() && !['cancelled','no_show'].includes(row.status));
+  m.mark.mockImplementation(async (observed, sentAt) => { if (!(await m.current(observed)) || row.reminderSentAt!==null) return false; row.reminderSentAt=sentAt; return true; });
   m.allowed.mockReturnValue(true); m.resendReady.mockReturnValue(true);
   m.sms.mockResolvedValue({success:true,sid:'synthetic-sms'}); m.email.mockResolvedValue({success:true,id:'synthetic-email'}); m.gmail.mockResolvedValue({success:true});
 });
@@ -36,7 +37,9 @@ for (const zone of ['UTC','Asia/Tokyo']) for (const clock of ['2026-11-30T16:00:
   }
   for(const surface of [sms,email.text,email.html]) { expect(surface).toContain('Existing policy unchanged.'); expect(surface).toContain('Zelle at your visit'); }
   expect(sms).toContain('https://synthetic.invalid/account'); expect(sms).toContain('https://synthetic.invalid/contact');
-  expect(m.update.mock.calls).toEqual([[7,{reminderSentAt:new Date(clock)}],[7,{reminderSentAt:new Date(clock)}]]);
+  expect(m.mark).toHaveBeenCalledTimes(2);
+  for (const [observed,sentAt] of m.mark.mock.calls) { expect(observed).toMatchObject({id:7,clientId:9,startTime:row.startTime,endTime:row.endTime,effectRevision:0}); expect(sentAt).toEqual(new Date(clock)); }
+  expect(await m.mark.mock.results[0].value).toBe(true); expect(await m.mark.mock.results[1].value).toBe(false);
   expect(row.status).toBe('confirmed'); expect(row.startTime.toISOString()).toBe('2026-11-30T20:00:00.000Z');
   expect(m.notification.mock.calls.map(c=>[c[0].recipient,c[0].clientId,c[0].appointmentId,c[0].channel,c[0].status])).toEqual([['client',9,7,'sms','sent'],['client',9,7,'email','sent']]);
   await sendPendingReminders(); expect(m.sms).toHaveBeenCalledTimes(1); expect(m.email).toHaveBeenCalledTimes(1);
@@ -57,7 +60,7 @@ it('quiet hours skip the database and sends',async()=>{
 });
 it('failed providers leave marker unset for the next pass',async()=>{
   m.sms.mockResolvedValue({success:false});m.email.mockResolvedValue({success:false});await sendPendingReminders();
-  expect(m.update).not.toHaveBeenCalled();expect(m.notification).not.toHaveBeenCalled();
+  expect(m.mark).not.toHaveBeenCalled();expect(m.notification).not.toHaveBeenCalled();
   await sendPendingReminders();expect(m.sms).toHaveBeenCalledTimes(2);expect(m.email).toHaveBeenCalledTimes(2);
 });
 it('SMS opt-out preserves the existing independent email path',async()=>{

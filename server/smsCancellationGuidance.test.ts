@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ sms: vi.fn(), update: vi.fn(), notification: vi.fn(), appointment: vi.fn(), allowed: vi.fn(), templates: vi.fn(), token: vi.fn() }));
+const mocks = vi.hoisted(() => ({ sms: vi.fn(), update: vi.fn(), checkout: vi.fn(), mark: vi.fn(), current: vi.fn(), notification: vi.fn(), appointment: vi.fn(), allowed: vi.fn(), templates: vi.fn(), token: vi.fn() }));
 vi.mock('./db', () => ({
   getAppointmentById: mocks.appointment,
   listAppointments: async () => [await mocks.appointment()],
@@ -10,13 +10,14 @@ vi.mock('./db', () => ({
   createIntakeToken: mocks.token,
   canSendSmsTo: mocks.allowed,
   updateAppointment: mocks.update,
+  markAppointmentReminderSent: mocks.mark, isAppointmentReminderCurrent: mocks.current,
   createNotification: mocks.notification,
 }));
 vi.mock('./integrations/twilio', async original => ({
   ...await original<typeof import('./integrations/twilio')>(),
   isTwilioConfigured: () => true, sendSms: mocks.sms,
 }));
-vi.mock('./integrations/stripe', () => ({ isStripeConfigured: () => false }));
+vi.mock('./integrations/stripe', () => ({ isStripeConfigured: () => false, createDepositCheckoutSession: mocks.checkout }));
 import { sendAppointmentConfirmation, sendPendingReminders } from './webhooks';
 import { buildConfirmationSms, buildReminderSms } from './integrations/twilio';
 const start = new Date('2026-12-05T16:00:00Z');
@@ -26,11 +27,12 @@ beforeEach(() => {
   vi.stubEnv('PUBLIC_BASE_URL', 'https://synthetic.invalid/');
   vi.stubEnv('RAILWAY_PUBLIC_DOMAIN', '');
   mocks.allowed.mockReturnValue(true);
+  mocks.mark.mockResolvedValue(true); mocks.current.mockResolvedValue(true);
   mocks.templates.mockResolvedValue([]);
   mocks.sms.mockResolvedValue({ success: true, sid: 'synthetic' });
-  mocks.appointment.mockResolvedValue({ id: 1, clientId: 1, status: 'scheduled', serviceType: 'Synthetic Massage', startTime: start, durationMinutes: 60, price: 115, depositStatus: 'none' });
+  mocks.appointment.mockResolvedValue({ id: 1, clientId: 1, status: 'scheduled', serviceType: 'Synthetic Massage', startTime: start, endTime: new Date(start.getTime()+3600000), effectRevision: 0, durationMinutes: 60, price: 115, depositStatus: 'none' });
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+afterEach(() => { expect(mocks.checkout).not.toHaveBeenCalled(); vi.useRealTimers(); vi.unstubAllEnvs(); });
 function guidance(text: string, base = 'https://synthetic.invalid') {
   expect(text).not.toMatch(/reply\s+CANCEL/i);
   expect(text).toContain(`Account: ${base}/account`);
@@ -52,7 +54,7 @@ it('scheduled reminder call path uses the same action and preserves policy/payme
   await sendPendingReminders();
   const text = mocks.sms.mock.calls[0][1]; guidance(text);
   expect(text).toContain('Saturday, December 5 at 10:00 AM'); expect(text).toContain('Zelle at your visit');
-  expect(mocks.update).toHaveBeenCalledWith(1, { reminderSentAt: expect.any(Date) });
+  expect(mocks.mark).toHaveBeenCalledWith(expect.objectContaining({id:1,clientId:1,startTime:start,endTime:new Date(start.getTime()+3600000),effectRevision:0}), expect.any(Date));
 });
 it('uses the existing Railway canonical fallback for both outbound paths', async () => {
   vi.stubEnv('PUBLIC_BASE_URL', ''); vi.stubEnv('RAILWAY_PUBLIC_DOMAIN', 'synthetic.up.railway.app');

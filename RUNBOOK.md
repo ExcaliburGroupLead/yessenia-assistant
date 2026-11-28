@@ -451,3 +451,28 @@ December 1 00:00 UTC remains Monday, November 30 at 6:00 PM. Tests inspect all f
 outbound surfaces, recipients, selected channels, markers and repeat passes, plus
 quiet hours, SMS suppression, provider failures and Gmail fallback. No live sender,
 email-client rendering, delivery, real database or scheduler deployment is exercised.
+
+
+## Reminder reschedule race rehearsal
+
+Reminder success uses an atomic comparison against the observed appointment ID,
+client, start/end instants and effects revision, excluding cancelled/no-show rows
+and requiring an unset marker. A reschedule clears the marker and advances the
+existing revision, so an old send cannot mark the moved slot, including A→B→A.
+Before each channel the worker rechecks the observed schedule/revision. This check
+allows a marker already set by SMS so ordinary same-pass email still runs.
+
+A provider may already have accepted an old-slot message while a reschedule occurs.
+The notification history records the body actually accepted; the message is not
+recalled. The moved slot stays unmarked and can receive its own reminder. A move
+after revalidation but before provider acceptance can still send stale content;
+the atomic success write protects the new slot's marker. This is not a distributed
+send claim or a guarantee against duplicate delivery by concurrent workers.
+
+Use synthetic fixtures and deferred mock providers only. Existing timing window,
+quiet hours, channel/opt-out rules, once-marked skip, failed-send retry and payment/
+policy text remain unchanged. No new schema change or historical backfill is introduced.
+
+Re-run `pnpm test:reminders:transactions` against loopback-only MySQL (default
+127.0.0.1:3307); it creates and retains a new synthetic database. Worker race tests
+are in `server/reminderRace.test.ts` with fake DB and deferred mock providers.

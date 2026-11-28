@@ -6,8 +6,28 @@ Base481762e108fa80d5ca56e58616af7745f13a1be7 verified. Goal: condition reminder
 success markers on the observed schedule/effects revision and eligible row; recheck
 before a later channel while preserving ordinary both-channel sends. Keep accepted
 old-slot message evidence accurate; no recall claim. Existing reschedules clear the
-marker and advance effectRevision. Deferred mock-provider and disposable DB tests
-pending. No schema, policy, payment, provider, production, merge or deployment change.
+marker and advance effectRevision. Implemented atomic marker predicate across ID,
+client, start/end, revision, eligible status and unset marker. Revalidation before
+both providers allows an existing marker for unchanged same-pass email. Accepted
+old-slot SMS/email bodies are recorded even when the comparison rejects the marker.
+
+Baseline real-worker tests reproduced three races: SMS A→B, SMS A→B→A and email
+acceptance during a move. All eight new deferred-provider cases and the existing
+13 reminder-date/eight SMS-guidance cases pass (29 focused). Five disposable MySQL
+regression groups pass with actual customer rescheduling: eight concurrent marker
+writes succeed once; moved/returned schedules fence stale writes; overlapping move
+and mark leave new slot unmarked; identity/time/revision/status checks preserve
+unrelated rows; completed/confirmed eligibility is unchanged. Both DB helpers reject
+unavailable DB. Synthetic database retained: yessenia_reminder_races_1795832097552.
+All 287 unit/API tests, typecheck and build pass (existing bundle-size warning);
+diff check passes. The prior date wording and Account/Contact SMS checks remain green.
+
+Limits: revalidation cannot recall a provider-accepted old message, nor prevent a
+move in the gap between recheck and acceptance. This patch fences marker writes,
+not distributed delivery across concurrent workers. Real providers/data, deployed
+scheduler and browser flows were not exercised. Use pnpm test:reminders:transactions
+for local synthetic DB checks; next remains existing owner/provider/cutover gates.
+No schema, policy, payment, provider, production, merge or deployment change.
 
 ## Reminder actual appointment date — 2026-11-28
 
