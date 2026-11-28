@@ -8,7 +8,31 @@ once for two successes. Verify actual helper and owner action with synthetic
 adapters/browser mocks, preserve eligibility/channel permissions and activation.
 Owner copy must distinguish acceptance from delivery. Separately record existing
 /book?date= preselection and service-duration fit limitations; no scope expansion.
-Validation pending. No production, real providers/messages, merge or deploy.
+Implemented: only an eligible adapter returning success advances status/time and
+count; two channels count once. Owner toast/subtitle distinguish submission
+acceptance from delivery and no longer mistake zero acceptance for an empty list.
+Historical notified rows remain untouched and are not retried.
+
+Baseline actual helper/router tests reproduced five failures (disabled providers,
+blocked/opted-out SMS with email disabled, both returned failures, both rejected).
+All 14 focused tests now pass, including mixed rejection/success in both directions,
+two successes, later eligibility, no notified replay, cap/past-date and owner guards.
+These run the actual helper and admin router with stateful fake DB and provider
+adapters (real SMS permission predicate); no SQL or live delivery verification.
+Two owner browser cases pass (desktop1440/touch390): actual Notify click/tap,
+zero acceptance retains waiting, later acceptance updates one row, exact toast,
+refetch and reload. All browser APIs are intercepted, nonlocal requests aborted;
+this is UI-contract testing separate from real-router tests, not end-to-end SQL.
+Final checks: 306 unit/API tests, typecheck, build and diff check pass (existing
+bundle-size warning). Restart: `pnpm test -- server/waitlist.test.ts` and
+`pnpm exec playwright test e2e/22-waitlist-accounting.spec.ts` on the local QA stack.
+Rehearsal browser runner used Vite-only :3000 and a temporary Playwright config
+with one worker/system Chromium, no application backend or providers.
+No production, real providers/messages,
+merge or deploy. Separate source-confirmed gaps are recorded in RUNBOOK.md:
+/book?date= is not consumed, and freed-slot duration fit is not checked by helper.
+Next owner acceptance must account for those gaps and existing activation gates;
+neither is silently fixed or approved in this bounded checkpoint.
 
 ## Account move visibility rehearsal — 2026-11-28
 

@@ -556,3 +556,33 @@ provider delivery: providers were unconfigured and fetch attempts were zero.
 Run `pnpm test:account:reschedule` for the localhost-only disposable database test;
 run `pnpm exec playwright test e2e/21-account-move.spec.ts` on the local QA stack.
 See TODO.md for this rehearsal's isolated Vite/mock setup and remaining limits.
+
+## Waitlist submission acceptance (2026-11-28)
+
+For the owner Waitlist → Notify action, distinguish provider acceptance from
+confirmed delivery. A row should become `notified` only when at least one eligible
+SMS/email adapter returns success; two accepted channels count as one person.
+With no acceptance, it stays waiting for a later opening. Existing channel guards,
+date/any-date eligibility, oldest-first ordering and the 15-entry cap remain.
+Previously notified rows are not replayed or repaired: historical rows may predate
+these acceptance checks, and the status alone is not proof of delivery.
+
+Separate acceptance gaps (source review; intentionally not changed here):
+- The offered `/book?date=` link does not preselect the booking date: BookingPage
+  initializes selectedDate empty and does not consume that query parameter.
+- The helper receives only a start time and matches a Central date/any-date entry;
+  it does not verify the freed slot fits the requested service duration. Actual
+  booking availability/conflict checks remain authoritative; this offer does not
+  reserve or guarantee a suitable appointment.
+
+This bounded correction does not add durable delivery tracking, concurrent-send
+claims, retry/backoff or reconciliation after a provider accepts but the status
+write fails. No activation, policy, cancellation or provider configuration changes.
+Synthetic verification cannot establish real provider acceptance or delivery.
+
+Validation: five baseline failures reproduced with the actual helper/owner router;
+14 focused cases now pass using synthetic adapters and stateful DB mocks. Two
+owner browser cases pass (desktop/touch): zero acceptance retains waiting, a later
+accepted attempt updates one row, correct acceptance toast and reloaded status.
+Browser APIs are mocked separately; these are not real database/provider tests.
+Full suite: 306 tests pass; typecheck/build pass. See TODO.md for restart commands.
