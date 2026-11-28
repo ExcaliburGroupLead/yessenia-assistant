@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Login Contact recovery navigation — 2026-11-28
+
+Verified base27487a9239e3b311fd07e9a32e370a30ea6c7215. Scope: accessible Login
+Contact link and booking-email hint; click/tap Account→Login→unavailable sign-in
+email→Contact on desktop/narrow screens. Existing callback emits link_expired for
+missing, used or expired tokens, so targeted recovery copy can use that signal.
+No auth protocol/account-existence/provider/policy changes. Browser checks pending.
+
 ## Contact fallback outcomes — 2026-11-28
 
 Verified base46acf4891b3a67072ab299239ddddfb8dd955e82. Scope: Contact received-only
