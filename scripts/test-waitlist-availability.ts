@@ -89,6 +89,56 @@ async function main() {
     assert.equal(mockMessages, 2);
     assert.equal(fetches, 0);
     console.log("PASS disabled day sends nothing; exactly two synthetic email acceptances and zero fetch attempts");
+    // All rows belong to this disposable database. Retire prior fixtures and
+    // reopen only the synthetic gap occupied by the preceding stale-slot test.
+    await conn.execute("UPDATE appointments SET status='cancelled' WHERE startTime=?", [at("15:00")]);
+    async function seedOutreachCase(durations: number[]) {
+      await conn.query("UPDATE waitlist_entries SET status='cancelled' WHERE status='waiting'");
+      const ids: number[] = [];
+      for (const [index, duration] of durations.entries()) {
+        const [result] = await conn.execute<mysql.ResultSetHeader>(
+          "INSERT INTO waitlist_entries (clientId,name,email,serviceName,durationMinutes,preferredDate,createdAt) VALUES (1,?,?,?,?,?,?)",
+          ["Synthetic cap candidate", `cap${index}@example.com`, "Synthetic session", duration, "2027-01-04", new RealDate(+fixedNow - 60_000 + index * 1000)]);
+        ids.push(result.insertId);
+      }
+      return ids;
+    }
+    const caseRows = async (ids: number[]) => (await conn.query<mysql.RowDataPacket[]>(
+      `SELECT id,status,notifiedAt FROM waitlist_entries WHERE id IN (${ids.map(() => "?").join(",")}) ORDER BY createdAt`, ids))[0];
+    const misses: string[] = [];
+    for (const source of ["exact freed slot", "owner date"] as const) {
+      const ids = await seedOutreachCase([...Array(15).fill(90), 30]);
+      const queued = await db.listWaitingForDate("2027-01-04");
+      assert.deepEqual(queued.map(entry => entry.id), ids, "actual SQL places fitting request sixteenth");
+      const sendsBefore = mockMessages;
+      const count = source === "exact freed slot"
+        ? await notifyWaitlistForFreedSlot({ startTime: at("15:00") })
+        : (await owner.waitlist.notifyDate({ date: "2027-01-04" })).notified;
+      const states = await caseRows(ids);
+      if (count !== 1 || states[15].status !== "notified" || mockMessages - sendsBefore !== 1) {
+        misses.push(`${source}: notified=${count}, position16=${states[15].status}, mock submissions=${mockMessages - sendsBefore}`);
+      } else {
+        assert(states.slice(0, 15).every(row => row.status === "waiting" && row.notifiedAt === null));
+        assert.notEqual(states[15].notifiedAt, null);
+        console.log(`PASS ${source}: fifteen older 90-minute requests remain waiting; eligible 30-minute position16 receives one mock email`);
+      }
+    }
+    assert.deepEqual(misses, [], "ineligible older requests must not consume outreach cap");
+    for (const source of ["exact freed slot", "owner date"] as const) {
+      const ids = await seedOutreachCase(Array(16).fill(30));
+      const sendsBefore = mockMessages;
+      const count = source === "exact freed slot"
+        ? await notifyWaitlistForFreedSlot({ startTime: at("15:00") })
+        : (await owner.waitlist.notifyDate({ date: "2027-01-04" })).notified;
+      const states = await caseRows(ids);
+      assert.equal(count, 15);
+      assert.equal(mockMessages - sendsBefore, 15);
+      assert(states.slice(0, 15).every(row => row.status === "notified" && row.notifiedAt !== null));
+      assert.equal(states[15].status, "waiting");
+      assert.equal(states[15].notifiedAt, null);
+      console.log(`PASS ${source}: sixteen fitting requests produce fifteen mock submissions; newest remains waiting`);
+    }
+    assert.equal(fetches, 0);
     console.log(`Synthetic database retained: ${name}`);
   } finally {
     globalThis.Date = RealDate;

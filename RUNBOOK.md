@@ -656,3 +656,33 @@ this change is server-side. See TODO.md for commands and final project checks.
 Provider/cutover gates remain in RELEASE.md, including a new
 post-approved-cutover signed-out sample of a previously issued exact-service
 GlossGenius link if one exists. No real link/settings access occurred here.
+
+## Waitlist outreach-attempt ceiling (2026-11-28)
+
+The ceiling is 15 eligible outreach attempts per helper invocation, in existing
+oldest-first order. Invalid duration, incompatible/unconfirmed availability or no
+eligible contact channel must not use a position. Count an attempted entry once
+before its first provider call: rejection, thrown errors and two attempted channels
+still consume one position; provider acceptance alone controls notified status and
+the returned accepted-person count. Rejected attempts stay waiting but do not allow
+unlimited attempts to later rows in the same invocation. Historical notified rows
+remain excluded. Exact freed-start versus owner Central-date semantics are unchanged.
+
+Availability is rechecked for each candidate rather than caching a positive result
+across sends: another booking/calendar change may happen while a provider awaits.
+No reservation guarantee is made. A simple missing-contact/configuration check can
+avoid a probe, but client permissions are evaluated after availability before sends.
+No new scan cutoff is introduced at position15. Large incompatible queues may
+require more availability probes; correctness is favored over stale fit reuse.
+Review receipt: both baseline helper and owner-date router reproduced position16
+starvation with actual SQL. Eight disposable SQL groups now pass, including both
+entry points reaching position16 after15 incompatible requests and both stopping
+at15 attempts for16 fitting requests.34 focused waitlist cases pass (existing22
+plus12 regressions), including returned failures, asynchronous rejections,
+synchronous throws, both channels, invalid/no-channel/blocked/incompatible skips
+and an opt-out arriving during availability. Full351 tests, typecheck/build/diff
+check pass; existing bundle-size warning remains. Synthetic adapters only, zero
+fetch attempts. Reproduce with `pnpm test:waitlist:availability` on local MySQL3307
+and `pnpm test -- server/waitlist.test.ts`; script retains fresh synthetic databases.
+No new browser UI/authentication test, live providers, customer data or operational
+activation. No dependency/schema/policy changes, replay or historical backfill.

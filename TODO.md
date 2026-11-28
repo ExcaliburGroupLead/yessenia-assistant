@@ -8,7 +8,23 @@ eligible attempted people per invocation, before provider calls, irrespective of
 acceptance/channel count. Preserve oldest-first, strict availability, permissions
 and notification accounting. Synthetic helper/router/disposableSQL tests planned.
 No live data/providers/messages, dependency changes, backfill, merge or deployment.
-Validation pending.
+Both actual SQL entry points reproduced notified0 for position16 before the fix.
+Helper now counts attempted entries after fit/channel eligibility and before any
+provider call; provider rejection/throw still spends one of15, two channels spend
+one. Synchronous/asynchronous errors are isolated per provider, preserving another
+channel's acceptance. Rows without acceptance stay waiting. No new row scan cap.
+No configured contact skips expensive probing; client permissions remain after
+availability, before sends. Positive fit is not cached across provider awaits;
+negative fit is also rechecked rather than assuming the schedule cannot change.
+Eight disposable SQL groups pass: prior availability controls plus position16 and
+16-all-fit controls through actual exact-start helper and owner-date router. Both
+all-fit paths attempt exactly15; newest remains waiting. Zero fetch attempts,
+synthetic adapters only. Final34 focused waitlist tests,351 total unit/API tests,
+typecheck/build/diff check pass (existing bundle-size warning).
+Restart: `pnpm test:waitlist:availability`, `pnpm test -- server/waitlist.test.ts`.
+No browser UI changed or new real-auth/provider-delivery test; existing acceptance
+and strict-calendar tests cover boundaries with synthetic adapters. Large no-fit
+queues can require many probes; no stale-positive cache or hidden truncation added.
 
 ## Conservative waitlist close-out — 2026-11-28
 

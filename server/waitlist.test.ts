@@ -209,3 +209,101 @@ describe("real availability service strict calendar boundary", () => {
     stillWaiting();
   });
 });
+
+describe('waitlist cap counts eligible attempted people',()=>{
+  function candidate(id:number,durationMinutes=30):Entry{return {...entry(id),durationMinutes,phone:`+1555555${String(id).padStart(4,'0')}`,email:`waitlist${id}@example.test`};}
+  async function run(path:'freed helper'|'owner route'){
+    if(path==='freed helper')return notifyWaitlistForFreedSlot(opening);
+    const result=await caller('admin').waitlist.notifyDate({date:'2026-12-10'});
+    expect(result.success).toBe(true);return result.notified;
+  }
+  it.each(['freed helper','owner route'] as const)('%s reaches a fitting short request after fifteen incompatible old rows',async path=>{
+    entries=[...Array.from({length:15},(_,i)=>candidate(i+1,90)),candidate(16,30)];
+    mocks.isResendConfigured.mockReturnValue(true);
+    mocks.queryOpenSlots.mockImplementation(async({durationMinutes})=>durationMinutes===30?[{time:opening.startTime.toISOString(),display:'12:00 PM'}]:[]);
+    expect(await run(path)).toBe(1);
+    expect(mocks.queryOpenSlots).toHaveBeenCalledTimes(16);
+    expect(mocks.queryOpenSlots.mock.calls.map(([input])=>input.durationMinutes)).toEqual([...Array(15).fill(90),30]);
+    expect(mocks.queryOpenSlots.mock.calls.every(([input])=>input.strictCalendar===true)).toBe(true);
+    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendResendEmail.mock.calls[0][0].to).toBe('waitlist16@example.test');
+    expect(entries.slice(0,15).every(e=>e.status==='waiting'&&e.notifiedAt===null)).toBe(true);
+    expect(entries[15].status).toBe('notified');
+  });
+  it.each(['freed helper','owner route'] as const)('%s caps sixteen fitting people at fifteen even when both channels accept',async path=>{
+    entries=Array.from({length:16},(_,i)=>candidate(i+1));
+    mocks.isTwilioConfigured.mockReturnValue(true);mocks.isResendConfigured.mockReturnValue(true);
+    expect(await run(path)).toBe(15);
+    expect(mocks.sendSms).toHaveBeenCalledTimes(15);expect(mocks.sendResendEmail).toHaveBeenCalledTimes(15);
+    expect(mocks.updateWaitlistEntry).toHaveBeenCalledTimes(15);expect(mocks.queryOpenSlots).toHaveBeenCalledTimes(15);
+    expect(mocks.sendResendEmail.mock.calls.map(([message])=>message.to)).toEqual(entries.slice(0,15).map(e=>e.email));
+    expect(entries[15]).toMatchObject({status:'waiting',notifiedAt:null});
+  });
+  it.each(['returned failure','rejection','synchronous throw'])('%s consumes one attempt per person and does not reach the sixteenth',async outcome=>{
+    entries=Array.from({length:16},(_,i)=>candidate(i+1));
+    mocks.isTwilioConfigured.mockReturnValue(true);mocks.isResendConfigured.mockReturnValue(true);
+    for(const send of [mocks.sendSms,mocks.sendResendEmail]){
+      if(outcome==='returned failure')send.mockResolvedValue({success:false});
+      else if(outcome==='rejection')send.mockRejectedValue(new Error('Synthetic provider failure'));
+      else send.mockImplementation(()=>{throw new Error('Synthetic synchronous provider failure');});
+    }
+    expect(await run('freed helper')).toBe(0);
+    expect(mocks.sendSms).toHaveBeenCalledTimes(15);expect(mocks.sendResendEmail).toHaveBeenCalledTimes(15);
+    expect(mocks.queryOpenSlots).toHaveBeenCalledTimes(15);expect(mocks.updateWaitlistEntry).not.toHaveBeenCalled();
+    expect(mocks.sendSms.mock.calls.map(([phone])=>phone)).toEqual(entries.slice(0,15).map(e=>e.phone));
+    expect(mocks.sendResendEmail.mock.calls.map(([message])=>message.to)).toEqual(entries.slice(0,15).map(e=>e.email));
+    expect(entries.every(e=>e.status==='waiting'&&e.notifiedAt===null)).toBe(true);
+  });
+  it.each(['freed helper','owner route'] as const)('%s skips invalid/no-channel/blocked/opted-out/incompatible rows without spending attempts',async path=>{
+    entries=[
+      ...[0,-1,1.5,NaN,Infinity].map((duration,i)=>candidate(i+1,duration)),
+      {...candidate(6),phone:'',email:''},
+      {...candidate(7),email:''}, // linked SMS blocked
+      {...candidate(8),email:''}, // linked SMS opted out
+      candidate(9,90), // eligible channel, but incompatible duration
+      ...Array.from({length:16},(_,i)=>candidate(i+10)),
+    ];
+    mocks.isTwilioConfigured.mockReturnValue(true);mocks.isResendConfigured.mockReturnValue(true);
+    mocks.getClientById.mockImplementation(async id=>({status:id===7?'blocked':'active',smsOptOutAt:id===8?new Date():null}));
+    mocks.queryOpenSlots.mockImplementation(async({durationMinutes})=>durationMinutes===30?[{time:opening.startTime.toISOString(),display:'12:00 PM'}]:[]);
+    expect(await run(path)).toBe(15);
+    // Linked SMS permissions are read after availability for freshness; these
+    // two probes still spend no outreach positions. Invalid/no-contact rows skip probes.
+    expect(mocks.queryOpenSlots.mock.calls.map(([input])=>input)).toEqual([
+      {date:'2026-12-10',durationMinutes:30,strictCalendar:true},
+      {date:'2026-12-10',durationMinutes:30,strictCalendar:true},
+      {date:'2026-12-10',durationMinutes:90,strictCalendar:true},
+      ...Array.from({length:15},()=>({date:'2026-12-10',durationMinutes:30,strictCalendar:true})),
+    ]);
+    expect(mocks.sendSms.mock.calls.map(([phone])=>phone)).toEqual(entries.slice(9,24).map(e=>e.phone));
+    expect(mocks.sendResendEmail.mock.calls.map(([message])=>message.to)).toEqual(entries.slice(9,24).map(e=>e.email));
+    expect(entries.slice(0,9).every(e=>e.status==='waiting'&&e.notifiedAt===null)).toBe(true);
+    expect(entries[24]).toMatchObject({status:'waiting',notifiedAt:null});
+  });
+  it('does not probe availability when neither provider is configured',async()=>{
+    entries=Array.from({length:16},(_,i)=>candidate(i+1));
+    expect(await run('freed helper')).toBe(0);
+    expect(mocks.queryOpenSlots).not.toHaveBeenCalled();expect(mocks.sendSms).not.toHaveBeenCalled();expect(mocks.sendResendEmail).not.toHaveBeenCalled();
+  });
+  it('rechecks identical durations for each entry as availability changes during a single pass',async()=>{
+    entries=[candidate(1),candidate(2),candidate(3)];mocks.isResendConfigured.mockReturnValue(true);
+    const slots=[{time:opening.startTime.toISOString(),display:'12:00 PM'}];
+    mocks.queryOpenSlots.mockResolvedValueOnce(slots).mockResolvedValueOnce([]).mockResolvedValueOnce(slots);
+    expect(await run('freed helper')).toBe(2);
+    expect(mocks.queryOpenSlots).toHaveBeenCalledTimes(3);
+    expect(mocks.queryOpenSlots.mock.calls.every(([input])=>input.durationMinutes===30&&input.strictCalendar===true)).toBe(true);
+    expect(mocks.sendResendEmail.mock.calls.map(([message])=>message.to)).toEqual(['waitlist1@example.test','waitlist3@example.test']);
+    expect(entries.map(e=>e.status)).toEqual(['notified','waiting','notified']);
+  });
+  it('checks linked SMS permission after the availability probe before spending an attempt',async()=>{
+    entries=[{...candidate(1),email:''}];mocks.isTwilioConfigured.mockReturnValue(true);
+    mocks.queryOpenSlots.mockImplementation(async()=>{
+      mocks.getClientById.mockResolvedValue({status:'active',smsOptOutAt:new Date()});
+      return [{time:opening.startTime.toISOString(),display:'12:00 PM'}];
+    });
+    expect(await run('freed helper')).toBe(0);
+    expect(mocks.getClientById).toHaveBeenCalledWith(1);
+    expect(mocks.sendSms).not.toHaveBeenCalled();expect(mocks.updateWaitlistEntry).not.toHaveBeenCalled();
+    expect(entries[0]).toMatchObject({status:'waiting',notifiedAt:null});
+  });
+});

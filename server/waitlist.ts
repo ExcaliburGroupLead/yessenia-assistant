@@ -19,7 +19,7 @@ import { centralDateKey, formatCentralDate } from "./_core/time";
 import { isTwilioConfigured, sendSms } from "./integrations/twilio";
 import { isResendConfigured, sendResendEmail } from "./integrations/resend";
 
-const MAX_NOTIFY_PER_SLOT = 15; // safety cap on a single freed-slot blast
+const MAX_OUTREACH_ATTEMPTS = 15; // eligible people attempted, not rows inspected
 
 /**
  * Notify waiting clients that a slot opened on the given appointment's date.
@@ -54,11 +54,16 @@ async function notifyWaitlist(opening: { date: string; startTime?: Date }): Prom
     const dateStr = formatCentralDate(dateInstant);
 
     let notified = 0;
-    for (const entry of entries.slice(0, MAX_NOTIFY_PER_SLOT)) {
+    let attempted = 0;
+    for (const entry of entries) {
+      if (attempted >= MAX_OUTREACH_ATTEMPTS) break;
       // Waitlist duration already includes the customer's selected enhancements.
       // Recheck per entry: this is an offer, never a reservation. Fail closed when
       // a configured calendar cannot confirm availability; final booking rechecks.
       if (!Number.isInteger(entry.durationMinutes) || entry.durationMinutes <= 0) continue;
+      // Avoid a probe with no configured contact channel. Recheck permissions
+      // after availability, immediately before attempting either channel.
+      if (!(entry.phone && isTwilioConfigured()) && !(entry.email && isResendConfigured())) continue;
       let fits = false;
       try {
         const slots = await queryOpenSlots({
@@ -74,31 +79,44 @@ async function notifyWaitlist(opening: { date: string; startTime?: Date }): Prom
       const bookUrl = base ? `${base}/book?date=${dateKey}` : null;
       const client = entry.clientId ? await getClientById(entry.clientId) : undefined;
 
+      const smsEligible = !!entry.phone && isTwilioConfigured() && (!client || canSendSmsTo(client));
+      const emailEligible = !!entry.email && isResendConfigured();
+      if (!smsEligible && !emailEligible) continue;
+      // Spend the person's position before any provider call, even if both
+      // channels reject or throw. Ineligible rows never consume this ceiling.
+      attempted++;
       let accepted = false;
 
       // SMS — only if we have a number, Twilio is live, and consent stands.
-      if (entry.phone && isTwilioConfigured() && (!client || canSendSmsTo(client))) {
+      if (smsEligible) {
         const body =
           `Good news ${entry.name}! A spot just opened on ${dateStr} at ${businessName} ` +
           `for ${entry.serviceName}. ` +
           (bookUrl ? `Book here (first come, first served): ${bookUrl}` : "Reply to grab it — first come, first served.");
-        const result = await sendSms(entry.phone, body).catch(() => undefined);
-        accepted = result?.success === true;
+        try {
+          accepted = (await sendSms(entry.phone!, body)).success === true;
+        } catch {
+          // This attempt still counts; the other eligible channel may succeed.
+        }
       }
 
       // Email via Resend.
-      if (entry.email && isResendConfigured()) {
-        const result = await sendResendEmail({
-          to: entry.email,
-          subject: `A ${dateStr} spot just opened at ${businessName}`,
-          text:
-            `Hi ${entry.name},\n\n` +
-            `A ${entry.serviceName} spot just opened on ${dateStr}. ` +
-            `These go first come, first served` +
-            (bookUrl ? ` — book here:\n${bookUrl}\n\n` : ".\n\n") +
-            `See you soon,\n${businessName}`,
-        }).catch(() => undefined);
-        accepted = accepted || result?.success === true;
+      if (emailEligible) {
+        try {
+          const result = await sendResendEmail({
+            to: entry.email!,
+            subject: `A ${dateStr} spot just opened at ${businessName}`,
+            text:
+              `Hi ${entry.name},\n\n` +
+              `A ${entry.serviceName} spot just opened on ${dateStr}. ` +
+              `These go first come, first served` +
+              (bookUrl ? ` — book here:\n${bookUrl}\n\n` : ".\n\n") +
+              `See you soon,\n${businessName}`,
+          });
+          accepted = accepted || result.success === true;
+        } catch {
+          // Keep any earlier channel acceptance; never reclaim this attempt.
+        }
       }
 
       // Disabled, blocked or rejected channels leave this entry eligible for a
