@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Conservative waitlist close-out — 2026-11-28
+
+Base365d1b0134c03f40a155eff15de345cdfcf6aaeb; existing draft52. Reproduce
+real booking route closing unrelated waitlist rows via disposable MySQL/Account.
+Add nullable server-resolved selection metadata if needed; close only confident
+service/variant/enhancement matches for same client/date or open-date. Preserve
+ambiguous legacy rows without backfill/reopen, and all offer/payment/consent rules.
+Validation pending. No production/provider access, real sends, merge or deploy.
+Add cutover-gated signed-out exact-service GlossGenius link sampling checklist.
+
 ## Waitlist date link and duration fit — 2026-11-28
 
 Base f792b57f66874c8163bba5d20ed825fa5dc6563a; existing draft #52.
