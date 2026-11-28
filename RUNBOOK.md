@@ -476,3 +476,27 @@ policy text remain unchanged. No new schema change or historical backfill is int
 Re-run `pnpm test:reminders:transactions` against loopback-only MySQL (default
 127.0.0.1:3307); it creates and retains a new synthetic database. Worker race tests
 are in `server/reminderRace.test.ts` with fake DB and deferred mock providers.
+
+
+## Contact receipt uncertainty — reviewer note (2026-11-28)
+
+Contact success confirms receipt of the inquiry only. It promises neither response
+time nor appointment cancellation/change. The form links the existing /privacy
+notice without a blanket no-sharing claim; that policy/provider disclosure is not
+rewritten or newly verified by this copy correction.
+
+Source review: contact.submit awaits ingestAndProcess, which inserts the inbound
+message before appending the rolling thread, updating processing state and running
+later processing/notifications. The insert can succeed and a later await can throw;
+a transport error can also hide a successful response. There is no submission
+idempotency key here, so repeating the form may create duplicate inquiries. Error
+copy therefore says receipt could not be confirmed, retains the current form entries,
+and points to configured direct phone/email routes rather than urging blind retries.
+When direct details are absent, the page does not invent a contact address.
+
+This task does not change inbox persistence, processing, provider behavior, consent,
+policies or live delivery. Retained entries are component state, not a promise of
+persistence after reload. Owner review/reconciliation remains required before
+assuming an inquiry is absent or an appointment has been cancelled. Backend partial
+persistence is a source-level finding; browser tests emulate uncertain outcomes with
+synthetic records and mocked requests, not a production database or provider.

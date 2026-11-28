@@ -5,8 +5,29 @@
 Verified base46acf4891b3a67072ab299239ddddfb8dd955e82. Scope: Contact received-only
 confirmation, no reply-time/cancellation promise, existing Privacy notice link, and
 uncertain-receipt error retaining form with configured direct contact guidance.
-Persistence/processing/provider/policy behavior stays unchanged. Browser synthetic
-Account→Contact and form success/error tests pending. No real sends/data or deploy.
+Persistence/processing/provider/policy behavior stays unchanged. Contact now confirms
+inquiry receipt without reply timing or confirmation of appointment changes. Error
+copy says receipt is uncertain, keeps every field, and offers configured phone/email
+links or an explicit missing-details fallback. The existing Privacy notice replaces
+the blanket no-sharing claim; no disclosure/policy content was changed.
+
+Baseline configured success/error browser cases failed against prior copy. All12
+focused browser cases pass: six existing cancellation scenarios, two Contact-entry
+checks, and four Account→Contact success/error × configured/missing details cases.
+Each new case follows the actual Account refund-review Contact link, records exactly
+one synthetic inquiry payload, checks pending disablement, and verifies error fields
+remain intact without auto-resubmission. All four Contact cases passed again with
+the final receipt-only wording. All 287 unit/API tests, typecheck and final build
+passed (existing bundle-size warning). Error screenshot visually confirms retained
+fields, receipt uncertainty, direct links and the Privacy notice. Diff check passed.
+
+Reviewer note in RUNBOOK separately explains that ingestAndProcess can insert the
+message before later processing throws; retries may duplicate inquiries. This is
+source inspection, with error-after-capture emulated in browser fixtures, not a DB
+failure injection. Real login/provider delivery, production persistence and full
+historical browser suite were not verified. Form retention lasts only on this page.
+Next remains owner walkthrough and separately authorized provider/cutover gates;
+no backend, policy, real sends/data, merge or deployment changes.
 
 ## Reminder reschedule race — 2026-11-28
 
