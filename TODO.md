@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Waitlist outreach-attempt ceiling — 2026-11-28
+
+Base afeca9e83c09777d2a70f9b52bd745c5eb61c466, existing draft52. Reproduce
+15 older incompatible requests starving eligible position16. Count at most15
+eligible attempted people per invocation, before provider calls, irrespective of
+acceptance/channel count. Preserve oldest-first, strict availability, permissions
+and notification accounting. Synthetic helper/router/disposableSQL tests planned.
+No live data/providers/messages, dependency changes, backfill, merge or deployment.
+Validation pending.
+
 ## Conservative waitlist close-out — 2026-11-28
 
 Base365d1b0134c03f40a155eff15de345cdfcf6aaeb; existing draft52. Reproduce
