@@ -6,7 +6,27 @@ Verified base27487a9239e3b311fd07e9a32e370a30ea6c7215. Scope: accessible Login
 Contact link and booking-email hint; click/tap Account→Login→unavailable sign-in
 email→Contact on desktop/narrow screens. Existing callback emits link_expired for
 missing, used or expired tokens, so targeted recovery copy can use that signal.
-No auth protocol/account-existence/provider/policy changes. Browser checks pending.
+Implemented a permanent native Contact anchor with an accessible touch target,
+visible email label and associated booking-email hint. Existing link_expired gets
+invalid/expired recovery wording; other auth errors retain generic wording. Auth
+and send-request handlers are untouched; no account-existence disclosure added.
+
+Baseline desktop and touch390 cases reproduced the missing Contact exit after the
+existing mocked503 email-unavailable response. Five callback tests pass against the
+real registered handler with fakeDB: missing/unknown/used/expired → link_expired;
+lookup exception → auth_failed, without token/user/session/cookie writes or sends.
+All 11 focused Chromium cases pass: desktop1440 and touch390 Account→Login→mocked
+unavailable-email→Contact by click/tap, invalid/expired and generic-error recovery,
+existing signed-in Contact entry and four Contact outcomes. Exactly one synthetic
+email request is captured; recovery navigation sends no Contact form. All 292
+unit/API tests, typecheck and build pass (existing bundle warning); diff check passes.
+
+Limits: mock API/auth/provider responses and emulated touch viewport, not physical
+handset, real mailbox/login, provider activation or full historical browser suite.
+No real sign-in links or Contact forms delivered. Reviewer limits are in RUNBOOK;
+next remains existing owner/provider/cutover gates. No auth protocol, account-existence,
+provider/policy changes, real data, merge or deployment. Unpublished experiments remain
+outside this checkpoint.
 
 ## Contact fallback outcomes — 2026-11-28
 

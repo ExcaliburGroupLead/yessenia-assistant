@@ -500,3 +500,23 @@ persistence after reload. Owner review/reconciliation remains required before
 assuming an inquiry is absent or an appointment has been cancelled. Backend partial
 persistence is a source-level finding; browser tests emulate uncertain outcomes with
 synthetic records and mocked requests, not a production database or provider.
+
+
+## Login recovery navigation (2026-11-28)
+
+A signed-out Account visitor reaches Login. Login now offers an accessible Contact
+the practice link to /contact and asks customers to use the email used when booking.
+The Contact link stays available when the existing sign-in-email request returns
+unavailable; it does not send an inquiry or bypass authentication.
+
+The existing magic callback redirects missing, unknown, used or expired tokens to
+/login?error=link_expired. Only that existing signal gets specific invalid/expired
+link recovery copy; other auth errors retain generic wording. This is presentation
+only, not a token/session/protocol change or account-existence disclosure. Existing
+provider activation and privacy/cancellation policies remain outside this change.
+
+Browser checks use Account → Login → mocked unavailable sign-in email → actual
+Contact click/tap on desktop and narrow viewports. No real links, Contact forms or
+provider messages are sent. Callback tests use synthetic invalid token records.
+Live authentication, delivery, real mailbox links and provider availability remain
+unverified; these checks establish navigation and existing-signal handling only.
