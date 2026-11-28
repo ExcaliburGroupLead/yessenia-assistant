@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Contact fallback outcomes — 2026-11-28
+
+Verified base46acf4891b3a67072ab299239ddddfb8dd955e82. Scope: Contact received-only
+confirmation, no reply-time/cancellation promise, existing Privacy notice link, and
+uncertain-receipt error retaining form with configured direct contact guidance.
+Persistence/processing/provider/policy behavior stays unchanged. Browser synthetic
+Account→Contact and form success/error tests pending. No real sends/data or deploy.
+
 ## Reminder reschedule race — 2026-11-28
 
 Base481762e108fa80d5ca56e58616af7745f13a1be7 verified. Goal: condition reminder
