@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Waitlist date link and duration fit — 2026-11-28
+
+Base f792b57f66874c8163bba5d20ed825fa5dc6563a; existing draft #52.
+Implement selectable Central-date deep links, strict shared availability checks
+for total waitlist duration, exact freed start versus manual whole-date semantics.
+Preserve service choice, final booking checks, permissions, acceptance accounting
+and existing activation. Fixed-clock synthetic browser/helper/disposable database
+validation planned; no production/providers/live messages, merge or deploy.
+Results pending; historical notified rows remain untouched.
+
 ## Waitlist provider acceptance accounting — 2026-11-28
 
 Base `98668a52e430a159a7421a12d4c007e2b651e6da`, existing draft PR #52.
