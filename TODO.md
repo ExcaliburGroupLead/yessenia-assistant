@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Reminder reschedule race — 2026-11-28
+
+Base481762e108fa80d5ca56e58616af7745f13a1be7 verified. Goal: condition reminder
+success markers on the observed schedule/effects revision and eligible row; recheck
+before a later channel while preserving ordinary both-channel sends. Keep accepted
+old-slot message evidence accurate; no recall claim. Existing reschedules clear the
+marker and advance effectRevision. Deferred mock-provider and disposable DB tests
+pending. No schema, policy, payment, provider, production, merge or deployment change.
+
 ## Reminder actual appointment date — 2026-11-28
 
 Verified basec5cbd64afb0525c9aebe9119c48e25e70528c328. Scope: replace unconditional
