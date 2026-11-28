@@ -188,10 +188,11 @@ export function buildReminderSms(
   cancellationPolicy?: string,
   publicBase?: string | null
 ): string {
+  const dateStr = formatCentralDate(startTime);
   const timeStr = formatCentralTime(startTime);
   const policy = cancellationPolicy?.trim() || "24hr cancellation notice required.";
   return (
     `Hi ${clientName}! Just a reminder — your ${serviceType} appointment at ${businessName} ` +
-    `is tomorrow at ${timeStr}. ${policy} ${cancellationActionSms(publicBase)} See you then! 💆`
+    `is on ${dateStr} at ${timeStr}. ${policy} ${cancellationActionSms(publicBase)} See you then! 💆`
   );
 }

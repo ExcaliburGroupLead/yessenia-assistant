@@ -433,3 +433,21 @@ appointment records. Run `pnpm test:account:summary` against a loopback-only dis
 rows, excluded statuses, other-client isolation, both Central-year boundaries and
 an upcoming-only account. Real attendance verification, provider activation and
 production data checks remain outside this local release exercise.
+
+
+## Reminder date copy rehearsal (2026-11-28)
+
+Appointment reminders use the stored appointment's America/Chicago weekday/date
+and time in SMS, email subject, plain text and HTML. They do not assume tomorrow:
+the existing scheduler catches unsent appointments 1–26 hours away, including same-day.
+The quiet-hours window, opt-out/channel gates, statuses, marker/retry semantics,
+Zelle/payment text, cancellation policy and SMS Account/Contact links are unchanged.
+
+`pnpm exec vitest run server/reminderDate.test.ts` exercises the real
+sendPendingReminders worker with a fixed clock, fake DB and mocked providers.
+November 30, 2026 at 16:00 UTC and November 29 at 21:00 UTC both describe the November 30
+20:00 UTC appointment as Monday, November 30 at 2:00 PM Central. An appointment at
+December 1 00:00 UTC remains Monday, November 30 at 6:00 PM. Tests inspect all four
+outbound surfaces, recipients, selected channels, markers and repeat passes, plus
+quiet hours, SMS suppression, provider failures and Gmail fallback. No live sender,
+email-client rendering, delivery, real database or scheduler deployment is exercised.

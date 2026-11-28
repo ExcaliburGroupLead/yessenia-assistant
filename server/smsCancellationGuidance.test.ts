@@ -51,7 +51,7 @@ it.each(['scheduled', 'confirmed'])('%s acknowledgement uses Account/Contact whi
 it('scheduled reminder call path uses the same action and preserves policy/payment', async () => {
   await sendPendingReminders();
   const text = mocks.sms.mock.calls[0][1]; guidance(text);
-  expect(text).toContain('tomorrow at'); expect(text).toContain('Zelle at your visit');
+  expect(text).toContain('Saturday, December 5 at 10:00 AM'); expect(text).toContain('Zelle at your visit');
   expect(mocks.update).toHaveBeenCalledWith(1, { reminderSentAt: expect.any(Date) });
 });
 it('uses the existing Railway canonical fallback for both outbound paths', async () => {

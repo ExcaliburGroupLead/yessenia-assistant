@@ -593,16 +593,16 @@ export function buildReminderEmail(
   const dateStr = formatCentralDate(startTime);
   const timeStr = formatCentralTime(startTime);
 
-  const subject = `Reminder: Your ${serviceType} appointment is tomorrow`;
+  const subject = `Reminder: Your ${serviceType} appointment: ${dateStr} at ${timeStr}`;
 
   const body = [
     `Hi ${clientName},`,
     "",
-    `This is a friendly reminder that your ${serviceType} appointment is tomorrow, ${dateStr} at ${timeStr} (${durationMinutes} min).`,
+    `This is a friendly reminder that your ${serviceType} appointment is on ${dateStr} at ${timeStr} (${durationMinutes} min).`,
     "",
     `If you need to cancel, please let us know as soon as possible. ${policy}`,
     "",
-    `See you tomorrow!`,
+    `See you then!`,
     "",
     `Warm regards,`,
     businessName,
@@ -615,14 +615,14 @@ export function buildReminderEmail(
       </h2>
       <p>Hi <strong>${clientName}</strong>,</p>
       <p>
-        This is a friendly reminder that your <strong>${serviceType}</strong> appointment is 
-        <strong>tomorrow, ${dateStr} at ${timeStr}</strong> (${durationMinutes} min).
+        This is a friendly reminder that your <strong>${serviceType}</strong> appointment is on
+        <strong>${dateStr} at ${timeStr}</strong> (${durationMinutes} min).
       </p>
       <p style="font-size: 0.9em; color: #7a6a5a;">
         If you need to cancel, please let us know as soon as possible. ${policy}
         ${businessPhone ? ` Call/text ${businessPhone}.` : ""}
       </p>
-      <p>See you tomorrow!</p>
+      <p>See you then!</p>
       <p style="color: #5c4a3a; font-style: italic;">Warm regards,<br/><strong>${businessName}</strong></p>
     </div>
   `;

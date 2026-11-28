@@ -4,9 +4,24 @@
 
 Verified basec5cbd64afb0525c9aebe9119c48e25e70528c328. Scope: replace unconditional
 tomorrow in reminder SMS/email subject/plain/HTML with appointment Central date/time.
-Keep1–26hwindow,quiet hours,gates,status,markers/retries,payment/policy and Account/Contact
-guidance unchanged. Fixed-clock real-worker tests with fake DB/providers pending;
-no production,data,real sends,policy decision,merge or deployment.
+Keep the 1–26h window, quiet hours, gates, status, markers/retries, payment/policy and Account/Contact
+guidance unchanged. Implemented actual Central weekday/date/time in all four
+customer surfaces, including removal of the email closing's tomorrow claim.
+The scheduler/worker implementation and existing cancellation guidance are untouched.
+
+Evidence: the new worker regression reproduced six failures before the template fix.
+All 13 worker cases now pass: both requested sending clocks under UTC and Tokyo;
+UTC-next-date/Central-evening control; Gmail fallback; recipients/channels; successful
+markers and repeat-pass skip; quiet hours; failed sends retry; opt-out/email independence;
+cancelled/no-show suppression. All 279 unit/API tests, typecheck and build pass
+(existing bundle-size warning); diff check passes. Fake DB returns appointment rows
+through the worker's actual queried window; providers capture all outbound payloads.
+
+Limits: no live sends, provider access, real database, deployed scheduler, email-client
+rendering or full browser suite verification. This patch changes message copy only;
+no scheduling, payment, cancellation-policy or opt-out behavior changes. Next remains
+owner walkthrough and separately authorized policy/provider/cutover gates. No merge
+or deployment; original unpublished communications experiments remain untouched.
 
 ## SMS cancellation guidance — 2026-11-27
 

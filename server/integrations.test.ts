@@ -102,13 +102,14 @@ describe("Twilio — buildConfirmationSms", () => {
 });
 
 describe("Twilio — buildReminderSms", () => {
-  it("includes client name, service, and tomorrow language", () => {
-    const apptTime = new Date("2026-04-16T10:00:00");
+  it("includes client name, service, and actual appointment date", () => {
+    const apptTime = new Date("2026-04-16T15:00:00Z");
     const msg = buildReminderSms("Marcus", "Deep Tissue Massage", apptTime, "Serenity Studio");
 
     expect(msg).toContain("Marcus");
     expect(msg).toContain("Deep Tissue Massage");
-    expect(msg).toContain("tomorrow");
+    expect(msg).toContain("Thursday, April 16");
+    expect(msg).not.toContain("tomorrow");
   });
 });
 
@@ -210,8 +211,8 @@ describe("Gmail — buildConfirmationEmail", () => {
 });
 
 describe("Gmail — buildReminderEmail", () => {
-  it("returns subject with 'tomorrow' language and correct client name", () => {
-    const apptTime = new Date("2026-04-16T10:00:00");
+  it("returns subject with appointment date/time and correct client name", () => {
+    const apptTime = new Date("2026-04-16T15:00:00Z");
     const { subject, body } = buildReminderEmail(
       "Derek",
       "Sports Massage",
@@ -221,7 +222,8 @@ describe("Gmail — buildReminderEmail", () => {
       null
     );
 
-    expect(subject).toContain("tomorrow");
+    expect(subject).toContain("Thursday, April 16");
+    expect(subject).not.toContain("tomorrow");
     expect(subject).toContain("Sports Massage");
     expect(body).toContain("Derek");
     expect(body).toContain("75 min");
