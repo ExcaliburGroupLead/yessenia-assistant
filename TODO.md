@@ -22,9 +22,19 @@ with local MySQL3307 (WAITLIST_TEST_DATABASE_URL override, localhost only).
 Browser implementation preserves service/slot choice and ref/pkg context; date
 hint applies once after hours load with shared strict Central civil-date parsing
 and existing enabled-day rules. No new future booking horizon (none exists).
-Backend validation:22 focused tests and four MySQL groups pass; full suite313
-passed before the final invalid-date test addition. Typecheck/build pass.
-Browser and final validation evidence pending; final transactional booking check,
+Backend checkpoint `b7e6736f8014f49bf1ee0107939d920b9ff72110` pushed/verified.
+Final validation:22 focused cases,314 total unit/API tests, four MySQL groups,
+typecheck/build and diff check pass (existing bundle-size warning).28 browser
+cases pass:12 date-link/competition plus16 existing customer-timezone controls.
+New cases cover Tokyo/Chicago/UTC cross-year link, preserved ref/pkg in request,
+manual date override, malformed/nonexistent/out-of-format/past/disabled dates,
+Central today when Tokyo is already tomorrow, and conflict after page open with
+no false confirmation. Browser APIs are intercepted; SQL/helper verification is
+separate. Fixed clocks; no live delivery/calendar verification. Restart browser:
+`pnpm exec playwright test e2e/23-booking-date-link.spec.ts e2e/17-customer-timezone.spec.ts`
+on local QA; this rehearsal used Vite-only :3000, temporary systemChromium config,
+no backend, all API requests mocked and nonlocal requests aborted.
+Final transactional booking check,
 channel permissions and provider activation unchanged.
 
 ## Waitlist provider acceptance accounting — 2026-11-28

@@ -21,9 +21,9 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import { businessDate, businessWallInput } from "@shared/businessTime";
+import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -97,6 +97,7 @@ function durableBookingRequestId(packageId: number | undefined, startNew = false
 
 // ─── Main component ──────────────────────────────────────────────────────────
 export default function BookingPage() {
+  const dateLinkApplied = useRef(false);
   const [step, setStep] = useState<BookingStep>("service");
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [variantByGroup, setVariantByGroup] = useState<Record<string, number>>({});
@@ -184,6 +185,7 @@ export default function BookingPage() {
     const pkg = Number(params.get("pkg"));
     return {
       ref: params.get("ref") ?? undefined,
+      date: params.get("date"),
       clientPackageId: Number.isFinite(pkg) && pkg > 0 ? pkg : undefined,
     };
   });
@@ -310,6 +312,23 @@ export default function BookingPage() {
     },
     [enabledDays]
   );
+
+  // A waitlist link suggests a Central civil day, never a reserved slot or
+  // service. Apply once after hours load so later user choices are authoritative.
+  useEffect(() => {
+    if (!info || dateLinkApplied.current) return;
+    dateLinkApplied.current = true;
+    if (!urlContext.date) return;
+    try {
+      const day = businessDate(parseBusinessDateTime(urlContext.date, "12:00"));
+      const year = day.getFullYear(), month = day.getMonth(), date = day.getDate();
+      if (!isDayEnabled(year, month, date)) return;
+      setCalMonth({ year, month });
+      setSelectedDate(urlContext.date);
+    } catch {
+      // Malformed/nonexistent civil dates leave the normal booking flow intact.
+    }
+  }, [info, isDayEnabled, urlContext.date]);
 
   if (infoLoading) return <BookingSkeleton />;
 

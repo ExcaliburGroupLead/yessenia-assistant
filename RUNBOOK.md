@@ -567,7 +567,7 @@ date/any-date eligibility, oldest-first ordering and the 15-entry cap remain.
 Previously notified rows are not replayed or repaired: historical rows may predate
 these acceptance checks, and the status alone is not proof of delivery.
 
-Separate acceptance gaps (source review; intentionally not changed here):
+Historical acceptance gaps at f792b57 (closed by the follow-up below):
 - The offered `/book?date=` link does not preselect the booking date: BookingPage
   initializes selectedDate empty and does not consume that query parameter.
 - The helper receives only a start time and matches a Central date/any-date entry;
@@ -586,3 +586,38 @@ owner browser cases pass (desktop/touch): zero acceptance retains waiting, a lat
 accepted attempt updates one row, correct acceptance toast and reloaded status.
 Browser APIs are mocked separately; these are not real database/provider tests.
 Full suite: 306 tests pass; typecheck/build pass. See TODO.md for restart commands.
+
+
+## Waitlist date and duration acceptance follow-up (2026-11-28)
+
+Cancellation alerts now use the same availability service as public booking, with
+strict configured-calendar verification and each waitlist row's total duration
+(the public waitlist form includes selected enhancements). Only the actual freed
+start qualifies. The owner Notify-by-date action instead looks for any available
+start on the selected Central date; its old synthetic UTC-noon instant is no longer
+used as a target. No fit or unconfirmed availability leaves the row waiting, as
+does failure to get acceptance from an eligible provider. No slot is reserved;
+competition after an offer remains subject to the final transactional booking check.
+
+The /book?date= hint selects only a valid, nonpast, enabled Central calendar day
+and month after hours load. It never selects a service or slot or submits booking.
+Malformed/nonexistent civil dates and out-of-format years are ignored. There is no
+existing future booking horizon in the page; this patch does not invent one.
+Referral and package URL context remain separate. The customer can change the day.
+
+Verification:22 focused tests and314 total unit/API tests pass; four disposable
+MySQL groups exercise actual availability/helper/owner route at a fixed clock.
+Requested Jan4 fixture offers only30 at15:00, not45/60/90 (45 includes enhancement).
+Exact-start versus manualdate, later occupation, disabled day and no replay pass.
+Two mock email acceptances, zero fetch attempts. Configured-calendar failures use
+the actual availability service with synthetic calendar adapter responses; no live
+calendar credentials.28 browser cases pass (12 date-link +16 existing timezone),
+including Tokyo/Chicago/UTC, ref/pkg preservation and a mocked competing booking
+error with no false success. Typecheck/build pass. The browser mock contract and
+real SQL tests are separate; stored enhancement totals were tested, not a new
+waitlist-join enhancement UI flow. See TODO.md for reproducible commands.
+
+Provider delivery, live calendars, production and
+historical notified-row treatment remain outside this synthetic rehearsal. Existing
+release/owner activation gates remain open. No retries, reservation, historical
+replay, provider activation or policy changes are introduced.
