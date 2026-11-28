@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Reminder actual appointment date — 2026-11-28
+
+Verified basec5cbd64afb0525c9aebe9119c48e25e70528c328. Scope: replace unconditional
+tomorrow in reminder SMS/email subject/plain/HTML with appointment Central date/time.
+Keep1–26hwindow,quiet hours,gates,status,markers/retries,payment/policy and Account/Contact
+guidance unchanged. Fixed-clock real-worker tests with fake DB/providers pending;
+no production,data,real sends,policy decision,merge or deployment.
+
 ## SMS cancellation guidance — 2026-11-27
 
 Verified base0e3078ef380ed5bb3b12be47de24060f649a0ce9, draftPR52. Goal: replace
