@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Waitlist provider acceptance accounting — 2026-11-28
+
+Base `98668a52e430a159a7421a12d4c007e2b651e6da`, existing draft PR #52.
+Goal: retain waiting status/count zero unless an eligible provider accepts; count
+once for two successes. Verify actual helper and owner action with synthetic
+adapters/browser mocks, preserve eligibility/channel permissions and activation.
+Owner copy must distinguish acceptance from delivery. Separately record existing
+/book?date= preselection and service-duration fit limitations; no scope expansion.
+Validation pending. No production, real providers/messages, merge or deploy.
+
 ## Account move visibility rehearsal — 2026-11-28
 
 Verified base `79199825f0e784ed92216365140a71e0bfc10ae0`; notes checkpoint
