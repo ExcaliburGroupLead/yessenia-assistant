@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Account move visibility rehearsal — 2026-11-28
+
+Verified base79199825f0e784ed92216365140a71e0bfc10ae0. Goal: verify customer
+self-service move across distinct Central dates, refreshed/reloaded Account state,
+old-slot absence and real synthetic mutation idempotency. Browser APIs will be
+stateful mocks; independent disposable database checks will exercise the real route.
+Existing response only says success, so do not portray requested times as a verified
+committed result before the authoritative Account refetch. No notification/policy/
+provider/auth changes. Validation and owner-walkthrough evidence pending.
+
 ## Login Contact recovery navigation — 2026-11-28
 
 Verified base27487a9239e3b311fd07e9a32e370a30ea6c7215. Scope: accessible Login
