@@ -112,7 +112,7 @@ import {
   updateBlogPost,
   deleteBlogPost,
 } from "./db";
-import { notifyWaitlistForFreedSlot } from "./waitlist";
+import { notifyWaitlistForDate, notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey , centralWeekday, centralHour } from "./_core/time";
 import { processMessage, buildSystemInfo, buildClientSummary, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
@@ -2842,9 +2842,7 @@ const waitlistRouter = router({
   notifyDate: adminProcedure
     .input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
     .mutation(async ({ input }) => {
-      const notified = await notifyWaitlistForFreedSlot({
-        startTime: new Date(`${input.date}T12:00:00Z`),
-      });
+      const notified = await notifyWaitlistForDate(input.date);
       return { success: true, notified };
     }),
 });

@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "./_core/context";
 
 const mocks = vi.hoisted(() => ({
-  getBusinessSettings: vi.fn(), getClientById: vi.fn(), listWaitingForDate: vi.fn(), updateWaitlistEntry: vi.fn(),
+  getDb: vi.fn(), listTimeBlocksForRange: vi.fn(), isCalendarConfigured: vi.fn(), getCalendarBusyTimes: vi.fn(),
+  queryOpenSlots: vi.fn(), getBusinessSettings: vi.fn(), getClientById: vi.fn(), listWaitingForDate: vi.fn(), updateWaitlistEntry: vi.fn(),
   isTwilioConfigured: vi.fn(), sendSms: vi.fn(), isResendConfigured: vi.fn(), sendResendEmail: vi.fn(),
 }));
 vi.mock("./db", async importOriginal => ({ ...await importOriginal<typeof import("./db")>(),
+  getDb: mocks.getDb, listTimeBlocksForRange: mocks.listTimeBlocksForRange,
   getBusinessSettings: mocks.getBusinessSettings, getClientById: mocks.getClientById,
   listWaitingForDate: mocks.listWaitingForDate, updateWaitlistEntry: mocks.updateWaitlistEntry,
 }));
@@ -15,10 +17,14 @@ vi.mock("./integrations/twilio", async importOriginal => ({ ...await importOrigi
 vi.mock("./integrations/resend", async importOriginal => ({ ...await importOriginal<typeof import("./integrations/resend")>(),
   isResendConfigured: mocks.isResendConfigured, sendResendEmail: mocks.sendResendEmail,
 }));
-import { notifyWaitlistForFreedSlot } from "./waitlist";
+vi.mock("./integrations/googleCalendar", async importOriginal => ({ ...await importOriginal<typeof import("./integrations/googleCalendar")>(),
+  isCalendarConfigured: mocks.isCalendarConfigured, getCalendarBusyTimes: mocks.getCalendarBusyTimes,
+}));
+vi.mock("./availabilityService", () => ({ queryOpenSlots: mocks.queryOpenSlots }));
+import { notifyWaitlistForFreedSlot, notifyWaitlistForDate } from "./waitlist";
 import { appRouter } from "./routers";
 
-type Entry = { id: number; clientId: number | null; name: string; phone: string; email: string; serviceName: string; preferredDate: string | null; status: string; notifiedAt: Date | null };
+type Entry = { id: number; clientId: number | null; name: string; phone: string; email: string; serviceName: string; durationMinutes: number; preferredDate: string | null; status: string; notifiedAt: Date | null };
 const opening = { startTime: new Date("2026-12-10T18:00:00Z") };
 const caller = (role: "admin" | "user" | null) => appRouter.createCaller({
   user: role ? { id: 1, openId: "synthetic-owner", role } : null, req: { headers: {} }, res: {},
@@ -26,13 +32,14 @@ const caller = (role: "admin" | "user" | null) => appRouter.createCaller({
 let entries: Entry[];
 function entry(id = 1): Entry {
   return { id, clientId: id, name: "Synthetic waitlist", phone: "+15555550101", email: "waitlist@example.com",
-    serviceName: "Synthetic session", preferredDate: "2026-12-10", status: "waiting", notifiedAt: null };
+    serviceName: "Synthetic session", durationMinutes: 60, preferredDate: "2026-12-10", status: "waiting", notifiedAt: null };
 }
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-01T18:00:00Z"));
   entries = [entry()];
+  mocks.queryOpenSlots.mockResolvedValue([{ time: opening.startTime.toISOString(), display: "12:00 PM" }]);
   // Stateful query mock reproduces waiting-only selection; this is not a SQL integration test.
   mocks.listWaitingForDate.mockImplementation(async date => entries.filter(e => e.status === "waiting" && (!e.preferredDate || e.preferredDate === date)));
   mocks.updateWaitlistEntry.mockImplementation(async (id, patch) => { Object.assign(entries.find(e => e.id === id)!, patch); });
@@ -122,5 +129,83 @@ describe("waitlist provider acceptance accounting", () => {
     expect(mocks.listWaitingForDate).not.toHaveBeenCalled();
     expect(mocks.sendSms).not.toHaveBeenCalled();
     expect(mocks.sendResendEmail).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("waitlist bookable availability gate", () => {
+  it("invalid civil date and invalid freed instant do not query or send", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.isResendConfigured.mockReturnValue(true);
+    expect(await notifyWaitlistForDate("2027-02-29")).toBe(0);
+    await expect(caller("admin").waitlist.notifyDate({ date: "2027-02-29" })).resolves.toEqual({ success: true, notified: 0 });
+    expect(await notifyWaitlistForFreedSlot({ startTime: new Date("invalid") })).toBe(0);
+    expect(mocks.listWaitingForDate).not.toHaveBeenCalled();
+    expect(mocks.queryOpenSlots).not.toHaveBeenCalled();
+    expect(mocks.sendResendEmail).not.toHaveBeenCalled();
+    expect(mocks.sendSms).not.toHaveBeenCalled();
+    stillWaiting();
+  });
+  it("no fitting slot leaves waiting even with available providers", async () => {
+    mocks.isResendConfigured.mockReturnValue(true);
+    mocks.queryOpenSlots.mockResolvedValue([]);
+    expect(await notifyWaitlistForFreedSlot(opening)).toBe(0);
+    expect(mocks.queryOpenSlots).toHaveBeenCalledWith({ date: "2026-12-10", durationMinutes: 60, strictCalendar: true });
+    expect(mocks.sendResendEmail).not.toHaveBeenCalled();
+    stillWaiting();
+  });
+  it("unconfirmed strict calendar availability sends nothing and preserves waiting", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.isResendConfigured.mockReturnValue(true);
+    mocks.queryOpenSlots.mockRejectedValue(new Error("Synthetic configured calendar unavailable"));
+    expect(await notifyWaitlistForFreedSlot(opening)).toBe(0);
+    expect(mocks.queryOpenSlots).toHaveBeenCalledWith(expect.objectContaining({ strictCalendar: true }));
+    expect(mocks.sendResendEmail).not.toHaveBeenCalled();
+    stillWaiting();
+  });
+  it("cancellation requires exact freed start while manual date accepts another available time", async () => {
+    mocks.isResendConfigured.mockReturnValue(true);
+    mocks.queryOpenSlots.mockResolvedValue([{ time: "2026-12-10T21:00:00.000Z", display: "3:00 PM" }]);
+    expect(await notifyWaitlistForFreedSlot(opening)).toBe(0);
+    stillWaiting();
+    await expect(caller("admin").waitlist.notifyDate({ date: "2026-12-10" })).resolves.toEqual({ success: true, notified: 1 });
+    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+  });
+  it("uses each stored duration including enhancement time", async () => {
+    entries = [30, 45, 60, 90].map((durationMinutes, i) => ({ ...entry(i + 1), durationMinutes }));
+    mocks.isResendConfigured.mockReturnValue(true);
+    mocks.queryOpenSlots.mockImplementation(async ({ durationMinutes }) => durationMinutes === 30 ? [{ time: opening.startTime.toISOString(), display: "12:00 PM" }] : []);
+    expect(await notifyWaitlistForDate("2026-12-10")).toBe(1);
+    expect(entries.map(e => e.status)).toEqual(["notified", "waiting", "waiting", "waiting"]);
+    for (const durationMinutes of [30, 45, 60, 90]) expect(mocks.queryOpenSlots).toHaveBeenCalledWith({ date: "2026-12-10", durationMinutes, strictCalendar: true });
+  });
+  it("freshly occupied slot on a later opening is not offered from an earlier result", async () => {
+    mocks.isResendConfigured.mockReturnValue(true);
+    mocks.sendResendEmail.mockResolvedValueOnce({ success: false });
+    expect(await notifyWaitlistForFreedSlot(opening)).toBe(0);
+    mocks.queryOpenSlots.mockResolvedValue([]);
+    expect(await notifyWaitlistForFreedSlot(opening)).toBe(0);
+    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+    stillWaiting();
+  });
+});
+
+
+describe("real availability service strict calendar boundary", () => {
+  it.each(["stale credentials", "incomplete response"])("%s fails closed before waitlist send", async failure => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const realService = await vi.importActual<typeof import("./availabilityService")>("./availabilityService");
+    mocks.queryOpenSlots.mockImplementation(realService.queryOpenSlots);
+    mocks.getDb.mockResolvedValue({ select: () => ({ from: () => ({ where: async () => [] }) }) });
+    mocks.listTimeBlocksForRange.mockResolvedValue([]);
+    mocks.getBusinessSettings.mockResolvedValue({ businessName: "Synthetic practice", bookingBufferMinutes: 15, googleRefreshToken: "synthetic-stale-token", googleCalendarId: "synthetic-calendar" });
+    mocks.isCalendarConfigured.mockReturnValue(true);
+    mocks.isResendConfigured.mockReturnValue(true);
+    if (failure === "stale credentials") mocks.getCalendarBusyTimes.mockRejectedValue(new Error("Synthetic stale credentials"));
+    else mocks.getCalendarBusyTimes.mockResolvedValue(undefined);
+    expect(await notifyWaitlistForFreedSlot(opening)).toBe(0);
+    expect(mocks.getCalendarBusyTimes).toHaveBeenCalledWith("synthetic-stale-token", "synthetic-calendar", expect.any(Date), expect.any(Date), { strict: true, excludeEventId: undefined });
+    expect(mocks.sendResendEmail).not.toHaveBeenCalled();
+    stillWaiting();
   });
 });

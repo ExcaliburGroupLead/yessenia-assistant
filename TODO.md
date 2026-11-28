@@ -8,7 +8,24 @@ for total waitlist duration, exact freed start versus manual whole-date semantic
 Preserve service choice, final booking checks, permissions, acceptance accounting
 and existing activation. Fixed-clock synthetic browser/helper/disposable database
 validation planned; no production/providers/live messages, merge or deploy.
-Results pending; historical notified rows remain untouched.
+Implemented: shared queryOpenSlots with strict configured-calendar verification,
+per-row total duration, exact cancellation start versus explicit manual-date mode.
+Historical notified rows remain untouched. Fixed-clock real MySQL/helper/owner
+route rehearsal passes four groups: Jan4 2027 hours09–17, occupied09–14:45 and
+15:45–17, buffer15 → only30 fits15:00, not45/60/90; 45 is stored30+15 enhancement.
+Noon cancellation does not advertise another opening; manualdate does; repeated
+notified row skipped; newly occupied slot and disabled day send nothing. Two mock
+email acceptances, zero fetch attempts, credentials scrubbed, fresh database
+retained. No live calendar or delivery verified. Run `pnpm test:waitlist:availability`
+with local MySQL3307 (WAITLIST_TEST_DATABASE_URL override, localhost only).
+
+Browser implementation preserves service/slot choice and ref/pkg context; date
+hint applies once after hours load with shared strict Central civil-date parsing
+and existing enabled-day rules. No new future booking horizon (none exists).
+Backend validation:22 focused tests and four MySQL groups pass; full suite313
+passed before the final invalid-date test addition. Typecheck/build pass.
+Browser and final validation evidence pending; final transactional booking check,
+channel permissions and provider activation unchanged.
 
 ## Waitlist provider acceptance accounting — 2026-11-28
 

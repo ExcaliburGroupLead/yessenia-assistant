@@ -29,6 +29,7 @@
     "test:blocks:transactions": "tsx scripts/test-time-blocks.ts",
     "test:account:summary": "tsx scripts/test-account-summary.ts",
     "test:account:reschedule": "tsx scripts/test-account-reschedule.ts",
+    "test:waitlist:availability": "tsx scripts/test-waitlist-availability.ts",
     "test:reminders:transactions": "tsx scripts/test-reminder-races.ts"
   },
   "dependencies": {
