@@ -7,7 +7,19 @@ preferred dates remain active in Account/owner lists; fix read-time only using
 Chicago civil date. Preserve stored status and owner history, same-day/undated
 rows, all offer/notification/consent/close-out behavior. Real router/disposableSQL
 and foreign-timezone browser checks planned with fixed clocks; no live traffic.
-Validation pending. No production, customer messages, merge or deploy.
+Baseline actual Account/owner active queries included Jan4 rows after06:00Z.
+Shared activeWaitlistEntries now applies existing businessWallInput Chicago date
+once per read, keeping same-day/undated open rows and excluding past/terminal rows.
+Owner Show all/default history and offer lookup are unchanged. No persisted write.
+Three real-router/MySQL groups pass:05:59Z versus06:00Z Jan5 2027, UTC/Chicago/Tokyo
+runtime consistency, client isolation/auth, all13 owner-history rows retained,
+full SQL row/timestamp snapshot unchanged, notification rows0/fetch attempts0.
+Script emits synthetic real-router snapshots for browser verification; browser
+results pending. Full351 unit/API tests, typecheck/build pass (bundle warning).
+Restart `pnpm test:waitlist:active` on disposable local MySQL3307, optionally
+WAITLIST_TEST_DATABASE_URL localhost override. No production, real authentication,
+live provider/customer traffic, merge or deployment. Read-time only: an already
+rendered page requires refresh/refetch; no midnight timer/polling added.
 
 ## Waitlist outreach-attempt ceiling — 2026-11-28
 

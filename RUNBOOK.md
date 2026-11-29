@@ -686,3 +686,18 @@ fetch attempts. Reproduce with `pnpm test:waitlist:availability` on local MySQL3
 and `pnpm test -- server/waitlist.test.ts`; script retains fresh synthetic databases.
 No new browser UI/authentication test, live providers, customer data or operational
 activation. No dependency/schema/policy changes, replay or historical backfill.
+
+## Waitlist active display at Chicago midnight (2026-11-29)
+
+Account and the owner's active-only view exclude open requests with a preferred
+Central date before today. Same-day and undated waiting/notified requests remain
+active. Terminal statuses remain excluded. This is a read-time view, not an expiry
+job: no status, timestamp or history is rewritten. The owner's Show all history
+retains past and terminal requests with their original statuses. A past customer
+request therefore no longer carries the active "book soon" prompt after a fresh
+Account read. Already rendered pages need a refresh/refetch to obtain a new read;
+this change does not introduce a midnight timer or new polling.
+
+Offer selection, eligibility, notification attempts/caps, consent, acceptance,
+close-out and providers are unchanged. Verification pending using fixed clocks
+around Chicago midnight, synthetic real-router reads and browser transport fixtures.

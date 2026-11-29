@@ -1,3 +1,4 @@
+import { activeWaitlistEntries } from "./waitlistDisplay";
 import { getAppointmentReadiness } from "./appointmentReadiness";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
 import { rescheduleCustomer } from "./customerRescheduling";
@@ -3277,8 +3278,7 @@ const accountRouter = router({
     const clientId = await resolveOwnClientId(ctx.user);
     if (!clientId) return [];
     const rows = await listWaitlistByClient(clientId);
-    return rows
-      .filter((w) => w.status === "waiting" || w.status === "notified")
+    return activeWaitlistEntries(rows)
       .map((w) => ({
         id: w.id,
         serviceName: w.serviceName,

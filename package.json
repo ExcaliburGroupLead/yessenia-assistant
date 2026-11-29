@@ -31,6 +31,7 @@
     "test:account:reschedule": "tsx scripts/test-account-reschedule.ts",
     "test:waitlist:availability": "tsx scripts/test-waitlist-availability.ts",
     "test:waitlist:closeout": "tsx scripts/test-waitlist-closeout.ts",
+    "test:waitlist:active": "tsx scripts/test-waitlist-active.ts",
     "test:reminders:transactions": "tsx scripts/test-reminder-races.ts"
   },
   "dependencies": {

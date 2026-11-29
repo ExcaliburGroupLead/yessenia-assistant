@@ -1,3 +1,4 @@
+import { activeWaitlistEntries } from "./waitlistDisplay";
 import { businessDate, parseBusinessDateTime } from "../shared/businessTime";
 import { recordAppointmentEffects, appointmentLifecycleChanged } from "./appointmentEffects";
 import { and, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
@@ -1340,7 +1341,7 @@ export async function listWaitlistEntries(activeOnly = false): Promise<WaitlistE
   if (!db) return [];
   const q = db.select().from(waitlistEntries).orderBy(desc(waitlistEntries.createdAt));
   if (activeOnly) {
-    return q.where(sql`${waitlistEntries.status} IN ('waiting','notified')`);
+    return activeWaitlistEntries(await q.where(sql`${waitlistEntries.status} IN ('waiting','notified')`));
   }
   return q;
 }
