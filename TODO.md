@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Waitlist active display across Chicago midnight — 2026-11-29
+
+Base dea23ecdfea88125ccdcf75edb8a75df95e916c6, existing draft52. Verify past
+preferred dates remain active in Account/owner lists; fix read-time only using
+Chicago civil date. Preserve stored status and owner history, same-day/undated
+rows, all offer/notification/consent/close-out behavior. Real router/disposableSQL
+and foreign-timezone browser checks planned with fixed clocks; no live traffic.
+Validation pending. No production, customer messages, merge or deploy.
+
 ## Waitlist outreach-attempt ceiling — 2026-11-28
 
 Base afeca9e83c09777d2a70f9b52bd745c5eb61c466, existing draft52. Reproduce
