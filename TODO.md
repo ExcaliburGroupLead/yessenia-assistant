@@ -14,10 +14,21 @@ Owner Show all/default history and offer lookup are unchanged. No persisted writ
 Three real-router/MySQL groups pass:05:59Z versus06:00Z Jan5 2027, UTC/Chicago/Tokyo
 runtime consistency, client isolation/auth, all13 owner-history rows retained,
 full SQL row/timestamp snapshot unchanged, notification rows0/fetch attempts0.
-Script emits synthetic real-router snapshots for browser verification; browser
-results pending. Full351 unit/API tests, typecheck/build pass (bundle warning).
+Backend checkpoint eece7d9a328bf709563882cad8b3f73af2c60f32 pushed/verified.
+Four Tokyo browser cases pass using real-router synthetic snapshots, covering
+Account active entries/book-soon count and owner active→Show all→active controls
+at both clocks. A separately labeled reconstruction of the old status-only
+response contract failed all four cases; it was not an old backend rerun.
+Browser transport is intercepted (GET only, no mutation/provider traffic), separate
+from live SQL/router verification. Fixture e2e/fixtures/waitlist-active.json retains
+generator provenance (notes-base16767fd + working tree now committed ineece7d9).
+Full351 unit/API tests, typecheck/build pass (existing bundle warning).
 Restart `pnpm test:waitlist:active` on disposable local MySQL3307, optionally
-WAITLIST_TEST_DATABASE_URL localhost override. No production, real authentication,
+WAITLIST_TEST_DATABASE_URL localhost override. Script emits /tmp/yessenia-waitlist-active.json;
+copy only verified synthetic output into e2e/fixtures/waitlist-active.json when
+refreshing fixtures. Browser command: `pnpm exec playwright test e2e/24-waitlist-active-read.spec.ts`
+on local QA; rehearsal used Vite-only :3000 and temporary one-worker systemChromium
+config. No production, real authentication,
 live provider/customer traffic, merge or deployment. Read-time only: an already
 rendered page requires refresh/refetch; no midnight timer/polling added.
 

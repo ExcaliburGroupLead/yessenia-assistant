@@ -699,5 +699,13 @@ Account read. Already rendered pages need a refresh/refetch to obtain a new read
 this change does not introduce a midnight timer or new polling.
 
 Offer selection, eligibility, notification attempts/caps, consent, acceptance,
-close-out and providers are unchanged. Verification pending using fixed clocks
-around Chicago midnight, synthetic real-router reads and browser transport fixtures.
+close-out and providers are unchanged. Three real-router/disposable-SQL groups
+pass at2027-01-05T05:59Z and06:00Z: Chicago Jan4→Jan5, same-day/undated/terminal
+controls, customer isolation and complete13-row owner history. Full SQL snapshots
+remain identical; notifications0/fetch0. UTC/Chicago/Tokyo runtime controls pass.
+Four Tokyo browser cases pass against committed synthetic real-router snapshots,
+using Account and owner Show all controls. The reconstructed previous response
+contract failed all four browser cases; actual old-router failure was separately
+reproduced in SQL. No browser filtering is synthesized for the passing fixture.
+351 unit/API tests, typecheck/build pass. See TODO.md for reproducible commands.
+No production/browser-to-live-API authentication or provider delivery verified.
