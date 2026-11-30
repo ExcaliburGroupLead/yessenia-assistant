@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Account package lookup states — 2026-11-30
+
+Base36b1250d981d4714f55559eb26d78ac6b7b8bdc6; existing draft52. Verify pending/
+failed packages look like absence despite successful appointment/invoice reads.
+Implement loading/error+read-onlyRetry/known-empty/loaded UI; suppress stale
+entitlements after failed refresh. Preserve selectedpackage/booklink/membership
+credits and all API/checkout/provider/policy behavior. Synthetic browser baseline
+and recovery/empty/refresh checks pending. No live data/payment/outreach/merge/deploy.
+
 ## All upcoming Account visits — 2026-11-30
 
 Base c7bb148bd81811ae5320156c40b322e1d5740249; existing draft52. Reproduce
