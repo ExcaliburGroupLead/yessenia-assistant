@@ -1,3 +1,4 @@
+import { packageRedemptionIssue } from "../shared/packageEligibility";
 import { and, eq } from "drizzle-orm";
 import { appointments, clientPackages, type Appointment } from "../drizzle/schema";
 import type { getDb } from "./db";
@@ -17,10 +18,11 @@ export async function consumeLockedPackage(
   tx: PackageTransaction,
   pkg: typeof clientPackages.$inferSelect,
 ) {
-  if (pkg.status !== "active" || (pkg.expiresAt && pkg.expiresAt <= new Date())) {
+  const issue = packageRedemptionIssue(pkg);
+  if (issue === "inactive") {
     throw new Error("That package is no longer active.");
   }
-  if (pkg.sessionsUsed >= pkg.sessionsTotal) throw new Error("That package has no sessions left.");
+  if (issue === "exhausted") throw new Error("That package has no sessions left.");
   const sessionsUsed = pkg.sessionsUsed + 1;
   await tx.update(clientPackages).set({
     sessionsUsed,

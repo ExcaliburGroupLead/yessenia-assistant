@@ -26,6 +26,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { BUSINESS_TIMEZONE } from "@shared/const";
+import { packageRedemptionIssue } from "@shared/packageEligibility";
 import { businessCalendarDaysUntil, businessWallInput } from "@shared/businessTime";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
@@ -226,7 +227,7 @@ export default function Account() {
   // Full-year totals come from the server, never the capped recent history.
   const annualSummary = apptsError ? undefined : appts?.annualSummary;
 
-  const activePackage = pkgData?.packages.find((p) => p.status === "active");
+  const activePackage = pkgData?.packages.find((p) => packageRedemptionIssue(p) === null);
   const pendingForms = (forms ?? []).filter((f) => !f.completed);
 
   // Most recent session instructions — surfaced up top so they aren't missed.
@@ -464,7 +465,7 @@ export default function Account() {
                   </Button>
                 </>
               ) : (
-                <p className="text-sm text-white/55">No active package is available.</p>
+                <p className="text-sm text-white/55">No package is currently available to use.</p>
               )}
             </section>
 

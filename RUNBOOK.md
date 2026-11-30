@@ -751,3 +751,28 @@ package latency by intercepting served main.tsx with httpBatchLink maxItems1;
 production batching/latency and actual database/provider behavior are not tested.
 Source transport/retry defaults remain unchanged. See TODO.md for restart commands.
 No live data, checkout, payments, provider traffic or operational policy changes.
+
+## Account package redemption offer (2026-11-30)
+
+A stored active status alone is insufficient for the Account Use a Session offer.
+The shared predicate mirrors the existing locked redemption check: status must be
+active, expiry must be null or strictly later than the current instant, and used
+sessions must be below total sessions. Equality at expiry is ineligible. Account
+chooses the first eligible row in the existing newest-first response order; it does
+not remove/reclassify history or treat ineligible-only records as a truly empty
+lookup. Membership rendering/policy is unchanged.
+
+The transaction retains ownership/row locks, current-time final validation, error
+ordering/messages and balance update behavior. No timer/polling, schema or policy
+change is introduced. An offer can become stale after render; booking still checks.
+Verification: three baseline browser failures, then 28 passing browser cases
+(18 eligibility +10 query-state controls), 34 focused helper/locked-consumer tests,
+15 disposable local MySQL transaction groups, 385 total unit/API tests, typecheck
+and build. Exact expiry/1ms-before/null, exhausted/overused/zero-total, newest
+eligible ID, pending/error/read-only Retry and unchanged membership are covered.
+Browser fixtures use synthetic mocked APIs; new eligibility cases retain normal
+batching, while the prior query-state cases use test-only unbatching to isolate
+package latency. SQL tests use fresh local synthetic data; no production/provider
+behavior is established. Existing malformed historical count comparisons remain
+unchanged rather than inventing validation/backfill policy. See TODO.md for restart
+commands. No live records/messages/payments, merge or deployment.

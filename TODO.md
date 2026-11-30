@@ -8,7 +8,28 @@ status/expiry/credit checks via shared predicate, preserving order/error semanti
 No ownership/locking/finalvalidation/API/membership/policy changes. Browser fixed-
 clock and shared/transaction boundary tests planned, pending/error/Retry regression.
 No live data/providers/payment, migration, refresh cadence, merge or deployment.
-Validation pending.
+Baseline3 browser failures reproduced wrong expired-ID offer and expired-only/
+exhausted offers. Added shared packageRedemptionIssue mirroring status/expiry<=now
+then sessionsUsed>=sessionsTotal. Account selects first eligible in response order;
+ineligible-only records retain neutral unavailable state (no empty/purchase prompt).
+consumeLockedPackage uses same checks with unchanged exact errors, ownership/locks,
+final-time revalidation and credit updates. Membership policy/cadence unchanged.
+34 focused helper/locked-consumer tests and15 disposable MySQL groups pass, including
+expiry exact/1ms-before/null, status/error precedence, count bounds/no writes on
+rejection, lastcredit completion, ownership/concurrency/idempotency. Historical
+negative-count comparisons are preserved rather than introducing validation policy.
+Final 385 unit/API tests (34 files), typecheck and build pass (existing bundle-size
+warning). 28 browser cases pass: 18 eligibility checks in UTC desktop/Tokyo touch
+and 10 pending/error/read-only Retry/empty/failed-refresh/membership controls.
+Baseline three failures were observed before the fix. New eligibility cases use
+normal batched transport; prior query-state tests isolate latency with test-only
+unbatching. All browser API data mocked; no real customer records/providers/payment.
+Screenshots reviewed; newest eligible package42 has4remaining and membership3credits.
+Restart browser checks with `pnpm exec playwright test e2e/27-account-package-eligibility.spec.ts e2e/26-account-package-states.spec.ts`.
+Next: owner release walkthrough and existing approval gates; no new package policy.
+Restart `pnpm test -- server/packageEligibility.test.ts`; disposable SQL suite
+`NODE_OPTIONS='--import tsx --import ./server/testEnv.ts' pnpm test:packages:transactions`
+with local MySQL3307 scrubs provider credentials before script imports.
 
 ## Account package lookup states — 2026-11-30
 

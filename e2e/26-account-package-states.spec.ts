@@ -72,7 +72,7 @@ for(const touch of [false,true])test.describe(touch?'touch390':'desktop1440',()=
   f.setMode('active');await page.getByRole('button',{name:'Retry packages and membership',exact:true}).click();await active(page);expect(f.posts).toBe(0);
  });
  for(const mode of ['inactive','membership'] as const)test(`${mode} account is not a verified empty purchase opportunity`,async({page})=>{
-  const f=await fixture(page,mode);await expect(page.getByRole('region',{name:'Packages and membership',exact:true})).toBeVisible();await expect(page.getByText('No active package is available.',{exact:true})).toBeVisible();
+  const f=await fixture(page,mode);await expect(page.getByRole('region',{name:'Packages and membership',exact:true})).toBeVisible();await expect(page.getByText('No package is currently available to use.',{exact:true})).toBeVisible();
   await expect(page.getByRole('link',{name:'Browse Packages',exact:true})).toHaveCount(0);await expect(page.getByRole('link',{name:'Use a Session',exact:true})).toHaveCount(0);
   if(mode==='membership')await expect(page.getByText('3 session credits available',{exact:true})).toBeVisible();expect(f.posts).toBe(0);
  });
