@@ -805,3 +805,31 @@ New browser cases use synthetic intercepted
 APIs and the actual Account/IntakePage components. Test-only maxItems:1 isolates
 forms latency from other Account reads; production batching and database/token
 persistence are not established by these tests. No real providers, records or sends.
+
+## Account same-date reschedule alternatives (2026-11-30)
+
+At e7bbdfd the original start was removed only while rendering buttons, after the
+empty check. An original-only result (including an equivalent offset timestamp)
+therefore rendered no choices and no empty message. Confirmation also relied on
+selected state alone during a same-date refresh. Three baseline browser regressions
+failed, including the enabled confirmation while a fresh lookup was pending.
+
+The Account dialog now uses one instant-filtered alternative list for its empty
+state, buttons and selected-choice validation. Fetching/error states block both
+the button and its handler. A still-eligible choice survives refresh; an absent
+choice is cleared once a successful refreshed list is available. The final server
+check remains authoritative; no reservation is implied. Server same-day exclusion,
+ownership, expected start, conflict checks, idempotency and policies are unchanged.
+
+Final receipts: 24 browser checks passed (12 new same-date cases plus 12 existing
+move/upcoming controls), 385 unit/API tests, typecheck, build and diff check passed.
+New cases cover original-only/equivalent offset/truly empty, current plus alternate,
+held refresh, removed/failed refresh and still-valid refresh in desktop UTC and
+narrow Tokyo. Invalid choices emit no mutation; the valid control emits exactly
+one second-appointment POST with unchanged expected start and request-ID fields.
+Restart: `pnpm exec playwright test e2e/29-account-reschedule-choices.spec.ts e2e/25-account-upcoming.spec.ts e2e/21-account-move.spec.ts`.
+Synthetic browser fixtures exercise the real Account
+route and second appointment's dialog, with normal batched transport. APIs and
+persistence are mocked and external traffic blocked; no live/database/provider
+verification is claimed. A test-only React handler invocation supplements normal
+click/tap checks to exercise the guard even when the native button is disabled.

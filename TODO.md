@@ -5,8 +5,20 @@
 Base e7bbdfd68ce84fa59a01db4b261c82ba79f18d21; draft #52. Reproduce original-only
 empty state and stale selection during same-date availability refresh. Derive one
 filtered alternative list for rendering and guarded confirmation, preserve valid
-selection. Synthetic browser evidence/checks pending; no backend/policy/provider
+selection. Baseline: three browser regressions failed (original-only, equivalent
+original offset, enabled confirmation during refresh). Implemented one filtered
+list, fetching/error guards for button AND handler, valid selection retention and
+removed-selection clearing after successful refresh. No backend/policy/provider
 changes. Existing unpublished experiments remain untouched.
+Final 24 browser cases pass: 12 new desktop UTC/touch Tokyo controls plus existing
+move/reload and all-upcoming flows. Removed/failed/in-flight choices issue zero
+writes even when test invokes the handler directly; valid refresh retains choice
+and sends exactly one POST targeting second visit with original expected-start and
+request ID. 385 unit/API tests, typecheck/build and diff check pass (existing bundle
+warning). APIs/persistence mocked, normal batched transport; no live verification.
+Restart `pnpm exec playwright test e2e/29-account-reschedule-choices.spec.ts e2e/25-account-upcoming.spec.ts e2e/21-account-move.spec.ts`
+against isolated local Vite. Node 22/pnpm 10.4.1 restored after workspace restart.
+Next: owner walkthrough and existing release approval gates; no merge/deploy.
 
 ## Account forms lookup and signing-list actions — 2026-11-30
 

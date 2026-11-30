@@ -168,11 +168,28 @@ export default function Account() {
   const [rescheduleTarget, setRescheduleTarget] = useState<CustomerAppointment | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleSlot, setRescheduleSlot] = useState<string | null>(null);
-  const { data: rescheduleSlots, isLoading: rescheduleSlotsLoading, error: rescheduleSlotsError } =
+  const { data: rescheduleSlots, isFetching: rescheduleSlotsFetching, isSuccess: rescheduleSlotsReady, error: rescheduleSlotsError } =
     trpc.account.rescheduleAvailability.useQuery(
       { date: rescheduleDate, appointmentId: rescheduleTarget?.id ?? 0 },
       { enabled: !!rescheduleDate && !!rescheduleTarget }
     );
+  // One list drives both the empty state and confirmation eligibility. Compare
+  // instants so an offset representation cannot offer the current appointment.
+  const alternativeRescheduleSlots = useMemo(() =>
+    (rescheduleSlots?.slots ?? []).filter(slot =>
+      new Date(slot.time).getTime() !== new Date(rescheduleTarget?.startTime ?? 0).getTime()),
+    [rescheduleSlots, rescheduleTarget?.startTime]);
+  const selectedRescheduleChoice = alternativeRescheduleSlots.find(slot =>
+    rescheduleSlot !== null && new Date(slot.time).getTime() === new Date(rescheduleSlot).getTime());
+  const rescheduleAvailabilityVerified = !!rescheduleTarget && !!rescheduleDate &&
+    rescheduleSlotsReady && !rescheduleSlotsFetching && !rescheduleSlotsError;
+  useEffect(() => {
+    // Keep a valid choice through refresh, but discard a removed choice once the
+    // refreshed list is authoritative. Fetch/error states never allow submission.
+    if (rescheduleAvailabilityVerified && rescheduleSlot && !selectedRescheduleChoice) {
+      setRescheduleSlot(null);
+    }
+  }, [rescheduleAvailabilityVerified, rescheduleSlot, selectedRescheduleChoice]);
   const rescheduleMutation = trpc.account.reschedule.useMutation({
     onSuccess: (_result, input) => {
       sessionStorage.removeItem(`reschedule:${input.appointmentId}:${input.expectedStartTime}:${input.startTime}`);
@@ -184,6 +201,8 @@ export default function Account() {
     },
     onError: (e) => toast.error(e.message || "Couldn't reschedule — please email us through the contact page."),
   });
+
+  const canConfirmReschedule = rescheduleAvailabilityVerified && !!selectedRescheduleChoice && !rescheduleMutation.isPending;
 
   // ── Pay invoice ─────────────────────────────────────────────────
   const payInvoiceMutation = trpc.account.payInvoice.useMutation({
@@ -848,23 +867,23 @@ export default function Account() {
             {rescheduleDate && (
               <div>
                 <Label className="text-xs text-white/70 mb-2 block">Available times</Label>
-                {rescheduleSlotsLoading ? (
+                {rescheduleSlotsFetching ? (
                   <Skeleton className="h-20 bg-white/[0.06]" />
                 ) : rescheduleSlotsError ? (
                   <p role="alert" className="text-sm text-red-300">Unable to verify availability. Please try again shortly.</p>
-                ) : !rescheduleSlots?.slots.length ? (
+                ) : !alternativeRescheduleSlots.length ? (
                   <p className="text-sm text-white/50 py-2">
                     No open times that day — try another date.
                   </p>
                 ) : (
                   <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
-                    {rescheduleSlots.slots.filter(slot => new Date(slot.time).getTime() !== new Date(rescheduleTarget!.startTime).getTime()).map((slot: { time: string; display: string }) => (
+                    {alternativeRescheduleSlots.map((slot: { time: string; display: string }) => (
                       <button
                         key={slot.time}
                         onClick={() => setRescheduleSlot(slot.time)}
                         className={cn(
                           "h-9 rounded-full text-[12.5px] border transition-all",
-                          rescheduleSlot === slot.time
+                          selectedRescheduleChoice?.time === slot.time
                             ? "bg-white text-black border-white"
                             : "border-white/[0.18] text-white/80 hover:border-white/35"
                         )}
@@ -878,9 +897,9 @@ export default function Account() {
             )}
             <Button
               className="w-full"
-              disabled={!rescheduleSlot || rescheduleMutation.isPending}
+              disabled={!canConfirmReschedule}
               onClick={() => {
-                if (rescheduleTarget && rescheduleSlot) {
+                if (canConfirmReschedule && rescheduleTarget && rescheduleSlot) {
                   rescheduleMutation.mutate({
                     appointmentId: rescheduleTarget.id,
                     startTime: rescheduleSlot,
