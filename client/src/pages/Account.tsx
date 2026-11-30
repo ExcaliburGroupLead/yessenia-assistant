@@ -95,7 +95,8 @@ export default function Account() {
   const { data: appts, isLoading: apptsLoading, error: apptsError, refetch: reloadAppointments } = trpc.account.appointments.useQuery(undefined, {
     enabled: !!user,
   });
-  const { data: forms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
+  const { data: forms, isSuccess: formsLoaded, error: formsError,
+    isFetching: formsFetching, refetch: reloadForms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
   const { data: myWaitlist } = trpc.account.waitlist.useQuery(undefined, { enabled: !!user });
   const { data: orders } = trpc.account.orders.useQuery(undefined, { enabled: !!user });
   const { data: pkgData, isSuccess: packagesLoaded, error: packagesError,
@@ -228,7 +229,6 @@ export default function Account() {
   const annualSummary = apptsError ? undefined : appts?.annualSummary;
 
   const activePackage = pkgData?.packages.find((p) => packageRedemptionIssue(p) === null);
-  const pendingForms = (forms ?? []).filter((f) => !f.completed);
 
   // Most recent session instructions — surfaced up top so they aren't missed.
   const latestHomework = useMemo(() => {
@@ -520,9 +520,21 @@ export default function Account() {
           </div>
 
           {/* Forms & waivers */}
-          {forms && forms.length > 0 && (
-            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 mb-10">
+            <section aria-label="Forms and waivers" className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 mb-10">
               <p className="microlabel mb-5">Forms &amp; Waivers</p>
+              {formsError ? (
+                <div role="alert" className="text-sm text-white/70">
+                  <p>We couldn't load your forms and waivers. Previously shown completion status is hidden until this lookup succeeds.</p>
+                  <Button variant="outline" size="sm" className="mt-3" disabled={formsFetching}
+                    onClick={() => void reloadForms()}>
+                    {formsFetching ? "Retrying…" : "Retry forms and waivers"}
+                  </Button>
+                </div>
+              ) : !formsLoaded || !forms ? (
+                <p role="status" className="text-sm text-white/70">Loading forms and waivers…</p>
+              ) : forms.length === 0 ? (
+                <p className="text-sm text-white/70">No forms or waivers are currently listed.</p>
+              ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {forms.map((form) => (
                   <div
@@ -532,7 +544,7 @@ export default function Account() {
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="text-[15px] font-medium text-white">{form.name}</h3>
                       {form.completed ? (
-                        <Badge variant="olive">Active</Badge>
+                        <Badge variant="olive">Completed</Badge>
                       ) : (
                         <Badge variant="amber">Signature needed</Badge>
                       )}
@@ -540,7 +552,7 @@ export default function Account() {
                     <p className="text-[13px] text-white/50 mt-2">
                       {form.completed
                         ? "Completed and on file."
-                        : "Sign before your next visit — it only takes a minute."}
+                        : "Open your forms list to complete pending signatures before your next visit."}
                     </p>
                     <div className="flex items-center gap-4 mt-3">
                       {!form.completed && (
@@ -549,22 +561,15 @@ export default function Account() {
                           disabled={intakeLinkMutation.isPending}
                           className="text-[13px] text-white underline underline-offset-4 hover:text-white/80"
                         >
-                          {intakeLinkMutation.isPending ? "Opening…" : "Sign Now"}
+                          {intakeLinkMutation.isPending ? "Opening…" : "Open forms to sign"}
                         </button>
                       )}
-                      <button
-                        onClick={() => intakeLinkMutation.mutate()}
-                        disabled={intakeLinkMutation.isPending}
-                        className="text-[13px] text-white/50 underline underline-offset-4 hover:text-white"
-                      >
-                        View Document
-                      </button>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+              )}
+            </section>
 
           {/* Waitlist entries */}
           {myWaitlist && myWaitlist.length > 0 && (

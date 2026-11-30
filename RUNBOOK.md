@@ -776,3 +776,32 @@ package latency. SQL tests use fresh local synthetic data; no production/provide
 behavior is established. Existing malformed historical count comparisons remain
 unchanged rather than inventing validation/backfill policy. See TODO.md for restart
 commands. No live records/messages/payments, merge or deployment.
+
+## Account forms lookup and signing-list navigation (2026-11-30)
+
+At baseline 64d01ad, a delayed or failed account.intakeForms query hid the entire
+Forms & Waivers section even while appointments and invoices loaded. A completed
+waiver's View Document button minted the same general signing link as Sign Now;
+clicking it in the real browser reached IntakePage with that completed item disabled,
+not a signed-document viewer. Source inspection confirms getIntakeLink creates a
+signing token, and IntakePage does not expose completed contents through that list.
+
+Account now explicitly shows loading, failed lookup with read-only Retry, known
+empty, or loaded named statuses. A failed refresh hides cached completion statuses
+and pending actions until a successful lookup. Completed forms say Completed and
+on file without a document action. Pending Open forms to sign opens the existing
+general signing list; link-failure feedback remains unchanged. Retry only refetches
+account.intakeForms; it does not mint a token. No token/auth/signature/storage rules
+changed. A signed-document viewer requires separate product/security review.
+
+Receipts: baseline missing-loading regression failed; two explicit baseline
+reproductions passed (failed lookup hidden; completed action reaches disabled item).
+After fix, all 12 desktop/narrow browser cases pass: delayed/error/Retry, stale
+refresh suppression, mixed and all-completed/empty results, pending navigation and
+link-failure feedback. Retry/completed controls issue zero mutations; only explicit
+pending navigation requests a signing link. 385 unit/API tests, typecheck/build and
+diff check pass. Restart: `pnpm exec playwright test e2e/28-account-form-states.spec.ts`.
+New browser cases use synthetic intercepted
+APIs and the actual Account/IntakePage components. Test-only maxItems:1 isolates
+forms latency from other Account reads; production batching and database/token
+persistence are not established by these tests. No real providers, records or sends.

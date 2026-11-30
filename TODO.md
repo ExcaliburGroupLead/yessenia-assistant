@@ -7,7 +7,21 @@ Verify delayed/failed intake lookup and misleading completed-document action in
 synthetic Account browser. Add lookup states/read-only Retry and honest pending
 signing-list navigation; retain completed names/status without a viewer action.
 No token/auth/storage/provider changes or signed-document viewer. Browser baseline
-and regression evidence pending. Preserve unrelated unpublished experiments.
+and regression evidence: baseline missing loading assertion failed; two explicit
+baseline reproductions passed (failed lookup hides section, completed View Document
+mints a signing link then reaches a disabled completed item). Account now has
+loading/error/read-only Retry/known-empty states, suppresses stale statuses on
+failed refresh, labels pending action Open forms to sign, and removes completed
+viewer action. Final 12 browser checks pass (desktop1440 and touch390): delayed
+lookup→error→Retry to mixed, failed cached refresh→Retry, actual pending navigation,
+link failure feedback, all-completed and empty; Retry/completed states send zero
+mutations. 385 unit/API tests, typecheck/build and diff check pass (existing bundle
+size warning). Browser APIs are mocked; test-only unbatching isolates forms latency,
+not production batch timing or database/token persistence. Unpublished experiments
+remain untouched. Restart `pnpm exec playwright test e2e/28-account-form-states.spec.ts`
+against an isolated local Vite server; no live server/providers needed.
+Next: owner release walkthrough; signed-document viewing remains a separate
+product/security decision, and existing activation/cutover approval gates stay open.
 
 ## Account redeemable package offer — 2026-11-30
 
