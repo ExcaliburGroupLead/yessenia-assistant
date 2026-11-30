@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Same-date Account reschedule choices — 2026-11-30
+
+Base e7bbdfd68ce84fa59a01db4b261c82ba79f18d21; draft #52. Reproduce original-only
+empty state and stale selection during same-date availability refresh. Derive one
+filtered alternative list for rendering and guarded confirmation, preserve valid
+selection. Synthetic browser evidence/checks pending; no backend/policy/provider
+changes. Existing unpublished experiments remain untouched.
+
 ## Account forms lookup and signing-list actions — 2026-11-30
 
 Base `64d01ad6c5da7f05865810ffe1e9cfda9ef8b921`, existing draft #52.
