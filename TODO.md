@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Account redeemable package offer — 2026-11-30
+
+Base583016dacf7c621eb12ead948c38894781784f0f; existing draft52. Reproduce
+stored-active expired/exhausted package CTA; align with existing locked transaction
+status/expiry/credit checks via shared predicate, preserving order/error semantics.
+No ownership/locking/finalvalidation/API/membership/policy changes. Browser fixed-
+clock and shared/transaction boundary tests planned, pending/error/Retry regression.
+No live data/providers/payment, migration, refresh cadence, merge or deployment.
+Validation pending.
+
 ## Account package lookup states — 2026-11-30
 
 Base36b1250d981d4714f55559eb26d78ac6b7b8bdc6; existing draft52. Verify pending/
