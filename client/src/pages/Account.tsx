@@ -216,10 +216,11 @@ export default function Account() {
 
   // ── Derived ─────────────────────────────────────────────────────
   const firstName = (me?.client?.name ?? me?.user.name ?? "").split(" ")[0];
-  const upcoming = (appts?.upcoming ?? []) as CustomerAppointment[];
+  const upcoming = [...((appts?.upcoming ?? []) as CustomerAppointment[])]
+    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime() || a.id - b.id);
   const past = (appts?.past ?? []) as CustomerAppointment[];
   const nextSession = upcoming[0];
-  const alsoBooked = upcoming[1];
+  const laterSessions = upcoming.slice(1);
 
   // Full-year totals come from the server, never the capped recent history.
   const annualSummary = apptsError ? undefined : appts?.annualSummary;
@@ -326,41 +327,51 @@ export default function Account() {
                 </div>
               ) : nextSession ? (
                 <>
-                  <h2 className="text-xl font-medium text-white">{nextSession.serviceType}</h2>
-                  <p className="text-sm text-white/70 mt-2">Appointment status: <span className="capitalize">{nextSession.status.replaceAll("_", " ")}</span></p>
-                  <p className="text-sm text-white/60 mt-1">{nextSession.depositStatus === "paid" ? "Payment recorded or covered by your package." : nextSession.depositStatus === "refunded" ? "Payment refunded." : nextSession.depositStatus === "pending" ? "Online payment is pending." : "No payment recorded for this visit. Follow your booking payment instructions."}</p>
-                  <p className="text-sm text-white/70 mt-1.5">
-                    {fmtDate(nextSession.startTime)} · {fmtTime(nextSession.startTime)}
-                  </p>
-                  <p className="text-[13px] text-white/45 mt-0.5">The Studio — Houston, TX</p>
-                  <div className="flex items-center gap-4 mt-5">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setRescheduleTarget(nextSession)}
-                    >
-                      Reschedule
-                    </Button>
-                    <button
-                      onClick={() => setCancelTarget(nextSession)}
-                      className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors"
-                    >
-                      Cancel Session
-                    </button>
-                  </div>
-                  {alsoBooked && (
-                    <div className="border-t border-white/[0.08] mt-5 pt-4 flex items-center justify-between gap-3">
-                      <p className="text-[13px] text-white/55 truncate">
-                        Also booked — {alsoBooked.serviceType} ·{" "}
-                        {fmtDate(alsoBooked.startTime, { weekday: "short" })} ·{" "}
-                        {fmtTime(alsoBooked.startTime)}
-                      </p>
-                      <button
-                        onClick={() => setRescheduleTarget(alsoBooked)}
-                        className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white shrink-0"
+                  <section aria-label={`Appointment: ${nextSession.serviceType} — ${fmtDate(nextSession.startTime, { year: "numeric" })} · ${fmtTime(nextSession.startTime)}`}>
+                    <h2 className="text-xl font-medium text-white">{nextSession.serviceType}</h2>
+                    <p className="text-sm text-white/70 mt-2">Appointment status: <span className="capitalize">{nextSession.status.replaceAll("_", " ")}</span></p>
+                    <p className="text-sm text-white/60 mt-1">{nextSession.depositStatus === "paid" ? "Payment recorded or covered by your package." : nextSession.depositStatus === "refunded" ? "Payment refunded." : nextSession.depositStatus === "pending" ? "Online payment is pending." : "No payment recorded for this visit. Follow your booking payment instructions."}</p>
+                    <p className="text-sm text-white/70 mt-1.5">
+                      {fmtDate(nextSession.startTime)} · {fmtTime(nextSession.startTime)}
+                    </p>
+                    <p className="text-[13px] text-white/45 mt-0.5">The Studio — Houston, TX</p>
+                    <div className="flex items-center gap-4 mt-5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setRescheduleTarget(nextSession)}
                       >
-                        Manage
+                        Reschedule
+                      </Button>
+                      <button
+                        onClick={() => setCancelTarget(nextSession)}
+                        className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors"
+                      >
+                        Cancel Session
                       </button>
+                    </div>
+                  </section>
+                  {laterSessions.length > 0 && (
+                    <div className="border-t border-white/[0.08] mt-5 pt-4 space-y-5">
+                      <p className="microlabel">Other upcoming visits</p>
+                      {laterSessions.map((appointment) => (
+                        <section key={appointment.id}
+                          aria-label={`Appointment: ${appointment.serviceType} — ${fmtDate(appointment.startTime, { year: "numeric" })} · ${fmtTime(appointment.startTime)}`}>
+                          <h3 className="text-base font-medium text-white">{appointment.serviceType}</h3>
+                          <p className="text-sm text-white/70 mt-1.5">
+                            {fmtDate(appointment.startTime)} · {fmtTime(appointment.startTime)}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-4 mt-3">
+                            <Button variant="outline" size="sm" onClick={() => setRescheduleTarget(appointment)}>
+                              Reschedule
+                            </Button>
+                            <button onClick={() => setCancelTarget(appointment)}
+                              className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors">
+                              Cancel Session
+                            </button>
+                          </div>
+                        </section>
+                      ))}
                     </div>
                   )}
                 </>

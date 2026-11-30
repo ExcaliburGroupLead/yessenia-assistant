@@ -6,7 +6,25 @@ Base c7bb148bd81811ae5320156c40b322e1d5740249; existing draft52. Reproduce
 three-appointment truncation and missing second cancellation. Retain nearest-visit
 prominence, render all other visits chronologically, reuse targeted dialogs and
 existing rules/copy. Verify distinct mutationIDs, dismissal, stateful refresh and
-zero/one/two controls in synthetic browser; providers blocked. Validation pending.
+zero/one/two controls in synthetic browser; providers blocked. Baseline desktop
+and touch reproduced only1 Cancel Session control and missing third visit. Replaced
+single alsoBooked row with all later visits; sort a copy of upcoming by instant/id,
+retain nearest prominence. Named sections include service plus Central date/time
+and year for repeated-service accessible context. Both existing dialogs receive
+that section's appointment; their rules/copy and mutation handlers are unchanged.
+351 unit/API tests, typecheck/build pass (existing bundle-size warning). Initial
+check launch encountered missing temporary Node22/pnpm runtime after environment
+restart; restored it outside repository and reran successfully with Node22/pnpm10.4.1.
+Final18 browser cases pass on Node22:8 new desktopUTC/touch390Tokyo cases plus
+existing cancellation-copy6 and Account-move4. Reversed API ordering renders
+chronologically; all3 repeated-service visits accessible. Dismiss bothdialogs sends
+zeroPOSTs, cancellation submits only990252, reschedule only990253 with expected
+old/new timestamps and requestID. First990251 unchanged; stateful refetch/reload
+retain results. Zero/one/two controls pass. Restart browser on local QA:
+`pnpm exec playwright test e2e/25-account-upcoming.spec.ts e2e/21-account-move.spec.ts e2e/15-cancellation-copy.spec.ts`.
+Rehearsal used Vite-only :3000, systemChromium and intercepted stateful API routes;
+all nonlocal traffic blocked. No real backend/provider/auth/payment test here;
+stateful APIs simulate authoritative refresh and reload, not real persistence.
 No API/policy/payment/provider changes, real data, merge or deploy.
 
 ## Waitlist active display across Chicago midnight — 2026-11-29

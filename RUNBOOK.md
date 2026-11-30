@@ -709,3 +709,24 @@ contract failed all four browser cases; actual old-router failure was separately
 reproduced in SQL. No browser filtering is synthesized for the passing fixture.
 351 unit/API tests, typecheck/build pass. See TODO.md for reproducible commands.
 No production/browser-to-live-API authentication or provider delivery verified.
+
+## Account upcoming appointment access (2026-11-30)
+
+Account must keep the nearest visit prominent and expose every later upcoming visit
+in chronological order, including repeated service names. Each visit's accessible
+section identifies its service and Central date/time; its Reschedule and Cancel
+Session buttons open the existing dialog for that specific appointment. Dialog
+copy, payment/refund language and server eligibility remain authoritative. Dismissing
+a dialog sends no mutation. This UI does not introduce new cancellation/reschedule
+rules or claim a provider notification was delivered.
+
+Baseline desktop/touch reproduced missing third visit and only1 cancellation
+control. Final18 browser cases pass:8 new cases plus existing cancellation6 and
+move4. Reversed API order is rendered chronologically, repeated-service sections
+are uniquely named, bothdialog dismissals send nothing, and actual submissions
+cancel only appointment990252 and move only990253. The first visit stays unchanged;
+stateful refetch/reload and zero/one/two controls pass.351 unit/API tests, typecheck,
+build and diff check pass (existing bundle-size warning). Synthetic intercepted
+API responses verify the UI contract, not database persistence or live auth.
+See TODO.md for commands and restart evidence.
+No production/authentication/provider access, payment actions or live communication.
