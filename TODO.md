@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Account forms lookup and signing-list actions — 2026-11-30
+
+Base `64d01ad6c5da7f05865810ffe1e9cfda9ef8b921`, existing draft #52.
+Verify delayed/failed intake lookup and misleading completed-document action in
+synthetic Account browser. Add lookup states/read-only Retry and honest pending
+signing-list navigation; retain completed names/status without a viewer action.
+No token/auth/storage/provider changes or signed-document viewer. Browser baseline
+and regression evidence pending. Preserve unrelated unpublished experiments.
+
 ## Account redeemable package offer — 2026-11-30
 
 Base583016dacf7c621eb12ead948c38894781784f0f; existing draft52. Reproduce
