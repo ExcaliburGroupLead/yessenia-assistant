@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## All upcoming Account visits — 2026-11-30
+
+Base c7bb148bd81811ae5320156c40b322e1d5740249; existing draft52. Reproduce
+three-appointment truncation and missing second cancellation. Retain nearest-visit
+prominence, render all other visits chronologically, reuse targeted dialogs and
+existing rules/copy. Verify distinct mutationIDs, dismissal, stateful refresh and
+zero/one/two controls in synthetic browser; providers blocked. Validation pending.
+No API/policy/payment/provider changes, real data, merge or deploy.
+
 ## Waitlist active display across Chicago midnight — 2026-11-29
 
 Base dea23ecdfea88125ccdcf75edb8a75df95e916c6, existing draft52. Verify past
