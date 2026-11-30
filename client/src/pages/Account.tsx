@@ -97,7 +97,8 @@ export default function Account() {
   const { data: forms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
   const { data: myWaitlist } = trpc.account.waitlist.useQuery(undefined, { enabled: !!user });
   const { data: orders } = trpc.account.orders.useQuery(undefined, { enabled: !!user });
-  const { data: pkgData } = trpc.account.packages.useQuery(undefined, { enabled: !!user });
+  const { data: pkgData, isSuccess: packagesLoaded, error: packagesError,
+    isFetching: packagesFetching, refetch: reloadPackages } = trpc.account.packages.useQuery(undefined, { enabled: !!user });
   const { data: balance, isLoading: balanceLoading, error: balanceError, refetch: reloadBalance } = trpc.account.balance.useQuery(undefined, { enabled: !!user });
   const { data: referral } = trpc.account.referralInfo.useQuery(undefined, { enabled: !!user });
 
@@ -425,9 +426,19 @@ export default function Account() {
           {/* Row 2: package · membership · referrals */}
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 mb-5">
             {/* Package */}
-            <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
+            <section aria-label="Packages and membership" className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
               <p className="microlabel mb-4">Package</p>
-              {activePackage ? (
+              {packagesError ? (
+                <div role="alert" className="text-sm text-white/70">
+                  <p>We couldn't load your packages and membership. Previously shown credits are hidden until this lookup succeeds.</p>
+                  <Button variant="outline" size="sm" className="mt-3" disabled={packagesFetching}
+                    onClick={() => void reloadPackages()}>
+                    {packagesFetching ? "Retrying…" : "Retry packages and membership"}
+                  </Button>
+                </div>
+              ) : !packagesLoaded || !pkgData ? (
+                <p role="status" className="text-sm text-white/70">Loading packages and membership…</p>
+              ) : activePackage ? (
                 <>
                   <h3 className="text-[15.5px] font-medium text-white">{activePackage.name}</h3>
                   <div className="mt-3">
@@ -442,14 +453,8 @@ export default function Account() {
                   <Button variant="outline" size="sm" className="w-full mt-4" asChild>
                     <a href={`/book?pkg=${activePackage.id}`}>Use a Session</a>
                   </Button>
-                  <a
-                    href="/packages"
-                    className="text-[12.5px] text-white/50 underline underline-offset-4 hover:text-white mt-3"
-                  >
-                    Browse Packages
-                  </a>
                 </>
-              ) : (
+              ) : pkgData.packages.length === 0 && !pkgData.membership ? (
                 <>
                   <p className="text-sm text-white/55 flex-1">
                     Multi-session blocks priced below single sessions — tracked automatically here.
@@ -458,11 +463,13 @@ export default function Account() {
                     <a href="/packages">Browse Packages</a>
                   </Button>
                 </>
+              ) : (
+                <p className="text-sm text-white/55">No active package is available.</p>
               )}
-            </div>
+            </section>
 
             {/* Membership */}
-            {pkgData?.membership && (
+            {packagesLoaded && !packagesError && pkgData?.membership && (
               <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
                 <div className="flex items-start justify-between gap-3 mb-4">
                   <p className="microlabel">Membership</p>

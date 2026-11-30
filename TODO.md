@@ -7,7 +7,27 @@ failed packages look like absence despite successful appointment/invoice reads.
 Implement loading/error+read-onlyRetry/known-empty/loaded UI; suppress stale
 entitlements after failed refresh. Preserve selectedpackage/booklink/membership
 credits and all API/checkout/provider/policy behavior. Synthetic browser baseline
-and recovery/empty/refresh checks pending. No live data/payment/outreach/merge/deploy.
+and recovery/empty/refresh checks. Baseline two browser failures confirmed Browse
+Packages appeared while packages were pending or failed. Release V1-04 requires
+errors instead of false absence. Query status now gates package/membership UI;
+error priority suppresses stale credits/Use link and exposes read-only refetch.
+Known active package selection and /book?pkg= link unchanged; only successful
+packages[]+membershipnull offers Browse. Nonempty inactive or membership-only
+results do not prompt purchase. 351 unit/API tests, typecheck/build pass (existing
+bundle-size warning). Final10 browser cases pass: desktop/touch delayed package
+lookup→error→explicit Retry restores package42 (2of6 used,4remaining) and membership
+(3credits); cached success→failed focus refresh hides stale entitlements and retries
+successfully; verified empty, inactive and membership-only controls pass. Existing
+appointment and$25invoice remain visible; everyAPI request is GET, zeroPOSTs. Exact
+UseaSession href remains /book?pkg=42. No API/database/provider/
+checkout/policy changes, live data/payment/outreach, merge or deploy.
+
+Browser limitation: to hold only account.packages independently of other successful
+reads, the test intercepts served main.tsx and sets httpBatchLink maxItems1. Source
+transport/default retries are untouched; production batch latency is not verified.
+All API responses are synthetic and nonlocal traffic blocked. Restart with Node22,
+pnpm10.4.1 and `pnpm exec playwright test e2e/26-account-package-states.spec.ts`
+on local Vite :3000; fixtures intercept API/provider traffic and mutate no backend.
 
 ## All upcoming Account visits — 2026-11-30
 

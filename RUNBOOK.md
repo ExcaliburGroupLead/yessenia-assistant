@@ -730,3 +730,24 @@ build and diff check pass (existing bundle-size warning). Synthetic intercepted
 API responses verify the UI contract, not database persistence or live auth.
 See TODO.md for commands and restart evidence.
 No production/authentication/provider access, payment actions or live communication.
+
+## Account package lookup recovery (2026-11-30)
+
+The package lookup also supplies membership credits. Pending/failed lookup is not
+proof that the customer has no entitlements. The card must show loading or an error
+with a read-only retry, while independent appointment/invoice reads remain usable.
+A failed refresh suppresses previously shown package/membership credits and links
+until a successful read; it does not erase, spend or replace any entitlement.
+Only a successful empty packages-and-membership result prompts browsing packages.
+Existing package selection and the exact /book?pkg= link remain unchanged.
+
+Baseline pending/error browser cases reproduced misleading Browse Packages.
+Final10 desktop/touch cases pass: delayed→failure→Retry recovery, cached credits
+suppressed on failed focus refresh, verified empty and inactive/membership-only
+controls. Package42 retains /book?pkg=42,4remaining; membership restores3credits.
+An existing appointment and$25invoice stay visible; all mockedAPI requests are GET,
+zeroPOSTs.351 unit/API tests, typecheck/build/diff check pass. Browser tests isolate
+package latency by intercepting served main.tsx with httpBatchLink maxItems1;
+production batching/latency and actual database/provider behavior are not tested.
+Source transport/retry defaults remain unchanged. See TODO.md for restart commands.
+No live data, checkout, payments, provider traffic or operational policy changes.
