@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Reschedule request storage resilience — 2026-12-01
+
+Base 7df3d55fca4e8b3e8d86999d61bcb04a669c4206, draft #52. Reproduce denied
+reads, quota writes and lost cleanup access through synthetic Account. Make cleanup
+best effort and preserve exact-operation request identity within an Account mount
+when storage fails, with session-backed replay where available. Verify lost-response
+retry, recovery precedence and refreshed appointment truth. Tests pending; no server,
+provider, auth or policy changes. Preserve unrelated unpublished experiments.
+
 ## Same-date Account reschedule choices — 2026-11-30
 
 Base e7bbdfd68ce84fa59a01db4b261c82ba79f18d21; draft #52. Reproduce original-only
