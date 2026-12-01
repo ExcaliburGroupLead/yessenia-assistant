@@ -24,6 +24,7 @@ import {
 import { PublicFooter } from "@/components/PublicShell";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { createRescheduleRequests } from "@/lib/rescheduleRequests";
 import { cn } from "@/lib/utils";
 import { BUSINESS_TIMEZONE } from "@shared/const";
 import { packageRedemptionIssue } from "@shared/packageEligibility";
@@ -164,6 +165,8 @@ export default function Account() {
     return (new Date(cancelTarget.startTime).getTime() - Date.now()) / 3_600_000 >= 48;
   }, [cancelTarget]);
 
+  const [rescheduleRequests] = useState(createRescheduleRequests);
+
   // ── Reschedule ──────────────────────────────────────────────────
   const [rescheduleTarget, setRescheduleTarget] = useState<CustomerAppointment | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
@@ -192,7 +195,7 @@ export default function Account() {
   }, [rescheduleAvailabilityVerified, rescheduleSlot, selectedRescheduleChoice]);
   const rescheduleMutation = trpc.account.reschedule.useMutation({
     onSuccess: (_result, input) => {
-      sessionStorage.removeItem(`reschedule:${input.appointmentId}:${input.expectedStartTime}:${input.startTime}`);
+      rescheduleRequests.complete(input.appointmentId, input.expectedStartTime, input.startTime);
       utils.account.appointments.invalidate();
       setRescheduleTarget(null);
       setRescheduleDate("");
@@ -904,7 +907,7 @@ export default function Account() {
                     appointmentId: rescheduleTarget.id,
                     startTime: rescheduleSlot,
                     expectedStartTime: new Date(rescheduleTarget.startTime).toISOString(),
-                    requestId: rescheduleRequestId(rescheduleTarget.id, rescheduleTarget.startTime, rescheduleSlot),
+                    requestId: rescheduleRequests.requestId(rescheduleTarget.id, rescheduleTarget.startTime, rescheduleSlot),
                   });
                 }
               }}
@@ -916,14 +919,4 @@ export default function Account() {
       </Dialog>
     </div>
   );
-}
-
-// Persist each logical move across network retries and page reloads.
-function rescheduleRequestId(id: number, previous: string | Date, next: string) {
-  const key = `reschedule:${id}:${new Date(previous).toISOString()}:${next}`;
-  const existing = sessionStorage.getItem(key);
-  if (existing) return existing;
-  const value = crypto.randomUUID();
-  sessionStorage.setItem(key, value);
-  return value;
 }

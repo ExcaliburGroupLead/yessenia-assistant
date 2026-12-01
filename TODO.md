@@ -6,8 +6,24 @@ Base 7df3d55fca4e8b3e8d86999d61bcb04a669c4206, draft #52. Reproduce denied
 reads, quota writes and lost cleanup access through synthetic Account. Make cleanup
 best effort and preserve exact-operation request identity within an Account mount
 when storage fails, with session-backed replay where available. Verify lost-response
-retry, recovery precedence and refreshed appointment truth. Tests pending; no server,
-provider, auth or policy changes. Preserve unrelated unpublished experiments.
+retry, recovery precedence and refreshed appointment truth. Three baseline browser
+regressions failed as expected. Added mount-local canonical-operation identity;
+memory takes precedence, session storage reads/writes/cleanup are best effort.
+10 helper tests cover denied storage/getter/quota, canonical offsets, operation
+separation, recovered conflicting storage, cleanup and cross-mount limitations.
+395 unit/API tests, typecheck/build pass. Initial browser run: 27 pass, one existing
+narrow refresh assertion timed out waiting for retry exhaustion. Unchanged clean
+rerun: all 28 browser cases pass (12 new storage cases plus existing alternatives
+and move/reload controls). Denied read/quota/cleanup no longer block success;
+lost-response retry after conflicting recovered storage sends the same receipt and
+commits exactly once. Persisted reload replay and unpersisted reload recovery from
+refreshed appointment truth pass. Invalid alternatives still issue zero mutations.
+Normal batching, mocked APIs/receipt store only; no database/provider validation.
+Restart `pnpm exec playwright test e2e/30-account-reschedule-storage.spec.ts e2e/29-account-reschedule-choices.spec.ts e2e/21-account-move.spec.ts`
+against isolated Vite; helper tests: `pnpm test -- server/rescheduleRequests.test.ts`.
+Next: owner walkthrough and existing release gates. Without persisted storage,
+receipt identity cannot survive reload; no cross-device retry guarantee is made.
+No server/provider/auth/policy changes. Unpublished experiments remain untouched.
 
 ## Same-date Account reschedule choices — 2026-11-30
 

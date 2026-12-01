@@ -833,3 +833,32 @@ route and second appointment's dialog, with normal batched transport. APIs and
 persistence are mocked and external traffic blocked; no live/database/provider
 verification is claimed. A test-only React handler invocation supplements normal
 click/tap checks to exercise the guard even when the native button is disabled.
+
+## Account reschedule receipt storage (2026-12-01)
+
+Baseline 7df3d55: three synthetic browser regressions reproduced denied reads and
+quota writes preventing send, and denied cleanup leaving an accepted move in its
+dialog instead of refreshing/acknowledging it. The Account mount now owns a memory
+map keyed by appointment ID and canonical old/new instants, containing only the
+same operation identity and random receipt already used by session storage.
+
+For a new operation, available session storage supplies a previous receipt; once
+an ID is chosen, memory takes precedence even if storage later recovers with a
+different value. Storage writes are best effort and recovery persists the same ID.
+Success cleanup is best effort, so storage errors cannot prevent invalidation,
+dialog closure or acknowledgement. Normal storage supports reload replay. Without
+persisted storage, memory does NOT survive a reload: reload recovery uses refreshed
+appointment truth, not a promised replay identity. No server receipt, ownership,
+expected-start, provider, cancellation or policy behavior changed.
+
+Final receipts: 395 unit/API tests (including 10 helper tests), typecheck/build and
+diff check pass. Initial browser run had 27 passes and one existing narrow refresh
+retry-timeout; unchanged clean rerun passed all 28 (12 new storage cases plus 16
+existing alternatives/move controls). Denied reads/quota/cleanup pass in desktop UTC
+and touch Tokyo. Lost-response retry with recovered conflicting storage reuses one
+receipt and commits once; other appointments stay unchanged. Available-storage
+reload replay and unavailable-storage reload recovery from appointment truth pass.
+Invalid alternatives issue no mutation. Restart commands are in TODO.md.
+Tests use actual Account components and normal batching,
+synthetic APIs/receipt deduplication and blocked external traffic. They do not prove
+live database/provider behavior or cross-device receipt recovery.
