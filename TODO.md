@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Existing appointment walkthrough prep — 2026-12-03
+
+Base `57186a77ffde60fb520d41f5a675d49fe97bbddd`, draft #52. Added a conditional owner-side
+GlossGenius CSV sample and cutover fallback to the [runbook](RUNBOOK.md#owner-walkthrough-existing-appointments-at-the-switch).
+Public vendor material supports the report and CSV route, not actual future
+coverage or fields in this account. Next: owner confirms current calendar and
+authorizes the short sample during the existing walkthrough. This is docs-only;
+no runtime tests rerun, export requested, account accessed, or switch scheduled.
+
 ## Reschedule request storage resilience — 2026-12-01
 
 Base 7df3d55fca4e8b3e8d86999d61bcb04a669c4206, draft #52. Reproduce denied

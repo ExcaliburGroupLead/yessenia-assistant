@@ -97,6 +97,41 @@ and Block Time, exercised from UTC and America/Chicago browser contexts. The
 with new synthetic databases only; no external providers. Production/provider
 calendar equivalence remains part of the separately authorized activation gate.
 
+## Owner walkthrough: existing appointments at the switch
+
+If the practice still uses GlossGenius, test an appointment CSV as a possible
+schedule cross-check, not an automatic import. The [report overview](https://glossgenius.com/blog/small-business-reports)
+describes upcoming visits; the [export instructions](https://glossgenius.elevio.help/en/articles/111-how-to-view-past-or-canceled-appointments)
+document the CSV workflow for past and canceled visits. Future date selection,
+coverage, and columns still need owner-side verification. Skip this route if
+GlossGenius is no longer the active calendar.
+
+1. With owner approval, have the owner use **Insights → Reports → Appointments**
+   in the web dashboard, set a custom range through the farthest known booked
+   day, then select **Email Report**. Keep any live CSV in approved owner-controlled
+   storage. Record the range, generation time, and report timezone; never put
+   customer rows, email addresses, or appointment details into Git or test logs.
+2. Compare a known future appointment, a known moved or canceled occurrence,
+   and the farthest booked date with the owner calendar. Compare counts by
+   Central date and status using the calendar's actual booking scope. Check
+   service, start time, and duration on discrepancies. Use booking ID if
+   supplied. Never match ambiguous rows automatically or interpret an absent
+   row as a cancellation. If the report does not preserve the original time of
+   a moved appointment, use the owner's existing reschedule notice for that
+   comparison, if available.
+3. If the sample and horizon reconcile, refresh the same range immediately
+   before the approved switch and compare new, moved, and canceled appointments
+   against the owner calendar. If future dates or statuses are missing or the
+   range stops early, use the owner calendar and any separately authorized
+   calendar feed, with the uncovered dates and exceptions checked manually.
+   Do not treat the report or feed as proof of blocked time, prepaid deposits,
+   credits, or sent reminders.
+
+Ask the owner to confirm what carries over, who checks blocked time and
+exceptions, and which system sends reminders for existing visits. Keep payment
+and credit reconciliation in their separate checks. No report, live calendar,
+message, customer record, or settings were accessed for this preparation.
+
 ## Cancellation messaging walkthrough (2026-11-24)
 
 Use synthetic appointments and mocked providers only. This verifies wording, not
