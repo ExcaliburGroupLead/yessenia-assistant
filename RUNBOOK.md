@@ -132,6 +132,30 @@ exceptions, and which system sends reminders for existing visits. Keep payment
 and credit reconciliation in their separate checks. No report, live calendar,
 message, customer record, or settings were accessed for this preparation.
 
+### Conditional walkthrough: legacy prepaid session already promised
+
+Run this synthetic case only if the owner confirms legacy prepaid packages need
+to be honored. [GlossGenius describes redemption at checkout](https://glossgenius.com/blog/how-to-use-glossgenius-packages);
+this candidate consumes a session when a package-linked appointment is created
+(`attemptCreateAppointmentChecked` in `server/db.ts`). An appointment CSV does
+not establish whether a session was promised or already debited.
+
+| Synthetic five-session purchase | Source ledger before handoff | Expected after accounting for the covered future visit |
+| --- | --- | --- |
+| Three redeemed; owner has promised one session to an upcoming visit | Two credits remain, one already committed | One credit available for a new eligible booking; the covered visit is settled once. |
+| The same visit has already been debited | Four redeemed, one credit remains | Still one available; transferring the visit must not cause another debit. |
+
+For each case, identify the purchase and covered appointment, eligible service,
+expiry, and whether the credit was reserved or debited. The owner names the
+system responsible for the single debit and decides what happens if the visit
+moves or is canceled. If the legacy system settles it, record the commitment
+until settled. If the candidate settles it, first demonstrate on synthetic data
+that the approved transfer method preserves the linkage without double debit.
+Don't send an already-debited visit through ordinary package booking without
+such evidence. Leave unclear, refunded, or disputed balances for owner review.
+Do not infer any entitlement from the payment or reminder workflow. No live
+balances were accessed and no credit or migration policy changed.
+
 ## Cancellation messaging walkthrough (2026-11-24)
 
 Use synthetic appointments and mocked providers only. This verifies wording, not

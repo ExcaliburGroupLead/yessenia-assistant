@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Prepaid session walkthrough prep — 2026-12-05
+
+Base `c56ee5b6059dc9a697f0f4da4e33d438204aea75`, draft #52. Documented the two synthetic
+[legacy credit timing cases](RUNBOOK.md#conditional-walkthrough-legacy-prepaid-session-already-promised)
+for the existing owner walkthrough. A promised visit and an already-debited visit
+must each leave one new-booking credit in the five-session example. Live provider
+use, balances, and a transfer method are all unverified. Docs only; no runtime or
+migration tests run. Next: owner confirms scope and single-debit responsibility.
+
 ## Existing appointment walkthrough prep — 2026-12-03
 
 Base `57186a77ffde60fb520d41f5a675d49fe97bbddd`, draft #52. Added a conditional owner-side
