@@ -44,8 +44,8 @@ export default function WaitlistAdmin() {
       utils.waitlist.list.invalidate();
       toast.success(
         res.notified > 0
-          ? `Notified ${res.notified} ${res.notified === 1 ? "person" : "people"}`
-          : "No one is waiting for that date"
+          ? `Provider accepted notifications for ${res.notified} ${res.notified === 1 ? "person" : "people"}. Delivery is not confirmed.`
+          : "No notifications were accepted by a provider. Entries without an accepted notification remain waiting."
       );
     },
     onError: () => toast.error("Failed to notify"),
@@ -65,7 +65,7 @@ export default function WaitlistAdmin() {
                 Waitlist
               </h1>
               <p className="text-sm text-muted-foreground mt-0.5">
-                Clients waiting for a spot. Cancellations notify them automatically.
+                Clients waiting for a spot. Cancellations attempt notifications through eligible channels. Provider acceptance does not confirm delivery.
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={() => setShowAll((v) => !v)}>

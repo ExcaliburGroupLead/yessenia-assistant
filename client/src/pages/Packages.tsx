@@ -61,10 +61,10 @@ export default function Packages() {
             <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/15 bg-white/[0.06] backdrop-blur-xl p-4">
               <Check className="h-4 w-4 text-[#c6cf9d] mt-0.5 shrink-0" />
               <div className="text-sm">
-                <p className="font-medium text-white">Your package is active.</p>
+                <p className="font-medium text-white">Check your package status</p>
                 <p className="text-white/55 mt-0.5">
-                  It's tracked in your account — sign in with the email you used at checkout and
-                  book your first session whenever you're ready.
+                  A checkout return does not confirm payment or activate a package. Sign in with
+                  your checkout email and verify the package appears before booking against it.
                 </p>
               </div>
             </div>
@@ -73,7 +73,7 @@ export default function Packages() {
             <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
               <X className="h-4 w-4 text-white/45 mt-0.5 shrink-0" />
               <p className="text-sm text-white/55">
-                Checkout cancelled — your card was not charged.
+                Checkout was interrupted. Check your account or payment receipt before trying again.
               </p>
             </div>
           )}

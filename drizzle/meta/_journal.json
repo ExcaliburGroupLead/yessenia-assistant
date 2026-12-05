@@ -120,6 +120,62 @@
       "when": 1784734882694,
       "tag": "0016_burly_carlie_cooper",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1793665114254,
+      "tag": "0017_complete_application_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1793665915871,
+      "tag": "0018_atomic_intake_and_package_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1793666528801,
+      "tag": "0019_durable_package_booking_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1793667376650,
+      "tag": "0020_atomic_customer_rescheduling",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1793668096319,
+      "tag": "0021_durable_effect_intents",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1793668839460,
+      "tag": "0022_gmail_trust_and_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1793669140856,
+      "tag": "0023_public_booking_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1795881600000,
+      "tag": "0024_waitlist_selection_key",
+      "breakpoints": true
     }
   ]
 }

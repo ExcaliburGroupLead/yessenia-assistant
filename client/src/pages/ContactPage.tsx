@@ -67,8 +67,7 @@ export default function ContactPage() {
             Ask anything.
           </h1>
           <p className="text-sm text-muted-foreground mt-5 leading-relaxed max-w-sm">
-            Questions about services, pricing, or booking? Send a note here —
-            you'll usually hear back within a few hours.
+            Questions about services, pricing, or booking? Send your inquiry here.
           </p>
 
           <div className="mt-8 space-y-3">
@@ -123,14 +122,13 @@ export default function ContactPage() {
                 <Check className="h-8 w-8 text-primary-foreground" strokeWidth={3} />
               </motion.div>
               <p className="text-xs uppercase tracking-[0.22em] text-primary font-medium mb-2">
-                Sent
+                Received
               </p>
               <h2 className="text-2xl font-medium mb-3" style={serif}>
                 Message received.
               </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto leading-relaxed">
-                Thanks for reaching out, {form.name.split(" ")[0] || "friend"}. A reply
-                will land in your inbox shortly.
+                Your inquiry has been received. This receipt does not confirm an appointment cancellation or change.
               </p>
               <Button
                 variant="ghost"
@@ -245,15 +243,20 @@ export default function ContactPage() {
               </Button>
 
               {submit.isError && (
-                <p className="text-destructive text-sm text-center">
-                  Something went wrong. Please try again or email us directly.
-                </p>
+                <div role="alert" className="text-sm text-center space-y-2">
+                  <p>We couldn’t confirm receipt of your inquiry. Your message may already have been received. Your entries are still in the form.</p>
+                  {info?.phone || info?.email ? <>
+                    <p>Before submitting again, contact the practice directly:</p>
+                    <div className="flex flex-wrap justify-center gap-4">
+                      {info.phone && <a href={`tel:${info.phone}`} className="underline">Call the practice</a>}
+                      {info.email && <a href={`mailto:${info.email}`} className="underline">Email the practice</a>}
+                    </div>
+                  </> : <p>Direct contact details aren’t available here. Keep a copy of your message and check any contact details you already have before submitting again.</p>}
+                </div>
               )}
 
               <p className="text-[11px] text-muted-foreground text-center leading-relaxed">
-                By sending, you agree to our{" "}
-                <a href="/privacy" className="text-primary hover:underline">Privacy Policy</a>.
-                We'll never share your info.
+                Read our <a href="/privacy" className="text-primary hover:underline">Privacy notice</a> for information about how your information is handled.
               </p>
             </motion.form>
           )}

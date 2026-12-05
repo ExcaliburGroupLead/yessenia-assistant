@@ -8,6 +8,7 @@ import {
   mediumtext,
   mysqlEnum,
   mysqlTable,
+  uniqueIndex,
   text,
   timestamp,
   varchar,
@@ -33,6 +34,26 @@ export const users = mysqlTable("users", {
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+
+/** Single-practitioner schedule serialization; created by committed migration. */
+export const scheduleGuard = mysqlTable("schedule_guard", {
+  id: int("id").primaryKey(),
+});
+
+/** Durable identity of a customer's committed appointment move. */
+export const rescheduleRequests = mysqlTable("reschedule_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  clientId: int("clientId").notNull(),
+  appointmentId: int("appointmentId").notNull(),
+  requestId: varchar("requestId", { length: 36 }).notNull(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  previousStartTime: timestamp("previousStartTime").notNull(),
+  startTime: timestamp("startTime").notNull(),
+  endTime: timestamp("endTime").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  clientRequest: uniqueIndex("idx_reschedule_client_request").on(t.clientId, t.requestId),
+}));
 
 // ─── Clients ─────────────────────────────────────────────────────────────────
 export const clients = mysqlTable("clients", {
@@ -134,6 +155,7 @@ export type InsertMessage = typeof messages.$inferInsert;
 
 // ─── Appointments ─────────────────────────────────────────────────────────────
 export const appointments = mysqlTable("appointments", {
+  effectRevision: int("effectRevision").default(0).notNull(),
   id: int("id").autoincrement().primaryKey(),
   clientId: int("clientId").notNull(),
   serviceType: varchar("serviceType", { length: 128 }).notNull(),
@@ -146,6 +168,11 @@ export const appointments = mysqlTable("appointments", {
   notes: text("notes"),
   /** Post-session instructions the client sees in their portal. */
   homework: text("homework"),
+  /** Marks an atomic package return; retained so reactivation cannot double-credit. */
+  packageSessionReturnedAt: timestamp("packageSessionReturnedAt"),
+  /** Durable client request identity; unchanged by rescheduling/cancellation. */
+  bookingRequestId: varchar("bookingRequestId", { length: 36 }),
+  bookingRequestHash: varchar("bookingRequestHash", { length: 64 }),
   reminderSentAt: timestamp("reminderSentAt"),
   confirmationSentAt: timestamp("confirmationSentAt"),
   // Stripe deposit (behind STRIPE_SECRET_KEY flag)
@@ -161,6 +188,7 @@ export const appointments = mysqlTable("appointments", {
   clientIdx: index("idx_appointments_client").on(t.clientId),
   startIdx: index("idx_appointments_start").on(t.startTime),
   checkoutIdx: index("idx_appointments_checkout").on(t.stripeCheckoutSessionId),
+  bookingRequestIdx: uniqueIndex("idx_appointments_booking_request").on(t.clientId, t.bookingRequestId),
 }));
 
 export type Appointment = typeof appointments.$inferSelect;
@@ -393,6 +421,18 @@ export const intakeTokens = mysqlTable("intake_tokens", {
 
 export type IntakeToken = typeof intakeTokens.$inferSelect;
 
+/** Retry receipts only for new atomic submissions; historical forms stay untouched. */
+export const intakeSubmissionReceipts = mysqlTable("intake_submission_receipts", {
+  id: int("id").autoincrement().primaryKey(),
+  tokenId: int("tokenId").notNull(),
+  templateId: int("templateId").notNull(),
+  submissionId: int("submissionId").notNull(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => ({
+  tokenTemplate: uniqueIndex("idx_intake_receipt_token_template").on(t.tokenId, t.templateId),
+}));
+
 // ─── Reviews ─────────────────────────────────────────────────────────────────
 export const reviews = mysqlTable("reviews", {
   id: int("id").autoincrement().primaryKey(),
@@ -494,6 +534,8 @@ export const waitlistEntries = mysqlTable("waitlist_entries", {
   // What they want to book.
   serviceName: varchar("serviceName", { length: 128 }).notNull(),
   durationMinutes: int("durationMinutes").notNull(),
+  /** Exact server-resolved request identity; null legacy/ambiguous rows stay open. */
+  selectionKey: varchar("selectionKey", { length: 64 }),
   price: float("price"),
   /** Preferred Central calendar date (YYYY-MM-DD). Null = any date. */
   preferredDate: varchar("preferredDate", { length: 10 }),
@@ -698,4 +740,77 @@ export const legacyClientPackages = mysqlTable("client_packages_legacy", {
   notes: text("notes"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+
+/** Recovery is record-only for application writes; no live dispatcher exists. */
+export const outboxGuard = mysqlTable("outbox_guard", { id: int("id").primaryKey() });
+export const appointmentOutbox = mysqlTable("appointment_outbox", {
+  id: int("id").autoincrement().primaryKey(),
+  appointmentId: int("appointmentId").notNull(),
+  revision: int("revision").notNull(),
+  kind: mysqlEnum("kind", ["state_observation", "confirmation_observation", "calendar_sync", "booking_notice", "change_notice", "owner_notice", "waitlist_notice", "refund_review"]).notNull(),
+  executionMode: mysqlEnum("executionMode", ["record_only", "mock"]).default("record_only").notNull(),
+  payload: json("payload").$type<Record<string, unknown>>().notNull(),
+  state: mysqlEnum("state", ["held", "pending", "leased", "delivered", "exhausted", "uncertain", "superseded"]).default("held").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  maxAttempts: int("maxAttempts").default(3).notNull(),
+  availableAt: timestamp("availableAt").defaultNow().notNull(),
+  leaseToken: varchar("leaseToken", { length: 64 }),
+  leaseUntil: timestamp("leaseUntil"),
+  dispatchStartedAt: timestamp("dispatchStartedAt"),
+  replaySafety: mysqlEnum("replaySafety", ["idempotent", "non_idempotent"]),
+  providerReceipt: varchar("providerReceipt", { length: 255 }),
+  lastErrorCode: varchar("lastErrorCode", { length: 64 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+}, t => ({
+  identity: uniqueIndex("idx_outbox_identity").on(t.appointmentId, t.revision, t.kind),
+  due: index("idx_outbox_due").on(t.executionMode, t.state, t.availableAt),
+}));
+
+
+export const gmailOauthStates = mysqlTable("gmail_oauth_states", {
+  stateHash: varchar("stateHash", { length: 64 }).primaryKey(),
+  userId: int("userId").notNull(),
+  sessionHash: varchar("sessionHash", { length: 64 }).notNull(),
+  origin: varchar("origin", { length: 255 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  usedAt: timestamp("usedAt"),
+});
+export const gmailSyncState = mysqlTable("gmail_sync_state", {
+  id: int("id").primaryKey(),
+  mailbox: varchar("mailbox", { length: 254 }),
+  generation: int("generation").default(0).notNull(),
+  historyId: varchar("historyId", { length: 64 }),
+  status: mysqlEnum("status", ["inactive", "ready", "resync_required"]).default("inactive").notNull(),
+  watchExpiresAt: timestamp("watchExpiresAt"),
+  syncLease: varchar("syncLease", { length: 64 }),
+  syncLeaseUntil: timestamp("syncLeaseUntil"),
+});
+export const gmailInbox = mysqlTable("gmail_inbox", {
+  id: int("id").autoincrement().primaryKey(),
+  mailbox: varchar("mailbox", { length: 254 }).notNull(),
+  generation: int("generation").notNull(),
+  messageId: varchar("messageId", { length: 128 }).notNull(),
+  threadId: varchar("threadId", { length: 128 }).notNull(),
+  fromEmail: varchar("fromEmail", { length: 254 }).notNull(),
+  fromName: varchar("fromName", { length: 512 }).notNull(),
+  subject: text("subject").notNull(),
+  body: mediumtext("body").notNull(),
+  receivedAt: timestamp("receivedAt").notNull(),
+  state: mysqlEnum("state", ["pending", "processing", "processed", "uncertain"]).default("pending").notNull(),
+  processingToken: varchar("processingToken", { length: 64 }),
+  processingUntil: timestamp("processingUntil"),
+  lastErrorCode: varchar("lastErrorCode", { length: 64 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, t => ({ identity: uniqueIndex("idx_gmail_message").on(t.mailbox,t.messageId) }));
+
+/** Anonymous booking request identity; complete normalized request hash is required to replay. */
+export const publicBookingRequests = mysqlTable("public_booking_requests", {
+  requestId: varchar("requestId", { length: 36 }).primaryKey(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  appointmentId: int("appointmentId").notNull(),
+  clientId: int("clientId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
 });

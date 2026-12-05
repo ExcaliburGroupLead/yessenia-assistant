@@ -59,8 +59,10 @@ export default function Login() {
           {/* Login Card */}
           <div className="bg-[rgb(21_38_29/0.66)] backdrop-blur-xl rounded-2xl border border-white/12 p-6">
             {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive-foreground text-sm text-center">
-                Sign in failed. Please try again.
+              <div role="alert" className="mb-4 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive-foreground text-sm text-center">
+                {authError === "link_expired"
+                  ? "This sign-in link is invalid or has expired. Request a new link below, or contact the practice."
+                  : "Sign in failed. Please try again."}
               </div>
             )}
 
@@ -114,7 +116,11 @@ export default function Login() {
                 }}
                 className="space-y-3"
               >
+                <label htmlFor="sign-in-email" className="block text-sm text-white/70">Email address</label>
+                <p id="booking-email-hint" className="text-xs text-white/55">Use the email address you used when booking.</p>
                 <Input
+                  id="sign-in-email"
+                  aria-describedby="booking-email-hint"
                   type="email"
                   required
                   value={magicEmail}
@@ -123,7 +129,7 @@ export default function Login() {
                   className="h-11 bg-white/[0.06] border-white/15 text-white placeholder:text-white/35"
                 />
                 {magicError && (
-                  <p className="text-xs text-destructive-foreground text-center">{magicError}</p>
+                  <p role="alert" className="text-xs text-destructive-foreground text-center">{magicError}</p>
                 )}
                 <Button
                   type="submit"
@@ -148,6 +154,12 @@ export default function Login() {
               </a>
             </div>
           )}
+
+          <div className="mt-5 text-center">
+            <a href="/contact" className="inline-flex min-h-11 items-center text-sm text-white underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
+              Contact the practice
+            </a>
+          </div>
 
           {/* Booking link */}
           <div className="mt-6 text-center">

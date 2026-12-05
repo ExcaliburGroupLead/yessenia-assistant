@@ -21,8 +21,9 @@ import {
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -77,8 +78,26 @@ const MONTH_NAMES = [
 ];
 const DAY_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+// Keep an uncertain booking tied to the same attempt across reloads.
+// The URL fallback also works when browser storage is unavailable.
+function durableBookingRequestId(packageId: number | undefined, startNew = false): string {
+  const url = new URL(window.location.href);
+  const key = packageId ? `yessie-package-booking:${packageId}` : "yessie-public-booking";
+  let candidate = startNew ? null : url.searchParams.get("attempt");
+  if (!candidate && !startNew) {
+    try { candidate = sessionStorage.getItem(key); } catch { /* URL remains durable. */ }
+  }
+  const requestId = candidate && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)
+    ? candidate : crypto.randomUUID();
+  try { sessionStorage.setItem(key, requestId); } catch { /* URL remains durable. */ }
+  url.searchParams.set("attempt", requestId);
+  window.history.replaceState(window.history.state, "", url);
+  return requestId;
+}
+
 // ─── Main component ──────────────────────────────────────────────────────────
 export default function BookingPage() {
+  const dateLinkApplied = useRef(false);
   const [step, setStep] = useState<BookingStep>("service");
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [variantByGroup, setVariantByGroup] = useState<Record<string, number>>({});
@@ -88,11 +107,11 @@ export default function BookingPage() {
   const [contactInfo, setContactInfo] = useState({ name: "", phone: "", email: "", notes: "" });
   const [smsConsent, setSmsConsent] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
-    const now = new Date();
+    const now = businessDate();
     return { year: now.getFullYear(), month: now.getMonth() };
   });
 
-  const { data: info, isLoading: infoLoading } = trpc.booking.info.useQuery();
+  const { data: info, isLoading: infoLoading, refetch: reloadInfo } = trpc.booking.info.useQuery();
 
   const groups: ServiceGroup[] = (info as any)?.groups ?? [];
   const enhancements: Enhancement[] = (info as any)?.enhancements ?? [];
@@ -113,16 +132,33 @@ export default function BookingPage() {
     return { group, variant, extras, totalMinutes, totalPrice, serviceName };
   }, [groups, enhancements, selectedGroup, variantByGroup, selectedEnhancements]);
 
-  const { data: availability, isLoading: slotsLoading } = trpc.booking.availability.useQuery(
+  const { data: availability, isLoading: slotsLoading, error: availabilityError, refetch: reloadAvailability } = trpc.booking.availability.useQuery(
     { date: selectedDate, durationMinutes: selection?.totalMinutes ?? 60 },
     { enabled: !!selectedDate && !!selection }
   );
 
+  const [paymentRecoveryRequired, setPaymentRecoveryRequired] = useState(false);
+  const [checkoutReturn, setCheckoutReturn] = useState(false);
   const [intakePath, setIntakePath] = useState<string | null>(null);
   const bookMutation = trpc.booking.create.useMutation({
     onSuccess: (data) => {
-      const d = data as { checkoutUrl?: string; intakePath?: string | null } | undefined;
-      if (d?.intakePath) setIntakePath(d.intakePath);
+      if (bookingRequestId) {
+        // Acknowledged success ends persistence for future visits. Keep this
+        // mounted page's ID so another click still refers to the same booking.
+        const key = urlContext.clientPackageId ? `yessie-package-booking:${urlContext.clientPackageId}` : "yessie-public-booking";
+        try {
+          if (sessionStorage.getItem(key) === bookingRequestId) sessionStorage.removeItem(key);
+        } catch { /* The URL fallback is cleared below. */ }
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("attempt") === bookingRequestId) {
+          url.searchParams.delete("attempt");
+          window.history.replaceState(window.history.state, "", url);
+        }
+      }
+      const d = data as { checkoutUrl?: string; intakePath?: string | null; paymentRecoveryRequired?: boolean } | undefined;
+      setPaymentRecoveryRequired(Boolean(d?.paymentRecoveryRequired));
+      setCheckoutReturn(false);
+      setIntakePath(d?.intakePath ?? null);
       if (d?.checkoutUrl) {
         window.location.href = d.checkoutUrl;
         return;
@@ -130,13 +166,15 @@ export default function BookingPage() {
       setStep("success");
     },
     onError: (e) => {
-      toast.error(e.message || "Something went wrong — nothing was booked. Please try again.");
+      toast.error(e.message || "We couldn't confirm the result. Retry or check your appointments before booking again.");
     },
   });
 
   // Returning from Stripe Checkout after paying the deposit.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("deposit") === "success") {
+      // A redirect query is not proof that the payment webhook succeeded.
+      setCheckoutReturn(true);
       setStep("success");
     }
   }, []);
@@ -147,9 +185,33 @@ export default function BookingPage() {
     const pkg = Number(params.get("pkg"));
     return {
       ref: params.get("ref") ?? undefined,
+      date: params.get("date"),
       clientPackageId: Number.isFinite(pkg) && pkg > 0 ? pkg : undefined,
     };
   });
+  const [bookingRequestId, setBookingRequestId] = useState(() =>
+    durableBookingRequestId(urlContext.clientPackageId),
+  );
+
+  const startNewBooking = () => {
+    if (bookMutation.isPending) return;
+    setBookingRequestId(durableBookingRequestId(urlContext.clientPackageId, true));
+    bookMutation.reset();
+    setIntakePath(null);
+    setPaymentRecoveryRequired(false);
+    setCheckoutReturn(false);
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("deposit");
+    window.history.replaceState(window.history.state, "", cleanUrl);
+    setSelectedGroup(null);
+    setSelectedEnhancements([]);
+    setSelectedDate("");
+    setSelectedSlot(null);
+    setSmsConsent(false);
+    const now = businessDate();
+    setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
+    setStep("service");
+  };
 
   // Waitlist (offered when a chosen date has no open times)
   const [showWaitlist, setShowWaitlist] = useState(false);
@@ -197,10 +259,10 @@ export default function BookingPage() {
       case "service": return !!selection;
       case "datetime": return !!selectedDate && !!selectedSlot;
       case "details": return contactInfo.name.trim() !== "" && contactInfo.phone.trim() !== "" && contactInfo.email.includes("@");
-      case "review": return smsConsent;
+      case "review": return true;
       default: return true;
     }
-  }, [step, selection, selectedDate, selectedSlot, contactInfo, smsConsent]);
+  }, [step, selection, selectedDate, selectedSlot, contactInfo]);
 
   const goNext = () => {
     if (step === "review") {
@@ -217,6 +279,7 @@ export default function BookingPage() {
         smsConsent,
         ref: urlContext.ref,
         clientPackageId: urlContext.clientPackageId,
+        bookingRequestId,
       });
       return;
     }
@@ -241,15 +304,31 @@ export default function BookingPage() {
 
   const isDayEnabled = useCallback(
     (year: number, month: number, day: number) => {
-      const date = new Date(year, month, day);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (date < today) return false;
-      const dayName = date.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase();
+      // The selected civil date is a calendar key, not an appointment instant.
+      const date = new Date(Date.UTC(year, month, day));
+      if (date.toISOString().slice(0, 10) < businessWallInput(new Date()).date) return false;
+      const dayName = date.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }).toLowerCase();
       return enabledDays.has(dayName);
     },
     [enabledDays]
   );
+
+  // A waitlist link suggests a Central civil day, never a reserved slot or
+  // service. Apply once after hours load so later user choices are authoritative.
+  useEffect(() => {
+    if (!info || dateLinkApplied.current) return;
+    dateLinkApplied.current = true;
+    if (!urlContext.date) return;
+    try {
+      const day = businessDate(parseBusinessDateTime(urlContext.date, "12:00"));
+      const year = day.getFullYear(), month = day.getMonth(), date = day.getDate();
+      if (!isDayEnabled(year, month, date)) return;
+      setCalMonth({ year, month });
+      setSelectedDate(urlContext.date);
+    } catch {
+      // Malformed/nonexistent civil dates leave the normal booking flow intact.
+    }
+  }, [info, isDayEnabled, urlContext.date]);
 
   if (infoLoading) return <BookingSkeleton />;
 
@@ -257,7 +336,9 @@ export default function BookingPage() {
     return (
       <BookingShell>
         <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
-          <p className="text-white/55">Online booking is not available at this time.</p>
+          <p role="alert" className="text-white/55">We couldn't load online booking. Please try again or contact the practice.</p>
+          <Button onClick={() => void reloadInfo()}>Try again</Button>
+          <a href="/contact" className="text-sm text-white/70 underline">Contact the practice</a>
         </div>
       </BookingShell>
     );
@@ -501,6 +582,11 @@ export default function BookingPage() {
                         <Skeleton key={i} className="h-11 rounded-full bg-white/[0.06]" />
                       ))}
                     </div>
+                  ) : availabilityError ? (
+                    <div role="alert" className="text-sm text-white/70">
+                      <p>We couldn't check available times. Please try again.</p>
+                      <Button variant="outline" className="mt-3" onClick={() => void reloadAvailability()}>Retry available times</Button>
+                    </div>
                   ) : !availability?.slots.length ? (
                     <div className="text-center py-8 px-4 bg-white/[0.04] border border-white/10 rounded-2xl">
                       <p className="text-sm text-white/55">No open times on this date.</p>
@@ -607,7 +693,7 @@ export default function BookingPage() {
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Review &amp; confirm
             </h1>
-            <p className="text-[15px] text-white/55 mt-3">One last look before we lock it in.</p>
+            <p className="text-[15px] text-white/55 mt-3">Review your appointment details before booking.</p>
 
             <div className="max-w-xl mt-9">
               <div className="rounded-2xl border border-white/12 bg-[rgb(35_32_28/0.8)] backdrop-blur-xl p-6 space-y-5">
@@ -620,7 +706,7 @@ export default function BookingPage() {
                         ` · + ${selection.extras.map((e) => e.name).join(" + ")}`}
                     </p>
                   </div>
-                  <span className="text-[16px] font-medium text-white">${selection.totalPrice}</span>
+                  <span className="text-[16px] font-medium text-white">{urlContext.clientPackageId ? "Package session" : `$${selection.totalPrice}`}</span>
                 </div>
                 <div className="h-px bg-white/[0.08]" />
                 <div>
@@ -638,12 +724,12 @@ export default function BookingPage() {
                 </div>
                 <div className="h-px bg-white/[0.08]" />
                 <div className="flex items-center justify-between">
-                  <span className="text-[15px] font-medium text-white">Total</span>
-                  <span className="text-[18px] font-medium text-white">${selection.totalPrice}</span>
+                  <span className="text-[15px] font-medium text-white">{urlContext.clientPackageId ? "Package use" : "Total"}</span>
+                  <span className="text-[18px] font-medium text-white">{urlContext.clientPackageId ? "One package session" : `$${selection.totalPrice}`}</span>
                 </div>
               </div>
 
-              {/* SMS consent (required to book) */}
+              {/* Optional appointment-text consent; email booking does not require SMS. */}
               <label className="flex items-start gap-2.5 mt-6 cursor-pointer text-left">
                 <input
                   type="checkbox"
@@ -652,12 +738,12 @@ export default function BookingPage() {
                   className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-white"
                 />
                 <span className="text-xs text-white/55 leading-relaxed">
-                  I agree to receive appointment texts (confirmations &amp; reminders) from{" "}
+                  Optional: I agree to receive appointment texts (confirmations &amp; reminders) from{" "}
                   {info.businessName}. Msg &amp; data rates may apply. Reply STOP to opt out.
                 </span>
               </label>
 
-              {info.depositEnabled && selection && (
+              {info.depositEnabled && selection && !urlContext.clientPackageId && (
                 <p className="text-xs text-white/45 mt-4 leading-relaxed">
                   The full session total — ${selection.totalPrice} — is due now to confirm your
                   booking; you'll be taken to a secure checkout next. It's fully refundable if you
@@ -693,17 +779,17 @@ export default function BookingPage() {
             transition={{ duration: 0.5, ease: EASE }}
             className="text-center py-10"
           >
-            <p className="eyebrow mb-5">Confirmed</p>
+            <p className="eyebrow mb-5">{checkoutReturn ? "Payment status unverified" : paymentRecoveryRequired ? "Payment pending" : "Booking saved"}</p>
             <h1 className="text-4xl sm:text-5xl font-medium text-white leading-tight">
-              You're all set{firstName ? `, ${firstName}` : ""}.
+              {checkoutReturn ? "Check your appointment status." : "Your booking is saved."}
             </h1>
             {intakePath && (
               <div className="max-w-xl mx-auto mt-8 rounded-2xl border border-primary/40 bg-primary/10 p-5 text-left">
                 <p className="text-[15px] font-medium text-white">One more step — your intake forms</p>
                 <p className="text-sm text-white/60 mt-1 leading-relaxed">
-                  Before your first session we need your medical history and signed liability
-                  waiver. It takes about three minutes — you can also do it later from the link
-                  in your confirmation.
+                  Please complete your required intake and consent forms. Your appointment may
+                  remain pending until its requirements are complete. You can also find your
+                  forms and appointment status in your account.
                 </p>
                 <a
                   href={intakePath}
@@ -713,7 +799,9 @@ export default function BookingPage() {
                 </a>
               </div>
             )}
-            {selection && selectedSlot && (
+            {checkoutReturn && <p className="max-w-xl mx-auto mt-5 text-white/70">Returning from checkout does not verify payment. Check your account for the recorded payment and appointment status. If anything is unclear, contact us before booking again.</p>}
+            {paymentRecoveryRequired && <p className="max-w-xl mx-auto mt-5 text-white/70">Payment still needs to be completed. Contact us to check the payment and finish this booking. Please do not book the same appointment again.</p>}
+            {!paymentRecoveryRequired && selection && selectedSlot && (
               <p className="text-[17px] text-white/70 mt-4">
                 See you{" "}
                 {new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
@@ -730,10 +818,10 @@ export default function BookingPage() {
                 <div>
                   <p className="text-[15px] font-medium text-white">{selection.group.name}</p>
                   <p className="text-[13px] text-white/45 mt-0.5">
-                    {selection.totalMinutes} minutes · ${selection.totalPrice}
+                    {selection.totalMinutes} minutes · {urlContext.clientPackageId ? "Covered by your package" : `$${selection.totalPrice}`}
                   </p>
                 </div>
-                {(info as { paymentMode?: string }).paymentMode === "zelle" && (
+                {!urlContext.clientPackageId && (info as { paymentMode?: string }).paymentMode === "zelle" && (
                   <p className="text-[13px] text-white/60 shrink-0">Zelle at your visit</p>
                 )}
               </div>
@@ -742,15 +830,15 @@ export default function BookingPage() {
             <div className="max-w-xl mx-auto mt-9 text-left">
               <p className="eyebrow mb-4">What happens next</p>
               <div className="space-y-2.5 text-[14.5px] text-white/70">
-                <p>Confirmation sent to {contactInfo.email || "your email"}</p>
-                <p>Text reminder 24 hours before your session</p>
-                <p>Arrive 5 minutes early — tea is on us</p>
+                <p>Check your account for your appointment status and any remaining forms.</p>
+                <p>Your account remains available even if an email or text has not arrived.</p>
+                <p>Please arrive 5 minutes early.</p>
               </div>
             </div>
 
             {/* Zelle payment card — payment is at the visit; give them the
                 code now so it's saved on their phone. */}
-            {(info as { paymentMode?: string }).paymentMode === "zelle" &&
+            {!urlContext.clientPackageId && !checkoutReturn && (info as { paymentMode?: string }).paymentMode === "zelle" &&
               selection &&
               (() => {
                 const zelle = (info as unknown as { zelle?: { name: string; phone: string; qrUrl: string } }).zelle;
@@ -780,17 +868,11 @@ export default function BookingPage() {
                 );
               })()}
 
-            <div className="flex items-center justify-center gap-3 mt-10">
+            {!checkoutReturn && urlContext.clientPackageId && <p className="max-w-xl mx-auto mt-6 text-white/75">This session is covered by your package. No separate session payment is requested.</p>}
+            <div className="flex items-center justify-center gap-3 mt-10 flex-wrap">
+              <Button asChild><a href="/account">Manage my appointment</a></Button>
               <Button
-                onClick={() => {
-                  setStep("service");
-                  setSelectedGroup(null);
-                  setSelectedEnhancements([]);
-                  setSelectedDate("");
-                  setSelectedSlot(null);
-                  setContactInfo({ name: "", phone: "", email: "", notes: "" });
-                  setSmsConsent(false);
-                }}
+                onClick={startNewBooking}
               >
                 Book Another Session
               </Button>
@@ -802,6 +884,15 @@ export default function BookingPage() {
         )}
       </AnimatePresence>
 
+      {(bookMutation.isError || step === "success") && (
+        <div className="mt-8 text-center text-sm text-white/65 space-y-3">
+          <p>Booking another session? Check <a href="/account" className="underline">My appointments</a> first. Existing appointments stay unchanged.</p>
+          <Button variant="outline" onClick={startNewBooking} disabled={bookMutation.isPending}>
+            {urlContext.clientPackageId ? "Start a new package booking" : "Start a new booking"}
+          </Button>
+        </div>
+      )}
+
       {/* ─── Navigation: floating action bar ───────────────────────────────
            Fixed to the viewport bottom so Back/Continue stay on screen at
            every scroll position — the wizard steps run several screens tall
@@ -812,8 +903,8 @@ export default function BookingPage() {
           <div className="fixed inset-x-0 bottom-0 z-30 px-5 sm:px-8 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] bg-[rgb(12_20_15/0.92)] backdrop-blur-xl border-t border-white/[0.1]">
             <div className="max-w-5xl mx-auto">
               {bookMutation.isError && (
-                <p className="text-destructive text-sm text-center mb-2.5">
-                  Something went wrong. Please try again.
+                <p role="alert" className="text-destructive text-sm text-center mb-2.5">
+                  {bookMutation.error.message || "We couldn't confirm the result. Retry or check your appointments."}
                 </p>
               )}
               <div className="flex items-center justify-between gap-3">

@@ -76,6 +76,7 @@ describe("admin gate on dashboard routers", () => {
     await expect(customer.account.appointments()).resolves.toEqual({
       upcoming: [],
       past: [],
+      annualSummary: { year: expect.any(Number), completedVisits: 0, scheduledMinutes: 0 },
     });
     await expect(customer.account.orders()).resolves.toEqual([]);
     await expect(customer.account.intakeForms()).resolves.toEqual([]);

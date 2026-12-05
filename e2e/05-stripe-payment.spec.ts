@@ -75,6 +75,6 @@ test.describe("deposit payment (Stripe test mode)", () => {
     await page.getByTestId("hosted-payment-submit-button").click();
 
     await page.waitForURL(/\/book\?deposit=success/, { timeout: 60_000 });
-    await expect(page.getByText(/You're all set/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Check your appointment status." })).toBeVisible();
   });
 });

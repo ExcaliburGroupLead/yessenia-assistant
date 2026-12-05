@@ -24,8 +24,11 @@ import {
 import { PublicFooter } from "@/components/PublicShell";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import { createRescheduleRequests } from "@/lib/rescheduleRequests";
 import { cn } from "@/lib/utils";
 import { BUSINESS_TIMEZONE } from "@shared/const";
+import { packageRedemptionIssue } from "@shared/packageEligibility";
+import { businessCalendarDaysUntil, businessWallInput } from "@shared/businessTime";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -56,7 +59,7 @@ function fmtTime(d: Date | string) {
   });
 }
 function daysUntil(d: Date | string) {
-  return Math.ceil((new Date(d).getTime() - Date.now()) / 86_400_000);
+  return businessCalendarDaysUntil(d);
 }
 
 type CustomerAppointment = {
@@ -90,14 +93,16 @@ export default function Account() {
   const { data: me, isLoading: meLoading } = trpc.account.me.useQuery(undefined, {
     enabled: !!user,
   });
-  const { data: appts, isLoading: apptsLoading } = trpc.account.appointments.useQuery(undefined, {
+  const { data: appts, isLoading: apptsLoading, error: apptsError, refetch: reloadAppointments } = trpc.account.appointments.useQuery(undefined, {
     enabled: !!user,
   });
-  const { data: forms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
+  const { data: forms, isSuccess: formsLoaded, error: formsError,
+    isFetching: formsFetching, refetch: reloadForms } = trpc.account.intakeForms.useQuery(undefined, { enabled: !!user });
   const { data: myWaitlist } = trpc.account.waitlist.useQuery(undefined, { enabled: !!user });
   const { data: orders } = trpc.account.orders.useQuery(undefined, { enabled: !!user });
-  const { data: pkgData } = trpc.account.packages.useQuery(undefined, { enabled: !!user });
-  const { data: balance } = trpc.account.balance.useQuery(undefined, { enabled: !!user });
+  const { data: pkgData, isSuccess: packagesLoaded, error: packagesError,
+    isFetching: packagesFetching, refetch: reloadPackages } = trpc.account.packages.useQuery(undefined, { enabled: !!user });
+  const { data: balance, isLoading: balanceLoading, error: balanceError, refetch: reloadBalance } = trpc.account.balance.useQuery(undefined, { enabled: !!user });
   const { data: referral } = trpc.account.referralInfo.useQuery(undefined, { enabled: !!user });
 
   const utils = trpc.useUtils();
@@ -138,16 +143,20 @@ export default function Account() {
 
   // ── Cancel ──────────────────────────────────────────────────────
   const [cancelTarget, setCancelTarget] = useState<CustomerAppointment | null>(null);
+  const [cancelFeedback, setCancelFeedback] = useState<{ message: string; needsReview: boolean } | null>(null);
   const cancelMutation = trpc.account.cancelAppointment.useMutation({
     onSuccess: (res) => {
       utils.account.appointments.invalidate();
       utils.account.packages.invalidate();
       setCancelTarget(null);
-      toast.success(
-        res.refunded
-          ? "Appointment cancelled — your deposit is on its way back."
-          : "Appointment cancelled."
-      );
+      const needsReview = res.refundNeedsReview || Boolean(res.refundError);
+      const message = res.refunded
+        ? "Appointment cancelled. Your card refund request was accepted; your bank may take time to post it."
+        : needsReview
+          ? "Appointment cancelled. An automatic refund has not been confirmed. Please contact the practice to review your payment."
+          : "Appointment cancelled.";
+      setCancelFeedback({ message, needsReview });
+      toast.success(message);
     },
     onError: (e) => toast.error(e.message || "Couldn't cancel — please email us through the contact page."),
   });
@@ -156,17 +165,37 @@ export default function Account() {
     return (new Date(cancelTarget.startTime).getTime() - Date.now()) / 3_600_000 >= 48;
   }, [cancelTarget]);
 
+  const [rescheduleRequests] = useState(createRescheduleRequests);
+
   // ── Reschedule ──────────────────────────────────────────────────
   const [rescheduleTarget, setRescheduleTarget] = useState<CustomerAppointment | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleSlot, setRescheduleSlot] = useState<string | null>(null);
-  const { data: rescheduleSlots, isLoading: rescheduleSlotsLoading } =
-    trpc.booking.availability.useQuery(
-      { date: rescheduleDate, durationMinutes: rescheduleTarget?.durationMinutes ?? 60 },
+  const { data: rescheduleSlots, isFetching: rescheduleSlotsFetching, isSuccess: rescheduleSlotsReady, error: rescheduleSlotsError } =
+    trpc.account.rescheduleAvailability.useQuery(
+      { date: rescheduleDate, appointmentId: rescheduleTarget?.id ?? 0 },
       { enabled: !!rescheduleDate && !!rescheduleTarget }
     );
+  // One list drives both the empty state and confirmation eligibility. Compare
+  // instants so an offset representation cannot offer the current appointment.
+  const alternativeRescheduleSlots = useMemo(() =>
+    (rescheduleSlots?.slots ?? []).filter(slot =>
+      new Date(slot.time).getTime() !== new Date(rescheduleTarget?.startTime ?? 0).getTime()),
+    [rescheduleSlots, rescheduleTarget?.startTime]);
+  const selectedRescheduleChoice = alternativeRescheduleSlots.find(slot =>
+    rescheduleSlot !== null && new Date(slot.time).getTime() === new Date(rescheduleSlot).getTime());
+  const rescheduleAvailabilityVerified = !!rescheduleTarget && !!rescheduleDate &&
+    rescheduleSlotsReady && !rescheduleSlotsFetching && !rescheduleSlotsError;
+  useEffect(() => {
+    // Keep a valid choice through refresh, but discard a removed choice once the
+    // refreshed list is authoritative. Fetch/error states never allow submission.
+    if (rescheduleAvailabilityVerified && rescheduleSlot && !selectedRescheduleChoice) {
+      setRescheduleSlot(null);
+    }
+  }, [rescheduleAvailabilityVerified, rescheduleSlot, selectedRescheduleChoice]);
   const rescheduleMutation = trpc.account.reschedule.useMutation({
-    onSuccess: () => {
+    onSuccess: (_result, input) => {
+      rescheduleRequests.complete(input.appointmentId, input.expectedStartTime, input.startTime);
       utils.account.appointments.invalidate();
       setRescheduleTarget(null);
       setRescheduleDate("");
@@ -175,6 +204,8 @@ export default function Account() {
     },
     onError: (e) => toast.error(e.message || "Couldn't reschedule — please email us through the contact page."),
   });
+
+  const canConfirmReschedule = rescheduleAvailabilityVerified && !!selectedRescheduleChoice && !rescheduleMutation.isPending;
 
   // ── Pay invoice ─────────────────────────────────────────────────
   const payInvoiceMutation = trpc.account.payInvoice.useMutation({
@@ -210,32 +241,16 @@ export default function Account() {
 
   // ── Derived ─────────────────────────────────────────────────────
   const firstName = (me?.client?.name ?? me?.user.name ?? "").split(" ")[0];
-  const upcoming = (appts?.upcoming ?? []) as CustomerAppointment[];
+  const upcoming = [...((appts?.upcoming ?? []) as CustomerAppointment[])]
+    .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime() || a.id - b.id);
   const past = (appts?.past ?? []) as CustomerAppointment[];
   const nextSession = upcoming[0];
-  const alsoBooked = upcoming[1];
+  const laterSessions = upcoming.slice(1);
 
-  const stats = useMemo(() => {
-    const year = new Date().getFullYear();
-    const thisYear = [...upcoming, ...past].filter(
-      (a) => new Date(a.startTime).getFullYear() === year && a.status !== "cancelled" && a.status !== "no_show"
-    );
-    const totalMinutes = thisYear.reduce((n, a) => n + a.durationMinutes, 0);
-    const byService = new Map<string, number>();
-    for (const a of thisYear) {
-      const base = a.serviceType.split(" — ")[0];
-      byService.set(base, (byService.get(base) ?? 0) + 1);
-    }
-    const favorite = Array.from(byService.entries()).sort((a, b) => b[1] - a[1])[0]?.[0];
-    return {
-      sessions: thisYear.length,
-      hours: Math.round(totalMinutes / 60),
-      favorite: favorite && byService.get(favorite)! >= 3 ? favorite : null,
-    };
-  }, [upcoming, past]);
+  // Full-year totals come from the server, never the capped recent history.
+  const annualSummary = apptsError ? undefined : appts?.annualSummary;
 
-  const activePackage = pkgData?.packages.find((p) => p.status === "active");
-  const pendingForms = (forms ?? []).filter((f) => !f.completed);
+  const activePackage = pkgData?.packages.find((p) => packageRedemptionIssue(p) === null);
 
   // Most recent session instructions — surfaced up top so they aren't missed.
   const latestHomework = useMemo(() => {
@@ -289,6 +304,10 @@ export default function Account() {
 
       <main className="flex-1">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 w-full">
+          {cancelFeedback && <div role="status" className="mb-6 rounded-xl border border-white/20 p-4 text-white/90">
+            <p>{cancelFeedback.message}</p>
+            {cancelFeedback.needsReview && <a href="/contact" className="underline">Contact the practice about this payment</a>}
+          </div>}
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-10">
             <div>
@@ -297,9 +316,10 @@ export default function Account() {
                 Welcome back{firstName ? `, ${firstName}` : ""}.
               </h1>
               <p className="microlabel mt-3 flex flex-wrap gap-x-5 gap-y-1">
-                <span>{stats.sessions} sessions this year</span>
-                {stats.hours > 0 && <span>{stats.hours} hrs on the table</span>}
-                {stats.favorite && <span>{stats.favorite} regular</span>}
+                {apptsLoading ? <span>Loading annual summary…</span> : annualSummary ? <>
+                  <span>{annualSummary.completedVisits} {annualSummary.completedVisits === 1 ? "visit" : "visits"} marked complete in {annualSummary.year}</span>
+                  {annualSummary.scheduledMinutes > 0 && <span>{new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(annualSummary.scheduledMinutes / 60)} scheduled hours for those visits</span>}
+                </> : <span>Annual summary unavailable.</span>}
               </p>
             </div>
             <Button asChild>
@@ -324,41 +344,58 @@ export default function Account() {
               </div>
               {apptsLoading ? (
                 <Skeleton className="h-24 bg-white/[0.06]" />
+              ) : apptsError ? (
+                <div role="alert" className="text-sm text-white/70">
+                  <p>We couldn't load your appointments. Please retry before booking again.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void reloadAppointments()}>Retry appointments</Button>
+                </div>
               ) : nextSession ? (
                 <>
-                  <h2 className="text-xl font-medium text-white">{nextSession.serviceType}</h2>
-                  <p className="text-sm text-white/70 mt-1.5">
-                    {fmtDate(nextSession.startTime)} · {fmtTime(nextSession.startTime)}
-                  </p>
-                  <p className="text-[13px] text-white/45 mt-0.5">The Studio — Houston, TX</p>
-                  <div className="flex items-center gap-4 mt-5">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setRescheduleTarget(nextSession)}
-                    >
-                      Reschedule
-                    </Button>
-                    <button
-                      onClick={() => setCancelTarget(nextSession)}
-                      className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors"
-                    >
-                      Cancel Session
-                    </button>
-                  </div>
-                  {alsoBooked && (
-                    <div className="border-t border-white/[0.08] mt-5 pt-4 flex items-center justify-between gap-3">
-                      <p className="text-[13px] text-white/55 truncate">
-                        Also booked — {alsoBooked.serviceType} ·{" "}
-                        {fmtDate(alsoBooked.startTime, { weekday: "short" })} ·{" "}
-                        {fmtTime(alsoBooked.startTime)}
-                      </p>
-                      <button
-                        onClick={() => setRescheduleTarget(alsoBooked)}
-                        className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white shrink-0"
+                  <section aria-label={`Appointment: ${nextSession.serviceType} — ${fmtDate(nextSession.startTime, { year: "numeric" })} · ${fmtTime(nextSession.startTime)}`}>
+                    <h2 className="text-xl font-medium text-white">{nextSession.serviceType}</h2>
+                    <p className="text-sm text-white/70 mt-2">Appointment status: <span className="capitalize">{nextSession.status.replaceAll("_", " ")}</span></p>
+                    <p className="text-sm text-white/60 mt-1">{nextSession.depositStatus === "paid" ? "Payment recorded or covered by your package." : nextSession.depositStatus === "refunded" ? "Payment refunded." : nextSession.depositStatus === "pending" ? "Online payment is pending." : "No payment recorded for this visit. Follow your booking payment instructions."}</p>
+                    <p className="text-sm text-white/70 mt-1.5">
+                      {fmtDate(nextSession.startTime)} · {fmtTime(nextSession.startTime)}
+                    </p>
+                    <p className="text-[13px] text-white/45 mt-0.5">The Studio — Houston, TX</p>
+                    <div className="flex items-center gap-4 mt-5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setRescheduleTarget(nextSession)}
                       >
-                        Manage
+                        Reschedule
+                      </Button>
+                      <button
+                        onClick={() => setCancelTarget(nextSession)}
+                        className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors"
+                      >
+                        Cancel Session
                       </button>
+                    </div>
+                  </section>
+                  {laterSessions.length > 0 && (
+                    <div className="border-t border-white/[0.08] mt-5 pt-4 space-y-5">
+                      <p className="microlabel">Other upcoming visits</p>
+                      {laterSessions.map((appointment) => (
+                        <section key={appointment.id}
+                          aria-label={`Appointment: ${appointment.serviceType} — ${fmtDate(appointment.startTime, { year: "numeric" })} · ${fmtTime(appointment.startTime)}`}>
+                          <h3 className="text-base font-medium text-white">{appointment.serviceType}</h3>
+                          <p className="text-sm text-white/70 mt-1.5">
+                            {fmtDate(appointment.startTime)} · {fmtTime(appointment.startTime)}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-4 mt-3">
+                            <Button variant="outline" size="sm" onClick={() => setRescheduleTarget(appointment)}>
+                              Reschedule
+                            </Button>
+                            <button onClick={() => setCancelTarget(appointment)}
+                              className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors">
+                              Cancel Session
+                            </button>
+                          </div>
+                        </section>
+                      ))}
                     </div>
                   )}
                 </>
@@ -378,8 +415,13 @@ export default function Account() {
 
             {/* Balance */}
             <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
-              <p className="microlabel mb-4">Balance</p>
-              {balance ? (
+              <p className="microlabel mb-4">Invoice balance</p>
+              {balanceLoading ? <Skeleton className="h-24 bg-white/[0.06]" /> : balanceError ? (
+                <div role="alert" className="text-sm text-white/70">
+                  <p>We couldn't load your invoice balance.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void reloadBalance()}>Retry invoice balance</Button>
+                </div>
+              ) : balance ? (
                 <>
                   <p className="text-[28px] font-medium text-white">${balance.total.toFixed(2)}</p>
                   <p className="text-[13px] text-white/45 mt-1 flex-1">
@@ -398,7 +440,7 @@ export default function Account() {
               ) : (
                 <div className="flex-1 flex flex-col">
                   <p className="text-[28px] font-medium text-white">$0.00</p>
-                  <p className="text-[13px] text-white/45 mt-1">Nothing owed — you're all clear.</p>
+                  <p className="text-[13px] text-white/45 mt-1">No unpaid invoices. Session payment may still be due at your visit.</p>
                 </div>
               )}
             </div>
@@ -407,9 +449,19 @@ export default function Account() {
           {/* Row 2: package · membership · referrals */}
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 mb-5">
             {/* Package */}
-            <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
+            <section aria-label="Packages and membership" className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
               <p className="microlabel mb-4">Package</p>
-              {activePackage ? (
+              {packagesError ? (
+                <div role="alert" className="text-sm text-white/70">
+                  <p>We couldn't load your packages and membership. Previously shown credits are hidden until this lookup succeeds.</p>
+                  <Button variant="outline" size="sm" className="mt-3" disabled={packagesFetching}
+                    onClick={() => void reloadPackages()}>
+                    {packagesFetching ? "Retrying…" : "Retry packages and membership"}
+                  </Button>
+                </div>
+              ) : !packagesLoaded || !pkgData ? (
+                <p role="status" className="text-sm text-white/70">Loading packages and membership…</p>
+              ) : activePackage ? (
                 <>
                   <h3 className="text-[15.5px] font-medium text-white">{activePackage.name}</h3>
                   <div className="mt-3">
@@ -424,14 +476,8 @@ export default function Account() {
                   <Button variant="outline" size="sm" className="w-full mt-4" asChild>
                     <a href={`/book?pkg=${activePackage.id}`}>Use a Session</a>
                   </Button>
-                  <a
-                    href="/packages"
-                    className="text-[12.5px] text-white/50 underline underline-offset-4 hover:text-white mt-3"
-                  >
-                    Browse Packages
-                  </a>
                 </>
-              ) : (
+              ) : pkgData.packages.length === 0 && !pkgData.membership ? (
                 <>
                   <p className="text-sm text-white/55 flex-1">
                     Multi-session blocks priced below single sessions — tracked automatically here.
@@ -440,11 +486,13 @@ export default function Account() {
                     <a href="/packages">Browse Packages</a>
                   </Button>
                 </>
+              ) : (
+                <p className="text-sm text-white/55">No package is currently available to use.</p>
               )}
-            </div>
+            </section>
 
             {/* Membership */}
-            {pkgData?.membership && (
+            {packagesLoaded && !packagesError && pkgData?.membership && (
               <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
                 <div className="flex items-start justify-between gap-3 mb-4">
                   <p className="microlabel">Membership</p>
@@ -494,9 +542,21 @@ export default function Account() {
           </div>
 
           {/* Forms & waivers */}
-          {forms && forms.length > 0 && (
-            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 mb-10">
+            <section aria-label="Forms and waivers" className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 mb-10">
               <p className="microlabel mb-5">Forms &amp; Waivers</p>
+              {formsError ? (
+                <div role="alert" className="text-sm text-white/70">
+                  <p>We couldn't load your forms and waivers. Previously shown completion status is hidden until this lookup succeeds.</p>
+                  <Button variant="outline" size="sm" className="mt-3" disabled={formsFetching}
+                    onClick={() => void reloadForms()}>
+                    {formsFetching ? "Retrying…" : "Retry forms and waivers"}
+                  </Button>
+                </div>
+              ) : !formsLoaded || !forms ? (
+                <p role="status" className="text-sm text-white/70">Loading forms and waivers…</p>
+              ) : forms.length === 0 ? (
+                <p className="text-sm text-white/70">No forms or waivers are currently listed.</p>
+              ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {forms.map((form) => (
                   <div
@@ -506,7 +566,7 @@ export default function Account() {
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="text-[15px] font-medium text-white">{form.name}</h3>
                       {form.completed ? (
-                        <Badge variant="olive">Active</Badge>
+                        <Badge variant="olive">Completed</Badge>
                       ) : (
                         <Badge variant="amber">Signature needed</Badge>
                       )}
@@ -514,7 +574,7 @@ export default function Account() {
                     <p className="text-[13px] text-white/50 mt-2">
                       {form.completed
                         ? "Completed and on file."
-                        : "Sign before your next visit — it only takes a minute."}
+                        : "Open your forms list to complete pending signatures before your next visit."}
                     </p>
                     <div className="flex items-center gap-4 mt-3">
                       {!form.completed && (
@@ -523,22 +583,15 @@ export default function Account() {
                           disabled={intakeLinkMutation.isPending}
                           className="text-[13px] text-white underline underline-offset-4 hover:text-white/80"
                         >
-                          {intakeLinkMutation.isPending ? "Opening…" : "Sign Now"}
+                          {intakeLinkMutation.isPending ? "Opening…" : "Open forms to sign"}
                         </button>
                       )}
-                      <button
-                        onClick={() => intakeLinkMutation.mutate()}
-                        disabled={intakeLinkMutation.isPending}
-                        className="text-[13px] text-white/50 underline underline-offset-4 hover:text-white"
-                      >
-                        View Document
-                      </button>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+              )}
+            </section>
 
           {/* Waitlist entries */}
           {myWaitlist && myWaitlist.length > 0 && (
@@ -750,11 +803,11 @@ export default function Account() {
                 <>
                   {cancelTarget.serviceType} on {fmtDate(cancelTarget.startTime)} at{" "}
                   {fmtTime(cancelTarget.startTime)}.{" "}
-                  {cancelTargetIsFree
-                    ? cancelTarget.depositStatus === "paid"
-                      ? "You're outside the 48-hour window, so your deposit will be refunded to your card."
-                      : "You're outside the 48-hour window — no charge for cancelling."
-                    : "This is less than 48 hours before your appointment — per our policy, the deposit is retained."}
+                  {cancelTarget.depositStatus === "paid" && (cancelTarget.depositAmountCents ?? 0) > 0
+                    ? cancelTargetIsFree
+                      ? "A paid card deposit is recorded. If eligible under the current 48-hour card-refund cutoff, we’ll attempt an automatic refund after you cancel. Check the result before assuming a refund is complete."
+                      : "A paid card deposit is recorded. This is inside the current 48-hour automatic card-refund cutoff, so an automatic refund is not available."
+                    : "No paid card deposit amount is recorded for this appointment. Check the cancellation result for any payment follow-up."}
                 </>
               )}
             </AlertDialogDescription>
@@ -806,7 +859,7 @@ export default function Account() {
                 id="resched-date"
                 type="date"
                 className="mt-1.5"
-                min={(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; })()}
+                min={businessWallInput(new Date()).date}
                 value={rescheduleDate}
                 onChange={(e) => {
                   setRescheduleDate(e.target.value);
@@ -817,21 +870,23 @@ export default function Account() {
             {rescheduleDate && (
               <div>
                 <Label className="text-xs text-white/70 mb-2 block">Available times</Label>
-                {rescheduleSlotsLoading ? (
+                {rescheduleSlotsFetching ? (
                   <Skeleton className="h-20 bg-white/[0.06]" />
-                ) : !rescheduleSlots?.slots.length ? (
+                ) : rescheduleSlotsError ? (
+                  <p role="alert" className="text-sm text-red-300">Unable to verify availability. Please try again shortly.</p>
+                ) : !alternativeRescheduleSlots.length ? (
                   <p className="text-sm text-white/50 py-2">
                     No open times that day — try another date.
                   </p>
                 ) : (
                   <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-1">
-                    {rescheduleSlots.slots.map((slot: { time: string; display: string }) => (
+                    {alternativeRescheduleSlots.map((slot: { time: string; display: string }) => (
                       <button
                         key={slot.time}
                         onClick={() => setRescheduleSlot(slot.time)}
                         className={cn(
                           "h-9 rounded-full text-[12.5px] border transition-all",
-                          rescheduleSlot === slot.time
+                          selectedRescheduleChoice?.time === slot.time
                             ? "bg-white text-black border-white"
                             : "border-white/[0.18] text-white/80 hover:border-white/35"
                         )}
@@ -845,12 +900,14 @@ export default function Account() {
             )}
             <Button
               className="w-full"
-              disabled={!rescheduleSlot || rescheduleMutation.isPending}
+              disabled={!canConfirmReschedule}
               onClick={() => {
-                if (rescheduleTarget && rescheduleSlot) {
+                if (canConfirmReschedule && rescheduleTarget && rescheduleSlot) {
                   rescheduleMutation.mutate({
                     appointmentId: rescheduleTarget.id,
                     startTime: rescheduleSlot,
+                    expectedStartTime: new Date(rescheduleTarget.startTime).toISOString(),
+                    requestId: rescheduleRequests.requestId(rescheduleTarget.id, rescheduleTarget.startTime, rescheduleSlot),
                   });
                 }
               }}
