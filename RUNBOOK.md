@@ -132,6 +132,32 @@ exceptions, and which system sends reminders for existing visits. Keep payment
 and credit reconciliation in their separate checks. No report, live calendar,
 message, customer record, or settings were accessed for this preparation.
 
+### Conditional walkthrough: an existing appointment's old confirmation
+
+Run only if GlossGenius still manages upcoming visits. GlossGenius documents a
+[Manage My Appointment link in confirmations and reminders](https://glossgenius.elevio.help/en/articles/794-how-to-hide-your-business-details-name-hours-location-etc)
+and an [online cancellation setting that also controls rescheduling](https://glossgenius.elevio.help/en/articles/588-allow-clients-to-cancel-their-appointment-online).
+A closed public booking page does not establish what an already-issued
+appointment link will do. Verify that separately; do not assume either result.
+
+1. Before the simulated switch, prepare two synthetic future appointments
+   outside the configured change cutoff, one for a move and one for a cancel.
+   Capture the link behavior from their original confirmations. Repeat from
+   those same confirmations after the simulated switch, separate from testing
+   public service links. Use an approved nonproduction setup only. If the
+   legacy link cannot be exercised safely, leave that result unverified.
+2. The owner names the system that owns edits for these visits. If legacy owns
+   them, confirm the move and cancel are reflected in the calendar the practice
+   works from and that the planned reminder reflects the new time or is
+   suppressed. If the candidate owns them, verify the old link cannot silently
+   edit a parallel record and that a client can find the agreed self-service
+   route or practice contact if the old link is closed.
+3. Record the old link's behavior, both appointment states, the owner view,
+   the contact fallback, and the simulated reminder outcome. A stale or
+   conflicting state, wrong reminder, or missing fallback is unresolved
+   before cutover. Do not put actual appointment links or client details in
+   Git or emit real reminders during this rehearsal.
+
 ### Conditional walkthrough: legacy prepaid session already promised
 
 Run this synthetic case only if the owner confirms legacy prepaid packages need
