@@ -182,6 +182,27 @@ such evidence. Leave unclear, refunded, or disputed balances for owner review.
 Do not infer any entitlement from the payment or reminder workflow. No live
 balances were accessed and no credit or migration policy changed.
 
+### Conditional walkthrough: legacy client membership renewal
+
+If the practice still uses GlossGenius, ask whether any client memberships
+are set to renew. The owner can check **Catalog → Memberships → Purchased**
+and the individual Memberships view for remaining items and renewal status
+([GlossGenius guide](https://glossgenius.elevio.help/en/articles/1150-how-to-access-and-manage-client-membership-subscriptions)).
+If none renew, mark this rehearsal inapplicable; that does not clear the
+separate check for already-paid credits. The candidate Account view can
+display membership credits, but its package checkout is one-time. Neither
+demonstrates that recurring billing transferred.
+
+Use a synthetic member with two prepaid visits and the next renewal due one
+day after the simulated switch. Record who honors the two paid visits and,
+separately, the approved billing owner, amount and renewal date. If continuing
+renewal, verify one renewal event from the designated system and none from the
+other. If discontinuing, verify zero future renewal events and that the paid
+visits remain available on the agreed terms. Confirm actual provider behavior
+before closing any account; do not infer it from removing a booking link or
+showing a credit balance. Use mocked billing in rehearsal. This check does not
+authorize actual charges, subscription changes, or client contact.
+
 ## Cancellation messaging walkthrough (2026-11-24)
 
 Use synthetic appointments and mocked providers only. This verifies wording, not
