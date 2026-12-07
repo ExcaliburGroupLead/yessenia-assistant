@@ -931,6 +931,30 @@ APIs and the actual Account/IntakePage components. Test-only maxItems:1 isolates
 forms latency from other Account reads; production batching and database/token
 persistence are not established by these tests. No real providers, records or sends.
 
+## Owner walkthrough: revised waivers and legacy records
+
+Use only synthetic records and mocked sends. Sign waiver A, then change a
+required statement in the owner editor without changing the template ID.
+Check Account and the intake link on the next eligible booking. Source
+inspection shows both use template IDs, so the revision can still appear
+complete and, if all active IDs were previously signed, the booking can omit
+the signing link. This case has not been run in the browser.
+
+Compare a separate synthetic template ID for the revised wording. Verify the
+old submission remains available to the owner separately, and check the new
+template's pending status and signing route for an existing upcoming
+appointment and a new booking. Have the owner decide when a correction can
+retain prior acceptance and when a revision should collect a new signature.
+Do not change that policy or prompt real clients to sign during rehearsal.
+
+If the practice uses GlossGenius forms, confirm a supported retrieval route
+before deactivation. The appointment CSV does not verify that signed forms can
+be retrieved. Its [form review guide](https://glossgenius.elevio.help/en/articles/1263-how-to-see-who-has-completed-their-forms-and-resend)
+distinguishes owner-marked completion from submitted answers. In an approved
+test workflow verify the exact wording or version, submitted answers, signer,
+and signed time, and distinguish any owner-marked completion. Do not import
+a status flag as a signature or place actual client documents in Git.
+
 ## Account same-date reschedule alternatives (2026-11-30)
 
 At e7bbdfd the original start was removed only while rendering buttons, after the
