@@ -132,6 +132,25 @@ exceptions, and which system sends reminders for existing visits. Keep payment
 and credit reconciliation in their separate checks. No report, live calendar,
 message, customer record, or settings were accessed for this preparation.
 
+### Conditional walkthrough: returning-client Account access
+
+If existing appointments are being transferred, use the chosen transfer
+method with synthetic records and verify the client view as well as the
+owner calendar. A first-time sign-in without a linked client ID uses the
+sign-in email to find the client record (`ensureUserClientLink` in
+`server/db.ts`). Without a match, Account can look empty even if the appointment
+is on the owner calendar.
+
+1. Sign in with the email recorded on a synthetic returning client's
+   transferred record. Confirm the expected appointment and any eligible
+   credit included in the transfer appear in Account and match the owner view.
+2. Repeat with a phone-only record or a different sign-in email. Verify that
+   the client can reach the practice's agreed contact and identity-check path
+   without having to book again. Do not link on an unverified claim, disclose
+   another account's details, or assume an empty Account means no booking
+   exists. Record any missing recovery path as unresolved before directing
+   these clients to self-service.
+
 ### Conditional walkthrough: an existing appointment's old confirmation
 
 Run only if GlossGenius still manages upcoming visits. GlossGenius documents a
