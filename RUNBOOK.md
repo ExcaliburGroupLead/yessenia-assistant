@@ -240,6 +240,31 @@ policy approval or real money movement:
 - Package return/counters remain handled by the existing cancellation transaction;
   these copy changes do not alter credits, cutoff calculations or payment actions.
 
+### Conditional Stripe walkthrough: late or repeated completion
+
+Run before enabling card checkout, using synthetic events, a disposable database
+and mocked provider calls and notifications. Stripe documents
+[repeated and out-of-order delivery](https://docs.stripe.com/webhooks#event-delivery-behaviors).
+The pinned handler skips already-paid rows but not refunded rows. A controlled
+handler check found that a late completion can mark a cancelled/refunded visit
+paid locally and repeat the ordinary owner notice. It did not reopen the visit,
+charge again, or reverse a provider refund.
+
+1. Confirm an ordinary initial completion records payment and emits its expected
+   owner effect once, including on repeat delivery.
+2. Record an accepted refund, then redeliver completion for the same payment.
+   Verify the visit stays cancelled/refunded and no ordinary paid notice or
+   confirmation repeats.
+3. For a separate cancelled visit with no prior payment or refund, deliver its
+   first successful payment. Verify it remains cancelled and reaches owner
+   reconciliation once, rather than being silently dropped or confirmed. Do not
+   send an automatic refund as part of this rehearsal.
+
+Compare stored appointment and deposit states, payment identity, receipts, and
+notification effects. The signed-webhook/database cases are pending. This does
+not change the refund cutoff, authorize provider traffic, or block review of
+the non-card booking flow.
+
 ### Owner decisions: notice, account history, and refunds
 
 General Account/seed copy refers to 24 hours. In the current implementation,
