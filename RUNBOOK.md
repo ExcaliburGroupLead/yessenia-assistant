@@ -947,6 +947,21 @@ appointment and a new booking. Have the owner decide when a correction can
 retain prior acceptance and when a revision should collect a new signature.
 Do not change that policy or prompt real clients to sign during rehearsal.
 
+**First-time signer with an older tab:** Open wording A as a synthetic client.
+In a separate owner tab, edit only a displayed paragraph to wording B under
+the same template and field IDs. Without refreshing A, submit the fictional
+signature. Check whether the server accepts it and whether the owner can
+retrieve the wording actually shown. Compare with a different synthetic
+client who opens B fresh. The pinned submit payload has no revision and the
+submission row does not snapshot the wording. Browser and database behavior
+for this sequence are still unverified.
+
+For the separate-template comparison, make A inactive rather than deleting
+it and publish synthetic B under a separate ID. Check that A's existing
+submission is still retrievable, that a new stale A submit cannot record
+acceptance of B, and that the client can reload to find B. This is a test
+option, not a revision or retention policy.
+
 If the practice uses GlossGenius forms, confirm a supported retrieval route
 before deactivation. The appointment CSV does not verify that signed forms can
 be retrieved. Its [form review guide](https://glossgenius.elevio.help/en/articles/1263-how-to-see-who-has-completed-their-forms-and-resend)
