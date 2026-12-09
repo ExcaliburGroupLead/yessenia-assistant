@@ -132,6 +132,28 @@ exceptions, and which system sends reminders for existing visits. Keep payment
 and credit reconciliation in their separate checks. No report, live calendar,
 message, customer record, or settings were accessed for this preparation.
 
+### Conditional walkthrough: old calendar copy after a move
+
+Use only if the practice already mirrors GlossGenius appointments and plans
+to enable the candidate's optional Google Calendar integration. Name the
+calendar that governs availability and receives writes, and which calendar is
+only a comparison view. The adapter reads and writes the same resolved
+calendar ID. Do not configure it against a mirror just to compare schedules.
+
+- In a synthetic rehearsal, move a transferred 10:00–11:00 visit to
+  12:00–13:00 Central, with a separate busy block at 10:30–11:30. After the
+  system that owns the visit completes the move, verify one booking at the
+  new time, the old 10:00–10:30 portion clears, and the independent block
+  remains. Check raw busy intervals before service duration and buffers.
+- If the old time remains busy, check the governing calendar and exact event
+  IDs. The adapter skips only its known event ID; a differently identified
+  copy still counts as busy. Without an event ID, aggregate free/busy cannot
+  distinguish the visit from the independent block. Do not suppress a block
+  based on the title or overlapping times.
+
+Mocked adapter checks establish this distinction, not what happens in the
+practice's calendar or whether the practice has either integration enabled.
+
 ### Conditional walkthrough: returning-client Account access
 
 If existing appointments are being transferred, use the chosen transfer
