@@ -132,6 +132,29 @@ exceptions, and which system sends reminders for existing visits. Keep payment
 and credit reconciliation in their separate checks. No report, live calendar,
 message, customer record, or settings were accessed for this preparation.
 
+### Conditional walkthrough: rebooking texts during the switch
+
+Rebooking invitations are separate from reminders for confirmed visits.
+Keep the candidate's optional rebooking texts off during schedule overlap,
+and designate one sender for reminders on already-booked visits.
+
+- Rehearse with one synthetic, SMS-opted-in returning client whose last visit
+  was 50 days ago and whose next confirmed visit exists only in GlossGenius.
+  Expect no candidate rebooking text with the feature off. In the test only,
+  enable the feature after the future appointment is present in the candidate;
+  expect no rebooking text then either. Include a no-consent control. The
+  mocked worker only sees the candidate's bookings and can target the
+  legacy-only fixture if enabled; no live messages were tested.
+- If the practice uses [GlossGenius rebooking texts](https://glossgenius.elevio.help/en/articles/114-the-rebooking-notification),
+  confirm what happens to one previously scheduled text when legacy online
+  booking or rebooking is disabled, and whether a new-site booking suppresses
+  it. Do not assume either behavior or disable confirmed-visit reminders
+  as a workaround. Use an approved nonproduction check or leave it open.
+- Complete authorized record retrieval and calendar reconciliation before
+  any subscription pause decision. [GlossGenius pause](https://glossgenius.elevio.help/en/articles/63-pause-or-freeze-my-account-temporarily)
+  removes owner access, and signing back in resumes billing. It is not a
+  read-only archive.
+
 ### Conditional walkthrough: old calendar copy after a move
 
 Use only if the practice already mirrors GlossGenius appointments and plans
