@@ -1001,6 +1001,28 @@ APIs and the actual Account/IntakePage components. Test-only maxItems:1 isolates
 forms latency from other Account reads; production batching and database/token
 persistence are not established by these tests. No real providers, records or sends.
 
+### Conditional walkthrough: unspent or scheduled legacy gift cards
+
+Does the practice have any unspent or already-paid scheduled gift cards?
+If not, skip this check. Gift balances are separate from package sessions
+and memberships; the current release does not establish legacy redemption.
+
+- With owner approval, check **Payments → Gift Cards** in the
+  [GlossGenius dashboard](https://glossgenius.elevio.help/en/articles/1153).
+  Review **Active** and **Scheduled** separately. Reconcile **Balance** against
+  card Activity, not the original sale amount or payout. Physical cards show
+  only a suffix; it is not a unique identifier. Keep card codes and client
+  details in approved owner-controlled storage, never in Git or test logs.
+- In a synthetic rehearsal, a $100 card with $60 already used has $40 left.
+  Applying $25 should leave $15 and reduce the visit amount due by $25 once.
+  Reopen the visit and verify no duplicate redemption. Agree who records it
+  and in which system before ending legacy access.
+- Separately verify delivery of any already-paid scheduled gifts and whether
+  an old gift purchase link can still take payment if sales are meant to stop.
+  Neither is implied by disabling appointment booking. If balances or scheduled
+  sends cannot be reconciled, keep account closure open. This check does not
+  authorize live purchases, redemptions, or changes to checkout.
+
 ## Owner walkthrough: revised waivers and legacy records
 
 Use only synthetic records and mocked sends. Sign waiver A, then change a
