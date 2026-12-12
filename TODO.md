@@ -1,58 +1,1124 @@
-# What's Left Before Launch
+# Delivery baseline and development handoff
 
-Status as of July 8, 2026: the core platform is built and tested (69 automated tests).
-Everything below is either the final build task, account setup only the owner can do,
-or work that's intentionally parked for later.
+## Prepaid session walkthrough prep — 2026-12-05
 
-Each service turns itself on automatically the moment its keys are filled in —
-there are no separate "enable" switches to flip. Until then those features stay
-safely dormant. `RUNBOOK.md` and `.env.example` walk through every step.
+Base `c56ee5b6059dc9a697f0f4da4e33d438204aea75`, draft #52. Documented the two synthetic
+[legacy credit timing cases](RUNBOOK.md#conditional-walkthrough-legacy-prepaid-session-already-promised)
+for the existing owner walkthrough. A promised visit and an already-debited visit
+must each leave one new-booking credit in the five-session example. Live provider
+use, balances, and a transfer method are all unverified. Docs only; no runtime or
+migration tests run. Next: owner confirms scope and single-debit responsibility.
 
-## 1. Build work
+## Existing appointment walkthrough prep — 2026-12-03
 
-- [x] **UI overhaul** — rebuilt against the full 7-document design brief
-      (`design/brief/*.jpg`, 28 screens): landing, booking flow, packages,
-      shop + cart, Meet Yessie, customer dashboard, and the 6-section admin
-      console (Overview, Insights, Inbox, Clients, Forms & Waivers, Settings).
-      New features shipped with it: session packages with auto draw-down,
-      booking enhancements, customer reschedule/pay-invoice/referral links.
-      On PR #2 (`claude/ui-overhaul-v2`). Optional polish: real photography
-      for the landing/meet pages (drop images into `client/public/landing/`
-      and `client/public/meet/` — slots pick them up automatically).
-- [x] TypeScript cleanup — `tsc` compiles with zero errors (also fixed a
-      latent bug in AI receipt parsing found during the cleanup)
+Base `57186a77ffde60fb520d41f5a675d49fe97bbddd`, draft #52. Added a conditional owner-side
+GlossGenius CSV sample and cutover fallback to the [runbook](RUNBOOK.md#owner-walkthrough-existing-appointments-at-the-switch).
+Public vendor material supports the report and CSV route, not actual future
+coverage or fields in this account. Next: owner confirms current calendar and
+authorizes the short sample during the existing walkthrough. This is docs-only;
+no runtime tests rerun, export requested, account accessed, or switch scheduled.
 
-## 2. Account setup (owner — follow RUNBOOK.md)
+## Reschedule request storage resilience — 2026-12-01
 
-- [ ] **Stripe** — create the account, fill in `STRIPE_SECRET_KEY` and
-      `STRIPE_WEBHOOK_SECRET`. Unlocks deposits, shop checkout, card-on-file,
-      and no-show fees. Deposit amount is `STRIPE_DEPOSIT_AMOUNT_CENTS`
-      (currently $20.00).
-- [ ] **Twilio** — fill in `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
-      `TWILIO_PHONE_NUMBER`. Unlocks confirmation texts, reminders, and
-      waitlist notifications.
-- [ ] **Resend** — fill in `RESEND_API_KEY` and `RESEND_FROM`. Unlocks the
-      email side of confirmations and notifications.
-- [ ] **Google Calendar** — create a service account, share Yessenia's calendar
-      with it, fill in `GOOGLE_SERVICE_ACCOUNT_KEY` and `GOOGLE_CALENDAR_ID`.
-      Unlocks calendar sync and the hourly reconciliation check.
-- [ ] **Deploy to Railway** with the env vars above. Database migrations run
-      automatically on every deploy.
-- [ ] *(Optional)* **Sentry** — fill in `SENTRY_DSN` / `VITE_SENTRY_DSN` for
-      automatic error alerting.
+Base 7df3d55fca4e8b3e8d86999d61bcb04a669c4206, draft #52. Reproduce denied
+reads, quota writes and lost cleanup access through synthetic Account. Make cleanup
+best effort and preserve exact-operation request identity within an Account mount
+when storage fails, with session-backed replay where available. Verify lost-response
+retry, recovery precedence and refreshed appointment truth. Three baseline browser
+regressions failed as expected. Added mount-local canonical-operation identity;
+memory takes precedence, session storage reads/writes/cleanup are best effort.
+10 helper tests cover denied storage/getter/quota, canonical offsets, operation
+separation, recovered conflicting storage, cleanup and cross-mount limitations.
+395 unit/API tests, typecheck/build pass. Initial browser run: 27 pass, one existing
+narrow refresh assertion timed out waiting for retry exhaustion. Unchanged clean
+rerun: all 28 browser cases pass (12 new storage cases plus existing alternatives
+and move/reload controls). Denied read/quota/cleanup no longer block success;
+lost-response retry after conflicting recovered storage sends the same receipt and
+commits exactly once. Persisted reload replay and unpersisted reload recovery from
+refreshed appointment truth pass. Invalid alternatives still issue zero mutations.
+Normal batching, mocked APIs/receipt store only; no database/provider validation.
+Restart `pnpm exec playwright test e2e/30-account-reschedule-storage.spec.ts e2e/29-account-reschedule-choices.spec.ts e2e/21-account-move.spec.ts`
+against isolated Vite; helper tests: `pnpm test -- server/rescheduleRequests.test.ts`.
+Next: owner walkthrough and existing release gates. Without persisted storage,
+receipt identity cannot survive reload; no cross-device retry guarantee is made.
+No server/provider/auth/policy changes. Unpublished experiments remain untouched.
 
-## 3. After the keys exist (together)
+## Same-date Account reschedule choices — 2026-11-30
 
-- [ ] **Validate every Stripe money path in TEST MODE before real cards:**
-      deposit at booking, 48-hour auto-refund on cancellation, shop order,
-      saving a card on file, charging a no-show fee.
-- [ ] Decide when to move the agent from **review-everything** to **auto**
-      (Settings page; it launches in review-everything on purpose).
-- [ ] Decide whether to turn on **win-back reminders** (promotional texts to
-      lapsed clients — OFF by default on purpose).
+Base e7bbdfd68ce84fa59a01db4b261c82ba79f18d21; draft #52. Reproduce original-only
+empty state and stale selection during same-date availability refresh. Derive one
+filtered alternative list for rendering and guarded confirmation, preserve valid
+selection. Baseline: three browser regressions failed (original-only, equivalent
+original offset, enabled confirmation during refresh). Implemented one filtered
+list, fetching/error guards for button AND handler, valid selection retention and
+removed-selection clearing after successful refresh. No backend/policy/provider
+changes. Existing unpublished experiments remain untouched.
+Final 24 browser cases pass: 12 new desktop UTC/touch Tokyo controls plus existing
+move/reload and all-upcoming flows. Removed/failed/in-flight choices issue zero
+writes even when test invokes the handler directly; valid refresh retains choice
+and sends exactly one POST targeting second visit with original expected-start and
+request ID. 385 unit/API tests, typecheck/build and diff check pass (existing bundle
+warning). APIs/persistence mocked, normal batched transport; no live verification.
+Restart `pnpm exec playwright test e2e/29-account-reschedule-choices.spec.ts e2e/25-account-upcoming.spec.ts e2e/21-account-move.spec.ts`
+against isolated local Vite. Node 22/pnpm 10.4.1 restored after workspace restart.
+Next: owner walkthrough and existing release approval gates; no merge/deploy.
 
-## 4. Parked backlog (build when wanted)
+## Account forms lookup and signing-list actions — 2026-11-30
 
-- [ ] Inventory tracking for shop products (stock counts, low-stock alerts)
-- [ ] SOAP session notes on client profiles
-- [ ] New-client specials / intro offers
+Base `64d01ad6c5da7f05865810ffe1e9cfda9ef8b921`, existing draft #52.
+Verify delayed/failed intake lookup and misleading completed-document action in
+synthetic Account browser. Add lookup states/read-only Retry and honest pending
+signing-list navigation; retain completed names/status without a viewer action.
+No token/auth/storage/provider changes or signed-document viewer. Browser baseline
+and regression evidence: baseline missing loading assertion failed; two explicit
+baseline reproductions passed (failed lookup hides section, completed View Document
+mints a signing link then reaches a disabled completed item). Account now has
+loading/error/read-only Retry/known-empty states, suppresses stale statuses on
+failed refresh, labels pending action Open forms to sign, and removes completed
+viewer action. Final 12 browser checks pass (desktop1440 and touch390): delayed
+lookup→error→Retry to mixed, failed cached refresh→Retry, actual pending navigation,
+link failure feedback, all-completed and empty; Retry/completed states send zero
+mutations. 385 unit/API tests, typecheck/build and diff check pass (existing bundle
+size warning). Browser APIs are mocked; test-only unbatching isolates forms latency,
+not production batch timing or database/token persistence. Unpublished experiments
+remain untouched. Restart `pnpm exec playwright test e2e/28-account-form-states.spec.ts`
+against an isolated local Vite server; no live server/providers needed.
+Next: owner release walkthrough; signed-document viewing remains a separate
+product/security decision, and existing activation/cutover approval gates stay open.
+
+## Account redeemable package offer — 2026-11-30
+
+Base583016dacf7c621eb12ead948c38894781784f0f; existing draft52. Reproduce
+stored-active expired/exhausted package CTA; align with existing locked transaction
+status/expiry/credit checks via shared predicate, preserving order/error semantics.
+No ownership/locking/finalvalidation/API/membership/policy changes. Browser fixed-
+clock and shared/transaction boundary tests planned, pending/error/Retry regression.
+No live data/providers/payment, migration, refresh cadence, merge or deployment.
+Baseline3 browser failures reproduced wrong expired-ID offer and expired-only/
+exhausted offers. Added shared packageRedemptionIssue mirroring status/expiry<=now
+then sessionsUsed>=sessionsTotal. Account selects first eligible in response order;
+ineligible-only records retain neutral unavailable state (no empty/purchase prompt).
+consumeLockedPackage uses same checks with unchanged exact errors, ownership/locks,
+final-time revalidation and credit updates. Membership policy/cadence unchanged.
+34 focused helper/locked-consumer tests and15 disposable MySQL groups pass, including
+expiry exact/1ms-before/null, status/error precedence, count bounds/no writes on
+rejection, lastcredit completion, ownership/concurrency/idempotency. Historical
+negative-count comparisons are preserved rather than introducing validation policy.
+Final 385 unit/API tests (34 files), typecheck and build pass (existing bundle-size
+warning). 28 browser cases pass: 18 eligibility checks in UTC desktop/Tokyo touch
+and 10 pending/error/read-only Retry/empty/failed-refresh/membership controls.
+Baseline three failures were observed before the fix. New eligibility cases use
+normal batched transport; prior query-state tests isolate latency with test-only
+unbatching. All browser API data mocked; no real customer records/providers/payment.
+Screenshots reviewed; newest eligible package42 has4remaining and membership3credits.
+Restart browser checks with `pnpm exec playwright test e2e/27-account-package-eligibility.spec.ts e2e/26-account-package-states.spec.ts`.
+Next: owner release walkthrough and existing approval gates; no new package policy.
+Restart `pnpm test -- server/packageEligibility.test.ts`; disposable SQL suite
+`NODE_OPTIONS='--import tsx --import ./server/testEnv.ts' pnpm test:packages:transactions`
+with local MySQL3307 scrubs provider credentials before script imports.
+
+## Account package lookup states — 2026-11-30
+
+Base36b1250d981d4714f55559eb26d78ac6b7b8bdc6; existing draft52. Verify pending/
+failed packages look like absence despite successful appointment/invoice reads.
+Implement loading/error+read-onlyRetry/known-empty/loaded UI; suppress stale
+entitlements after failed refresh. Preserve selectedpackage/booklink/membership
+credits and all API/checkout/provider/policy behavior. Synthetic browser baseline
+and recovery/empty/refresh checks. Baseline two browser failures confirmed Browse
+Packages appeared while packages were pending or failed. Release V1-04 requires
+errors instead of false absence. Query status now gates package/membership UI;
+error priority suppresses stale credits/Use link and exposes read-only refetch.
+Known active package selection and /book?pkg= link unchanged; only successful
+packages[]+membershipnull offers Browse. Nonempty inactive or membership-only
+results do not prompt purchase. 351 unit/API tests, typecheck/build pass (existing
+bundle-size warning). Final10 browser cases pass: desktop/touch delayed package
+lookup→error→explicit Retry restores package42 (2of6 used,4remaining) and membership
+(3credits); cached success→failed focus refresh hides stale entitlements and retries
+successfully; verified empty, inactive and membership-only controls pass. Existing
+appointment and$25invoice remain visible; everyAPI request is GET, zeroPOSTs. Exact
+UseaSession href remains /book?pkg=42. No API/database/provider/
+checkout/policy changes, live data/payment/outreach, merge or deploy.
+
+Browser limitation: to hold only account.packages independently of other successful
+reads, the test intercepts served main.tsx and sets httpBatchLink maxItems1. Source
+transport/default retries are untouched; production batch latency is not verified.
+All API responses are synthetic and nonlocal traffic blocked. Restart with Node22,
+pnpm10.4.1 and `pnpm exec playwright test e2e/26-account-package-states.spec.ts`
+on local Vite :3000; fixtures intercept API/provider traffic and mutate no backend.
+
+## All upcoming Account visits — 2026-11-30
+
+Base c7bb148bd81811ae5320156c40b322e1d5740249; existing draft52. Reproduce
+three-appointment truncation and missing second cancellation. Retain nearest-visit
+prominence, render all other visits chronologically, reuse targeted dialogs and
+existing rules/copy. Verify distinct mutationIDs, dismissal, stateful refresh and
+zero/one/two controls in synthetic browser; providers blocked. Baseline desktop
+and touch reproduced only1 Cancel Session control and missing third visit. Replaced
+single alsoBooked row with all later visits; sort a copy of upcoming by instant/id,
+retain nearest prominence. Named sections include service plus Central date/time
+and year for repeated-service accessible context. Both existing dialogs receive
+that section's appointment; their rules/copy and mutation handlers are unchanged.
+351 unit/API tests, typecheck/build pass (existing bundle-size warning). Initial
+check launch encountered missing temporary Node22/pnpm runtime after environment
+restart; restored it outside repository and reran successfully with Node22/pnpm10.4.1.
+Final18 browser cases pass on Node22:8 new desktopUTC/touch390Tokyo cases plus
+existing cancellation-copy6 and Account-move4. Reversed API ordering renders
+chronologically; all3 repeated-service visits accessible. Dismiss bothdialogs sends
+zeroPOSTs, cancellation submits only990252, reschedule only990253 with expected
+old/new timestamps and requestID. First990251 unchanged; stateful refetch/reload
+retain results. Zero/one/two controls pass. Restart browser on local QA:
+`pnpm exec playwright test e2e/25-account-upcoming.spec.ts e2e/21-account-move.spec.ts e2e/15-cancellation-copy.spec.ts`.
+Rehearsal used Vite-only :3000, systemChromium and intercepted stateful API routes;
+all nonlocal traffic blocked. No real backend/provider/auth/payment test here;
+stateful APIs simulate authoritative refresh and reload, not real persistence.
+No API/policy/payment/provider changes, real data, merge or deploy.
+
+## Waitlist active display across Chicago midnight — 2026-11-29
+
+Base dea23ecdfea88125ccdcf75edb8a75df95e916c6, existing draft52. Verify past
+preferred dates remain active in Account/owner lists; fix read-time only using
+Chicago civil date. Preserve stored status and owner history, same-day/undated
+rows, all offer/notification/consent/close-out behavior. Real router/disposableSQL
+and foreign-timezone browser checks planned with fixed clocks; no live traffic.
+Baseline actual Account/owner active queries included Jan4 rows after06:00Z.
+Shared activeWaitlistEntries now applies existing businessWallInput Chicago date
+once per read, keeping same-day/undated open rows and excluding past/terminal rows.
+Owner Show all/default history and offer lookup are unchanged. No persisted write.
+Three real-router/MySQL groups pass:05:59Z versus06:00Z Jan5 2027, UTC/Chicago/Tokyo
+runtime consistency, client isolation/auth, all13 owner-history rows retained,
+full SQL row/timestamp snapshot unchanged, notification rows0/fetch attempts0.
+Backend checkpoint eece7d9a328bf709563882cad8b3f73af2c60f32 pushed/verified.
+Four Tokyo browser cases pass using real-router synthetic snapshots, covering
+Account active entries/book-soon count and owner active→Show all→active controls
+at both clocks. A separately labeled reconstruction of the old status-only
+response contract failed all four cases; it was not an old backend rerun.
+Browser transport is intercepted (GET only, no mutation/provider traffic), separate
+from live SQL/router verification. Fixture e2e/fixtures/waitlist-active.json retains
+generator provenance (notes-base16767fd + working tree now committed ineece7d9).
+Full351 unit/API tests, typecheck/build pass (existing bundle warning).
+Restart `pnpm test:waitlist:active` on disposable local MySQL3307, optionally
+WAITLIST_TEST_DATABASE_URL localhost override. Script emits /tmp/yessenia-waitlist-active.json;
+copy only verified synthetic output into e2e/fixtures/waitlist-active.json when
+refreshing fixtures. Browser command: `pnpm exec playwright test e2e/24-waitlist-active-read.spec.ts`
+on local QA; rehearsal used Vite-only :3000 and temporary one-worker systemChromium
+config. No production, real authentication,
+live provider/customer traffic, merge or deployment. Read-time only: an already
+rendered page requires refresh/refetch; no midnight timer/polling added.
+
+## Waitlist outreach-attempt ceiling — 2026-11-28
+
+Base afeca9e83c09777d2a70f9b52bd745c5eb61c466, existing draft52. Reproduce
+15 older incompatible requests starving eligible position16. Count at most15
+eligible attempted people per invocation, before provider calls, irrespective of
+acceptance/channel count. Preserve oldest-first, strict availability, permissions
+and notification accounting. Synthetic helper/router/disposableSQL tests planned.
+No live data/providers/messages, dependency changes, backfill, merge or deployment.
+Both actual SQL entry points reproduced notified0 for position16 before the fix.
+Helper now counts attempted entries after fit/channel eligibility and before any
+provider call; provider rejection/throw still spends one of15, two channels spend
+one. Synchronous/asynchronous errors are isolated per provider, preserving another
+channel's acceptance. Rows without acceptance stay waiting. No new row scan cap.
+No configured contact skips expensive probing; client permissions remain after
+availability, before sends. Positive fit is not cached across provider awaits;
+negative fit is also rechecked rather than assuming the schedule cannot change.
+Eight disposable SQL groups pass: prior availability controls plus position16 and
+16-all-fit controls through actual exact-start helper and owner-date router. Both
+all-fit paths attempt exactly15; newest remains waiting. Zero fetch attempts,
+synthetic adapters only. Final34 focused waitlist tests,351 total unit/API tests,
+typecheck/build/diff check pass (existing bundle-size warning).
+Restart: `pnpm test:waitlist:availability`, `pnpm test -- server/waitlist.test.ts`.
+No browser UI changed or new real-auth/provider-delivery test; existing acceptance
+and strict-calendar tests cover boundaries with synthetic adapters. Large no-fit
+queues can require many probes; no stale-positive cache or hidden truncation added.
+
+## Conservative waitlist close-out — 2026-11-28
+
+Base365d1b0134c03f40a155eff15de345cdfcf6aaeb; existing draft52. Reproduce
+real booking route closing unrelated waitlist rows via disposable MySQL/Account.
+Add nullable server-resolved selection metadata if needed; close only confident
+service/variant/enhancement matches for same client/date or open-date. Preserve
+ambiguous legacy rows without backfill/reopen, and all offer/payment/consent rules.
+Baseline actual router/MySQL reproduction confirmed one Massage60 booking closed
+an unrelated OtherTherapy60 request. Added nullable selectionKey (draft0024) from
+server-resolved base/variant and enhancement multiset; same client/date/open-date
+and open status still required. No price identity, duration-only match, fuzzy
+label guess, legacy backfill or historical reopen. Unknown/duplicate/delimiter-
+ambiguous selections and mismatched requested duration get null metadata and stay
+open; join/offer rules unchanged. Menu has no stableIDs: rename/duration edits
+conservatively stop matching. Owner review may be needed for older null-key rows.
+
+Four disposable MySQL groups pass through real join, public booking and Account:
+legacy pre0024 row preserved with null key; repeated migration unchanged; exact
+service/open-date positives; equal/unequal other services, variant/addon, client,
+date/cancelled/legacy separation; retention in Account and future-offer lookup;
+identical booking replay preserves a new matching request; Heat75 versus Cold75
+remains distinct. Credentials scrubbed, messaging mocks, zero fetch attempts.
+25 metadata unit tests +10 pricing tests pass; final full suite339 tests,
+typecheck/build/diff check pass (existing bundle-size warning).
+Five migration safety groups pass (fresh/repeat, historic upgrade, partial-schema
+and two legacy refusal cases). No production schema changes.
+
+Restart: `pnpm test:waitlist:closeout` with disposable local MySQL3307; override
+WAITLIST_TEST_DATABASE_URL only to localhost. `pnpm test:migrations`
+verifies draft migration behavior. Fixed clock2027-01-01, synthetic Zelle bookings;
+real router/database/Account query exercised, no new browser UI or live auth test.
+No real provider/delivery verification. RELEASE.md now includes approved-cutover
+signed-out sampling of an old exact-service GlossGenius link if one exists; no
+real links/settings accessed. No real sends, production, merge or deployment.
+
+## Waitlist date link and duration fit — 2026-11-28
+
+Base f792b57f66874c8163bba5d20ed825fa5dc6563a; existing draft #52.
+Implement selectable Central-date deep links, strict shared availability checks
+for total waitlist duration, exact freed start versus manual whole-date semantics.
+Preserve service choice, final booking checks, permissions, acceptance accounting
+and existing activation. Fixed-clock synthetic browser/helper/disposable database
+validation planned; no production/providers/live messages, merge or deploy.
+Implemented: shared queryOpenSlots with strict configured-calendar verification,
+per-row total duration, exact cancellation start versus explicit manual-date mode.
+Historical notified rows remain untouched. Fixed-clock real MySQL/helper/owner
+route rehearsal passes four groups: Jan4 2027 hours09–17, occupied09–14:45 and
+15:45–17, buffer15 → only30 fits15:00, not45/60/90; 45 is stored30+15 enhancement.
+Noon cancellation does not advertise another opening; manualdate does; repeated
+notified row skipped; newly occupied slot and disabled day send nothing. Two mock
+email acceptances, zero fetch attempts, credentials scrubbed, fresh database
+retained. No live calendar or delivery verified. Run `pnpm test:waitlist:availability`
+with local MySQL3307 (WAITLIST_TEST_DATABASE_URL override, localhost only).
+
+Browser implementation preserves service/slot choice and ref/pkg context; date
+hint applies once after hours load with shared strict Central civil-date parsing
+and existing enabled-day rules. No new future booking horizon (none exists).
+Backend checkpoint `b7e6736f8014f49bf1ee0107939d920b9ff72110` pushed/verified.
+Final validation:22 focused cases,314 total unit/API tests, four MySQL groups,
+typecheck/build and diff check pass (existing bundle-size warning).28 browser
+cases pass:12 date-link/competition plus16 existing customer-timezone controls.
+New cases cover Tokyo/Chicago/UTC cross-year link, preserved ref/pkg in request,
+manual date override, malformed/nonexistent/out-of-format/past/disabled dates,
+Central today when Tokyo is already tomorrow, and conflict after page open with
+no false confirmation. Browser APIs are intercepted; SQL/helper verification is
+separate. Fixed clocks; no live delivery/calendar verification. Restart browser:
+`pnpm exec playwright test e2e/23-booking-date-link.spec.ts e2e/17-customer-timezone.spec.ts`
+on local QA; this rehearsal used Vite-only :3000, temporary systemChromium config,
+no backend, all API requests mocked and nonlocal requests aborted.
+Final transactional booking check,
+channel permissions and provider activation unchanged.
+
+## Waitlist provider acceptance accounting — 2026-11-28
+
+Base `98668a52e430a159a7421a12d4c007e2b651e6da`, existing draft PR #52.
+Goal: retain waiting status/count zero unless an eligible provider accepts; count
+once for two successes. Verify actual helper and owner action with synthetic
+adapters/browser mocks, preserve eligibility/channel permissions and activation.
+Owner copy must distinguish acceptance from delivery. Separately record existing
+/book?date= preselection and service-duration fit limitations; no scope expansion.
+Implemented: only an eligible adapter returning success advances status/time and
+count; two channels count once. Owner toast/subtitle distinguish submission
+acceptance from delivery and no longer mistake zero acceptance for an empty list.
+Historical notified rows remain untouched and are not retried.
+
+Baseline actual helper/router tests reproduced five failures (disabled providers,
+blocked/opted-out SMS with email disabled, both returned failures, both rejected).
+All 14 focused tests now pass, including mixed rejection/success in both directions,
+two successes, later eligibility, no notified replay, cap/past-date and owner guards.
+These run the actual helper and admin router with stateful fake DB and provider
+adapters (real SMS permission predicate); no SQL or live delivery verification.
+Two owner browser cases pass (desktop1440/touch390): actual Notify click/tap,
+zero acceptance retains waiting, later acceptance updates one row, exact toast,
+refetch and reload. All browser APIs are intercepted, nonlocal requests aborted;
+this is UI-contract testing separate from real-router tests, not end-to-end SQL.
+Final checks: 306 unit/API tests, typecheck, build and diff check pass (existing
+bundle-size warning). Restart: `pnpm test -- server/waitlist.test.ts` and
+`pnpm exec playwright test e2e/22-waitlist-accounting.spec.ts` on the local QA stack.
+Rehearsal browser runner used Vite-only :3000 and a temporary Playwright config
+with one worker/system Chromium, no application backend or providers.
+No production, real providers/messages,
+merge or deploy. Separate source-confirmed gaps are recorded in RUNBOOK.md:
+/book?date= is not consumed, and freed-slot duration fit is not checked by helper.
+Next owner acceptance must account for those gaps and existing activation gates;
+neither is silently fixed or approved in this bounded checkpoint.
+
+## Account move visibility rehearsal — 2026-11-28
+
+Verified base `79199825f0e784ed92216365140a71e0bfc10ae0`; notes checkpoint
+`6c02912e4e1d2007390db5d6d4400fedac9861d4`. No application change required:
+Account already refreshes the authoritative appointment list after success.
+
+- Four stateful browser cases pass: UTC desktop1440 and Tokyo touch390, successful
+  move and rejected move. Actual Account controls submit Dec4 6PM Central
+  (`2026-12-05T00:00Z`) → Dec7 3PM Central (`2026-12-07T21:00Z`). Pending state
+  retains the old card; success/refetch/reload shows one appointment at the new
+  date; failure/reload preserves the original and never shows a success toast.
+- Three real-router/disposable-MySQL groups pass: advertised availability, exact
+  persisted start/end and fresh Account reads, three identical UUID retries with
+  one revision increment/receipt/local owner notification, ownership/read isolation
+  and anonymous denial. Providers unconfigured; fetch attempts zero; customer
+  SMS/email records zero; recovery intents held. This is separate from browser
+  API mocks, not a full browser-to-database test or real authentication test.
+- Owner walkthrough now distinguishes Account visibility, optional Calendar
+  invite, later reminder and an immediate receipt. Self-service sends no immediate
+  customer SMS/email; adding that receipt remains an owner decision.
+
+Restart: `pnpm test:account:reschedule` creates and retains a new synthetic database
+on localhost:3307 (override via ACCOUNT_RESCHEDULE_TEST_DATABASE_URL, local only).
+Browser: `pnpm exec playwright test e2e/21-account-move.spec.ts` against the local QA
+stack. This rehearsal used Vite only on :3000 plus a temporary Playwright config
+(testDir=e2e, testMatch=21-account-move.spec.ts, workers=1, system Chromium);
+all API requests were intercepted and nonlocal requests aborted. No live identity,
+Calendar invite/delivery, production data or deployed scheduler verified. No
+runtime, auth, provider, payment or policy changes. Existing activation/owner gates
+remain open. Validation: 292 unit/API tests, typecheck, build and diff check pass;
+build retains the existing bundle-size warning. Four browser cases and three
+real-router/MySQL groups pass as detailed above.
+
+## Login Contact recovery navigation — 2026-11-28
+
+Verified base27487a9239e3b311fd07e9a32e370a30ea6c7215. Scope: accessible Login
+Contact link and booking-email hint; click/tap Account→Login→unavailable sign-in
+email→Contact on desktop/narrow screens. Existing callback emits link_expired for
+missing, used or expired tokens, so targeted recovery copy can use that signal.
+Implemented a permanent native Contact anchor with an accessible touch target,
+visible email label and associated booking-email hint. Existing link_expired gets
+invalid/expired recovery wording; other auth errors retain generic wording. Auth
+and send-request handlers are untouched; no account-existence disclosure added.
+
+Baseline desktop and touch390 cases reproduced the missing Contact exit after the
+existing mocked503 email-unavailable response. Five callback tests pass against the
+real registered handler with fakeDB: missing/unknown/used/expired → link_expired;
+lookup exception → auth_failed, without token/user/session/cookie writes or sends.
+All 11 focused Chromium cases pass: desktop1440 and touch390 Account→Login→mocked
+unavailable-email→Contact by click/tap, invalid/expired and generic-error recovery,
+existing signed-in Contact entry and four Contact outcomes. Exactly one synthetic
+email request is captured; recovery navigation sends no Contact form. All 292
+unit/API tests, typecheck and build pass (existing bundle warning); diff check passes.
+
+Limits: mock API/auth/provider responses and emulated touch viewport, not physical
+handset, real mailbox/login, provider activation or full historical browser suite.
+No real sign-in links or Contact forms delivered. Reviewer limits are in RUNBOOK;
+next remains existing owner/provider/cutover gates. No auth protocol, account-existence,
+provider/policy changes, real data, merge or deployment. Unpublished experiments remain
+outside this checkpoint.
+
+## Contact fallback outcomes — 2026-11-28
+
+Verified base46acf4891b3a67072ab299239ddddfb8dd955e82. Scope: Contact received-only
+confirmation, no reply-time/cancellation promise, existing Privacy notice link, and
+uncertain-receipt error retaining form with configured direct contact guidance.
+Persistence/processing/provider/policy behavior stays unchanged. Contact now confirms
+inquiry receipt without reply timing or confirmation of appointment changes. Error
+copy says receipt is uncertain, keeps every field, and offers configured phone/email
+links or an explicit missing-details fallback. The existing Privacy notice replaces
+the blanket no-sharing claim; no disclosure/policy content was changed.
+
+Baseline configured success/error browser cases failed against prior copy. All12
+focused browser cases pass: six existing cancellation scenarios, two Contact-entry
+checks, and four Account→Contact success/error × configured/missing details cases.
+Each new case follows the actual Account refund-review Contact link, records exactly
+one synthetic inquiry payload, checks pending disablement, and verifies error fields
+remain intact without auto-resubmission. All four Contact cases passed again with
+the final receipt-only wording. All 287 unit/API tests, typecheck and final build
+passed (existing bundle-size warning). Error screenshot visually confirms retained
+fields, receipt uncertainty, direct links and the Privacy notice. Diff check passed.
+
+Reviewer note in RUNBOOK separately explains that ingestAndProcess can insert the
+message before later processing throws; retries may duplicate inquiries. This is
+source inspection, with error-after-capture emulated in browser fixtures, not a DB
+failure injection. Real login/provider delivery, production persistence and full
+historical browser suite were not verified. Form retention lasts only on this page.
+Next remains owner walkthrough and separately authorized provider/cutover gates;
+no backend, policy, real sends/data, merge or deployment changes.
+
+## Reminder reschedule race — 2026-11-28
+
+Base481762e108fa80d5ca56e58616af7745f13a1be7 verified. Goal: condition reminder
+success markers on the observed schedule/effects revision and eligible row; recheck
+before a later channel while preserving ordinary both-channel sends. Keep accepted
+old-slot message evidence accurate; no recall claim. Existing reschedules clear the
+marker and advance effectRevision. Implemented atomic marker predicate across ID,
+client, start/end, revision, eligible status and unset marker. Revalidation before
+both providers allows an existing marker for unchanged same-pass email. Accepted
+old-slot SMS/email bodies are recorded even when the comparison rejects the marker.
+
+Baseline real-worker tests reproduced three races: SMS A→B, SMS A→B→A and email
+acceptance during a move. All eight new deferred-provider cases and the existing
+13 reminder-date/eight SMS-guidance cases pass (29 focused). Five disposable MySQL
+regression groups pass with actual customer rescheduling: eight concurrent marker
+writes succeed once; moved/returned schedules fence stale writes; overlapping move
+and mark leave new slot unmarked; identity/time/revision/status checks preserve
+unrelated rows; completed/confirmed eligibility is unchanged. Both DB helpers reject
+unavailable DB. Synthetic database retained: yessenia_reminder_races_1795832097552.
+All 287 unit/API tests, typecheck and build pass (existing bundle-size warning);
+diff check passes. The prior date wording and Account/Contact SMS checks remain green.
+
+Limits: revalidation cannot recall a provider-accepted old message, nor prevent a
+move in the gap between recheck and acceptance. This patch fences marker writes,
+not distributed delivery across concurrent workers. Real providers/data, deployed
+scheduler and browser flows were not exercised. Use pnpm test:reminders:transactions
+for local synthetic DB checks; next remains existing owner/provider/cutover gates.
+No schema, policy, payment, provider, production, merge or deployment change.
+
+## Reminder actual appointment date — 2026-11-28
+
+Verified basec5cbd64afb0525c9aebe9119c48e25e70528c328. Scope: replace unconditional
+tomorrow in reminder SMS/email subject/plain/HTML with appointment Central date/time.
+Keep the 1–26h window, quiet hours, gates, status, markers/retries, payment/policy and Account/Contact
+guidance unchanged. Implemented actual Central weekday/date/time in all four
+customer surfaces, including removal of the email closing's tomorrow claim.
+The scheduler/worker implementation and existing cancellation guidance are untouched.
+
+Evidence: the new worker regression reproduced six failures before the template fix.
+All 13 worker cases now pass: both requested sending clocks under UTC and Tokyo;
+UTC-next-date/Central-evening control; Gmail fallback; recipients/channels; successful
+markers and repeat-pass skip; quiet hours; failed sends retry; opt-out/email independence;
+cancelled/no-show suppression. All 279 unit/API tests, typecheck and build pass
+(existing bundle-size warning); diff check passes. Fake DB returns appointment rows
+through the worker's actual queried window; providers capture all outbound payloads.
+
+Limits: no live sends, provider access, real database, deployed scheduler, email-client
+rendering or full browser suite verification. This patch changes message copy only;
+no scheduling, payment, cancellation-policy or opt-out behavior changes. Next remains
+owner walkthrough and separately authorized policy/provider/cutover gates. No merge
+or deployment; original unpublished communications experiments remain untouched.
+
+## SMS cancellation guidance — 2026-11-27
+
+Verified base0e3078ef380ed5bb3b12be47de24060f649a0ce9, draftPR52. Goal: replace
+reply-CANCEL appointment SMS instructions with existing Account cancellation and
+Contact fallback; preserve status, forms/payment and cancellation policy wording.
+Twilio documents CANCEL as a default long-code opt-out keyword; actual production
+sender configuration is unknown. Inspect/correct runbook STOP/texts-switch/Blocked
+claims against actual guards without changing handling. Implemented canonical
+/account and /contact SMS directions via the existing configured-base/Railway resolver;
+without a base, use explicit website navigation rather than inventing a URL. Booked
+versus confirmed wording, pending forms/intake links, Zelle/payment and policy text
+are unchanged. Incoming keyword handling remains unchanged; misleading comments
+now acknowledge Twilio's independent CANCEL semantics and SMS-only switch scope.
+
+Runbook review distinguishes guarded SMS, campaign/bulk email and unguarded email
+paths; STOP, Appointment texts and Blocked are not universal email suppression.
+It also corrects the existing Review everything recommendation: current resolveAction
+still permits automatic replies in that mode; Paused/Human only stop automatic
+conversation replies but not unrelated sends. No AI behavior or experiment changed.
+
+Validation: six focused assertions failed against old templates; after correction,
+all266unit/API tests pass, including eight new mocked outbound/template cases for
+booked/confirmed, reminders, canonical/Railway/no-base fallback, SMS guard and intake
+preservation. All8browser cases pass (six existing cancellation scenarios and two
+Account sign-in/missing-visit Contact entry checks); typecheck/build/diff checks pass.
+An initial missing serviceType in the synthetic fixture was corrected before final
+passes. Browser APIs/auth and outbound providers were mocked; no real messages.
+
+Limits: live sender/opt-out configuration, phone link rendering, live sign-in/provider
+delivery and full historical browser suite were not verified. No database mutation
+or policy/guard/provider behavior change. Existing24/48-hour owner decision and all
+activation/cutover gates remain open. Next: owner walkthrough and separately approved
+provider verification; no production, real sends, policy decisions, merge or deploy.
+
+## Full-year customer completion summary — 2026-11-27
+
+Base98631ecbf224ab99be2982219df2953511660938 verified; preserve owner walkthrough.
+Goal: replace capped-list Account totals with server-side client-scoped Central-year
+aggregates, keep recent history capped at20 and avoid implying scheduled time was
+measured attendance. Calendar has an explicit owner Mark Complete action and stored
+completed status; count only that recorded status, without reclassifying legacy
+confirmed/scheduled visits. The server now returns three scalar annualSummary fields
+from SQL COUNT/SUM over clientId + completed + Central year [start,nextStart).
+Account labels visits marked complete and scheduled hours for those visits; no
+favorite or measured-hours claim is derived from the capped recent list. No profile
+returns explicit zero; missing/error summary renders unavailable, not false zero.
+Legacy unmarked treatment is an owner question added to the existing walkthrough.
+
+Baseline browser reproduced24completed visits displayed as19sessions/19hrs; the
+upcoming-only account claimed1session/1hr. All258unit/API tests, typecheck and build
+passed (existing bundle warning). All21Chromium tests passed, preserving16Tokyo/Chicago
+timezone cases and adding repeat/upcoming-only/fractional/missing/error summaries.
+Four real disposable MySQL/API groups pass:24completed visits=1440scheduled minutes;
+Central inclusive/exclusive boundaries and rollover under UTC/Chicago/Tokyo; own-client
+scalars/rows and20recent cap; excluded statuses, upcoming-only/unlinked zero,
+anonymous denial and missingDB rejection. No outbox rows were written. Latest synthetic
+DB retained:yessenia_account_summary_1795796420002. Screenshot visually confirms
+24marked-complete visits/24scheduled hours while20past rows remain displayed.
+
+Restart: `pnpm test:account:summary` with local disposable MySQL on127.0.0.1:3307;
+customer browser cases are e2e17 and18 with all APIs/providers mocked. Live login,
+actual attendance, production legacy data and provider delivery were not verified;
+full historical browser suite was not rerun. Next: owner decides evidence/process for
+legacy completion and existing cancellation/activation/cutover gates in RUNBOOK.
+No production, backfill, providers, policy changes, merge or deployment.
+
+## Customer Central calendar correction — 2026-11-27
+
+Starting from verified PR #52 head 614b22e058675e81956f7dcd0119435cd73c6fe1;
+the pushed owner cancellation walkthrough is preserved. Goal: Central calendar-day
+Today/Tomorrow badges, booking month/past-day controls and Account reschedule minimum;
+align the adjacent Account annual summary to the same Central year. Stored instants,
+server slot authority and payment/cancellation policies remain unchanged. Synthetic
+Tokyo/Chicago fixed-clock browser regressions will cover year rollover and DST.
+Implementation: shared Central civil-day distance replaces elapsed-hour rounding;
+booking initializes/resets to the Central month and compares past dates against the
+Central day; Account uses Central date minimum and year grouping. No timestamps,
+server availability rules or ordering changed. No production/provider access needed.
+
+Baseline browser evidence: Tokyo opened January instead of December and used a
+January 1 reschedule minimum at December 31 10AM Central. Same-day Today badges
+failed in both zones. Tokyo annual summary failed; Chicago booking/year controls
+passed. Actual booking/reschedule mutation fixtures retain server-provided timestamps.
+Validation: all 258 unit/API tests, typecheck and build passed (existing bundle-size
+warning). All 16 focused Chromium cases passed in Tokyo and Chicago: same-day Today,
+tomorrow under 24 hours, spring/fall DST, true Central midnight, annual year grouping,
+booking query/create and reschedule minimum/submit. An independent baseline replay
+also reproduced December 31 disabled after navigating back from the wrong month;
+the exact fixed BookingPage source was restored and both targeted booking cases
+passed again (2/2).
+
+Limits: all browser auth/API responses are synthetic and external requests blocked;
+no live login, database persistence, provider delivery or full historical browser
+suite was exercised. Fixed-clock cases load the flow at each boundary, not a tab
+kept open through midnight. Next: owner walkthrough/policy decisions and separately
+authorized integration/cutover gates in RELEASE/RUNBOOK; no merge or deployment.
+Original unpublished communications experiments remain in the separate checkout.
+
+
+## Owner calendar Central timezone — 2026-11-27
+
+Base36b3428bad5c657060a6fa0c2fe6dbd9c632dd55 verified against PR branch.
+Scope: owner calendar grouping/display and wall-time form conversion, admin-create
+push, strict DST input handling and affected block regressions. Existing instants
+remain authoritative. Work in isolated cancellation worktree; original unpublished
+experiments untouched. No production, providers, payment/policy/preference changes or real sends.
+
+Implementation checkpoint: shared browser-safe Central helpers drive owner calendar
+month/day arithmetic, labels and forms. New gap/fold wall inputs fail explicitly;
+unchanged reschedules retain authoritative start/end instants, including seconds
+and the second fold. UTC admin-create push uses established Central formatters.
+Blocks appear on every overlapping Central day; query end is exclusive next Central
+midnight. First recurrence preserves the saved instant. Future recurrence explicitly
+retains UTC-baseline forward-gap/earlier-fold behavior independently of host timezone;
+its elapsed duration is unchanged. Final weekly midnight tails survive DB selection.
+No historical records were rewritten and no production incident is established.
+
+Checkpoint validation: typecheck, all 256 unit/API tests and build pass (existing
+bundle warning). Block tests 10/10 pass under UTC, Los Angeles and Tokyo; synthetic
+MySQL spring/fall midnight-tail/cutoff checks pass. Admin 7 and reschedule 13 database
+scenario groups pass, retaining duration/conflict/package semantics. Browser UTC
+cases pass and Chicago/extra overnight display checks are finishing; final browser
+results will follow in a separate documented checkpoint. Initial clock-shim failures
+were test artifacts: native browser helper checks passed and the shim was removed.
+New ambiguous wall inputs intentionally require choosing an unambiguous time; no
+first/second-occurrence picker is added. Provider/production validation remains gated.
+
+Final browser checkpoint: implementation 790a8baa9db681ba5a9facaf679cd2a0190ab22d
+was pushed and remotely verified. All 16 focused Chromium cases now pass (8 each in
+UTC and America/Chicago), using native browser Date and synthetic owner API fixtures.
+Actual form submits are decoded/asserted for exact UTC start/end instants: winter
+Dec 4 18:00→Dec 5 00:00Z; summer Jul 4 18:00→Jul 4 23:00Z. Display/day grouping,
+reschedule prefill and changed submit, block start/end/until, exclusive month query
+bounds across DST, overnight blocks on both days, gap/fold rejection with no writes,
+and unchanged second-fold seconds/ms/end all pass. Final typecheck also passed.
+No application bug remained after removal of the test-only clock shim.
+
+Limits: browser API/provider responses were mocked; actual database range/transaction
+semantics were separately verified on newly created synthetic MySQL databases.
+Real owner login, production data, provider calendar sync/notifications and a full
+live-style end-to-end suite were not exercised. Prior unpublished experiments are
+unchanged. Owner policy/activation/cutover gates remain open; no merge or deployment.
+
+
+## Email-first booking and Central alerts — 2026-11-25
+
+Base: verified a0bee1b856c86a32f994fae0e2d74c33b608f01c. Scope: optional SMS
+consent on normal Review only and Central date/time on owner online-booking alerts.
+Preserve waitlist consent, prior preferences/opt-outs, stored instants, payments and
+package/cancellation rules. Use a new synthetic database and mocked providers;
+Unpublished experiments remain untouched in the separate original checkout.
+Policy/activation gates stay open.
+
+Implemented: normal Review permits unchecked optional appointment texts. Fresh
+unchecked guests use email-only, checked guests use both; existing customer channels,
+consent timestamps and opt-outs are not overwritten by an unchecked box. Waitlist
+requirements and shared provider defaults were not changed. Owner push and persisted
+booking-alert description use existing Central date/time formatters; stored instant
+and availability/calendar date remain unchanged.
+
+Evidence: 242 unit/API tests passed; the two owner-alert API cases also explicitly
+pin UTC. Seven isolated MySQL public-booking groups passed, including preservation
+of prior consent/channel/opt-out on unchecked repeat bookings. Two real local browser
+journeys (fresh Zelle guest unchecked/checked) passed: exactly one appointment and
+one mock confirmation email each, zero SMS unchecked and one SMS checked. Friday 6PM
+Central equals midnight Saturday UTC; persisted alert and customer-selected time agree.
+The mocked API captures both owner push and persisted alert using that same instant.
+No real owner push/provider delivery was exercised. Existing bootstrap runs only in
+the new synthetic fixture DB; no production or unpublished experiment was used.
+Initial browser fixture used unavailable 6:15PM; corrected to offered 6PM grid slot.
+Old UTC owner-alert behavior was reproduced by temporarily running the new regression
+against baseline router code, then restoring and passing the fix. The original Review UI was also reproduced blocking unchecked Confirm Booking;
+fixed sources were restored afterward. Final typecheck and production build passed
+(existing bundle-size warning). Real email/SMS delivery, owner push and calendar
+provider mutation were not tested or enabled. Next: retain open owner-policy and
+activation gates; no payment, cancellation, package or campaign changes in this patch.
+Implementation checkpoint138c8c0 was pushed and verified. Follow-up makes the two
+browser controls choose distinct standard-time Fridays in any season; both focused
+browser journeys passed again (2/2). This follow-up changes fixtures/notes only.
+
+
+## Documentation portability — 2026-11-25
+
+Base: verified PR #52 and feature-branch head `08fbfd4d42ba9ea2ee92413b48b90aa4a485b7c0`.
+Goal: retain uppercase TODO.md as the restart document and remove its redundant
+case-colliding lowercase pointer. Tracked-reference search found no consumers of
+the lowercase path; README, RUNBOOK and AGENTS already use uppercase TODO.md.
+The existing cancellation and release handoff content is preserved. Prior unpublished
+communications experiments remain untouched in the separate original checkout.
+Validation: fresh Git-tree export passes README → TODO restart/handoff checks; all
+5 relative links in the five root entry-point documents resolve, and 337 tracked paths
+have no case-fold collisions. Previous TODO content is retained except the obsolete
+pointer note. No Windows/macOS filesystem was available; this verifies path
+representability, not a native case-insensitive OS checkout. Runtime suites were
+not rerun for this docs-only change. The 240 unit/API and six targeted synthetic
+browser passes belong to cancellation checkpoint 08fbfd4d, not this documentation
+checkpoint. Owner cancellation-policy and live activation/cutover gates remain open.
+
+
+## Cancellation messaging — 2026-11-24
+
+Verified baseline `20127db1aa562bf60493be1f9414ac0398e8c5df`; isolated worktree
+/workspace/yessenia-cancellation. The original checkout retains unpublished AI/campaign
+experiments; none belong in this patch. Goal: truthful pre-cancel and refund-result
+copy and owner notifications with synthetic browser/API regressions. No change to
+refund actions, 48h cutoff, counters or package returns. The general 24h copy versus
+card-refund 48h decision remains owner-owned and is recorded in RUNBOOK.md.
+
+Completed: confirmation describes eligibility/attempts rather than promised money;
+post-response feedback reports accepted refund requests without claiming bank posting.
+Failed/missing-reference refunds surface a persistent /contact link. Owner notices
+use paid status and refund outcome, never infer retained money from cutoff alone.
+A presentation-only refundNeedsReview response flag also handles cancelled retries.
+
+Validation: typecheck/build and all 240 unit/API tests passed (8 new cancellation
+cases); all 6 synthetic browser cases passed. API mocks assert unchanged refund calls,
+refund-status writes and cancellation helper invocation. Browser tests intercept all
+API requests and block external requests; no database or application API server is
+needed (local Vite only). No providers, payments or notifications were contacted.
+Initial test harness errors (unsupported matcher, wrong button label) were corrected;
+final suites passed without skips/retries. Full database/browser suites were not rerun
+because accounting/payment implementations were unchanged. Build retains bundle warning.
+Next: owner resolves 24h general-policy versus 48h automatic-card-refund discrepancy;
+other release/provider/cutover gates remain unchanged. Publish only this scoped diff
+and preserve the separate unpublished communications experiments in the original checkout.
+
+
+## Active session — 2026-11-03
+
+Goal: continue delivery from current main with a PMO assessment and tested local
+fixes; preserve customer data and Zelle-at-visit payment design. Starting tree was
+clean at `dc42574b2c5ff76698333f4db26924c1bcb4dd9f`, also verified as remote main.
+Working branch: `codex/yessenia-delivery-foundations`. No AGENTS.md or repository
+.agents/skills instructions were present initially; AGENTS.md now preserves the
+requested continuity workflow for future sessions. Granola research is complete for
+available access: no relevant notes in the last 30 days on the Pariveda account;
+transcript access denied by plan. Older requirements remain unknown.
+Completion target is a finished usable product. This work prepares a production-ready
+release candidate; actual provider activation and live cutover remain separately gated.
+No live service, customer data, or provider account was accessed.
+
+User workflow: keep these notes current, commit and push coherent checkpoints to
+GitHub for other machines. Ordinary commits are sufficient; cryptographic signing
+is not required. Do not merge or deploy without approval.
+
+## Continuation started — atomic correctness
+
+Base: clean `5c9fa809a380a2b47fc21b9c09890bf1064f9044` on the same feature branch.
+Goal: serialize intake writes and retain retry receipts so repeated/concurrent
+requests cannot duplicate submissions; preserve historical records and their
+current treatment. Then make package draw/booking/cancellation transactional.
+Checkpoint 3 committed/pushed: `b925f46` (remote verified). Combined validation passed.
+Review found and closed a request-retry boundary: natural matching only found active
+bookings, so a delayed retry after cancellation could look new. Checkpoint 4 now uses
+persistent per-request IDs/fingerprints; full combined verification passed.
+No historical rows were backfilled or changed.
+Intended changes: additive receipt schema, transaction helpers, synthetic MySQL
+concurrency/retry tests and API regressions. Owner product decisions remain pending;
+they do not block this correctness work. No production or provider access.
+
+## Continuation — customer rescheduling
+
+Base: clean `77b99175dd3d504fc3ab3801f7184442f82488b9`, same feature branch.
+Goal: apply existing booking hours/grid/duration/buffer/time-block/calendar policies
+on customer rescheduling, with atomic moves, durable retries, ownership checks and
+synthetic race tests. Preserve appointment/package/intake identifiers and do not
+invent cancellation cutoffs or owner override policy. Assess postcommit recovery
+separately; any provider verification uses mocks only. Planned changes: shared local
+schedule lock, reschedule receipts, protected availability endpoint, calendar exact-
+event exclusion and client retry identity. Owner policy decisions remain pending.
+
+### Rescheduling checkpoint implementation
+
+- Migration 0020 adds a single-practitioner scheduling mutex and unique per-client
+  reschedule receipts. Local slot writers share the mutex and buffered conflict
+  checks; moves atomically release the old slot, reserve the new slot and record
+  the retry receipt. Invalid attempts roll back without a receipt.
+- Protected customer availability derives duration/ownership server-side and
+  excludes only the current appointment. Customer mutation rechecks hours, grid,
+  duration, buffers, weekly blocks and local conflicts under the schedule lock.
+  Expected old start rejects stale competing moves. Browser retries retain their
+  request UUID, cleared after acknowledged success. Errors are visible.
+- External availability is fetched before locking, fails closed for customer
+  moves and excludes only the exact owned calendar event using paginated events.
+  Unrelated overlaps and all-day/DST boundaries remain busy. Event-list permissions
+  are needed; offsetless provider dateTime values fail closed. No provider called.
+- Existing public booking calendar-failure fallback is unchanged. External changes
+  after a snapshot cannot be locked by MySQL; postcommit calendar/messages can still
+  be lost or arrive out of order. No cross-provider atomicity claim is made.
+- Admin time moves retain their existing hours override behavior, but obey local
+  buffered conflicts. Owners can still add a block overlapping an existing booking;
+  resolving that policy is separate. Historical receipts/data are not backfilled.
+- Fixed confirmation checkout generation for package-covered appointments; mocked
+  regressions preserve optional Stripe checkout for uncovered appointments.
+- Validation: 152 unit/API tests; 5 migration groups; 5 intake and 15 package MySQL
+  groups; 12 rescheduling MySQL groups; full browser suite 17 passed / 1 optional
+  Stripe skip. Retry-specific customer browser checks: 3 passed, including failed
+  transport followed by the same request ID. Final typecheck and build passed;
+  existing large-client-bundle warning remains. Local QA schema migrated through 0020.
+  Checkpoint is reviewable on this feature branch; no merge or deployment.
+
+## Continuation — durable postcommit recovery (mock execution only)
+
+Base: clean `f8e51e5287a7a0ffdd5765fbeac2df0221ca6a60`, same branch.
+Goal: persist revisioned future-effect records atomically with appointment changes,
+then verify bounded leasing/retry/crash recovery through injected mock adapters.
+Existing inline provider paths remain unchanged. New records are permanently tagged
+record_only and held; they are not an authorization to replay historical sends or
+refunds. Only explicit localhost synthetic fixtures use the mock execution lane.
+No worker startup hook, real adapter, credentials or provider settings will be added.
+Refund eligibility is recorded for review under existing rules, never executed by
+this worker. Implementation also moves own-account cancellation counters into the
+transaction using the existing 48-hour/three-strike rules. Owner policy remains pending.
+
+### Recovery checkpoint implementation and evidence
+
+- Migration 0021 adds effectRevision, held appointment_outbox records and a worker
+  claim mutex. Booking, customer/admin move/status, cancellation and intake/conditional
+  confirmation hooks record atomically; identical/no-op retries add no effects.
+  Gate confirmation records a confirmation_observation without superseding pending
+  booking work. Historic rows start at revision 0; no historical effects are backfilled.
+- Records contain IDs, lifecycle times/status and cancellation eligibility only;
+  no clinical answers/notes, contact details, credentials or payment references copied.
+  Per-channel message preparation/recipient consent belongs to the next live adapter
+  migration. Existing inline provider calls remain unchanged and can still fail after
+  commit; record_only is not a delivered status and never becomes runnable automatically.
+- Mock worker imports no provider integration, has no server startup hook, verifies
+  actual mysql2 connection host is loopback and rejects production/custom streams/sockets.
+  It only executes explicit mock fixtures, always excludes refund_review, bounds claims
+  and leases, caps attempts at five (default three), backs off and fences acknowledgements.
+  Stable outbox IDs deduplicate idempotent mock delivery across restarts.
+- Ambiguous non-idempotent outcomes, exhausted ambiguity, changed provider contracts,
+  and effects accepted after a revision change require reconciliation. Older uncertain
+  or pending-ambiguous effects block newer same-kind dispatch, including during backoff.
+  Do not reset those states blindly. No exactly-once live-delivery claim is made.
+- Own-account cancellation counters and existing three-strike auto-flagging now commit
+  with cancellation/package return. Refund review captures the existing 48-hour boundary
+  at cancellation time; the new worker cannot refund, including in mock mode.
+- Verified: 19 synthetic MySQL recovery groups (rollback, commit-before-worker crash,
+  eight workers, lost acknowledgement, stable-key replay, pre-dispatch crash, stale
+  lease/revision, ambiguity/backoff/exhaustion, channel partial success, cancellation
+  conservation and policy preservation); 13 move groups; 6 intake groups; 15 package
+  groups; 5 migration groups. Full browser suite: 17 pass / 1 optional Stripe skip.
+  Unit/API suite: 163 tests including 11 worker boundary checks. Typecheck/build pass;
+  pre-existing client bundle-size warning remains. Only local synthetic databases used.
+
+## Continuation — Gmail trust boundaries and existing booking/admin integrity
+
+Base: clean `96fe9bb99c4790b3b1aaa96c16c4889b9cb91757`, existing feature branch.
+Confirmed flaws: Gmail OAuth start/callback lack admin and state checks, accept a
+request-selected origin, and overwrite the business email; push accepts unsigned
+requests and uses notification historyId as its starting cursor, acknowledges failed
+fetches and launches untracked processing. Planned fix: session-bound single-use
+OAuth state, pinned origin, verified Pub/Sub identity/audience/subscription, dedicated
+mailbox/cursor plus durable message receipts, bounded pagination and explicit expired
+cursor/uncertain-processing states. No automatic historical full sync or new grants.
+Existing broad OAuth scopes are retained pending owner least-privilege review.
+Independent package: atomically apply admin time/status edits with synthetic tests.
+Nonpackage retry identity will be assessed within this bounded delivery scope.
+No mailbox/provider/security settings changes; all verification uses mocks/synthetic data.
+Held recovery records and disabled live recovery remain unchanged.
+
+### Gmail/admin/public-booking checkpoint — implementation and evidence
+
+- Migration 0022 adds hashed, expiring, single-use OAuth state tied to effective admin,
+  exact session and configured origin; dedicated Gmail mailbox/cursor/generation and
+  durable inbox receipts. Callback stores the mailbox separately and never overwrites
+  business contact email. Start/callback reject nonadmins, replay and request-chosen origins.
+- Push verifies Google-signed ID token, exact audience, verified service-account email,
+  issuer/expiry, subscription and mailbox before provider reads. Fetch starts at the
+  stored cursor, paginates/deduplicates, and commits all messages with cursor advancement.
+  Transient failures return retryable503; expired/uninitialized history requires explicit
+  resync. Downstream crash/ambiguous outcomes become visible uncertain receipts, not
+  blindly replayed sends. Concurrent ingestion now uses its actual insert ID rather than
+  the latest message for a client. No real Gmail/LLM/send calls used in verification.
+- Watch response persistence cannot overwrite an unprocessed cursor or silently repair
+  expired history; an approved new baseline invalidates in-flight sync claims. Watch
+  setup/renewal helpers are validated but not automatically wired or invoked. Old mailbox
+  identity and scope are not guessed from business email. Broad existing OAuth scopes
+  remain unchanged pending owner grant review; no credentials/grants were configured.
+- Atomic admin update derives time range from the locked original, then commits combined
+  edits, package draw/return, once-only no-show count and one effect revision together.
+  Failed status/credit/effect writes cannot leave a partial time move. Existing owner
+  hours override and local buffer/conflict policies remain unchanged.
+- Migration 0023 adds ordinary public request receipts. Client resolution/create, booking,
+  request receipt and held effects commit together under schedule guard. Full normalized
+  contacts/selection/consent/referral/notes must match for replay; request ID alone never
+  reveals booking details. Mismatched existing contacts require sign-in/contact correction.
+  Identical retries suppress provider effects and preserve pending-payment recovery state.
+  The browser persists UUIDs across failures/reloads for ordinary and package bookings.
+- Stripe interruption replay does not recreate checkout or claim payment confirmation.
+  Configured Stripe's existing upfront-charge behavior was preserved; Zelle stays default.
+  Historical bookings are not backfilled; held recovery execution mode remains unchanged.
+- Validation: 209 unit/API tests, including39 mocked Gmail adapter/HTTP/ingestion cases;
+  9 Gmail SQL groups,6 admin SQL groups,6 public-booking SQL groups,5 migration groups,
+  6 intake groups,13 rescheduling groups,15 package groups,19 recovery groups; typecheck
+  and build passed (existing bundle-size warning). Final combined browser suite:
+  **18 passed,1 optional Stripe skip**. An earlier socket-disconnect in intake load
+  passed both its focused rerun and the final full suite. No expected-failure marker
+  or test retry setting was added. Implementation checkpoint0451435 was pushed and
+  remote-verified; this follow-up records the completed combined verification.
+  Synthetic databases only. One browser startup attempt raced server readiness and hit
+  the environment's pnpm auto-start path; rerun uses the health-checked stable server.
+
+## Continuation — finite finished-product v1 release candidate
+
+Base: clean7552c689c965d7942b3a7e7d0c4d96ed3d45c571 on the existing feature branch.
+User clarified finished usable product; stop asking generic test-ready/live questions.
+Goal: finite practice-management v1 contract, coherent truthful customer booking/forms/
+payment instructions/account states, usable owner schedule/intake/payment visibility
+and visit controls, explicit manual recovery, role verification, actual synthetic backup
+restore rehearsal. Existing Zelle-at-visit design remains. Optional commerce/automation
+is retained but not represented as verified v1 production capability. No new provider
+settings, credentials, real sends/payments, production data access, merge or deployment.
+Historical customer records are not reclassified. See RELEASE.md for the finite matrix.
+
+### Finished-product candidate checkpoint — implementation and evidence
+
+- RELEASE.md defines ten finite core acceptance areas, conditional/deferred features,
+  recommended owner defaults, and exact activation gates. The finished-product goal
+  is settled; optional automation and commerce are not expanded to fill the backlog.
+- Customer booking, intake and account screens distinguish saved/confirmed/paid,
+  surface load failures, and avoid unverified email/payment promises. Package-covered
+  visits never request a second Zelle payment. Redirect query strings cannot prove
+  paid or active purchases, and cannot erase a saved cart.
+- Owner Calendar now exposes forms-on-file and payment readiness, client/forms and
+  invoice links, explicit manual confirmation, cancel/no-show/complete controls, and
+  visible errors. Historical form presence semantics are preserved. Invoice Paid is
+  bookkeeping only; RUNBOOK describes daily operations and manual recovery.
+- Public contact no longer overwrites existing client names/phones. It waits for the
+  persistence pipeline and returns a sanitized failure rather than false success.
+- Shop Zelle checkout is explicitly a manual inquiry: no order, reserved stock or
+  package activation is promised. Contact the practice before paying for selections.
+- Verification on Node22: typecheck, 232 unit/API tests and production build passed.
+  Migration5, admin7 and public-booking6 SQL scenario groups passed this checkpoint.
+  Earlier intake/package/reschedule/outbox/Gmail suites remain unchanged and passing
+  at their documented checkpoints. Build retains its large-client-bundle warning.
+- Actual mysqldump/restore rehearsal passed3 groups: all38 tables including migration
+  journal preserved byte-equivalent row snapshots; repeat migrate was a no-op;
+  package balance and appointment/intake links intact. Synthetic databases retained:
+  yessenia_restore_1793670956780_source and _restored. Private local artifact
+  /tmp/yessenia_restore_1793670956780.sql, SHA256
+  f0e6a51578410362ac032a0e22d142adf1cf46379f744d0fb97a22509d5cc168.
+  No production backup or data was accessed, and no dump is committed.
+- Combined browser validation:25 passed,1 optional Stripe skip (no credentials).
+  Includes actual synthetic owner invoice draft→sent→paid, persisted paidAt/total,
+  separate customer balance isolation and customer admin-write denial. No notification
+  or provider transfer occurred. This is not live-provider or production-readiness proof.
+- Candidate acceptance: V1-01 through V1-09 have local executable evidence; V1-10
+  operating documentation is complete, with owner walkthrough/acceptance pending.
+  RELEASE.md lists the remaining real-provider, historical-data and cutover gates.
+
+## Current changes and validation
+
+- Reproduced missing paymentMode/homework/campaign image columns and missing
+  application tables on fresh MySQL 8.4 using committed migrations through 0016.
+- Added generated additive migration 0017 and snapshot: blog_posts, media_uploads,
+  time_blocks plus those three columns and the scheduling index. No existing
+  migration SQL rewritten; no customer data transformed.
+- Migration entrypoint now fails on duplicates rather than suppressing the entire
+  run. Legacy client_packages is refused before mutation. Connection closes on
+  error. MySQL DDL is not transactionally reversible; inspect a restored copy
+  before repairing any partial migration.
+- Railway startup uses the committed migrator, not automatic reconcile + forced
+  schema push. Removed the force-push production script. This is a proposed code
+  change, not a deployment; historical production without a matching migration
+  journal requires an explicitly reviewed cutover, not this automatic path.
+- Fixed confirmation gating: Zelle and package-covered bookings do not require
+  another Stripe payment, but still require intake when enabled.
+- Reproduced three stale Playwright expected-failure markers and removed them;
+  unavailable-time assertions now check the intended rejection message. Browser
+  fixtures now find an open date rather than assume a fixed offset has enough slots.
+- Migration regression suite passed: fresh schema (all mapped columns/indexes),
+  no-op repeat, historical upgrade preserving purchase balances, partial-schema
+  nonzero failure with journal unchanged, legacy and legacy-collision refusal.
+- Checkpoint 1 validation on Node 22: typecheck and production build passed;
+  107 unit tests passed; 15 browser tests passed with 1 optional Stripe skip.
+  Migration suite passed all five scenarios. Earlier browser failures were
+  reproduced and resolved, not skipped. Build warns about large client bundles.
+- Checkpoint 1 pushed and verified: `245ee9128e75a4e5c3dc0a9042b34b0a064ea9c5`.
+- Checkpoint 2: intake submission validates required answers, checkbox consent,
+  choices, dates and populated typed signatures against active templates; rejects
+  expired/used tokens and unknown/inactive templates; ignores claimed isSigned.
+  Success-page intake tokens now link their appointment, and validation errors are
+  shown in the form. Typed signatures are not identity verification.
+- Package redemption now requires a signed-in client matching both the submitted
+  contact identity and purchased package. Anonymous ordinary bookings still work.
+- Checkpoint 2 validation: 135 unit/API tests pass (28 added); typecheck and build
+  pass. Full browser suite: 16 passed, 1 optional Stripe test skipped.
+  Migration suite also passed under the required Node 22 runtime.
+- README now uses Node 22, pinned pnpm and committed migrations; AGENTS.md records
+  the persistent delivery goal and notes/checkpoint workflow.
+- Checkpoint 3: additive 0018 introduces new intake retry receipts and a package
+  return timestamp. Intake answers/receipt/token/confirmation commit together;
+  identical requests replay safely, conflicting answers never overwrite, invalid
+  new submissions cannot add completion, and historical rows/treatment stay intact.
+- Package debit+appointment insertion and cancellation return are transactional.
+  Exact authenticated retries of active bookings reuse the appointment and recover
+  missing intake links. Cancellation returns once; reactivation re-debits and checks
+  conflicts. A stale confirmation cannot reactivate a cancelled appointment.
+- Node 22 validation: 131 unit/API tests, 16 browser passes + 1 optional Stripe skip,
+  typecheck/build and 5 migration scenarios passed. Real MySQL suites passed 5 intake
+  groups (including 8-way repeated clicks, lost response, rollback and preservation)
+  and 11 package scenarios (races, scarce balance, insert rollback, cancellation,
+  ownership, expiry, reactivation, stale confirmation and missing-link recovery).
+  Unit count changed because mocked intake tests were replaced by transaction tests.
+- An intermediate browser attempt was disrupted by competing file-watch servers;
+  the final full suite passed against one stable local server. No integration
+  credentials, production data or real sends were used.
+- Checkpoint 4: additive 0019 adds nullable appointment request ID/hash and a unique
+  client/request constraint. New package attempts require an ID; its fingerprint
+  is immutable. Same-key payload conflicts and delayed retries after cancellation,
+  reschedule or completion cannot create a new booking/debit. Legacy rows unchanged.
+  Browser attempts survive failed sends/reloads; explicit new booking rotates the
+  ID, acknowledged success clears persistence for future visits. Removed obsolete
+  non-transactional intake writers and verified error logs omit clinical SQL details.
+- Focused verification: package API 14/14; 15 real-MySQL package scenario groups;
+  browser retry lifecycle 1/1; migration groups 5/5 through 0019. Final combined
+  Node 22 checks passed: typecheck, build, 136 unit/API tests, 17 browser tests with
+  1 optional Stripe skip. Build retains the existing large-client-bundle warning.
+  The browser request-ID test intercepts booking responses (no package spent);
+  real balance/retry invariants are verified separately against isolated MySQL.
+
+## Verified code baseline, not proof of production readiness
+
+| Journey | Implemented | Missing evidence or defects |
+| --- | --- | --- |
+| Discover → book | Public services, server-authoritative pricing, Central-time availability, overlap guard, Zelle default and optional Stripe; atomic package debit+booking with exact retry recovery | External notifications/calendar/refunds lack durable recovery after a crash |
+| Intake/waivers | Validated atomic new submissions, retry receipts and transactionally linked confirmation | Historical invalid submissions retain prior treatment pending owner decision |
+| Customer portal | Magic-link/Google login, own sessions, reschedule/cancel, forms, profile/packages/balances | Customer moves now enforce booking policy atomically; provider recovery remains postcommit |
+| Admin | CRM and owner tools; time/status/package/no-show edits now atomic with held effect records | Owner workflow acceptance, provider effects and financial reconciliation |
+| Payments | Zelle at visit; Stripe checkout/webhooks/refund/card plumbing | Zelle shop returns instructions without saved order; manual package fulfillment undecided; live/test-provider verification absent |
+| Communications | Twilio signature checks, Resend/Gmail sends, calendar sync and AI review modes | Gmail authorization/push/cursor protections tested with mocks; approved baseline, watch lifecycle wiring and provider readiness remain |
+
+## Prioritized execution plan
+
+| Priority / package | Acceptance criteria | Dependency / owner |
+| --- | --- | --- |
+| P0 foundations (this branch) | Fresh install + repeat + additive upgrade + legacy refusal; preserved balances; truthful test results; no forced startup sync | Engineering; production cutover is separate |
+| Intake transaction integrity (delivered) | Validated answers, one row per token/form, exact retry recovery, rollback and atomic confirmation; historical records untouched | Owner still decides historical completion treatment |
+| Package balance integrity (delivered) | Atomic debit+booking; exact authenticated retry; cancellation return once; reactivation re-debits with conflict guard; missing intake link recovered | Owner service eligibility and completed/no-show correction policy still pending |
+| P1 durable effects | Persist work for calendar, messages and refunds with idempotent retry/reconciliation; crash after booking/cancel commit must not lose required effects | Engineering; mock providers first |
+| P0/P1 reschedule parity | Public booking and account API apply identical hours/grid/buffer/time-block/calendar rules; exclude moved appointment; concurrent requests have one winner | Engineering; admin override policy separate |
+| P0 before Gmail connect | Admin-only OAuth with session-bound single-use state; authenticated Pub/Sub; persisted cursor/pagination/dedupe/retries; watch setup/renewal; mocked tests | Engineering, then owner-authorized provider setup |
+| P1 Zelle fulfillment | Decide inquiry-only versus purchase for shop/packages; if purchase, persist order, verified-payment record, audited idempotent fulfillment | Owner decision then engineering |
+| P1 optional Stripe | Mock signatures/retries/refunds/expiry; define slot-hold expiry; then owner-authorized Stripe test-mode journeys | Stripe is not required for Zelle booking |
+| Release gate | Owner walkthrough, required channels verified, backup restore rehearsal, explicit live target/schema/journal review and deployment approval | Owner + engineering |
+
+Primary evidence: `server/routers.ts` intakePublic.submit, booking.create,
+account.reschedule, shop checkout; `server/db.ts` hasClientCompletedTemplate and
+rescheduleAppointment; `server/webhooks.ts` Google OAuth/Gmail push and
+maybeConfirmAppointment; `server/integrations/gmail.ts` watch helper.
+These findings are code inspection unless explicitly identified as tested above.
+
+## Durable completion checklist
+
+- [x] Reproducible fresh database plus data-preserving additive upgrade tests.
+- [x] Startup fails on schema drift; no forced sync/automatic legacy rename.
+- [x] Browser regressions report real results; local customer/admin smoke paths pass.
+- [x] Zelle/package confirmation gating and authenticated package ownership.
+- [x] New intake validation and synthetic booking→forms→confirmed journey.
+- [x] Atomic/idempotent intake submission and confirmation; invalid new forms rejected.
+- [ ] Owner decision on historical intake completion (records not changed).
+- [x] Transactional package booking/cancellation and durable request-ID retry conservation,
+  including delayed retries after cancellation, reschedule and completion.
+- [ ] Owner service eligibility and completed/no-show correction policy acceptance.
+- [x] Atomic record-only effect intents and mock-only crash/retry worker with fencing.
+- [x] Own-account cancellation counters/flags commit once with the cancellation.
+- [ ] Production postcommit recovery: prepare per-channel payloads, migrate inline calls,
+  provider-specific idempotency/reconciliation, and authorized integration validation.
+- [x] Customer reschedule availability parity, including concurrent conflict tests.
+- [x] Gmail admin/session-state authorization, authenticated push, durable cursor/inbox and mocked regressions.
+- [ ] Approved Gmail initial/history-resync scope, watch setup/renewal wiring and authorized provider checks.
+- [x] Atomic combined admin edits/package transitions/no-show counters.
+- [x] Durable ordinary public booking identity and complete-request-bound retry recovery.
+- [ ] Zelle shop/package fulfillment decision and implementation.
+- [ ] Authorized provider test-mode checks and owner customer/admin walkthrough.
+- [ ] Live-target/schema/journal verification, restore rehearsal and deployment approval.
+
+Remaining acceptance gates are now consolidated in RELEASE.md. Core local v1
+implementation is bounded by its ten acceptance areas. The next actionable package
+is an owner synthetic walkthrough and policy/contact review, followed by explicitly
+authorized configuration/provider and isolated live-copy migration/restore checks.
+
+Material decisions: keep Zelle-at-visit and manual shop/package inquiries; approve
+consistent cancellation/intake policy (implemented refund boundary48h versus some
+seed/reference copy24h); choose one verified customer email/auth channel; explicitly
+map any historical intake/entitlement corrections. Keep optional Gmail/AI/live recovery
+inactive until accepted. Automatic recovery would require deliberate per-channel
+migration, consent and provider idempotency/reconciliation; held observations must
+never be promoted into historical sends. This is conditional activation work, not
+an open-ended requirement to add more features before reviewing the candidate.
+
+## Decisions and risks
+
+1. Finished usable v1 is the target. Older meeting requirements were not recovered;
+   owner acceptance of RELEASE.md is the remaining scope confirmation.
+2. Owner: Zelle shop/package workflow, service eligibility, cancellation policy,
+   required intake/signature policy and initial communication channels.
+3. Keep AI in review mode and promotional reminders off pending owner acceptance.
+4. Actual Railway deployment branch, schema, journal, backups and provider readiness
+   are unverified. Legacy purchase data must be mapped/reconciled before cutover;
+   archiving a table alone does not restore customer entitlements in the new portal.
+5. Existing intake rows were not rewritten and retain prior completion semantics.
+   New writes are validated and transactional. Package cancellations recorded before
+   return markers cannot safely reactivate without reconciliation. Completed/no-show
+   package cancellation corrections require owner policy rather than guessing a credit.
+   Calendar/messages/refunds are postcommit effects: a process crash can omit them;
+   retries suppress duplication but durable recovery is still needed. New committed
+   package requests now retain identity across cancellation/reschedule/completion.
+   Pre-commit failures leave no booking/receipt, and historical bookings have no
+   request IDs; neither case is silently backfilled.
+6. Existing claims of “keys only” or test counts are not launch criteria. Unresolved
+   authorization/intake/Gmail issues prevent a live-readiness claim.
+
+## Restart on another machine
+
+1. Fetch and check out this branch; use Node 22 and pnpm 10.4.1 from package.json.
+2. `pnpm install --frozen-lockfile`.
+3. Start disposable local MySQL 8.4, e.g. port 3307 with a synthetic QA database.
+   Set DATABASE_URL only to that local database, JWT_SECRET to a local test value,
+   MESSAGING_MOCK=on; leave all real provider credentials absent.
+4. `pnpm db:migrate`, `pnpm db:seed:qa`; seed prints synthetic login links.
+5. `pnpm check`, `pnpm test`, `pnpm test:migrations`,
+   `pnpm test:intake:transactions`, `pnpm test:packages:transactions`,
+   `pnpm test:reschedule:transactions`, `pnpm test:outbox:transactions`,
+   `pnpm test:gmail:transactions`, `pnpm test:admin:transactions`,
+   `pnpm test:public-booking:transactions`, `pnpm test:restore`, `pnpm build`.
+   Transaction suites also create and retain their own localhost-only synthetic DBs.
+   Migration tests default to mysql://root@127.0.0.1:3307/mysql or use
+   MIGRATION_TEST_DATABASE_URL (localhost only). They create unique databases and
+   retain them for inspection, never dropping an existing database.
+6. `pnpm dev`, then `pnpm test:e2e`. Set PLAYWRIGHT_CHROMIUM_PATH if using a system
+   Chromium. Browser tests mutate synthetic QA data only; Stripe remains skipped
+   without explicitly authorized test credentials.
+7. Follow RELEASE.md activation gates: owner walkthrough and policy decisions first,
+   then explicitly authorized integration/cutover verification. Update this note and
+   push coherent checkpoints. Do not run schema push or automatic reconciliation
+   against production.
+
+The redundant lowercase pointer was removed to support case-insensitive checkouts.
+Older TODO claims remain in Git history, not in the active execution backlog.
+RUNBOOK contains the migration/cutover restrictions.

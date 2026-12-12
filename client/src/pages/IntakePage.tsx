@@ -127,7 +127,7 @@ export default function IntakePage() {
             </motion.div>
             <h2 className="text-2xl font-medium text-white mb-3">All forms completed.</h2>
             <p className="text-muted-foreground text-sm max-w-sm mx-auto">
-              Thank you, {data.clientName}. We have everything we need for your upcoming appointment. See you soon!
+              Thank you, {data.clientName}. Your forms are saved. Check your account for your appointment status and any remaining payment steps.
             </p>
             <div className="mt-8 flex items-center justify-center gap-3">
               <a href="/account" className="btn-pill-light text-[13px] px-6 py-2.5">
@@ -390,8 +390,8 @@ export default function IntakePage() {
                 )}
               </Button>
               {submitMutation.isError && (
-                <p className="text-destructive text-sm text-center mt-3">
-                  Something went wrong. Please try again.
+                <p role="alert" className="text-destructive text-sm text-center mt-3">
+                  {submitMutation.error.message || "Something went wrong. Please try again."}
                 </p>
               )}
             </div>

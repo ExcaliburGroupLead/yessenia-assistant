@@ -1,3 +1,4 @@
+import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import {
   format,
   isSameDay,
   isSameMonth,
-  isToday,
+  startOfDay,
   startOfMonth,
   startOfWeek,
   subMonths,
@@ -69,28 +70,30 @@ const STATUS_ICONS = {
 };
 
 export default function Calendar() {
-  const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectedDay, setSelectedDay] = useState<Date | null>(new Date());
+  const [currentMonth, setCurrentMonth] = useState(businessDate());
+  const [selectedDay, setSelectedDay] = useState<Date | null>(businessDate());
   const [addOpen, setAddOpen] = useState(false);
   const [newAppt, setNewAppt] = useState({
     clientId: "",
     serviceType: "",
     durationMinutes: "60",
     price: "",
-    startDate: format(new Date(), "yyyy-MM-dd"),
+    startDate: businessWallInput(new Date()).date,
     startTime: "10:00",
     notes: "",
   });
   const [resched, setResched] = useState<{
     id: number;
     durationMinutes: number;
+    originalStart: Date;
+    originalEnd: Date;
     date: string;
     time: string;
   } | null>(null);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockForm, setBlockForm] = useState({
     title: "",
-    date: format(new Date(), "yyyy-MM-dd"),
+    date: businessWallInput(new Date()).date,
     start: "12:00",
     end: "13:00",
     weekly: false,
@@ -106,10 +109,10 @@ export default function Calendar() {
   const calEnd = endOfWeek(monthEnd);
   const calDays = eachDayOfInterval({ start: calStart, end: calEnd });
 
-  const [from] = useState(() => new Date(2020, 0, 1));
-  const [to] = useState(() => new Date(2030, 11, 31));
+  const [from] = useState(() => parseBusinessDateTime("2020-01-01", "00:00"));
+  const [to] = useState(() => parseBusinessDateTime("2030-12-31", "00:00"));
 
-  const { data: appointments, isLoading } = trpc.appointments.list.useQuery(
+  const { data: appointments, isLoading, error: appointmentsError, refetch: retryAppointments } = trpc.appointments.list.useQuery(
     { from, to },
     { refetchInterval: 30000 }
   );
@@ -118,7 +121,7 @@ export default function Calendar() {
   const { data: settings } = trpc.settings.get.useQuery();
   const { data: blocks } = trpc.timeBlocks.list.useQuery({
     from: calStart,
-    to: addDays(calEnd, 1),
+    to: addDays(startOfDay(calEnd), 1),
   });
 
   const createBlockMutation = trpc.timeBlocks.create.useMutation({
@@ -158,6 +161,8 @@ export default function Calendar() {
   const updateMutation = trpc.appointments.update.useMutation({
     onSuccess: () => {
       utils.appointments.list.invalidate();
+      utils.appointments.readiness.invalidate();
+      utils.clients.list.invalidate();
       toast.success("Appointment updated");
     },
     onError: (err) => toast.error(err.message || "Failed to update appointment"),
@@ -166,7 +171,7 @@ export default function Calendar() {
   const apptsByDay = useMemo(() => {
     const map = new Map<string, typeof appointments>();
     appointments?.forEach((a) => {
-      const key = format(new Date(a.startTime), "yyyy-MM-dd");
+      const key = format(businessDate(a.startTime), "yyyy-MM-dd");
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(a);
     });
@@ -175,13 +180,14 @@ export default function Calendar() {
 
   const blocksByDay = useMemo(() => {
     const map = new Map<string, NonNullable<typeof blocks>>();
-    blocks?.forEach((b) => {
-      const key = format(new Date(b.startTime), "yyyy-MM-dd");
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(b);
-    });
+    // A block crossing Central midnight belongs to every overlapping day.
+    for (const day of calDays) {
+      const next = addDays(day, 1);
+      const overlapping = blocks?.filter(b => new Date(b.startTime) < next && new Date(b.endTime) > day) ?? [];
+      if (overlapping.length) map.set(format(day, "yyyy-MM-dd"), overlapping);
+    }
     return map;
-  }, [blocks]);
+  }, [blocks, calStart.getTime(), calEnd.getTime()]);
 
   const selectedDayAppts = selectedDay
     ? apptsByDay.get(format(selectedDay, "yyyy-MM-dd")) ?? []
@@ -190,11 +196,18 @@ export default function Calendar() {
     ? blocksByDay.get(format(selectedDay, "yyyy-MM-dd")) ?? []
     : [];
 
+  const readinessQuery = trpc.appointments.readiness.useQuery(
+    { appointmentIds: selectedDayAppts.map(appointment => appointment.id) },
+    { enabled: selectedDayAppts.length > 0, refetchInterval: 30000 },
+  );
+
   const handleCreateAppt = () => {
     const client = clients?.find((c) => c.id === parseInt(newAppt.clientId));
     if (!client || !newAppt.serviceType) return;
 
-    const startTime = new Date(`${newAppt.startDate}T${newAppt.startTime}`);
+    let startTime: Date;
+    try { startTime = parseBusinessDateTime(newAppt.startDate, newAppt.startTime); }
+    catch (error) { toast.error((error as Error).message); return; }
     const duration = parseInt(newAppt.durationMinutes);
     const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
@@ -299,19 +312,27 @@ export default function Calendar() {
                     className="w-full"
                     disabled={!blockForm.date || !blockForm.start || !blockForm.end || createBlockMutation.isPending}
                     onClick={() => {
-                      const startTime = new Date(`${blockForm.date}T${blockForm.start}`);
-                      const endTime = new Date(`${blockForm.date}T${blockForm.end}`);
+                      let startTime: Date, endTime: Date, until: Date | undefined;
+                      try {
+                        startTime = parseBusinessDateTime(blockForm.date, blockForm.start);
+                        endTime = parseBusinessDateTime(blockForm.date, blockForm.end);
+                        until = blockForm.weekly && blockForm.until ? parseBusinessDateTime(blockForm.until, "23:59") : undefined;
+                        if (endTime <= startTime) throw new Error("End time must be after start time.");
+                      } catch (error) { toast.error((error as Error).message); return; }
                       createBlockMutation.mutate({
                         title: blockForm.title || undefined,
                         startTime,
                         endTime,
                         weekly: blockForm.weekly,
-                        until: blockForm.weekly && blockForm.until ? new Date(`${blockForm.until}T23:59:00`) : undefined,
+                        until,
                       });
                     }}
                   >
                     {createBlockMutation.isPending ? "Blocking..." : "Block This Time"}
                   </Button>
+                  {blockForm.weekly && <p className="text-xs text-muted-foreground">
+                    Weekly repeats keep Central start time and elapsed duration. At daylight-saving changes, a skipped start time moves forward and a repeated start time uses its first occurrence. The saved first block keeps its exact time.
+                  </p>}
                   <p className="text-xs text-muted-foreground">
                     Clients can't book over it, and it's added to your Google Calendar. The booking
                     page just shows the time as unavailable — no details.
@@ -435,9 +456,10 @@ export default function Calendar() {
         <div className="flex flex-1 overflow-hidden">
           {/* Calendar Grid */}
           <div className="flex-1 overflow-y-auto p-6">
+            <p className="text-xs text-muted-foreground mb-2">All dates and times: America/Chicago (Central)</p>
             {/* Month navigation */}
             <div className="flex items-center justify-between mb-4">
-              <Button variant="ghost" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
+              <Button aria-label="Previous month" variant="ghost" size="icon" onClick={() => setCurrentMonth(businessDate(subMonths(currentMonth, 1)))}>
                 <ChevronLeft className="h-4 w-4" />
               </Button>
               <h2
@@ -446,7 +468,7 @@ export default function Calendar() {
               >
                 {format(currentMonth, "MMMM yyyy")}
               </h2>
-              <Button variant="ghost" size="icon" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
+              <Button aria-label="Next month" variant="ghost" size="icon" onClick={() => setCurrentMonth(businessDate(addMonths(currentMonth, 1)))}>
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
@@ -468,11 +490,12 @@ export default function Calendar() {
                 const dayBlocks = blocksByDay.get(key) ?? [];
                 const isSelected = selectedDay && isSameDay(day, selectedDay);
                 const isCurrentMonth = isSameMonth(day, currentMonth);
-                const today = isToday(day);
+                const today = isSameDay(day, businessDate());
 
                 return (
                   <button
                     key={key}
+                    aria-label={key}
                     onClick={() => setSelectedDay(day)}
                     className={`min-h-[80px] p-1.5 rounded-lg border text-left transition-all ${
                       isSelected
@@ -497,7 +520,7 @@ export default function Calendar() {
                             STATUS_COLORS[a.status] ?? STATUS_COLORS.scheduled
                           }`}
                         >
-                          {format(new Date(a.startTime), "h:mm")}
+                          {format(businessDate(a.startTime), "h:mm")}
                         </div>
                       ))}
                       {dayAppts.length > 2 && (
@@ -507,7 +530,7 @@ export default function Calendar() {
                       )}
                       {dayBlocks.length > 0 && dayAppts.length <= 2 && (
                         <div className="text-xs px-1 py-0.5 rounded truncate border border-dashed border-slate-300 bg-slate-50 text-slate-500">
-                          {format(new Date(dayBlocks[0].startTime), "h:mm")} blocked
+                          {format(businessDate(dayBlocks[0].startTime), "h:mm")} blocked
                           {dayBlocks.length > 1 ? ` +${dayBlocks.length - 1}` : ""}
                         </div>
                       )}
@@ -538,7 +561,7 @@ export default function Calendar() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-600 truncate">{b.title}</p>
                       <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                        {format(new Date(b.startTime), "h:mm a")} — {format(new Date(b.endTime), "h:mm a")}
+                        {format(businessDate(b.startTime), "h:mm a")} — {format(businessDate(b.endTime), "h:mm a")}
                         {b.recurring && (
                           <span className="inline-flex items-center gap-0.5">
                             <Repeat className="h-3 w-3" /> weekly
@@ -596,8 +619,9 @@ export default function Calendar() {
                   .map((appt) => {
                     const StatusIcon = STATUS_ICONS[appt.status] ?? Clock;
                     const client = clients?.find((c) => c.id === appt.clientId);
+                    const readiness = readinessQuery.data?.find(row => row.appointmentId === appt.id);
                     return (
-                      <Card key={appt.id} className="overflow-hidden">
+                      <Card key={appt.id} className="overflow-hidden" data-testid={`owner-appointment-${appt.id}`}>
                         <div className={`h-1 ${
                           appt.status === "confirmed" ? "bg-emerald-500" :
                           appt.status === "completed" ? "bg-slate-400" :
@@ -610,10 +634,10 @@ export default function Calendar() {
                             <div>
                               <p className="font-medium text-sm">{appt.serviceType}</p>
                               <p className="text-xs text-muted-foreground">
-                                {format(new Date(appt.startTime), "h:mm a")} — {format(new Date(appt.endTime), "h:mm a")}
+                                {format(businessDate(appt.startTime), "h:mm a")} — {format(businessDate(appt.endTime), "h:mm a")}
                               </p>
                               {client && (
-                                <p className="text-xs text-primary mt-0.5">{client.name}</p>
+                                <a href={`/clients/${client.id}`} className="text-xs text-primary mt-0.5 underline">{client.name} · Client record &amp; forms</a>
                               )}
                             </div>
                             <Badge variant="outline" className={`text-xs px-1.5 py-0 h-5 ${STATUS_COLORS[appt.status]}`}>
@@ -624,6 +648,16 @@ export default function Calendar() {
                           {appt.price && (
                             <p className="text-xs text-muted-foreground">${appt.price} · {appt.durationMinutes}min</p>
                           )}
+                          <div className="text-xs space-y-1" aria-label="Booking requirements">
+                            {readiness ? <>
+                              <p>{readiness.paymentLabel}</p>
+                              {readiness.paymentLabel === "Zelle at visit" && <p className="text-muted-foreground">
+                                <a href="/invoices" className="underline">Record visit payment in Invoices</a>. Choose this client and mark the visit invoice Paid after receiving payment. Invoice payments are tracked separately from this booking.
+                              </p>}
+                              <p>{readiness.activeForms === 0 ? "No active intake forms" : `Forms on file: ${readiness.formsOnFile}/${readiness.activeForms}${readiness.intakeRequired ? "" : " (optional)"}`}</p>
+                              {!readiness.intakeComplete && readiness.intakeRequired && <p className="text-amber-700">Intake forms still needed</p>}
+                            </> : <p>{readinessQuery.isError ? "Booking requirements unavailable" : "Loading booking requirements…"}</p>}
+                          </div>
                           {appt.notes && (
                             <p className="text-xs text-muted-foreground italic">{appt.notes}</p>
                           )}
@@ -633,35 +667,37 @@ export default function Calendar() {
                                 size="sm"
                                 variant="outline"
                                 className="flex-1 h-7 text-xs"
+                                disabled={updateMutation.isPending}
                                 onClick={() => updateMutation.mutate({ id: appt.id, status: "confirmed" })}
                               >
-                                Confirm
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs text-destructive hover:text-destructive"
-                                onClick={() => updateMutation.mutate({ id: appt.id, status: "cancelled" })}
-                              >
-                                Cancel
+                                Confirm manually
                               </Button>
                             </div>
                           )}
+                          {appt.status === "scheduled" && <p className="text-xs text-muted-foreground">Manual confirmation does not complete forms or record payment.</p>}
                           {appt.status === "confirmed" && (
                             <Button
                               size="sm"
                               variant="outline"
                               className="w-full h-7 text-xs"
+                              disabled={updateMutation.isPending}
                               onClick={() => updateMutation.mutate({ id: appt.id, status: "completed" })}
                             >
                               Mark Complete
                             </Button>
                           )}
+                          {(appt.status === "scheduled" || appt.status === "confirmed") && <div className="flex gap-1.5">
+                            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={updateMutation.isPending}
+                              onClick={() => { if (window.confirm("Cancel this appointment?")) updateMutation.mutate({ id: appt.id, status: "cancelled" }); }}>Cancel</Button>
+                            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={updateMutation.isPending}
+                              onClick={() => { if (window.confirm("Mark this appointment as a no-show?")) updateMutation.mutate({ id: appt.id, status: "no_show" }); }}>Mark No-show</Button>
+                          </div>}
                           {(appt.status === "scheduled" || appt.status === "confirmed") && (
                             <Button
                               size="sm"
                               variant="outline"
                               className="w-full h-7 text-xs"
+                              disabled={updateMutation.isPending}
                               onClick={() => {
                                 const st = new Date(appt.startTime);
                                 const mins =
@@ -670,8 +706,9 @@ export default function Calendar() {
                                 setResched({
                                   id: appt.id,
                                   durationMinutes: mins,
-                                  date: format(st, "yyyy-MM-dd"),
-                                  time: format(st, "HH:mm"),
+                                  originalStart: st,
+                                  originalEnd: new Date(appt.endTime),
+                                  ...businessWallInput(st),
                                 });
                               }}
                             >
@@ -697,6 +734,10 @@ export default function Calendar() {
             )}
           </div>
         </div>
+
+        {appointmentsError && <div role="alert" className="text-sm text-red-700">Could not load appointments. <Button variant="outline" onClick={() => retryAppointments()}>Retry schedule</Button></div>}
+        {readinessQuery.isError && <div role="alert" className="text-sm text-red-700">Could not load booking requirements. <Button variant="outline" onClick={() => readinessQuery.refetch()}>Retry requirements</Button></div>}
+        {updateMutation.error && <p role="alert" className="text-sm text-red-700">{updateMutation.error.message || "The appointment was not updated. Please try again."}</p>}
 
         {/* Reschedule dialog */}
         <Dialog open={!!resched} onOpenChange={(o) => !o && setResched(null)}>
@@ -728,8 +769,12 @@ export default function Calendar() {
                 disabled={!resched?.date || !resched?.time || updateMutation.isPending}
                 onClick={() => {
                   if (!resched) return;
-                  const startTime = new Date(`${resched.date}T${resched.time}`);
-                  const endTime = new Date(startTime.getTime() + resched.durationMinutes * 60 * 1000);
+                  let startTime: Date;
+                  try { startTime = parseBusinessDateTime(resched.date, resched.time, resched.originalStart); }
+                  catch (error) { toast.error((error as Error).message); return; }
+                  const endTime = startTime.getTime() === resched.originalStart.getTime()
+                    ? new Date(resched.originalEnd)
+                    : new Date(startTime.getTime() + resched.durationMinutes * 60 * 1000);
                   updateMutation.mutate(
                     { id: resched.id, startTime, endTime },
                     { onSuccess: () => setResched(null) }

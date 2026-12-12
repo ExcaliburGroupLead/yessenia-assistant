@@ -154,19 +154,29 @@ export function parseInboundSms(body: Record<string, string>): InboundSmsPayload
 
 // ─── SMS templates ────────────────────────────────────────────────────────────
 
+/** Use only the configured canonical site base supplied by the send path. */
+function cancellationActionSms(publicBase?: string | null): string {
+  const base = publicBase?.replace(/\/$/, "");
+  return base
+    ? `To cancel, sign in to your Account: ${base}/account. If you cannot access the visit, use Contact: ${base}/contact.`
+    : "To cancel, sign in to your Account on our website. If you cannot access the visit, use Contact on our website.";
+}
+
 export function buildConfirmationSms(
   clientName: string,
   serviceType: string,
   startTime: Date,
   businessName: string,
-  cancellationPolicy?: string
+  cancellationPolicy?: string,
+  confirmationState: "confirmed" | "saved" = "confirmed",
+  publicBase?: string | null
 ): string {
   const dateStr = formatCentralDate(startTime);
   const timeStr = formatCentralTime(startTime);
   const policy = cancellationPolicy?.trim() || "24hr cancellation notice required.";
   return (
-    `Hi ${clientName}! Your ${serviceType} appointment at ${businessName} is confirmed ` +
-    `for ${dateStr} at ${timeStr}. ${policy} Reply CANCEL to cancel. See you soon! 💆`
+    `Hi ${clientName}! Your ${serviceType} appointment at ${businessName} is ${confirmationState === "confirmed" ? "confirmed" : "booked"} ` +
+    `for ${dateStr} at ${timeStr}. ${policy} ${cancellationActionSms(publicBase)} ${confirmationState === "confirmed" ? "See you soon! 💆" : "Check your account for any remaining forms or payment steps."}`
   );
 }
 
@@ -175,12 +185,14 @@ export function buildReminderSms(
   serviceType: string,
   startTime: Date,
   businessName: string,
-  cancellationPolicy?: string
+  cancellationPolicy?: string,
+  publicBase?: string | null
 ): string {
+  const dateStr = formatCentralDate(startTime);
   const timeStr = formatCentralTime(startTime);
   const policy = cancellationPolicy?.trim() || "24hr cancellation notice required.";
   return (
     `Hi ${clientName}! Just a reminder — your ${serviceType} appointment at ${businessName} ` +
-    `is tomorrow at ${timeStr}. ${policy} Reply CANCEL if you need to cancel. See you then! 💆`
+    `is on ${dateStr} at ${timeStr}. ${policy} ${cancellationActionSms(publicBase)} See you then! 💆`
   );
 }

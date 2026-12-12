@@ -90,8 +90,11 @@ export async function cleanupEmail(email: string): Promise<void> {
   for (const { id } of clientRows as Array<{ id: number }>) {
     await conn.execute("DELETE FROM notification_log WHERE clientId = ?", [id]);
     await conn.execute("DELETE FROM messages WHERE clientId = ?", [id]);
+    await conn.execute("DELETE r FROM intake_submission_receipts r JOIN intake_tokens t ON t.id = r.tokenId WHERE t.clientId = ?", [id]);
     await conn.execute("DELETE FROM intake_tokens WHERE clientId = ?", [id]);
     await conn.execute("DELETE FROM intake_submissions WHERE clientId = ?", [id]);
+    await conn.execute("DELETE FROM public_booking_requests WHERE clientId = ?", [id]);
+    await conn.execute("DELETE o FROM appointment_outbox o JOIN appointments a ON a.id=o.appointmentId WHERE a.clientId = ?", [id]);
     await conn.execute("DELETE FROM appointments WHERE clientId = ?", [id]);
     await conn.execute("DELETE FROM clients WHERE id = ?", [id]);
   }
@@ -104,4 +107,24 @@ export async function deleteAppointments(ids: number[]): Promise<void> {
   for (const id of ids) {
     await db().execute("DELETE FROM appointments WHERE id = ?", [id]);
   }
+}
+
+/** Find an actually open business date; fixed day offsets can land on closed
+ * days or short opening windows. Still fail if no usable day exists. */
+export async function availableDate(request: import("@playwright/test").APIRequestContext, minimumSlots = 1) {
+  for (let offset = 5; offset < 19; offset++) {
+    const key = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date(Date.now() + offset * 86_400_000));
+    const input = encodeURIComponent(JSON.stringify({ json: { date: key, durationMinutes: 60 } }));
+    const response = await request.get(`/api/trpc/booking.availability?input=${input}`);
+    if (!response.ok()) throw new Error(`Availability query failed (${response.status()})`);
+    const body = await response.json();
+    const slots = body.result.data.json.slots as Array<{ time: string; display: string }>;
+    if (slots.length >= minimumSlots) {
+      const [year, month, day] = key.split("-").map(Number);
+      return { key, year, month, day, slots };
+    }
+  }
+  throw new Error(`No business date with ${minimumSlots} slots in the next 5–18 days`);
 }

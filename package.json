@@ -17,7 +17,22 @@
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "db:migrate": "tsx server/migrate.ts",
     "db:seed:qa": "tsx server/seedQa.ts",
-    "db:push:prod": "drizzle-kit push --force"
+    "test:migrations": "tsx scripts/test-migrations.ts",
+    "test:intake:transactions": "tsx scripts/test-intake-transactions.ts",
+    "test:packages:transactions": "tsx scripts/test-package-transactions.ts",
+    "test:reschedule:transactions": "tsx scripts/test-reschedule-transactions.ts",
+    "test:outbox:transactions": "tsx scripts/test-outbox-transactions.ts",
+    "test:admin:transactions": "tsx scripts/test-admin-transactions.ts",
+    "test:gmail:transactions": "tsx scripts/test-gmail-transactions.ts",
+    "test:public-booking:transactions": "tsx scripts/test-public-booking-transactions.ts",
+    "test:restore": "tsx scripts/test-restore.ts",
+    "test:blocks:transactions": "tsx scripts/test-time-blocks.ts",
+    "test:account:summary": "tsx scripts/test-account-summary.ts",
+    "test:account:reschedule": "tsx scripts/test-account-reschedule.ts",
+    "test:waitlist:availability": "tsx scripts/test-waitlist-availability.ts",
+    "test:waitlist:closeout": "tsx scripts/test-waitlist-closeout.ts",
+    "test:waitlist:active": "tsx scripts/test-waitlist-active.ts",
+    "test:reminders:transactions": "tsx scripts/test-reminder-races.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",

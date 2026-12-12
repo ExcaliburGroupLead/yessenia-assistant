@@ -1,3 +1,4 @@
+import { registerGmailRoutes } from "./gmailRoutes";
 /**
  * Webhook Routes
  * ──────────────
@@ -30,11 +31,6 @@ import {
   getStatusCallbackUrl,
 } from "./integrations/twilio";
 import {
-  decodeGmailPushNotification,
-  exchangeCodeForTokens,
-  fetchNewMessages,
-  getGmailAuthUrl,
-  isGoogleConfigured,
   sendEmail,
   buildConfirmationEmail,
   buildReminderEmail,
@@ -144,7 +140,7 @@ export async function ingestAndProcess(opts: {
 
   const settings = await getBusinessSettings();
   const client = await getClientById(clientId);
-  if (!client) return;
+  if (!client) throw new Error("Client unavailable; message was not saved.");
 
   // Save the inbound message
   const insertResult = await createMessage({
@@ -171,17 +167,9 @@ export async function ingestAndProcess(opts: {
   // Append to client's rolling message window
   await appendClientMessage(clientId, body);
 
-  // Get the inserted message ID
-  const db = await getDb();
-  if (!db) return;
-  const [savedMsg] = await db
-    .select()
-    .from((await import("../drizzle/schema")).messages)
-    .where(eq((await import("../drizzle/schema")).messages.clientId, clientId))
-    .orderBy((await import("drizzle-orm") as any).desc((await import("../drizzle/schema")).messages.createdAt))
-    .limit(1);
-
-  if (!savedMsg) return;
+  // Use the insert receipt, never the latest client row: concurrent messages
+  // must not attach AI decisions or notifications to each other's message.
+  const savedMsg = { id: insertIdOf(insertResult), senderType: "client" };
 
   // Mark as processing
   await updateMessage(savedMsg.id, { status: "processing" });
@@ -564,7 +552,7 @@ export async function maybeConfirmAppointment(appointmentId: number): Promise<bo
     if (!appt || appt.status !== "scheduled") return false;
     const settings = await getBusinessSettings();
     const { isStripeConfigured } = await import("./integrations/stripe");
-    const { listIntakeTemplates, hasClientCompletedTemplate, updateAppointment: ua } =
+    const { listIntakeTemplates, hasClientCompletedTemplate, confirmAppointmentIfScheduled } =
       await import("./db");
     const { isBookingConfirmable } = await import("./_core/bookingRules");
 
@@ -578,16 +566,17 @@ export async function maybeConfirmAppointment(appointmentId: number): Promise<bo
     }
 
     const ok = isBookingConfirmable({
+      paymentMode: settings?.paymentMode ?? "zelle",
+      coveredByPackage: appt.clientPackageId != null,
       requireDeposit: settings?.requireDeposit ?? true,
       stripeConfigured: isStripeConfigured(),
       depositStatus: appt.depositStatus,
       requireIntakeSigned: settings?.requireIntakeSigned ?? true,
       intakeComplete,
     });
-    if (ok) {
-      await ua(appointmentId, { status: "confirmed" });
-    }
-    return ok;
+    // The appointment may have been cancelled after the initial read. Never
+    // reactivate or debit a package from a stale confirmation check.
+    return ok ? confirmAppointmentIfScheduled(appointmentId) : false;
   } catch (err) {
     console.error("[bookingRules] confirm check failed:", err);
     return false;
@@ -661,8 +650,9 @@ export function registerWebhooks(app: Express): void {
       const clientId = await upsertClientByPhone(payload.from);
 
       // Handle opt-out / opt-in keywords (app-side, in addition to Twilio's
-      // carrier-level handling). Note: "cancel" is intentionally NOT an opt-out
-      // word here — it means appointment cancellation in this product.
+      // carrier-level handling). This legacy app keyword list is narrower than
+      // Twilio's defaults (which include CANCEL for long codes). Do not instruct
+      // clients to cancel visits by SMS; use Account/Contact. Handling unchanged.
       const lowerBody = payload.body.trim().toLowerCase();
       const OPT_OUT_WORDS = ["stop", "stopall", "unsubscribe", "quit"];
       const OPT_IN_WORDS = ["start", "unstop"];
@@ -739,92 +729,9 @@ export function registerWebhooks(app: Express): void {
     }
   });
 
-  // ── Gmail Pub/Sub push notification ──────────────────────────────────────
-
-  app.post("/api/webhooks/gmail/push", async (req: Request, res: Response) => {
-    try {
-      // Google sends: { message: { data: base64, messageId, publishTime }, subscription }
-      const pubsubMessage = (req.body as any)?.message;
-      if (!pubsubMessage?.data) {
-        return res.status(400).send("Missing Pub/Sub message data");
-      }
-
-      const payload = decodeGmailPushNotification(pubsubMessage.data as string);
-      console.log(`[Gmail] Push notification for ${payload.emailAddress}, historyId: ${payload.historyId}`);
-
-      const settings = await getBusinessSettings();
-      if (!settings?.googleRefreshToken) {
-        console.warn("[Gmail] No refresh token stored — ignoring push notification");
-        return res.status(200).send("OK"); // Acknowledge to prevent retries
-      }
-
-      // Fetch new messages since last known historyId
-      // We store the last processed historyId in business_settings.googleCalendarId (repurposed)
-      // In production you'd add a dedicated column; for now we use a simple approach
-      const newMessages = await fetchNewMessages(settings.googleRefreshToken, payload.historyId);
-
-      for (const email of newMessages) {
-        if (!email.body && !email.subject) continue;
-        const messageBody = email.body || `[Subject: ${email.subject}]`;
-
-        const clientId = await upsertClientByEmail(email.fromEmail, email.from);
-
-        ingestAndProcess({
-          clientId,
-          body: messageBody,
-          channel: "email",
-          emailThreadId: email.threadId,
-        }).catch((err) => console.error("[Gmail] Pipeline error:", err));
-      }
-
-      return res.status(200).send("OK");
-    } catch (err) {
-      console.error("[Gmail] Webhook error:", err);
-      return res.status(200).send("OK"); // Always 200 to prevent Pub/Sub retries on our errors
-    }
-  });
-
-  // ── Gmail OAuth: start ────────────────────────────────────────────────────
-
-  app.get("/api/oauth/google/start", (req: Request, res: Response) => {
-    if (!isGoogleConfigured()) {
-      return res.status(503).json({ error: "Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET." });
-    }
-    const origin = (req.query.origin as string) || `${req.protocol}://${req.get("host")}`;
-    const authUrl = getGmailAuthUrl(origin);
-    return res.redirect(authUrl);
-  });
-
-  // ── Gmail OAuth: callback ─────────────────────────────────────────────────
-
-  app.get("/api/oauth/google/callback", async (req: Request, res: Response) => {
-    try {
-      const code = req.query.code as string;
-      const error = req.query.error as string;
-
-      if (error) {
-        console.warn("[Gmail OAuth] User denied access:", error);
-        return res.redirect("/?gmail_error=access_denied");
-      }
-      if (!code) {
-        return res.status(400).json({ error: "Missing authorization code" });
-      }
-
-      const origin = `${req.protocol}://${req.get("host")}`;
-      const tokens = await exchangeCodeForTokens(code, origin);
-
-      // Store refresh token and connected email in business_settings
-      await upsertBusinessSettings({
-        googleRefreshToken: tokens.refreshToken,
-        email: tokens.email,
-      });
-
-      console.log(`[Gmail OAuth] Connected: ${tokens.email}`);
-      return res.redirect("/settings?gmail_connected=1");
-    } catch (err) {
-      console.error("[Gmail OAuth] Callback error:", err);
-      return res.redirect("/settings?gmail_error=token_exchange_failed");
-    }
+  registerGmailRoutes(app, async email => {
+    const clientId = await upsertClientByEmail(email.fromEmail, email.fromName);
+    await ingestAndProcess({ clientId, body: email.body || `[Subject: ${email.subject}]`, channel: "email", emailThreadId: email.threadId });
   });
 
   // ── Stripe deposit webhook ────────────────────────────────────────────────
@@ -1177,7 +1084,8 @@ function getPublicBaseUrl(): string | null {
 export async function sendAppointmentConfirmation(appointmentId: number): Promise<void> {
   const { getAppointmentById } = await import("./db");
   const appt = await getAppointmentById(appointmentId);
-  if (!appt) return;
+  if (!appt || !["scheduled", "confirmed"].includes(appt.status)) return;
+  const confirmationState = appt.status === "confirmed" ? "confirmed" : "saved";
 
   const client = await getClientById(appt.clientId);
   if (!client) return;
@@ -1226,7 +1134,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
       "./integrations/stripe"
     );
     const base = getPublicBaseUrl();
-    if (paymentMode === "stripe" && stripeReady() && base && appt.depositStatus !== "paid") {
+    if (paymentMode === "stripe" && !appt.clientPackageId && stripeReady() && base && appt.depositStatus !== "paid") {
       let amountCents = Math.round((appt.price ?? 0) * 100);
       if (amountCents <= 0) {
         const { priceSelectionCents } = await import("./pricing");
@@ -1265,7 +1173,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   let zelleSmsLine = "";
   let zelleTextBlock = "";
   let zelleHtmlBlock = "";
-  if (paymentMode === "zelle") {
+  if (paymentMode === "zelle" && !appt.clientPackageId && appt.depositStatus !== "paid") {
     zelleSmsLine = publicBase
       ? ` Payment${priceTag} is by Zelle at your visit — save the QR & details here: ${publicBase}/pay.`
       : ` Payment${priceTag} is by Zelle at your visit — send to ${ZELLE.phone} (${ZELLE.recipientName}).`;
@@ -1284,8 +1192,9 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   // SMS confirmation
   if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
     const smsBody =
-      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) +
+      buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, confirmationState, publicBase) +
       (payUrl ? ` Your time is held — complete your payment to lock it in: ${payUrl}` : "") +
+      (appt.clientPackageId ? " This session is covered by your package." : appt.depositStatus === "paid" ? " Payment is already recorded for this visit." : "") +
       zelleSmsLine +
       (intakeUrl ? ` Please complete your intake & consent forms before your visit: ${intakeUrl}` : "");
     const result = await sendSms(client.phone, smsBody);
@@ -1318,16 +1227,19 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
       appt.price ?? null,
       businessName,
       businessPhone,
-      cancellationPolicy
+      cancellationPolicy,
+      confirmationState
     );
     const subject = built.subject;
     const body =
       built.body +
+      (appt.clientPackageId ? "\n\nThis session is covered by your package. No separate session payment is requested." : appt.depositStatus === "paid" ? "\n\nPayment is already recorded for this visit." : "") +
       (payUrl ? `\n\nYour time is held — complete your payment to lock it in:\n${payUrl}` : "") +
       zelleTextBlock +
       (intakeUrl ? `\n\nPlease complete your intake & consent forms before your visit:\n${intakeUrl}` : "");
     const htmlBody =
       built.htmlBody +
+      (appt.clientPackageId ? "<p>This session is covered by your package. No separate session payment is requested.</p>" : appt.depositStatus === "paid" ? "<p>Payment is already recorded for this visit.</p>" : "") +
       (payUrl
         ? `<p style="font-size: 0.9em;">Your time is held — <a href="${payUrl}">complete your payment</a> to lock it in.</p>`
         : "") +
@@ -1466,7 +1378,7 @@ export async function sendPendingReminders(): Promise<void> {
   const windowStart = new Date(now.getTime() + 1 * 60 * 60 * 1000);
   const windowEnd = new Date(now.getTime() + 26 * 60 * 60 * 1000);
 
-  const { listAppointments, updateAppointment } = await import("./db");
+  const { listAppointments, isAppointmentReminderCurrent, markAppointmentReminderSent } = await import("./db");
   const upcoming = await listAppointments({ from: windowStart, to: windowEnd });
 
   const settings = await getBusinessSettings();
@@ -1494,10 +1406,13 @@ export async function sendPendingReminders(): Promise<void> {
     // SMS reminder
     if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
       const smsBody =
-        buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy) + zelleTail;
+        buildReminderSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, reminderBase) + zelleTail;
+      if (!await isAppointmentReminderCurrent(appt)) continue;
       const result = await sendSms(client.phone, smsBody);
       if (result.success) {
-        await updateAppointment(appt.id, { reminderSentAt: new Date() });
+        await markAppointmentReminderSent(appt, new Date());
+        // Even a stale send was accepted: retain its actual old-slot body below.
+        // A failed comparison must not mark the moved appointment or imply recall.
         await createNotification({
           type: "reminder",
           recipient: "client",
@@ -1529,6 +1444,8 @@ export async function sendPendingReminders(): Promise<void> {
       const body = built.body + (zelleTail ? `\n\n${zelleTail.trim()}` : "");
       const htmlBody =
         built.htmlBody + (zelleTail ? `<p style="font-size: 0.9em;">${zelleTail.trim()}</p>` : "");
+      // The SMS marker does not block same-pass email, but a changed slot does.
+      if (!await isAppointmentReminderCurrent(appt)) continue;
       let sent = false;
       if (isResendConfigured()) {
         const result = await sendResendEmail({ to: client.email, subject, text: body, html: htmlBody });
@@ -1538,7 +1455,7 @@ export async function sendPendingReminders(): Promise<void> {
         sent = result.success;
       }
       if (sent) {
-        await updateAppointment(appt.id, { reminderSentAt: new Date() });
+        await markAppointmentReminderSent(appt, new Date());
         await createNotification({
           type: "reminder",
           recipient: "client",

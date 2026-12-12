@@ -1,6 +1,14 @@
+import { activeWaitlistEntries } from "./waitlistDisplay";
+import { getAppointmentReadiness } from "./appointmentReadiness";
+import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
+import { rescheduleCustomer } from "./customerRescheduling";
+import { queryOpenSlots } from "./availabilityService";
 import { COOKIE_NAME, ZELLE } from "@shared/const";
+import { businessDate } from "@shared/businessTime";
 import { randomUUID } from "crypto";
 import { normalizePhone } from "./phone";
+import { submitIntakeAtomically } from "./intakeSubmission";
+import { TRPCError } from "@trpc/server";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -23,11 +31,13 @@ import {
   getClientThread,
   getInboxMessages,
   listAppointments,
+  getClientAnnualAppointmentSummary,
   getAppointmentById,
   createAppointment,
   createAppointmentChecked,
   SlotTakenError,
   updateAppointment,
+  updateAppointmentAsAdmin,
   getBusinessSettings,
   upsertBusinessSettings,
   listNotifications,
@@ -38,16 +48,13 @@ import {
   getAnalyticsMetrics,
   findClientByEmailOrPhone,
   listIntakeTemplates,
-  getIntakeTemplate,
   createIntakeTemplate,
   updateIntakeTemplate,
   deleteIntakeTemplate,
   listClientSubmissions,
-  createIntakeSubmission,
   hasClientCompletedTemplate,
   createIntakeToken,
   getIntakeToken,
-  markIntakeTokenUsed,
   listReviews,
   getReviewByToken,
   createReview,
@@ -83,14 +90,13 @@ import {
   listWaitlistEntries,
   listWaitlistByClient,
   markWaitlistBooked,
-  recordClientCancellation,
   listPackages,
   getPackageById,
   getClientPackageById,
   listClientPackages,
-  drawPackageSession,
-  returnPackageSession,
-  rescheduleAppointmentChecked,
+  findPackageBookingReplay,
+  getAppointmentIntakePath,
+  cancelAppointmentWithPackageReturn,
   getUnpaidInvoiceForClient,
   getInvoiceById,
   listReferralsByReferrer,
@@ -107,17 +113,17 @@ import {
   updateBlogPost,
   deleteBlogPost,
 } from "./db";
-import { notifyWaitlistForFreedSlot } from "./waitlist";
+import { notifyWaitlistForDate, notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey , centralWeekday, centralHour } from "./_core/time";
 import { processMessage, buildSystemInfo, buildClientSummary, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
-import { syncAppointmentToCalendar, createCalendarEvent, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured, getCalendarBusyTimes } from "./integrations/googleCalendar";
+import { syncAppointmentToCalendar, createCalendarEvent, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured } from "./integrations/googleCalendar";
 import { sendAppointmentConfirmation, sendAppointmentChangeNotice, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
 import { computeOpenSlots, centralDateString } from "./aiBooking";
 import { resolveSelection, type MenuService } from "./pricing";
+import { waitlistSelectionKey } from "./waitlistSelection";
 import { expandTimeBlocks } from "./timeBlocks";
 import { sendCampaignNow } from "./campaigns";
-import { generateDaySlots, type DayHours } from "./_core/availability";
 import { centralWallClock, formatCentralDate, formatCentralTime } from "./_core/time";
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
@@ -659,6 +665,10 @@ const messagesRouter = router({
 
 // ─── Appointments ─────────────────────────────────────────────────────────────
 const appointmentsRouter = router({
+  readiness: adminProcedure
+    .input(z.object({ appointmentIds: z.array(z.number().int().positive()).max(100) }))
+    .query(({ input }) => getAppointmentReadiness(input.appointmentIds)),
+
   list: adminProcedure
     .input(
       z.object({
@@ -737,7 +747,7 @@ const appointmentsRouter = router({
       if (client) {
         await notifyOwner({
           title: `📅 New Appointment: ${client.name}`,
-          content: `${input.serviceType} on ${input.startTime.toLocaleDateString()} at ${input.startTime.toLocaleTimeString()}`,
+          content: `${input.serviceType} on ${formatCentralDate(input.startTime)} at ${formatCentralTime(input.startTime)}`,
         });
         await createNotification({
           type: "booking_alert",
@@ -779,41 +789,19 @@ const appointmentsRouter = router({
     .mutation(async ({ input }) => {
       const { id, ...data } = input;
 
-      const existing = await getAppointmentById(id);
-      if (!existing) throw new Error("Appointment not found.");
-
-      // Time changes go through the transactional overlap guard (excluding
-      // this appointment) so a reschedule can never double-book a slot.
-      const timesChanged = Boolean(input.startTime || input.endTime);
-      const durMs = existing.endTime.getTime() - existing.startTime.getTime();
-      const newStart = input.startTime ?? existing.startTime;
-      const newEnd = input.endTime ?? new Date(newStart.getTime() + durMs);
-      if (timesChanged) {
-        if (newEnd.getTime() <= newStart.getTime()) {
-          throw new Error("The end time must be after the start time.");
+      let result: Awaited<ReturnType<typeof updateAppointmentAsAdmin>>;
+      try {
+        result = await updateAppointmentAsAdmin(id, data);
+      } catch (err) {
+        if (err instanceof SlotTakenError) {
+          throw new Error("That time overlaps another appointment. Please pick a different slot.");
         }
-        try {
-          await rescheduleAppointmentChecked(id, newStart, newEnd);
-        } catch (err) {
-          if (err instanceof SlotTakenError) {
-            throw new Error("That time overlaps another appointment. Please pick a different slot.");
-          }
-          throw err;
-        }
+        throw err;
       }
-      const { startTime: _s, endTime: _e, ...rest } = data;
-      if (Object.keys(rest).length > 0) {
-        await updateAppointment(id, rest as any);
-      }
-
-      // Side effects live in application code (see launch plan): count no-shows
-      // on the transition into no_show so patterns surface on the client record.
-      if (existing && input.status === "no_show" && existing.status !== "no_show") {
-        const client = await getClientById(existing.clientId);
-        if (client) {
-          await updateClient(client.id, { noShowCount: client.noShowCount + 1 });
-        }
-      }
+      const existing = result.previousAppointment;
+      const { timesChanged } = result;
+      const newStart = result.appointment.startTime;
+      const newEnd = result.appointment.endTime;
 
       // Sync changes to Google Calendar
       if (existing?.googleEventId) {
@@ -1138,6 +1126,8 @@ const integrationsRouter = router({
   status: adminProcedure.query(async () => {
     const { isTwilioConfigured, getTwilioPhone } = await import("./integrations/twilio");
     const { isGoogleConfigured } = await import("./integrations/gmail");
+    const { getGmailSyncStatus } = await import("./gmailState");
+    const gmailState = await getGmailSyncStatus();
     const { isResendConfigured, getResendFrom } = await import("./integrations/resend");
     const { isServiceAccountConfigured, isCalendarConfigured } = await import("./integrations/googleCalendar");
     const settings = await getBusinessSettings();
@@ -1150,7 +1140,10 @@ const integrationsRouter = router({
       gmail: {
         configured: isGoogleConfigured(),
         connected: !!settings?.googleRefreshToken,
-        connectedEmail: settings?.googleRefreshToken ? (settings.email ?? null) : null,
+        connectedEmail: settings?.googleRefreshToken ? (gmailState?.mailbox ?? null) : null,
+        syncStatus: gmailState?.status ?? "inactive",
+        uncertainMessages: gmailState?.uncertainMessages ?? 0,
+        watchExpiresAt: gmailState?.watchExpiresAt ?? null,
         webhookUrl: `/api/webhooks/gmail/push`,
       },
       resend: {
@@ -1188,7 +1181,8 @@ const integrationsRouter = router({
     }),
 
   disconnectGmail: adminProcedure.mutation(async () => {
-    await upsertBusinessSettings({ googleRefreshToken: null });
+    const { saveGmailConnection } = await import("./gmailState");
+    await saveGmailConnection(null, null);
     return { success: true };
   }),
 });
@@ -1556,55 +1550,7 @@ const bookingRouter = router({
       })
     )
     .query(async ({ input }) => {
-      const settings = await getBusinessSettings();
-      if (!settings) return { slots: [] };
-
-      const bufferMinutes = settings.bookingBufferMinutes ?? 15;
-      const businessHours = settings.businessHours as Record<string, DayHours> | null;
-
-      // Pull the day's appointments using America/Chicago day bounds; drop cancelled.
-      const [y, mo, d] = input.date.split("-").map(Number);
-      const dayStart = centralWallClock(y, mo, d, 0, 0);
-      const dayEnd = centralWallClock(y, mo, d, 23, 59, 59, 999);
-      let busy: { startTime: Date | string; endTime: Date | string }[] = (
-        await listAppointments({ from: dayStart, to: dayEnd })
-      ).filter((a) => a.status !== "cancelled");
-
-      // Owner's personal block-outs (lunch, appointments) remove availability
-      // with no client-facing detail.
-      const blocks = await listTimeBlocksForRange(dayStart, dayEnd);
-      busy = busy.concat(
-        expandTimeBlocks(blocks, dayStart, dayEnd).map((b) => ({
-          startTime: b.startTime,
-          endTime: b.endTime,
-        }))
-      );
-
-      // Also block out the owner's external calendar busy times (incl. personal
-      // events) when the calendar is connected. Never let this break booking.
-      if (isCalendarConfigured(settings.googleRefreshToken)) {
-        try {
-          const gbusy = await getCalendarBusyTimes(
-            settings.googleRefreshToken ?? null,
-            settings.googleCalendarId ?? null,
-            dayStart,
-            dayEnd,
-          );
-          busy = busy.concat(gbusy.map((b) => ({ startTime: b.start, endTime: b.end })));
-        } catch (err) {
-          console.error("[availability] calendar busy fetch failed:", err);
-        }
-      }
-
-      const slots = generateDaySlots({
-        dateStr: input.date,
-        durationMinutes: input.durationMinutes,
-        bufferMinutes,
-        businessHours,
-        busy,
-      });
-
-      return { slots };
+      return { slots: await computeOpenSlots(input.date, input.durationMinutes) };
     }),
 
   /** Create a booking — auto-creates or finds client */
@@ -1623,11 +1569,23 @@ const bookingRouter = router({
         smsConsent: z.boolean().default(false),
         /** Draw this session from a purchased package (must belong to the booking client). */
         clientPackageId: z.number().int().positive().optional(),
+        /** Stable across public booking retries, including response loss. */
+        bookingRequestId: z.string().uuid().optional(),
         /** Referral code from a share link (/book?ref=YB…). */
         ref: z.string().max(32).optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
+      if (!input.bookingRequestId) throw new Error("Please reload the booking page before booking.");
+      // Contact details on this public route are not proof of package ownership.
+      // Resolve ownership from the signed-in identity before any client writes.
+      let packageOwnerId: number | null = null;
+      if (input.clientPackageId) {
+        if (!ctx.user) throw new Error("Sign in to use your purchased package.");
+        if (!input.bookingRequestId) throw new Error("Please reload the booking page before using your package.");
+        packageOwnerId = await resolveOwnClientId(ctx.user);
+        if (!packageOwnerId) throw new Error("No client profile is linked to this account yet.");
+      }
       // Resolve the selection against the live menu FIRST — duration and price
       // are derived server-side (the endpoint is public; the browser's numbers
       // are advisory at best), and the requested time must be a slot the
@@ -1649,6 +1607,42 @@ const bookingRouter = router({
       }
       const durationMinutes = selection.totalMinutes;
       const endTime = new Date(startTime.getTime() + durationMinutes * 60 * 1000);
+      const bookingClient = input.clientPackageId ? await findClientByEmailOrPhone(input.email, input.phone) : undefined;
+      if (input.clientPackageId && bookingClient?.id !== packageOwnerId) {
+        throw new Error("Use the contact details linked to your signed-in account to redeem a package.");
+      }
+      const publicRequest: PublicBookingInput = {
+        requestId: input.bookingRequestId, name: input.name, phone: input.phone, email: input.email,
+        smsConsent: input.smsConsent, ref: input.ref, serviceType: input.serviceName, durationMinutes,
+        startTime, endTime, price: selection.totalPrice, notes: input.notes ?? null,
+      };
+      const paymentNeedsRecovery = async (appointment: { depositStatus: string | null; stripeCheckoutSessionId: string | null }) => {
+        if (appointment.depositStatus === "paid") return false;
+        if (appointment.depositStatus === "pending" || appointment.stripeCheckoutSessionId) return true;
+        if (settings?.paymentMode !== "stripe") return false;
+        const { isStripeConfigured } = await import("./integrations/stripe");
+        // Existing policy charges when Stripe is configured even with the
+        // toggle off; disabled/unconfigured processing permits unpaid bookings.
+        return (settings.requireDeposit ?? true) || isStripeConfigured();
+      };
+      const retryResponse = async (appointmentId: number, clientId: number, paymentPending = false) => ({
+        success: true, appointmentId, clientId,
+        intakePath: paymentPending ? null : await getAppointmentIntakePath(appointmentId),
+        startTime: startTime.toISOString(), endTime: endTime.toISOString(),
+        ...(paymentPending ? { paymentRecoveryRequired: true } : {}),
+      });
+      if (input.clientPackageId) {
+        const replay = await findPackageBookingReplay({
+          clientId: packageOwnerId!, clientPackageId: input.clientPackageId,
+          serviceType: input.serviceName, durationMinutes, startTime, endTime,
+          notes: input.notes ?? null, price: 0, bookingRequestId: input.bookingRequestId,
+        });
+        if (replay) return retryResponse(replay.id, packageOwnerId!);
+      } else {
+        const replay = await findPublicBookingReplay(publicRequest);
+        if (replay) return retryResponse(replay.id, replay.clientId,
+          await paymentNeedsRecovery(replay));
+      }
       const openSlots = await computeOpenSlots(centralDateString(startTime), durationMinutes);
       if (!openSlots.some((s) => new Date(s.time).getTime() === startTime.getTime())) {
         throw new Error(
@@ -1656,76 +1650,16 @@ const bookingRouter = router({
         );
       }
 
-      // Find or create client
-      let client = await findClientByEmailOrPhone(input.email, input.phone);
-      let clientId: number;
-
-      if (client) {
-        clientId = client.id;
-        // Update name if missing
-        if (!client.name || client.name === input.email) {
-          await updateClient(clientId, { name: input.name });
-        }
-        // Record affirmative consent given at booking; clears any prior opt-out.
-        if (input.smsConsent) {
-          await updateClient(clientId, {
-            smsConsent: true,
-            smsConsentAt: new Date(),
-            smsOptOutAt: null,
-          });
-        }
-      } else {
-        const result = await createClient({
-          name: input.name,
-          phone: normalizePhone(input.phone),
-          email: input.email,
-          channel: "both",
-          status: "active",
-          summary: `New client booked online: ${input.serviceName}`,
-          lastMessages: [],
-          smsConsent: input.smsConsent,
-          smsConsentAt: input.smsConsent ? new Date() : null,
-        });
-        clientId = (result as any).insertId;
-
-        // Referral capture: a brand-new client arriving through a share link
-        // credits the referrer (codes are YB + clientId in base36).
-        if (input.ref?.toUpperCase().startsWith("YB")) {
-          const referrerId = parseInt(input.ref.slice(2), 36);
-          if (Number.isFinite(referrerId) && referrerId > 0 && referrerId !== clientId) {
-            const referrer = await getClientById(referrerId);
-            if (referrer) {
-              await createReferral({
-                referrerId,
-                referredClientId: clientId,
-                referredName: input.name,
-                referredPhone: input.phone,
-                referredEmail: input.email,
-                code: `${input.ref.toUpperCase()}-${clientId.toString(36)}`,
-                status: "booked",
-              }).catch(() => undefined);
-            }
-          }
-        }
+      let clientId = packageOwnerId ?? 0;
+      if (input.clientPackageId && bookingClient) {
+        if (!bookingClient.name || bookingClient.name === input.email) await updateClient(clientId, { name: input.name });
+        if (input.smsConsent) await updateClient(clientId, { smsConsent: true, smsConsentAt: new Date(), smsOptOutAt: null });
       }
+      let createdClient = false;
 
-      // Package draw-down: validate ownership and pull one session atomically
-      // before the slot is taken; give it back if the booking fails.
-      let usedPackage = false;
-      let effectivePrice = selection.totalPrice;
-      if (input.clientPackageId) {
-        const pkg = await getClientPackageById(input.clientPackageId);
-        if (!pkg || pkg.clientId !== clientId) {
-          throw new Error("That package doesn't belong to this account.");
-        }
-        if (pkg.status !== "active" || (pkg.expiresAt && pkg.expiresAt < new Date())) {
-          throw new Error("That package is no longer active.");
-        }
-        const drew = await drawPackageSession(pkg.id);
-        if (!drew) throw new Error("That package has no sessions left.");
-        usedPackage = true;
-        effectivePrice = 0; // session is covered by the package
-      }
+      // Package balance and slot creation commit in one database transaction.
+      const usedPackage = Boolean(input.clientPackageId);
+      const effectivePrice = usedPackage ? 0 : selection.totalPrice;
 
       let apptId: number;
       try {
@@ -1744,7 +1678,15 @@ const bookingRouter = router({
             );
           }
         }
-        const apptResult = await createAppointmentChecked({
+        if (!usedPackage) {
+          const result = await createPublicBooking(publicRequest);
+          apptId = result.appointment.id;
+          clientId = result.appointment.clientId;
+          createdClient = result.createdClient;
+          if (result.replayed) return retryResponse(apptId, clientId,
+            await paymentNeedsRecovery(result.appointment));
+        } else {
+          const apptResult = await createAppointmentChecked({
           clientId,
           serviceType: input.serviceName,
           durationMinutes,
@@ -1757,21 +1699,33 @@ const bookingRouter = router({
           reminderSentAt: null,
           confirmationSentAt: null,
           clientPackageId: input.clientPackageId ?? null,
+          bookingRequestId: input.clientPackageId ? input.bookingRequestId : null,
         });
         apptId = apptResult.insertId;
-      } catch (err) {
-        if (usedPackage && input.clientPackageId) {
-          await returnPackageSession(input.clientPackageId).catch(() => undefined);
+        if (apptResult.replayed) return retryResponse(apptId, clientId);
         }
+      } catch (err) {
         if (err instanceof SlotTakenError) {
           throw new Error("Sorry, that time was just booked. Please choose another slot.");
         }
         throw err;
       }
 
-      // If this client was waiting for this date, close out their entry.
+      // Referral capture remains postcommit and only for a newly-created client.
+      if (createdClient && input.ref?.toUpperCase().startsWith("YB")) {
+        const referrerId = parseInt(input.ref.slice(2), 36);
+        if (Number.isFinite(referrerId) && referrerId > 0 && referrerId !== clientId && await getClientById(referrerId)) {
+          await createReferral({ referrerId, referredClientId: clientId, referredName: input.name,
+            referredPhone: input.phone, referredEmail: input.email,
+            code: `${input.ref.toUpperCase()}-${clientId.toString(36)}`, status: "booked",
+          }).catch(() => undefined);
+        }
+      }
+
+      // Only close requests with server-recorded evidence of this exact selection.
       try {
-        await markWaitlistBooked(clientId, centralDateKey(startTime), apptId);
+        await markWaitlistBooked(clientId, centralDateKey(startTime), apptId,
+          waitlistSelectionKey((settings?.services ?? []) as MenuService[], selection, input.serviceName));
       } catch {
         /* non-critical */
       }
@@ -1797,7 +1751,7 @@ const bookingRouter = router({
       // Notify owner
       await notifyOwner({
         title: `📅 Online Booking: ${input.name}`,
-        content: `${input.serviceName} on ${startTime.toLocaleDateString()} at ${startTime.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`,
+        content: `${input.serviceName} on ${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`,
       });
 
       await createNotification({
@@ -1807,7 +1761,7 @@ const bookingRouter = router({
         messageId: null,
         appointmentId: apptId,
         channel: "push",
-        body: `Online booking: ${input.name} — ${input.serviceName} on ${startTime.toLocaleDateString()}`,
+        body: `Online booking: ${input.name} — ${input.serviceName} on ${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`,
         status: "sent",
         sentAt: new Date(),
       });
@@ -1909,23 +1863,7 @@ const bookingRouter = router({
       // forms. The confirmation email/SMS carries the same link as backup.
       let intakePath: string | null = null;
       try {
-        const requiredTemplates = await listIntakeTemplates(true);
-        let needsForms = false;
-        for (const t of requiredTemplates) {
-          if (!(await hasClientCompletedTemplate(clientId, t.id))) {
-            needsForms = true;
-            break;
-          }
-        }
-        if (needsForms) {
-          const token = randomUUID().replace(/-/g, "");
-          await createIntakeToken({
-            token,
-            clientId,
-            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-          });
-          intakePath = `/intake/${token}`;
-        }
+        intakePath = await getAppointmentIntakePath(apptId);
       } catch (err) {
         console.error("[booking.create] intake link mint failed:", err);
       }
@@ -2083,7 +2021,7 @@ const intakePublicRouter = router({
     .query(async ({ input }) => {
       const tokenRecord = await getIntakeToken(input.token);
       if (!tokenRecord) throw new Error("Invalid or expired link");
-      if (tokenRecord.expiresAt < new Date()) throw new Error("This link has expired");
+      if (tokenRecord.expiresAt <= new Date()) throw new Error("This link has expired");
       if (tokenRecord.usedAt) throw new Error("This link has already been used");
 
       const client = await getClientById(tokenRecord.clientId);
@@ -2118,33 +2056,17 @@ const intakePublicRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const tokenRecord = await getIntakeToken(input.token);
-      if (!tokenRecord) throw new Error("Invalid link");
-      if (tokenRecord.expiresAt < new Date()) throw new Error("Link expired");
-
-      await createIntakeSubmission({
-        clientId: tokenRecord.clientId,
-        templateId: input.templateId,
-        responses: input.responses,
-        signedAt: input.isSigned ? new Date() : undefined,
-      });
-
-      // Check if all active templates are now completed
-      const templates = await listIntakeTemplates(true);
-      const allDone = await Promise.all(
-        templates.map((t) => hasClientCompletedTemplate(tokenRecord.clientId, t.id))
-      );
-
-      // If all done, mark token as used and re-check the booking gates for the
-      // linked appointment (intake requirement may now be satisfied).
-      if (allDone.every(Boolean)) {
-        await markIntakeTokenUsed(input.token);
-        if (tokenRecord.appointmentId) {
-          await maybeConfirmAppointment(tokenRecord.appointmentId).catch(() => undefined);
-        }
+      try {
+        return await submitIntakeAtomically(input);
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        // Driver errors may include the SQL/clinical answers: log only the code.
+        console.error("[Intake] Transaction failed", {
+          code: (error as any)?.code ?? (error as any)?.cause?.code ?? "unknown",
+        });
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR",
+          message: "We couldn't save your form. Please retry with the same answers; retries will not create a duplicate." });
       }
-
-      return { success: true, allCompleted: allDone.every(Boolean) };
     }),
 });
 
@@ -2170,24 +2092,21 @@ const contactRouter = router({
 
       const clientId = await upsertClientByEmail(input.email, input.name);
 
-      if (input.phone) {
-        await updateClient(clientId, { name: input.name, phone: input.phone });
-      } else {
-        await updateClient(clientId, { name: input.name });
-      }
-
+      // Anonymous contact input is not authority to overwrite an existing profile.
+      // Preserve submitted details in the inquiry for owner verification instead.
       const bodyParts = [
         `[Contact form submission from ${input.name}]`,
+        input.phone ? `Submitted phone (unverified): ${input.phone}` : "",
         input.subject ? `Subject: ${input.subject}` : "",
         input.message,
       ].filter(Boolean);
 
-      // Fire the AI pipeline async so the user gets a quick response.
-      ingestAndProcess({
-        clientId,
-        body: bodyParts.join("\n\n"),
-        channel: "email",
-      }).catch((err) => console.error("[Contact] Pipeline error:", err));
+      // Acknowledge only after the existing pipeline has durably stored the message.
+      try {
+        await ingestAndProcess({ clientId, body: bodyParts.join("\n\n"), channel: "email" });
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "We couldn’t finish processing your message. Please contact us directly if you need urgent help." });
+      }
 
       return { success: true };
     }),
@@ -2890,6 +2809,12 @@ const waitlistRouter = router({
         });
         clientId = (result as any).insertId;
       }
+      // Metadata is evidence for future close-out only. Unresolvable, ambiguous or
+      // inconsistent historical/custom-style requests still join without a key.
+      const menu = ((await getBusinessSettings())?.services ?? []) as MenuService[];
+      const requested = resolveSelection(menu, input.serviceName);
+      const selectionKey = requested?.totalMinutes === input.durationMinutes
+        ? waitlistSelectionKey(menu, requested, input.serviceName) : null;
       await createWaitlistEntry({
         clientId,
         name: input.name,
@@ -2897,6 +2822,7 @@ const waitlistRouter = router({
         email: input.email,
         serviceName: input.serviceName,
         durationMinutes: input.durationMinutes,
+        selectionKey,
         price: input.price ?? null,
         preferredDate: input.preferredDate ?? null,
         notes: input.notes ?? null,
@@ -2926,9 +2852,7 @@ const waitlistRouter = router({
   notifyDate: adminProcedure
     .input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
     .mutation(async ({ input }) => {
-      const notified = await notifyWaitlistForFreedSlot({
-        startTime: new Date(`${input.date}T12:00:00Z`),
-      });
+      const notified = await notifyWaitlistForDate(input.date);
       return { success: true, notified };
     }),
 });
@@ -3070,7 +2994,7 @@ const accountRouter = router({
           data.smsConsentAt = new Date();
           data.smsOptOutAt = null;
         } else {
-          // Treat turning the toggle off as an opt-out: all sends suppress.
+          // Record an SMS opt-out for guarded SMS paths; email is unaffected.
           data.smsOptOutAt = new Date();
         }
       }
@@ -3093,19 +3017,15 @@ const accountRouter = router({
       if (!clientId) {
         throw new Error("No client profile is linked to this account yet.");
       }
-      const appt = await getAppointmentById(input.appointmentId);
-      if (!appt || appt.clientId !== clientId) {
-        throw new Error("Appointment not found");
-      }
-      if (appt.status === "cancelled" || appt.status === "completed" || appt.status === "no_show") {
-        throw new Error("This appointment can no longer be cancelled online.");
-      }
-      if (appt.startTime.getTime() <= Date.now()) {
-        throw new Error("This appointment has already started.");
-      }
-
+      // Claim the cancellation and return any package session in one commit.
+      // Concurrent/retried requests do not repeat refunds or notifications.
+      const cancellation = await cancelAppointmentWithPackageReturn(input.appointmentId, clientId);
+      const appt = cancellation.appointment;
       const hoursUntil = (appt.startTime.getTime() - Date.now()) / 3_600_000;
-      const withinFreeWindow = hoursUntil >= 48;
+      const withinFreeWindow = cancellation.withinFreeWindow ?? hoursUntil >= 48;
+      if (!cancellation.cancelled) {
+        return { success: true, refunded: appt.depositStatus === "refunded", withinFreeWindow, refundError: null, refundNeedsReview: withinFreeWindow && appt.depositStatus === "paid" && (!appt.clientPackageId || (appt.depositAmountCents ?? 0) > 0) };
+      }
 
       let refunded = false;
       let refundError: string | null = null;
@@ -3116,15 +3036,7 @@ const accountRouter = router({
         if (!result.success) refundError = result.error ?? "refund failed";
       }
 
-      await updateAppointment(appt.id, {
-        status: "cancelled",
-        ...(refunded ? { depositStatus: "refunded" as const } : {}),
-      });
-
-      // A cancelled package session goes back on the balance.
-      if (appt.clientPackageId) {
-        await returnPackageSession(appt.clientPackageId).catch(() => undefined);
-      }
+      if (refunded) await updateAppointment(appt.id, { depositStatus: "refunded" });
 
       // Remove the calendar event so the slot reopens everywhere.
       if (appt.googleEventId) {
@@ -3138,20 +3050,26 @@ const accountRouter = router({
         }
       }
 
-      // Cancellation-policy bookkeeping (counts + auto-flag repeat offenders)
-      // and offer the freed slot to anyone on the waitlist.
-      await recordClientCancellation(clientId, { late: !withinFreeWindow });
+      // Counters committed with cancellation; offer the freed slot to the waitlist.
       await notifyWaitlistForFreedSlot(appt).catch(() => undefined);
 
       const client = await getClientById(clientId);
       const when = `${formatCentralDate(appt.startTime)} at ${formatCentralTime(appt.startTime)}`;
+      // Presentation only: a missed reference is not proof that no money was paid.
+      // Preserve refund eligibility/actions and transactional package accounting.
+      const refundNeedsReview = withinFreeWindow && appt.depositStatus === "paid" && !refunded
+        && (!appt.clientPackageId || (appt.depositAmountCents ?? 0) > 0);
       const depositNote = refunded
-        ? "deposit refunded"
+        ? "card refund request accepted; bank posting may take time"
         : refundError
-          ? `REFUND FAILED — refund manually in Stripe (${refundError})`
-          : withinFreeWindow
-            ? "no deposit to refund"
-            : "inside 48h — deposit retained";
+          ? "automatic refund not confirmed — review payment in Stripe before any manual refund"
+          : refundNeedsReview
+            ? "paid status recorded but automatic refund not confirmed — review payment reference"
+            : appt.depositStatus === "refunded"
+              ? "deposit already recorded as refunded"
+              : appt.depositStatus !== "paid" || (appt.clientPackageId && (appt.depositAmountCents ?? 0) <= 0)
+                ? "no separate paid deposit recorded"
+                : "paid status recorded; inside 48h automatic card-refund cutoff — no automatic refund attempted";
       await notifyOwner({
         title: `❌ Cancellation: ${client?.name ?? "Client"}`,
         content: `${appt.serviceType} on ${when} — ${depositNote}`,
@@ -3172,7 +3090,7 @@ const accountRouter = router({
         { clientId }
       );
 
-      return { success: true, refunded, withinFreeWindow, refundError };
+      return { success: true, refunded, withinFreeWindow, refundError, refundNeedsReview };
     }),
 
   /** The customer's own packages and membership, with draw-down progress. */
@@ -3203,32 +3121,24 @@ const accountRouter = router({
    * Move the customer's own upcoming appointment to a new slot. Same overlap
    * guard as booking; the calendar event and reminders follow the new time.
    */
+  rescheduleAvailability: protectedProcedure
+    .input(z.object({ appointmentId: z.number(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }))
+    .query(async ({ ctx, input }) => {
+      const clientId = await resolveOwnClientId(ctx.user);
+      const appt = await getAppointmentById(input.appointmentId);
+      if (!clientId || !appt || appt.clientId !== clientId) throw new Error("Appointment not found");
+      return { slots: await queryOpenSlots({ date: input.date, durationMinutes: appt.durationMinutes, excludeAppointment: appt, strictCalendar: true }) };
+    }),
   reschedule: protectedProcedure
-    .input(z.object({ appointmentId: z.number(), startTime: z.string() }))
+    .input(z.object({ appointmentId: z.number(), startTime: z.string(), expectedStartTime: z.string(), requestId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const clientId = await resolveOwnClientId(ctx.user);
       if (!clientId) throw new Error("No client profile is linked to this account yet.");
-      const appt = await getAppointmentById(input.appointmentId);
-      if (!appt || appt.clientId !== clientId) throw new Error("Appointment not found");
-      if (appt.status === "cancelled" || appt.status === "completed" || appt.status === "no_show") {
-        throw new Error("This appointment can no longer be rescheduled online.");
-      }
-      if (appt.startTime.getTime() <= Date.now()) {
-        throw new Error("This appointment has already started.");
-      }
+      const result = await rescheduleCustomer({ ...input, clientId });
+      if (result.replayed) return { success: true };
+      const appt = result.previousAppointment;
       const start = new Date(input.startTime);
-      if (Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) {
-        throw new Error("Please pick a future time.");
-      }
-      const end = new Date(start.getTime() + appt.durationMinutes * 60 * 1000);
-      try {
-        await rescheduleAppointmentChecked(appt.id, start, end);
-      } catch (err) {
-        if (err instanceof SlotTakenError) {
-          throw new Error("Sorry, that time was just booked. Please choose another slot.");
-        }
-        throw err;
-      }
+      const end = new Date(start.getTime() + appt.durationMinutes * 60_000);
 
       // Move the calendar event with the appointment.
       const settings = await getBusinessSettings();
@@ -3368,8 +3278,7 @@ const accountRouter = router({
     const clientId = await resolveOwnClientId(ctx.user);
     if (!clientId) return [];
     const rows = await listWaitlistByClient(clientId);
-    return rows
-      .filter((w) => w.status === "waiting" || w.status === "notified")
+    return activeWaitlistEntries(rows)
       .map((w) => ({
         id: w.id,
         serviceName: w.serviceName,
@@ -3410,12 +3319,19 @@ const accountRouter = router({
   /** The customer's own appointments: upcoming (soonest first) and recent past. */
   appointments: protectedProcedure.query(async ({ ctx }) => {
     const clientId = await resolveOwnClientId(ctx.user);
-    if (!clientId) return { upcoming: [], past: [] };
-    const appts = await listAppointments({ clientId });
     const now = new Date();
+    if (!clientId) return {
+      upcoming: [], past: [],
+      annualSummary: { year: businessDate(now).getFullYear(), completedVisits: 0, scheduledMinutes: 0 },
+    };
+    const [appts, annualSummary] = await Promise.all([
+      listAppointments({ clientId }),
+      getClientAnnualAppointmentSummary(clientId, now),
+    ]);
     const isUpcoming = (a: Appointment) =>
       a.startTime >= now && a.status !== "cancelled" && a.status !== "no_show";
     return {
+      annualSummary,
       upcoming: appts.filter(isUpcoming).map(toCustomerAppointment),
       past: appts
         .filter((a) => !isUpcoming(a))

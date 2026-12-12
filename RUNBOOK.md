@@ -1,66 +1,420 @@
 # RUNBOOK — Yessie's Bodywork Assistant
 
-## Cutover: pointing the EXISTING live site at `main` (one time)
+## Deployment and migration gate (2026-11-03)
 
-The Railway project **HFC-Recovery** already runs the site from the old
-branch `claude/plan-auth-messaging-TJcqU` with real customer data. `main`
-now contains everything that branch had (magic-link login, privacy/terms,
-contact page, OpenAI-compatible AI, trust proxy) plus all newer work, and
-its deploy sequence was verified against a replica of the live schema:
-`reconcile.js` sets aside the old `client_packages` table as
-`client_packages_legacy` (data preserved), then `drizzle-kit push` adds the
-new tables/columns without touching existing rows.
+No deployment or production access was performed during this assessment. Historical
+notes identified Railway HFC-Recovery and branch claude/plan-auth-messaging-TJcqU;
+those are unverified references, not an instruction to change the live source.
+See [TODO.md](TODO.md) for current acceptance gaps and next work.
 
-1. Railway → HFC-Recovery → the app service → **Settings → Source**: change
-   the tracked branch to `main`. Leave build/start settings alone —
-   `railway.json` in the repo takes precedence.
-2. **Variables** to add (keep every existing one, especially
-   `OPENAI_API_KEY` and `DATABASE_URL`):
-   - `OWNER_EMAIL` = the Gmail Yessenia signs in with (grants admin on
-     first sign-in — magic-link or Google)
-   - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` if Google sign-in is
-     wanted alongside magic-link (see the Google OAuth steps below)
-3. Deploy. Watch the logs for `[Reconcile]` and `[Bootstrap]` lines. If the
-   deploy fails, the previous build keeps serving — nothing breaks.
-4. Verify: open the site, sign in by magic link, check a known client's
-   appointments and waivers, and confirm the admin dashboard loads.
-5. Old data reference: `client_packages_legacy` and `service_packages`
-   still hold the April-era package purchases/definitions (read-only);
-   recreate the definitions in **Settings → Packages** when convenient.
+The proposed startup runs `node dist/migrate.js && pnpm start`. It applies committed
+SQL and stops on any error. It no longer runs `drizzle-kit push --force` or renames
+legacy purchases automatically. Never interpret a duplicate-column/table error as
+successful migration. MySQL DDL may already have committed earlier statements;
+stopping the new server does not roll back database changes.
 
-## First deploy — activating the site on a FRESH project (not the current situation)
+Before a production cutover: identify the actual live revision and migration
+journal, take and restore a backup into an isolated environment, compare schema and
+customer entitlement data, prepare a reviewed additive migration/baseline plan,
+rehearse it with preservation checks, and obtain deployment approval. A database
+created by schema push may have no compatible journal; the runner deliberately
+fails rather than guess which migrations completed. Do not delete/reset the journal
+or retry forced schema sync to bypass this gate.
 
-1. Go to https://railway.app and sign in with your GitHub account.
-2. **New Project → Deploy from GitHub repo** → pick `yessenia-assistant`
-   (branch `main`). Railway reads `railway.json` and builds automatically.
-3. In the same project: **+ New → Database → MySQL.**
-4. Open the app service → **Variables** and add:
-   - `DATABASE_URL` = `${{ MySQL.MYSQL_URL }}` (use the purple "reference"
-     picker so it points at the database you just created)
-   - `JWT_SECRET` = any long random string (40+ characters)
-   - `NODE_ENV` = `production`
-   - `OWNER_EMAIL` = the Gmail address Yessenia will sign in with —
-     that account becomes the admin automatically on first login
-5. App service → **Settings → Networking → Generate Domain.** Copy the
-   `https://….up.railway.app` URL, then add one more variable:
-   - `PUBLIC_BASE_URL` = that URL
-6. Google sign-in (needed to log into the dashboard):
-   1. https://console.cloud.google.com → create a project →
-      **APIs & Services → OAuth consent screen** (External, add your email).
-   2. **Credentials → Create Credentials → OAuth client ID → Web application.**
-   3. Authorized JavaScript origin: your Railway URL.
-      Authorized redirect URI: `https://YOUR-RAILWAY-URL/api/auth/google/callback`
-   4. Copy the Client ID and Client Secret into Railway variables
-      `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-7. Railway redeploys after each variable change. When it's green, open the
-   site: the database migrates itself and Yessenia's real services, hours,
-   forms, shop products, and packages are created automatically on first
-   boot — the site is bookable immediately.
-8. Sign in with the `OWNER_EMAIL` Google account → you land on the admin
-   Overview. Later, add Stripe/Twilio/Resend/Calendar keys from `TODO.md`
-   to switch on payments, texts, email, and calendar sync — each feature
-   activates the moment its keys exist.
+`server/reconcile.ts` remains a historical explicit utility, not a startup step.
+It only archives legacy purchases; it does not import balances into the current
+portal. Do not run it on production without an approved cutover plan. A fresh local
+database supports `pnpm db:migrate` followed by `pnpm db:seed:qa`.
 
+Payment mode defaults to Zelle collected at the visit. Stripe is optional and adding
+its keys does not switch the mode. Google sign-in is optional alongside magic-link;
+magic-link delivery requires a working authorized email provider outside local mocks.
+Gmail authorization/push hardening is covered by mocked tests; provider activation
+requires the mailbox/history scope, initial sync and watch prerequisites below.
+
+## v1 owner daily workflow and manual recovery
+
+1. Open Calendar for the business day. Review appointment status, active forms-on-file
+   and payment label; use the client record/forms link for details. A missing form
+   must not be inferred complete from an email being sent. Manual Confirm is an
+   explicit override and does not alter form answers or record payment.
+2. At the visit, confirm the service and collect Zelle using the approved practice
+   instructions. Package-covered sessions consume the existing session balance;
+   do not ask for the full service payment again. Appointment Complete and Paid
+   are separate facts.
+3. Use Invoices to record received money: choose the correct client, enter the
+   service/amount, and set Paid only after independently confirming receipt.
+   This records bookkeeping; it does not transfer money, issue a refund or settle
+   an external checkout. Customers see only their own invoice balance.
+4. Move/cancel/no-show through Calendar or the customer's own portal as appropriate.
+   Check visible errors. If a combined admin update fails, the prior time/status
+   and package accounting are preserved. Do not create a second booking to resolve
+   an uncertain first response; use the saved booking/account first.
+5. For missing notifications/calendar updates, inspect the persisted appointment,
+   message/notification history and provider evidence before acting. Held outbox rows
+   are observations, not unsent jobs. Uncertain Gmail processing may already have
+   caused a message/action; never clear receipts or blindly resend/refund.
+6. For interrupted checkout, check recorded payment/provider evidence before asking
+   the customer to pay again. For Zelle shop/package selections, confirm availability
+   and fulfillment before payment; the public selection dialog itself creates no order.
+7. For a customer self-service move, verify the refreshed Account shows the new
+   Central date/time, then reload and check the old slot is no longer current.
+   Account visibility is separate from an optional Calendar invite/update (only
+   when that integration is configured), a later reminder (subject to its normal
+   window/channel/opt-out gates), and an immediate customer receipt. The current
+   self-service route does not send immediate customer SMS/email. Whether to add
+   that separate receipt is an owner decision; no notifications are enabled here.
+
+A customer query error is not an empty schedule or zero amount owed. Invoice balance
+covers invoices only; payment at the visit can still be due. A return URL is not proof
+of payment. Historical intake/entitlement changes require explicit owner decisions.
+See RELEASE.md for final policy/provider/cutover gates and optional-feature boundaries.
+
+## Owner calendar timezone walkthrough
+
+The owner calendar uses America/Chicago for day/month grouping, appointment/block
+labels, date/time form fields and query boundaries, regardless of device timezone.
+Dec 4 at 18:00 Central submits Dec 5 at 00:00Z; Jul 4 at 18:00 submits Jul 4 at 23:00Z.
+Stored instants remain authoritative; this change does not rewrite existing records.
+
+New nonexistent spring-forward times and ambiguous fall-back times are rejected
+with an explicit message. Choose an unambiguous time for a new or changed booking.
+Submitting an existing appointment's unchanged date/time preserves its original
+occurrence, seconds, and end instant, including the second repeated hour. Moving to
+a different unambiguous time keeps the existing duration logic and server conflict
+checks. No new cancellation, payment or availability policy is implied.
+
+Weekly blocks retain Central start time and elapsed duration. Their existing UTC
+compatibility behavior is now independent of server timezone: later occurrences in
+a spring gap move forward; ambiguous fall starts use the earlier occurrence. The
+saved first block always keeps its exact original instant. The block form discloses
+this behavior. Overnight tails appear on every overlapping Central day, including
+the final recurrence crossing its cutoff. This does not create historical rewrites.
+
+Synthetic verification entry points: owner Calendar → New Appointment, Reschedule
+and Block Time, exercised from UTC and America/Chicago browser contexts. The
+`pnpm test:blocks:transactions` command tests real local MySQL selection/expansion
+with new synthetic databases only; no external providers. Production/provider
+calendar equivalence remains part of the separately authorized activation gate.
+
+## Owner walkthrough: existing appointments at the switch
+
+If the practice still uses GlossGenius, test an appointment CSV as a possible
+schedule cross-check, not an automatic import. The [report overview](https://glossgenius.com/blog/small-business-reports)
+describes upcoming visits; the [export instructions](https://glossgenius.elevio.help/en/articles/111-how-to-view-past-or-canceled-appointments)
+document the CSV workflow for past and canceled visits. Future date selection,
+coverage, and columns still need owner-side verification. Skip this route if
+GlossGenius is no longer the active calendar.
+
+1. With owner approval, have the owner use **Insights → Reports → Appointments**
+   in the web dashboard, set a custom range through the farthest known booked
+   day, then select **Email Report**. Keep any live CSV in approved owner-controlled
+   storage. Record the range, generation time, and report timezone; never put
+   customer rows, email addresses, or appointment details into Git or test logs.
+2. Compare a known future appointment, a known moved or canceled occurrence,
+   and the farthest booked date with the owner calendar. Compare counts by
+   Central date and status using the calendar's actual booking scope. Check
+   service, start time, and duration on discrepancies. Use booking ID if
+   supplied. Never match ambiguous rows automatically or interpret an absent
+   row as a cancellation. If the report does not preserve the original time of
+   a moved appointment, use the owner's existing reschedule notice for that
+   comparison, if available.
+3. If the sample and horizon reconcile, refresh the same range immediately
+   before the approved switch and compare new, moved, and canceled appointments
+   against the owner calendar. If future dates or statuses are missing or the
+   range stops early, use the owner calendar and any separately authorized
+   calendar feed, with the uncovered dates and exceptions checked manually.
+   Do not treat the report or feed as proof of blocked time, prepaid deposits,
+   credits, or sent reminders.
+
+Ask the owner to confirm what carries over, who checks blocked time and
+exceptions, and which system sends reminders for existing visits. Keep payment
+and credit reconciliation in their separate checks. No report, live calendar,
+message, customer record, or settings were accessed for this preparation.
+
+### Conditional walkthrough: rebooking texts during the switch
+
+Rebooking invitations are separate from reminders for confirmed visits.
+Keep the candidate's optional rebooking texts off during schedule overlap,
+and designate one sender for reminders on already-booked visits.
+
+- Rehearse with one synthetic, SMS-opted-in returning client whose last visit
+  was 50 days ago and whose next confirmed visit exists only in GlossGenius.
+  Expect no candidate rebooking text with the feature off. In the test only,
+  enable the feature after the future appointment is present in the candidate;
+  expect no rebooking text then either. Include a no-consent control. The
+  mocked worker only sees the candidate's bookings and can target the
+  legacy-only fixture if enabled; no live messages were tested.
+- If the practice uses [GlossGenius rebooking texts](https://glossgenius.elevio.help/en/articles/114-the-rebooking-notification),
+  confirm what happens to one previously scheduled text when legacy online
+  booking or rebooking is disabled, and whether a new-site booking suppresses
+  it. Do not assume either behavior or disable confirmed-visit reminders
+  as a workaround. Use an approved nonproduction check or leave it open.
+- Complete authorized record retrieval and calendar reconciliation before
+  any subscription pause decision. [GlossGenius pause](https://glossgenius.elevio.help/en/articles/63-pause-or-freeze-my-account-temporarily)
+  removes owner access, and signing back in resumes billing. It is not a
+  read-only archive.
+
+### Conditional walkthrough: old calendar copy after a move
+
+Use only if the practice already mirrors GlossGenius appointments and plans
+to enable the candidate's optional Google Calendar integration. Name the
+calendar that governs availability and receives writes, and which calendar is
+only a comparison view. The adapter reads and writes the same resolved
+calendar ID. Do not configure it against a mirror just to compare schedules.
+
+- In a synthetic rehearsal, move a transferred 10:00–11:00 visit to
+  12:00–13:00 Central, with a separate busy block at 10:30–11:30. After the
+  system that owns the visit completes the move, verify one booking at the
+  new time, the old 10:00–10:30 portion clears, and the independent block
+  remains. Check raw busy intervals before service duration and buffers.
+- If the old time remains busy, check the governing calendar and exact event
+  IDs. The adapter skips only its known event ID; a differently identified
+  copy still counts as busy. Without an event ID, aggregate free/busy cannot
+  distinguish the visit from the independent block. Do not suppress a block
+  based on the title or overlapping times.
+
+Mocked adapter checks establish this distinction, not what happens in the
+practice's calendar or whether the practice has either integration enabled.
+
+### Conditional walkthrough: returning-client Account access
+
+If existing appointments are being transferred, use the chosen transfer
+method with synthetic records and verify the client view as well as the
+owner calendar. A first-time sign-in without a linked client ID uses the
+sign-in email to find the client record (`ensureUserClientLink` in
+`server/db.ts`). Without a match, Account can look empty even if the appointment
+is on the owner calendar.
+
+1. Sign in with the email recorded on a synthetic returning client's
+   transferred record. Confirm the expected appointment and any eligible
+   credit included in the transfer appear in Account and match the owner view.
+2. Repeat with a phone-only record or a different sign-in email. Verify that
+   the client can reach the practice's agreed contact and identity-check path
+   without having to book again. Do not link on an unverified claim, disclose
+   another account's details, or assume an empty Account means no booking
+   exists. Record any missing recovery path as unresolved before directing
+   these clients to self-service.
+
+### Conditional walkthrough: an existing appointment's old confirmation
+
+Run only if GlossGenius still manages upcoming visits. GlossGenius documents a
+[Manage My Appointment link in confirmations and reminders](https://glossgenius.elevio.help/en/articles/794-how-to-hide-your-business-details-name-hours-location-etc)
+and an [online cancellation setting that also controls rescheduling](https://glossgenius.elevio.help/en/articles/588-allow-clients-to-cancel-their-appointment-online).
+A closed public booking page does not establish what an already-issued
+appointment link will do. Verify that separately; do not assume either result.
+
+1. Before the simulated switch, prepare two synthetic future appointments
+   outside the configured change cutoff, one for a move and one for a cancel.
+   Capture the link behavior from their original confirmations. Repeat from
+   those same confirmations after the simulated switch, separate from testing
+   public service links. Use an approved nonproduction setup only. If the
+   legacy link cannot be exercised safely, leave that result unverified.
+2. The owner names the system that owns edits for these visits. If legacy owns
+   them, confirm the move and cancel are reflected in the calendar the practice
+   works from and that the planned reminder reflects the new time or is
+   suppressed. If the candidate owns them, verify the old link cannot silently
+   edit a parallel record and that a client can find the agreed self-service
+   route or practice contact if the old link is closed.
+3. Record the old link's behavior, both appointment states, the owner view,
+   the contact fallback, and the simulated reminder outcome. A stale or
+   conflicting state, wrong reminder, or missing fallback is unresolved
+   before cutover. Do not put actual appointment links or client details in
+   Git or emit real reminders during this rehearsal.
+
+### Conditional walkthrough: legacy prepaid session already promised
+
+Run this synthetic case only if the owner confirms legacy prepaid packages need
+to be honored. [GlossGenius describes redemption at checkout](https://glossgenius.com/blog/how-to-use-glossgenius-packages);
+this candidate consumes a session when a package-linked appointment is created
+(`attemptCreateAppointmentChecked` in `server/db.ts`). An appointment CSV does
+not establish whether a session was promised or already debited.
+
+| Synthetic five-session purchase | Source ledger before handoff | Expected after accounting for the covered future visit |
+| --- | --- | --- |
+| Three redeemed; owner has promised one session to an upcoming visit | Two credits remain, one already committed | One credit available for a new eligible booking; the covered visit is settled once. |
+| The same visit has already been debited | Four redeemed, one credit remains | Still one available; transferring the visit must not cause another debit. |
+
+For each case, identify the purchase and covered appointment, eligible service,
+expiry, and whether the credit was reserved or debited. The owner names the
+system responsible for the single debit and decides what happens if the visit
+moves or is canceled. If the legacy system settles it, record the commitment
+until settled. If the candidate settles it, first demonstrate on synthetic data
+that the approved transfer method preserves the linkage without double debit.
+Don't send an already-debited visit through ordinary package booking without
+such evidence. Leave unclear, refunded, or disputed balances for owner review.
+Do not infer any entitlement from the payment or reminder workflow. No live
+balances were accessed and no credit or migration policy changed.
+
+### Conditional walkthrough: legacy client membership renewal
+
+If the practice still uses GlossGenius, ask whether any client memberships
+are set to renew. The owner can check **Catalog → Memberships → Purchased**
+and the individual Memberships view for remaining items and renewal status
+([GlossGenius guide](https://glossgenius.elevio.help/en/articles/1150-how-to-access-and-manage-client-membership-subscriptions)).
+If none renew, mark this rehearsal inapplicable; that does not clear the
+separate check for already-paid credits. The candidate Account view can
+display membership credits, but its package checkout is one-time. Neither
+demonstrates that recurring billing transferred.
+
+Use a synthetic member with two prepaid visits and the next renewal due one
+day after the simulated switch. Record who honors the two paid visits and,
+separately, the approved billing owner, amount and renewal date. If continuing
+renewal, verify one renewal event from the designated system and none from the
+other. If discontinuing, verify zero future renewal events and that the paid
+visits remain available on the agreed terms. Confirm actual provider behavior
+before closing any account; do not infer it from removing a booking link or
+showing a credit balance. Use mocked billing in rehearsal. This check does not
+authorize actual charges, subscription changes, or client contact.
+
+## Cancellation messaging walkthrough (2026-11-24)
+
+Use synthetic appointments and mocked providers only. This verifies wording, not
+policy approval or real money movement:
+
+- Unpaid pay-at-visit or unpaid package visit, 30h away: confirmation must not claim
+  that money was retained. Owner notification says no separate paid deposit recorded.
+- Paid card deposit, 30h away: the current code does not attempt an automatic refund.
+  Describe the current 48h automatic card-refund cutoff without inventing a new fee.
+- Paid card deposit, 60h away: confirmation describes a possible refund attempt,
+  never a guaranteed refund. Only the successful server result says the card refund
+  request was accepted; it does not claim the bank has posted the money.
+- Failed refund or missing payment reference: cancellation can still succeed, but
+  the Account result says the automatic refund is unconfirmed and links to /contact.
+  Owner should reconcile provider evidence before any manual refund or repeat charge.
+- Package return/counters remain handled by the existing cancellation transaction;
+  these copy changes do not alter credits, cutoff calculations or payment actions.
+
+### Conditional Stripe walkthrough: late or repeated completion
+
+Run before enabling card checkout, using synthetic events, a disposable database
+and mocked provider calls and notifications. Stripe documents
+[repeated and out-of-order delivery](https://docs.stripe.com/webhooks#event-delivery-behaviors).
+The pinned handler skips already-paid rows but not refunded rows. A controlled
+handler check found that a late completion can mark a cancelled/refunded visit
+paid locally and repeat the ordinary owner notice. It did not reopen the visit,
+charge again, or reverse a provider refund.
+
+1. Confirm an ordinary initial completion records payment and emits its expected
+   owner effect once, including on repeat delivery.
+2. Record an accepted refund, then redeliver completion for the same payment.
+   Verify the visit stays cancelled/refunded and no ordinary paid notice or
+   confirmation repeats.
+3. For a separate cancelled visit with no prior payment or refund, deliver its
+   first successful payment. Verify it remains cancelled and reaches owner
+   reconciliation once, rather than being silently dropped or confirmed. Do not
+   send an automatic refund as part of this rehearsal.
+
+Compare stored appointment and deposit states, payment identity, receipts, and
+notification effects. The signed-webhook/database cases are pending. This does
+not change the refund cutoff, authorize provider traffic, or block review of
+the non-card booking flow.
+
+### Owner decisions: notice, account history, and refunds
+
+General Account/seed copy refers to 24 hours. In the current implementation,
+self-service cancellation at less than 48 elapsed hours both counts as late and
+skips the automatic card refund. The late counter applies whether or not money
+was collected. At exactly 48 elapsed hours the cancellation is not late.
+
+For a mock walkthrough, use separate synthetic client records, each starting
+with one late cancellation and one no-show. Use a frozen clock for the exact
+boundary and a mock refund provider. The cases below describe expected current
+behavior from source review, not a new end-to-end result:
+
+| Who cancels and when | Cancellation history | Automatic card refund |
+| --- | --- | --- |
+| Client, paid card, 30 hours before | Total rises by one; late rises to two; combined three strikes set the client flag | No attempt |
+| Client, unpaid, 30 hours before | Same count and flag; no assumption that money was retained | No deposit to refund |
+| Owner in Calendar, paid card, 30 hours before | No change to the client's cancellation counters | No attempt from the owner's Cancel action |
+| Client, paid card and valid mock payment reference, exactly 48 hours before | Total rises by one; late count remains one and no new flag is set | Attempt eligible; distinguish the response from settlement |
+
+Check any applicable package session separately: each successful cancellation
+should return it once. Do not infer the downstream behavior of the flag or
+move real money from this walkthrough.
+
+Record each answer before aligning wording or changing runtime behavior:
+
+1. What notice is expected for a client cancellation, and when does it count
+   toward the client flag, including unpaid visits?
+2. When should an eligible paid card deposit get an automatic refund attempt?
+   This does not have to be the same cutoff as the late strike.
+3. Who reviews payment when the practice cancels or an automatic refund is
+   unconfirmed, and how should the client be told the result?
+4. Who verifies legacy visits that remain scheduled/confirmed, and what evidence
+   is required before an owner marks them complete? No elapsed-time or imported
+   history assumption is used to backfill completion in this release.
+
+If the owner changes a rule, verify just before, at, and just after each approved
+boundary in the mock customer flow, including paid/unpaid and package cases.
+Verify the owner action remains distinct unless the owner changes it explicitly.
+No payment, counter or policy rule is changed in this documentation checkpoint.
+
+## Local backup/restore rehearsal
+
+`pnpm test:restore` creates two new synthetic databases on the loopback-only MySQL
+container (default yessenia-pmo-mysql on127.0.0.1:3307). It uses actual MySQL8.4
+mysqldump with a single-transaction snapshot, routines/triggers/events, then restores
+only into its newly created empty target. It compares every table's rows and journal,
+reruns migrations without changes, and checks package balance and intake links.
+No existing database is dropped or restored over. The private SQL artifact is retained
+under /tmp with mode0600 and a reported SHA256; it contains synthetic fixtures only
+and is never committed. Run with Node22 and the pinned pnpm runtime.
+
+This verifies the mechanics on the candidate schema, not production data fidelity.
+An authorized real backup/restore plus legacy mapping remains a cutover gate.
+
+## Gmail activation and recovery boundary
+
+The application requires effective admin access and session-bound single-use state
+for OAuth. Configure a trusted PUBLIC_BASE_URL (or the existing Railway domain) before
+an authorized connection; query parameters and Host headers cannot select callbacks.
+Existing broad Google scopes are unchanged. Connected mailbox identity is separate
+from business contact email. This work did not configure grants, credentials or accounts.
+
+Authenticated push requires GMAIL_PUBSUB_AUDIENCE, GMAIL_PUBSUB_SERVICE_ACCOUNT and
+GMAIL_PUBSUB_SUBSCRIPTION matching the authorized Google subscription. These are code
+configuration prerequisites, not values populated by this task. Invalid/missing auth
+fails closed even outside production; verified notifications only wake a sync from
+its committed cursor. Never put notification historyId into that cursor.
+
+New connections and expired cursors require an approved initial/history resync scope.
+No automatic old-mail import or cursor reset is performed. recordGmailWatch persists a
+verified response and preserves the cursor on renewal; an explicit approved baseline
+fences in-flight fetches. Actual initial/full sync and watch setup/renewal wiring remain
+release gates. Google requires full sync when history expires; scope must be reviewed.
+
+Inbox rows commit with cursor advancement. Processing failures/interruption become
+uncertain and are surfaced in Settings; reconcile before retrying because downstream
+AI/messages may already have acted. Disconnect/reconnect fences stale database writes,
+but cannot atomically cancel an external call already in flight. The future live
+provider recovery migration must handle that boundary. Do not blindly reset receipts.
+
+Local regression: pnpm test:gmail:transactions (fresh synthetic database; no providers).
+Official references: [Google push authentication](https://cloud.google.com/pubsub/docs/authenticate-push-subscriptions),
+[Gmail synchronization](https://developers.google.com/workspace/gmail/api/guides/sync),
+[history pagination](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.history/list).
+
+## Recovery queue boundary
+
+Migration 0021 records future appointment changes atomically in appointment_outbox.
+Application records are executionMode=record_only and state=held. Existing inline
+provider effects still run under their existing settings; no recovery worker is wired
+into startup or the scheduler. Held rows do not prove delivery and must never be
+promoted or replayed automatically: legacy inline calls may already have delivered.
+Refund records are review-only and the new worker refuses to execute them.
+
+`pnpm test:outbox:transactions` creates a fresh localhost-only synthetic database and
+explicit mock fixtures. The worker accepts injected mock adapters, checks the actual
+mysql2 host, rejects production, and has no live integration imports. It records mock
+receipts in its own table; it does not mark customer notification logs sent.
+
+Uncertain means the provider may have accepted an operation. Preserve the durable
+identity and receipt; reconcile before taking further action. Do not clear the state
+or reset attempts to force a resend/refund. A future live migration requires separate
+per-channel preparation, idempotency and stale-revision handling, plus authorization
+for provider checks. It must not reuse record-only historical rows as pending jobs.
+See TODO.md for tested recovery scenarios and remaining acceptance gates.
 
 Plain-language operations guide. Written so anyone (Yessenia or a stand-in)
 can keep the system healthy without the developer. Commands are one per line —
@@ -73,14 +427,16 @@ texting agent, booking site, shop, and dashboard are all the same service.
 
 ## 1. Emergency: STOP the AI from texting clients
 
-Three options, strongest first — use the first one that works for you.
+Use Paused to stop automatic conversation replies. This does not stop
+appointment notifications, campaigns, manual sends or owner alerts.
 
 **A. From the dashboard (normal way)**
 1. Log in at the website → **Settings** → **AI** tab.
 2. Under **Agent Mode**, pick **Paused** (the red option).
 3. Click **Save AI Settings**.
-4. Result: the AI stops entirely. Incoming texts are still logged and
-   forwarded to Yessenia's phone; nothing is auto-answered.
+4. Result: incoming conversations are logged and routed to Yessenia without
+   an automatic client reply. Owner alerts are attempted through configured
+   channels; phone delivery is not guaranteed.
 
 **B. If the dashboard is unreachable (environment override)**
 1. Open the Railway project → the app service → **Variables**.
@@ -92,11 +448,14 @@ Three options, strongest first — use the first one that works for you.
 **C. Nuclear option: stop the whole app**
 1. Railway → the app service → **Settings** → **Remove deployment**
    (or scale replicas to 0).
-2. Booking site, dashboard, and all texting stop until you redeploy.
+2. This stops the app and its new send attempts. It does not retract messages
+   already accepted or queued by a provider.
 
-To silence texts for **one person only**: **Clients** → open the client →
-turn on **Human only** (agent always hands the conversation to Yessenia) or
-set status to **Blocked** (no sends of any kind).
+For **one person**, **Clients** → **Human only** stops automatic conversation
+replies; it does not stop appointment notifications or manual sends. **Blocked**
+suppresses the SMS paths described in §6, but is not an all-contact switch.
+Do not rely on **Review everything**: the current action resolver still allows
+automatic replies in that mode. Use **Paused** for the emergency stop.
 
 ## 2. Restart the app
 
@@ -105,8 +464,8 @@ set status to **Blocked** (no sends of any kind).
 3. Wait about a minute, then visit `https://<your-domain>/api/health` and
    confirm it shows `{"status":"ok"}`.
 
-Database migrations run automatically every time the app starts — never run
-them by hand.
+Committed migrations run before the proposed Railway server start. If they fail,
+stop and inspect an isolated restored copy; do not force schema changes.
 
 ## 3. Find the logs
 
@@ -149,7 +508,9 @@ action if done wrong, so slow down and double check the target.
 
 **A client says they never got a confirmation text or email.**
 - Dashboard → **Clients** → open the client → check their phone/email are
-  correct and their status isn't **Blocked**.
+  correct and their selected contact channel includes the expected channel.
+  For SMS, also check **Blocked** status and whether they opted out; for email,
+  those SMS controls do not explain suppression of appointment messages.
 - Check the client's message thread / notification history for a "failed"
   delivery status.
 - Check logs (§3) for `[Twilio]` or `[Resend]` errors around that time.
@@ -165,14 +526,53 @@ action if done wrong, so slow down and double check the target.
 2. Dashboard → **Analytics** → look for the audit log entry for that message
    (shows exactly what the client sent, what the AI decided, and why).
 3. Message the client to correct it if needed.
-4. Consider raising the **Agent Mode** to "Review everything" for a while
-   before going back to full **Auto**.
+4. Keep **Paused** until the issue is resolved. **Review everything** does not
+   currently enforce review before sending (§1).
 
-**A client wants their SMS/email stopped.**
-- They can text **STOP** to opt out automatically, or you can turn off
-  **Appointment texts** from their side, or you (Yessenia) can set their
-  status to **Blocked** from the Clients page. All three suppress every
-  future send to that client.
+**A client wants messages stopped.**
+
+These controls have different scopes; none is a universal email unsubscribe:
+
+| Control | What the application enforces |
+| --- | --- |
+| Incoming **STOP**, **STOPALL**, **UNSUBSCRIBE** or **QUIT** | When received by the app webhook, marks the client Blocked, records SMS opt-out and clears SMS consent. |
+| Customer **Account → Appointment texts** off | Records SMS opt-out and clears SMS consent. Does not block email or change client status. |
+| Owner **Clients → Blocked** | Suppresses guarded SMS paths and campaign email. Does not suppress all email. |
+
+The shared SMS guard checks Blocked status and the recorded SMS opt-out. It is
+used for manual conversation SMS, automatic conversation SMS, appointment
+confirmation/change/reminder SMS and linked-client waitlist SMS. Campaign and
+rebooking SMS additionally require affirmative SMS consent; the other guarded
+paths do not all require that separate consent flag. Selected contact channel
+is also checked for appointment and campaign messages.
+
+**Known exceptions:** integration test-send tools bypass the client guard;
+waitlist SMS without a resolved linked client has no client guard. Manual
+conversation email, automatic conversation email, appointment email, waitlist
+email and sign-in email do not enforce these SMS/Blocked controls. Human only
+or Paused stops automatic conversation replies, including email, but does not
+stop those other email paths. For an email/all-contact request, stop manual
+outreach and escalate to the developer to address remaining automated paths;
+do not promise complete suppression from these switches alone.
+
+Turning Appointment texts back on clears the app's SMS opt-out, but does not
+clear Blocked status or Twilio's independent opt-out state. The app's incoming
+START/UNSTOP handler clears Blocked status and restores SMS consent when that
+message reaches the webhook. Provider settings and delivery still need checking.
+
+**CANCEL is not a reliable appointment-cancellation instruction.** Twilio
+includes CANCEL among its default long-code opt-out keywords. The app excludes
+CANCEL from its own opt-out list, but that does not override Twilio. Production
+number/Messaging Service settings have not been verified. Direct customers to
+**Account** to cancel a booking or to contact Yessenia for help; do not equate
+an SMS opt-out with a cancelled appointment. See
+[Twilio's official opt-out documentation](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out).
+
+Implementation references: `server/db.ts` (`canSendSmsTo`),
+`server/routers.ts` (manual replies, integration tests and Account preferences), `server/webhooks.ts` (incoming keywords and appointment
+messages), `server/aiAgent.ts` (`resolveAction`), `server/campaigns.ts`,
+`server/waitlist.ts` and `server/_core/magicLink.ts`. This is a code-path review,
+not verification of live provider configuration or delivery.
 
 ## 7. Who to call
 
@@ -184,3 +584,537 @@ action if done wrong, so slow down and double check the target.
 - Texting/SMS delivery issues → Twilio console (twilio.com/console), then
   the developer.
 - Anything else → the developer.
+
+
+## Customer Central calendar walkthrough (2026-11-27)
+
+Use synthetic customer API fixtures with a fixed clock and blocked external requests.
+`e2e/17-customer-timezone.spec.ts` covers the ordinary /book and /account entry points
+in Asia/Tokyo and America/Chicago browser contexts. At 2026-12-31T16:00Z (December 31
+10AM Central, January 1 in Tokyo), booking opens December and December 31 remains
+queryable. The Account date minimum is December 31, and a later Central December 31
+session says Today. Booking submits the offered December 31 22:00Z slot unchanged;
+reschedule retains the original expected timestamp, including seconds/milliseconds.
+
+Tomorrow refers to the next Central calendar day, whether less than 24 elapsed
+hours away or more than 24 across the fall DST transition. At true Central midnight,
+the current date/month advance and yesterday becomes unavailable. Annual Account
+session totals use the Central year for both the present date and appointment dates.
+Server-provided upcoming ordering and slot eligibility remain authoritative; these
+UI corrections do not change business hours or cancellation/refund elapsed cutoffs.
+
+The browser fixture preserves native Date subclass construction and checks TZDate
+wall fields/instant identity before assertions. It mocks auth and all API responses;
+this is not proof of live sign-in, database persistence, provider delivery or a
+continuously open tab refreshing at midnight. Reload or navigate to observe a new
+calendar day. No real customer data or provider action is involved.
+
+
+## Customer annual completion summary
+
+Account's header reads a server-side aggregate for the signed-in client's full
+America/Chicago calendar year: appointment start >= January 1 midnight and < next
+January 1 midnight. Only stored `completed` status counts. Calendar → Mark Complete
+is the explicit owner action; completed and paid remain separate. The recent other
+appointments list stays capped at20 and upcoming ordering remains unchanged.
+
+Labels say visits marked complete and scheduled hours for those visits. Duration
+comes from scheduled `durationMinutes`, not measured attendance. Upcoming confirmed
+visits, cancelled/no-show visits and legacy scheduled/confirmed visits are excluded,
+even when their scheduled time has passed. A future-dated record explicitly marked
+complete is counted by its recorded status/year; the aggregate does not certify the
+owner's entry. No records are rewritten. The previous favorite-service label was
+removed because it also inferred a full-year result from the capped list.
+
+Historical unmarked visits remain an owner evidence/policy decision in the existing
+walkthrough above. Missing/failed summary data is unavailable, never inferred as zero
+from a capped or empty list. The API returns three scalar summary fields, not more
+appointment records. Run `pnpm test:account:summary` against a loopback-only disposable MySQL service
+(default127.0.0.1:3307). It creates and retains a new synthetic database. Verify
+24synthetic one-hour completed visits despite20recent
+rows, excluded statuses, other-client isolation, both Central-year boundaries and
+an upcoming-only account. Real attendance verification, provider activation and
+production data checks remain outside this local release exercise.
+
+
+## Reminder date copy rehearsal (2026-11-28)
+
+Appointment reminders use the stored appointment's America/Chicago weekday/date
+and time in SMS, email subject, plain text and HTML. They do not assume tomorrow:
+the existing scheduler catches unsent appointments 1–26 hours away, including same-day.
+The quiet-hours window, opt-out/channel gates, statuses, marker/retry semantics,
+Zelle/payment text, cancellation policy and SMS Account/Contact links are unchanged.
+
+`pnpm exec vitest run server/reminderDate.test.ts` exercises the real
+sendPendingReminders worker with a fixed clock, fake DB and mocked providers.
+November 30, 2026 at 16:00 UTC and November 29 at 21:00 UTC both describe the November 30
+20:00 UTC appointment as Monday, November 30 at 2:00 PM Central. An appointment at
+December 1 00:00 UTC remains Monday, November 30 at 6:00 PM. Tests inspect all four
+outbound surfaces, recipients, selected channels, markers and repeat passes, plus
+quiet hours, SMS suppression, provider failures and Gmail fallback. No live sender,
+email-client rendering, delivery, real database or scheduler deployment is exercised.
+
+
+## Reminder reschedule race rehearsal
+
+Reminder success uses an atomic comparison against the observed appointment ID,
+client, start/end instants and effects revision, excluding cancelled/no-show rows
+and requiring an unset marker. A reschedule clears the marker and advances the
+existing revision, so an old send cannot mark the moved slot, including A→B→A.
+Before each channel the worker rechecks the observed schedule/revision. This check
+allows a marker already set by SMS so ordinary same-pass email still runs.
+
+A provider may already have accepted an old-slot message while a reschedule occurs.
+The notification history records the body actually accepted; the message is not
+recalled. The moved slot stays unmarked and can receive its own reminder. A move
+after revalidation but before provider acceptance can still send stale content;
+the atomic success write protects the new slot's marker. This is not a distributed
+send claim or a guarantee against duplicate delivery by concurrent workers.
+
+Use synthetic fixtures and deferred mock providers only. Existing timing window,
+quiet hours, channel/opt-out rules, once-marked skip, failed-send retry and payment/
+policy text remain unchanged. No new schema change or historical backfill is introduced.
+
+Re-run `pnpm test:reminders:transactions` against loopback-only MySQL (default
+127.0.0.1:3307); it creates and retains a new synthetic database. Worker race tests
+are in `server/reminderRace.test.ts` with fake DB and deferred mock providers.
+
+
+## Contact receipt uncertainty — reviewer note (2026-11-28)
+
+Contact success confirms receipt of the inquiry only. It promises neither response
+time nor appointment cancellation/change. The form links the existing /privacy
+notice without a blanket no-sharing claim; that policy/provider disclosure is not
+rewritten or newly verified by this copy correction.
+
+Source review: contact.submit awaits ingestAndProcess, which inserts the inbound
+message before appending the rolling thread, updating processing state and running
+later processing/notifications. The insert can succeed and a later await can throw;
+a transport error can also hide a successful response. There is no submission
+idempotency key here, so repeating the form may create duplicate inquiries. Error
+copy therefore says receipt could not be confirmed, retains the current form entries,
+and points to configured direct phone/email routes rather than urging blind retries.
+When direct details are absent, the page does not invent a contact address.
+
+This task does not change inbox persistence, processing, provider behavior, consent,
+policies or live delivery. Retained entries are component state, not a promise of
+persistence after reload. Owner review/reconciliation remains required before
+assuming an inquiry is absent or an appointment has been cancelled. Backend partial
+persistence is a source-level finding; browser tests emulate uncertain outcomes with
+synthetic records and mocked requests, not a production database or provider.
+
+
+## Login recovery navigation (2026-11-28)
+
+A signed-out Account visitor reaches Login. Login now offers an accessible Contact
+the practice link to /contact and asks customers to use the email used when booking.
+The Contact link stays available when the existing sign-in-email request returns
+unavailable; it does not send an inquiry or bypass authentication.
+
+The existing magic callback redirects missing, unknown, used or expired tokens to
+/login?error=link_expired. Only that existing signal gets specific invalid/expired
+link recovery copy; other auth errors retain generic wording. This is presentation
+only, not a token/session/protocol change or account-existence disclosure. Existing
+provider activation and privacy/cancellation policies remain outside this change.
+
+Browser checks use Account → Login → mocked unavailable sign-in email → actual
+Contact click/tap on desktop and narrow viewports. No real links, Contact forms or
+provider messages are sent. Callback tests use synthetic invalid token records.
+Live authentication, delivery, real mailbox links and provider availability remain
+unverified; these checks establish navigation and existing-signal handling only.
+
+
+## Account move visibility verification (2026-11-28)
+
+The Account reschedule mutation returns only success, then the page invalidates
+its appointments query. Read the new date/time from the refreshed authoritative
+appointment list; do not treat the requested slot as committed on failure. The
+existing generic success toast is not a delivery receipt. Repeated identical
+request IDs use the existing persisted reschedule receipt while the appointment
+still matches it, rather than creating another move or notifying again. The
+refreshed/reloaded card already shows the new slot correctly; this checkpoint
+adds verification and documentation, with no runtime/UI or notification changes.
+
+Desktop/narrow browser tests use stateful intercepted APIs, a synthetic appointment
+and actual Account form submission, then refetch/reload. Those mocks verify the
+UI response contract and presentation, not database persistence. Independent local
+MySQL tests exercise the real signed-in route and subsequent Account reads against
+a newly created synthetic database, with providers unconfigured and outbound calls
+blocked. No live identity, Calendar invitation, SMS/email delivery, production data
+or deployed scheduler is verified. Existing owner/policy/provider gates remain open.
+
+Evidence: four Account browser cases pass (UTC desktop1440/Tokyo touch390), moving
+Dec4 6PM Central to Dec7 3PM Central, plus failure controls. Three real-router/MySQL
+groups pass, including three identical retries preserving one receipt/revision
+increment/local owner notification. A local notification row is not proof of
+provider delivery: providers were unconfigured and fetch attempts were zero.
+Run `pnpm test:account:reschedule` for the localhost-only disposable database test;
+run `pnpm exec playwright test e2e/21-account-move.spec.ts` on the local QA stack.
+See TODO.md for this rehearsal's isolated Vite/mock setup and remaining limits.
+
+## Waitlist submission acceptance (2026-11-28)
+
+For the owner Waitlist → Notify action, distinguish provider acceptance from
+confirmed delivery. A row should become `notified` only when at least one eligible
+SMS/email adapter returns success; two accepted channels count as one person.
+With no acceptance, it stays waiting for a later opening. Existing channel guards,
+date/any-date eligibility, oldest-first ordering and the 15-entry cap remain.
+Previously notified rows are not replayed or repaired: historical rows may predate
+these acceptance checks, and the status alone is not proof of delivery.
+
+Historical acceptance gaps at f792b57 (closed by the follow-up below):
+- The offered `/book?date=` link does not preselect the booking date: BookingPage
+  initializes selectedDate empty and does not consume that query parameter.
+- The helper receives only a start time and matches a Central date/any-date entry;
+  it does not verify the freed slot fits the requested service duration. Actual
+  booking availability/conflict checks remain authoritative; this offer does not
+  reserve or guarantee a suitable appointment.
+
+This bounded correction does not add durable delivery tracking, concurrent-send
+claims, retry/backoff or reconciliation after a provider accepts but the status
+write fails. No activation, policy, cancellation or provider configuration changes.
+Synthetic verification cannot establish real provider acceptance or delivery.
+
+Validation: five baseline failures reproduced with the actual helper/owner router;
+14 focused cases now pass using synthetic adapters and stateful DB mocks. Two
+owner browser cases pass (desktop/touch): zero acceptance retains waiting, a later
+accepted attempt updates one row, correct acceptance toast and reloaded status.
+Browser APIs are mocked separately; these are not real database/provider tests.
+Full suite: 306 tests pass; typecheck/build pass. See TODO.md for restart commands.
+
+
+## Waitlist date and duration acceptance follow-up (2026-11-28)
+
+Cancellation alerts now use the same availability service as public booking, with
+strict configured-calendar verification and each waitlist row's total duration
+(the public waitlist form includes selected enhancements). Only the actual freed
+start qualifies. The owner Notify-by-date action instead looks for any available
+start on the selected Central date; its old synthetic UTC-noon instant is no longer
+used as a target. No fit or unconfirmed availability leaves the row waiting, as
+does failure to get acceptance from an eligible provider. No slot is reserved;
+competition after an offer remains subject to the final transactional booking check.
+
+The /book?date= hint selects only a valid, nonpast, enabled Central calendar day
+and month after hours load. It never selects a service or slot or submits booking.
+Malformed/nonexistent civil dates and out-of-format years are ignored. There is no
+existing future booking horizon in the page; this patch does not invent one.
+Referral and package URL context remain separate. The customer can change the day.
+
+Verification:22 focused tests and314 total unit/API tests pass; four disposable
+MySQL groups exercise actual availability/helper/owner route at a fixed clock.
+Requested Jan4 fixture offers only30 at15:00, not45/60/90 (45 includes enhancement).
+Exact-start versus manualdate, later occupation, disabled day and no replay pass.
+Two mock email acceptances, zero fetch attempts. Configured-calendar failures use
+the actual availability service with synthetic calendar adapter responses; no live
+calendar credentials.28 browser cases pass (12 date-link +16 existing timezone),
+including Tokyo/Chicago/UTC, ref/pkg preservation and a mocked competing booking
+error with no false success. Typecheck/build pass. The browser mock contract and
+real SQL tests are separate; stored enhancement totals were tested, not a new
+waitlist-join enhancement UI flow. See TODO.md for reproducible commands.
+
+Provider delivery, live calendars, production and
+historical notified-row treatment remain outside this synthetic rehearsal. Existing
+release/owner activation gates remain open. No retries, reservation, historical
+replay, provider activation or policy changes are introduced.
+
+
+## Conservative waitlist close-out (2026-11-28)
+
+New waitlist requests may record nullable selectionKey metadata derived on the
+server from the resolved menu service/variant and enhancement multiset. There are
+no stable menu IDs in current storage: the versioned key includes exact resolved
+names and durations, not price or a fuzzy label/duration comparison. Duplicate
+selected menu names, unresolved/custom requests, delimiter-bearing menu names
+that make parsing ambiguous, extra composition delimiters or
+inconsistent requested duration get no key. Metadata does not change whether the
+request can join or receive an offer. Equivalent enhancement ordering matches;
+a different enhancement, variant, service, renamed definition or duration does not.
+
+Public booking auto-closes only open rows for the same client, matching Central
+or open date, and the same nonnull key from its server-resolved selection. Null
+legacy/ambiguous rows stay open, even when their display text looks similar; there
+is no backfill, historical reopen or substitution. This may leave older requests
+for owner review, deliberately avoiding unsupported assumptions about intent.
+Migration0024 adds one nullable column without rewriting historical records.
+This is draft migration evidence only; no production schema was changed.
+
+Evidence: baseline real public booking closed an unrelated equal-duration request.
+Four disposable MySQL groups now pass through real waitlist.join, booking.create,
+Account.waitlist and listWaitingForDate. Both dated/open-date positives close;
+other service/variant/enhancement/client/date and legacy-null requests remain
+unchanged and visible. Booking replay does not close newly joined requests.
+Pre0024 data survives the additive migration with null key; repeat migration is
+unchanged. Five general migration safety groups pass. Synthetic providers only,
+zero fetch attempts; no live auth or browser UI verification was added because
+this change is server-side. See TODO.md for commands and final project checks.
+
+Provider/cutover gates remain in RELEASE.md, including a new
+post-approved-cutover signed-out sample of a previously issued exact-service
+GlossGenius link if one exists. No real link/settings access occurred here.
+
+## Waitlist outreach-attempt ceiling (2026-11-28)
+
+The ceiling is 15 eligible outreach attempts per helper invocation, in existing
+oldest-first order. Invalid duration, incompatible/unconfirmed availability or no
+eligible contact channel must not use a position. Count an attempted entry once
+before its first provider call: rejection, thrown errors and two attempted channels
+still consume one position; provider acceptance alone controls notified status and
+the returned accepted-person count. Rejected attempts stay waiting but do not allow
+unlimited attempts to later rows in the same invocation. Historical notified rows
+remain excluded. Exact freed-start versus owner Central-date semantics are unchanged.
+
+Availability is rechecked for each candidate rather than caching a positive result
+across sends: another booking/calendar change may happen while a provider awaits.
+No reservation guarantee is made. A simple missing-contact/configuration check can
+avoid a probe, but client permissions are evaluated after availability before sends.
+No new scan cutoff is introduced at position15. Large incompatible queues may
+require more availability probes; correctness is favored over stale fit reuse.
+Review receipt: both baseline helper and owner-date router reproduced position16
+starvation with actual SQL. Eight disposable SQL groups now pass, including both
+entry points reaching position16 after15 incompatible requests and both stopping
+at15 attempts for16 fitting requests.34 focused waitlist cases pass (existing22
+plus12 regressions), including returned failures, asynchronous rejections,
+synchronous throws, both channels, invalid/no-channel/blocked/incompatible skips
+and an opt-out arriving during availability. Full351 tests, typecheck/build/diff
+check pass; existing bundle-size warning remains. Synthetic adapters only, zero
+fetch attempts. Reproduce with `pnpm test:waitlist:availability` on local MySQL3307
+and `pnpm test -- server/waitlist.test.ts`; script retains fresh synthetic databases.
+No new browser UI/authentication test, live providers, customer data or operational
+activation. No dependency/schema/policy changes, replay or historical backfill.
+
+## Waitlist active display at Chicago midnight (2026-11-29)
+
+Account and the owner's active-only view exclude open requests with a preferred
+Central date before today. Same-day and undated waiting/notified requests remain
+active. Terminal statuses remain excluded. This is a read-time view, not an expiry
+job: no status, timestamp or history is rewritten. The owner's Show all history
+retains past and terminal requests with their original statuses. A past customer
+request therefore no longer carries the active "book soon" prompt after a fresh
+Account read. Already rendered pages need a refresh/refetch to obtain a new read;
+this change does not introduce a midnight timer or new polling.
+
+Offer selection, eligibility, notification attempts/caps, consent, acceptance,
+close-out and providers are unchanged. Three real-router/disposable-SQL groups
+pass at2027-01-05T05:59Z and06:00Z: Chicago Jan4→Jan5, same-day/undated/terminal
+controls, customer isolation and complete13-row owner history. Full SQL snapshots
+remain identical; notifications0/fetch0. UTC/Chicago/Tokyo runtime controls pass.
+Four Tokyo browser cases pass against committed synthetic real-router snapshots,
+using Account and owner Show all controls. The reconstructed previous response
+contract failed all four browser cases; actual old-router failure was separately
+reproduced in SQL. No browser filtering is synthesized for the passing fixture.
+351 unit/API tests, typecheck/build pass. See TODO.md for reproducible commands.
+No production/browser-to-live-API authentication or provider delivery verified.
+
+## Account upcoming appointment access (2026-11-30)
+
+Account must keep the nearest visit prominent and expose every later upcoming visit
+in chronological order, including repeated service names. Each visit's accessible
+section identifies its service and Central date/time; its Reschedule and Cancel
+Session buttons open the existing dialog for that specific appointment. Dialog
+copy, payment/refund language and server eligibility remain authoritative. Dismissing
+a dialog sends no mutation. This UI does not introduce new cancellation/reschedule
+rules or claim a provider notification was delivered.
+
+Baseline desktop/touch reproduced missing third visit and only1 cancellation
+control. Final18 browser cases pass:8 new cases plus existing cancellation6 and
+move4. Reversed API order is rendered chronologically, repeated-service sections
+are uniquely named, bothdialog dismissals send nothing, and actual submissions
+cancel only appointment990252 and move only990253. The first visit stays unchanged;
+stateful refetch/reload and zero/one/two controls pass.351 unit/API tests, typecheck,
+build and diff check pass (existing bundle-size warning). Synthetic intercepted
+API responses verify the UI contract, not database persistence or live auth.
+See TODO.md for commands and restart evidence.
+No production/authentication/provider access, payment actions or live communication.
+
+## Account package lookup recovery (2026-11-30)
+
+The package lookup also supplies membership credits. Pending/failed lookup is not
+proof that the customer has no entitlements. The card must show loading or an error
+with a read-only retry, while independent appointment/invoice reads remain usable.
+A failed refresh suppresses previously shown package/membership credits and links
+until a successful read; it does not erase, spend or replace any entitlement.
+Only a successful empty packages-and-membership result prompts browsing packages.
+Existing package selection and the exact /book?pkg= link remain unchanged.
+
+Baseline pending/error browser cases reproduced misleading Browse Packages.
+Final10 desktop/touch cases pass: delayed→failure→Retry recovery, cached credits
+suppressed on failed focus refresh, verified empty and inactive/membership-only
+controls. Package42 retains /book?pkg=42,4remaining; membership restores3credits.
+An existing appointment and$25invoice stay visible; all mockedAPI requests are GET,
+zeroPOSTs.351 unit/API tests, typecheck/build/diff check pass. Browser tests isolate
+package latency by intercepting served main.tsx with httpBatchLink maxItems1;
+production batching/latency and actual database/provider behavior are not tested.
+Source transport/retry defaults remain unchanged. See TODO.md for restart commands.
+No live data, checkout, payments, provider traffic or operational policy changes.
+
+## Account package redemption offer (2026-11-30)
+
+A stored active status alone is insufficient for the Account Use a Session offer.
+The shared predicate mirrors the existing locked redemption check: status must be
+active, expiry must be null or strictly later than the current instant, and used
+sessions must be below total sessions. Equality at expiry is ineligible. Account
+chooses the first eligible row in the existing newest-first response order; it does
+not remove/reclassify history or treat ineligible-only records as a truly empty
+lookup. Membership rendering/policy is unchanged.
+
+The transaction retains ownership/row locks, current-time final validation, error
+ordering/messages and balance update behavior. No timer/polling, schema or policy
+change is introduced. An offer can become stale after render; booking still checks.
+Verification: three baseline browser failures, then 28 passing browser cases
+(18 eligibility +10 query-state controls), 34 focused helper/locked-consumer tests,
+15 disposable local MySQL transaction groups, 385 total unit/API tests, typecheck
+and build. Exact expiry/1ms-before/null, exhausted/overused/zero-total, newest
+eligible ID, pending/error/read-only Retry and unchanged membership are covered.
+Browser fixtures use synthetic mocked APIs; new eligibility cases retain normal
+batching, while the prior query-state cases use test-only unbatching to isolate
+package latency. SQL tests use fresh local synthetic data; no production/provider
+behavior is established. Existing malformed historical count comparisons remain
+unchanged rather than inventing validation/backfill policy. See TODO.md for restart
+commands. No live records/messages/payments, merge or deployment.
+
+## Account forms lookup and signing-list navigation (2026-11-30)
+
+At baseline 64d01ad, a delayed or failed account.intakeForms query hid the entire
+Forms & Waivers section even while appointments and invoices loaded. A completed
+waiver's View Document button minted the same general signing link as Sign Now;
+clicking it in the real browser reached IntakePage with that completed item disabled,
+not a signed-document viewer. Source inspection confirms getIntakeLink creates a
+signing token, and IntakePage does not expose completed contents through that list.
+
+Account now explicitly shows loading, failed lookup with read-only Retry, known
+empty, or loaded named statuses. A failed refresh hides cached completion statuses
+and pending actions until a successful lookup. Completed forms say Completed and
+on file without a document action. Pending Open forms to sign opens the existing
+general signing list; link-failure feedback remains unchanged. Retry only refetches
+account.intakeForms; it does not mint a token. No token/auth/signature/storage rules
+changed. A signed-document viewer requires separate product/security review.
+
+Receipts: baseline missing-loading regression failed; two explicit baseline
+reproductions passed (failed lookup hidden; completed action reaches disabled item).
+After fix, all 12 desktop/narrow browser cases pass: delayed/error/Retry, stale
+refresh suppression, mixed and all-completed/empty results, pending navigation and
+link-failure feedback. Retry/completed controls issue zero mutations; only explicit
+pending navigation requests a signing link. 385 unit/API tests, typecheck/build and
+diff check pass. Restart: `pnpm exec playwright test e2e/28-account-form-states.spec.ts`.
+New browser cases use synthetic intercepted
+APIs and the actual Account/IntakePage components. Test-only maxItems:1 isolates
+forms latency from other Account reads; production batching and database/token
+persistence are not established by these tests. No real providers, records or sends.
+
+### Conditional walkthrough: unspent or scheduled legacy gift cards
+
+Does the practice have any unspent or already-paid scheduled gift cards?
+If not, skip this check. Gift balances are separate from package sessions
+and memberships; the current release does not establish legacy redemption.
+
+- With owner approval, check **Payments → Gift Cards** in the
+  [GlossGenius dashboard](https://glossgenius.elevio.help/en/articles/1153).
+  Review **Active** and **Scheduled** separately. Reconcile **Balance** against
+  card Activity, not the original sale amount or payout. Physical cards show
+  only a suffix; it is not a unique identifier. Keep card codes and client
+  details in approved owner-controlled storage, never in Git or test logs.
+- In a synthetic rehearsal, a $100 card with $60 already used has $40 left.
+  Applying $25 should leave $15 and reduce the visit amount due by $25 once.
+  Reopen the visit and verify no duplicate redemption. Agree who records it
+  and in which system before ending legacy access.
+- Separately verify delivery of any already-paid scheduled gifts and whether
+  an old gift purchase link can still take payment if sales are meant to stop.
+  Neither is implied by disabling appointment booking. If balances or scheduled
+  sends cannot be reconciled, keep account closure open. This check does not
+  authorize live purchases, redemptions, or changes to checkout.
+
+## Owner walkthrough: revised waivers and legacy records
+
+Use only synthetic records and mocked sends. Sign waiver A, then change a
+required statement in the owner editor without changing the template ID.
+Check Account and the intake link on the next eligible booking. Source
+inspection shows both use template IDs, so the revision can still appear
+complete and, if all active IDs were previously signed, the booking can omit
+the signing link. This case has not been run in the browser.
+
+Compare a separate synthetic template ID for the revised wording. Verify the
+old submission remains available to the owner separately, and check the new
+template's pending status and signing route for an existing upcoming
+appointment and a new booking. Have the owner decide when a correction can
+retain prior acceptance and when a revision should collect a new signature.
+Do not change that policy or prompt real clients to sign during rehearsal.
+
+**First-time signer with an older tab:** Open wording A as a synthetic client.
+In a separate owner tab, edit only a displayed paragraph to wording B under
+the same template and field IDs. Without refreshing A, submit the fictional
+signature. Check whether the server accepts it and whether the owner can
+retrieve the wording actually shown. Compare with a different synthetic
+client who opens B fresh. The pinned submit payload has no revision and the
+submission row does not snapshot the wording. Browser and database behavior
+for this sequence are still unverified.
+
+For the separate-template comparison, make A inactive rather than deleting
+it and publish synthetic B under a separate ID. Check that A's existing
+submission is still retrievable, that a new stale A submit cannot record
+acceptance of B, and that the client can reload to find B. This is a test
+option, not a revision or retention policy.
+
+If the practice uses GlossGenius forms, confirm a supported retrieval route
+before deactivation. The appointment CSV does not verify that signed forms can
+be retrieved. Its [form review guide](https://glossgenius.elevio.help/en/articles/1263-how-to-see-who-has-completed-their-forms-and-resend)
+distinguishes owner-marked completion from submitted answers. In an approved
+test workflow verify the exact wording or version, submitted answers, signer,
+and signed time, and distinguish any owner-marked completion. Do not import
+a status flag as a signature or place actual client documents in Git.
+
+## Account same-date reschedule alternatives (2026-11-30)
+
+At e7bbdfd the original start was removed only while rendering buttons, after the
+empty check. An original-only result (including an equivalent offset timestamp)
+therefore rendered no choices and no empty message. Confirmation also relied on
+selected state alone during a same-date refresh. Three baseline browser regressions
+failed, including the enabled confirmation while a fresh lookup was pending.
+
+The Account dialog now uses one instant-filtered alternative list for its empty
+state, buttons and selected-choice validation. Fetching/error states block both
+the button and its handler. A still-eligible choice survives refresh; an absent
+choice is cleared once a successful refreshed list is available. The final server
+check remains authoritative; no reservation is implied. Server same-day exclusion,
+ownership, expected start, conflict checks, idempotency and policies are unchanged.
+
+Final receipts: 24 browser checks passed (12 new same-date cases plus 12 existing
+move/upcoming controls), 385 unit/API tests, typecheck, build and diff check passed.
+New cases cover original-only/equivalent offset/truly empty, current plus alternate,
+held refresh, removed/failed refresh and still-valid refresh in desktop UTC and
+narrow Tokyo. Invalid choices emit no mutation; the valid control emits exactly
+one second-appointment POST with unchanged expected start and request-ID fields.
+Restart: `pnpm exec playwright test e2e/29-account-reschedule-choices.spec.ts e2e/25-account-upcoming.spec.ts e2e/21-account-move.spec.ts`.
+Synthetic browser fixtures exercise the real Account
+route and second appointment's dialog, with normal batched transport. APIs and
+persistence are mocked and external traffic blocked; no live/database/provider
+verification is claimed. A test-only React handler invocation supplements normal
+click/tap checks to exercise the guard even when the native button is disabled.
+
+## Account reschedule receipt storage (2026-12-01)
+
+Baseline 7df3d55: three synthetic browser regressions reproduced denied reads and
+quota writes preventing send, and denied cleanup leaving an accepted move in its
+dialog instead of refreshing/acknowledging it. The Account mount now owns a memory
+map keyed by appointment ID and canonical old/new instants, containing only the
+same operation identity and random receipt already used by session storage.
+
+For a new operation, available session storage supplies a previous receipt; once
+an ID is chosen, memory takes precedence even if storage later recovers with a
+different value. Storage writes are best effort and recovery persists the same ID.
+Success cleanup is best effort, so storage errors cannot prevent invalidation,
+dialog closure or acknowledgement. Normal storage supports reload replay. Without
+persisted storage, memory does NOT survive a reload: reload recovery uses refreshed
+appointment truth, not a promised replay identity. No server receipt, ownership,
+expected-start, provider, cancellation or policy behavior changed.
+
+Final receipts: 395 unit/API tests (including 10 helper tests), typecheck/build and
+diff check pass. Initial browser run had 27 passes and one existing narrow refresh
+retry-timeout; unchanged clean rerun passed all 28 (12 new storage cases plus 16
+existing alternatives/move controls). Denied reads/quota/cleanup pass in desktop UTC
+and touch Tokyo. Lost-response retry with recovered conflicting storage reuses one
+receipt and commits once; other appointments stay unchanged. Available-storage
+reload replay and unavailable-storage reload recovery from appointment truth pass.
+Invalid alternatives issue no mutation. Restart commands are in TODO.md.
+Tests use actual Account components and normal batching,
+synthetic APIs/receipt deduplication and blocked external traffic. They do not prove
+live database/provider behavior or cross-device receipt recovery.
