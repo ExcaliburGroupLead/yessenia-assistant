@@ -1,5 +1,45 @@
 # Delivery baseline and development handoff
 
+## Stripe go-live fixes, deposit + balance/tip, Connect-ready — 2026-12-12 (in progress)
+
+Branch `claude/stripe-golive`, based on `codex/yessenia-delivery-foundations` at
+`1a7c173`. Review via a draft PR into that branch (not `main`).
+
+Owner decisions this session (Parth, 2026-12-12):
+
+1. Scope: go-live fixes plus Connect-ready plumbing. Launch stays on Yessenia's own
+   Stripe account and keys (single account). Connect is deliberately deferred to the
+   multi-business rework; see AGENTS.md "Payments decision".
+2. Online bookings in Stripe mode charge a **deposit**; the remaining balance is
+   collected **after the visit, with an optional tip**.
+3. Zelle at the visit stays the default. Nothing here flips `paymentMode`.
+
+Intended changes:
+
+1. Abandoned checkout holds: public web-booking Checkout expires after 30 minutes;
+   on `checkout.session.expired` the still-unpaid hold is cancelled so the slot
+   frees up. Owner/agent-created appointments keep the 24-hour link and are never
+   auto-cancelled.
+2. Late or replayed `checkout.session.completed`: a refunded visit gets no paid flip
+   and no notices; a cancelled visit with no prior payment records the payment,
+   stays cancelled and raises one owner reconciliation notice (matches the RUNBOOK
+   "Conditional Stripe walkthrough").
+3. Deposit at booking: `min(STRIPE_DEPOSIT_AMOUNT_CENTS, service total)`.
+4. Balance + optional tip: when the owner marks a deposit-paid visit Completed, a
+   balance invoice (total minus deposit) is sent; the customer pays it from Account
+   with tip choices; the webhook records the payment and a Tip line.
+5. Connect-ready: optional `STRIPE_CONNECTED_ACCOUNT_ID` routes every Stripe call to
+   that connected account; the webhook also accepts a Connect signing secret and
+   ignores events for other accounts. Unset means today's single-account behavior.
+6. Docs: AGENTS.md decision note, RUNBOOK Stripe setup/Connect move, `.env.example`.
+
+Blockers and limits: no Stripe credentials or test-mode keys; validation is mocked
+unit tests plus typecheck only; no provider traffic; no schema migration planned
+(the deposit amount stays an environment variable).
+
+Status: plan recorded; implementation in progress. This section is updated as each
+change lands.
+
 ## Prepaid session walkthrough prep — 2026-12-05
 
 Base `c56ee5b6059dc9a697f0f4da4e33d438204aea75`, draft #52. Documented the two synthetic
