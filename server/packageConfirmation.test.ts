@@ -24,6 +24,8 @@ vi.mock("./db", () => ({
 vi.mock("./integrations/stripe", () => ({
   isStripeConfigured: () => true,
   createDepositCheckoutSession: mocks.checkout,
+  // Deposit model (2026-12-12): the link charges the deposit, capped at the total.
+  getBookingDepositCents: (totalCents: number) => Math.min(2000, totalCents),
 }));
 import { sendAppointmentConfirmation } from "./webhooks";
 beforeEach(() => {
@@ -49,7 +51,7 @@ describe("confirmation payment links", () => {
     expect(mocks.checkout).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
   });
-  it("still creates the requested Stripe payment link for an uncovered appointment", async () => {
+  it("still creates the requested Stripe deposit link for an uncovered appointment", async () => {
     mocks.appointment.mockResolvedValue({
       id: 1,
       clientId: 1,
@@ -61,8 +63,10 @@ describe("confirmation payment links", () => {
     });
     await sendAppointmentConfirmation(1);
     expect(mocks.checkout).toHaveBeenCalledWith(
-      expect.objectContaining({ appointmentId: 1, amountCents: 11500 })
+      expect.objectContaining({ appointmentId: 1, amountCents: 2000 })
     );
+    // Owner/agent-created links keep Stripe's 24-hour default: no auto-cancel hold.
+    expect(mocks.checkout.mock.calls[0][0].holdMinutes).toBeUndefined();
     expect(mocks.update).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ depositStatus: "pending" })

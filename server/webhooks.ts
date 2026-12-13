@@ -16,6 +16,7 @@ import { registerGmailRoutes } from "./gmailRoutes";
  */
 
 import type { Express, Request, Response } from "express";
+import type Stripe from "stripe";
 import { normalizePhone } from "./phone";
 import { insertIdOf } from "./db";
 import { randomUUID } from "crypto";
@@ -609,6 +610,452 @@ async function saveCardOnClient(
   }
 }
 
+/**
+ * Apply one verified Stripe event. Extracted from the webhook route so the
+ * payment rules can be unit-tested with synthetic events; the route keeps
+ * signature verification, account filtering and the HTTP response. Returning
+ * normally acknowledges the event (200); throwing makes Stripe retry (500).
+ */
+export async function handleStripeEvent(event: Stripe.Event): Promise<void> {
+  if (event.type === "checkout.session.completed") {
+    const session = event.data.object as any;
+
+    // Card-on-file save (Checkout in setup mode — no charge).
+    if (session.metadata?.type === "card_setup") {
+      const clientId = Number(session.metadata?.clientId) || 0;
+      const setupIntentId =
+        typeof session.setup_intent === "string" ? session.setup_intent : null;
+      const customerId = typeof session.customer === "string" ? session.customer : null;
+      if (clientId && setupIntentId) {
+        const { getSetupIntentPaymentMethod } = await import("./integrations/stripe");
+        const pmId = await getSetupIntentPaymentMethod(setupIntentId);
+        if (pmId) {
+          await saveCardOnClient(clientId, customerId, pmId);
+        }
+      }
+      return;
+    }
+
+    // Invoice payment — mark the invoice paid (idempotent: skips if already).
+    // A balance-after-visit payment may carry an optional tip (metadata
+    // tipCents); it is recorded as a "Tip" line so totals match what was paid.
+    if (session.metadata?.type === "invoice_payment") {
+      const { getInvoiceById, updateInvoice } = await import("./db");
+      const { invoiceWithTip, parseTipCents } = await import("./visitBalance");
+      const invoiceId = Number(session.metadata?.invoiceId) || 0;
+      const invoice = invoiceId ? await getInvoiceById(invoiceId) : undefined;
+      if (invoice && invoice.status !== "paid") {
+        const tipCents = parseTipCents(session.metadata?.tipCents);
+        const tipped = tipCents > 0 ? invoiceWithTip(invoice, tipCents) : null;
+        await updateInvoice(invoice.id, {
+          status: "paid",
+          paidAt: new Date(),
+          stripePaymentIntentId:
+            typeof session.payment_intent === "string" ? session.payment_intent : null,
+          ...(tipped ?? {}),
+        });
+        const paidTotal = tipped ? tipped.total : invoice.total;
+        await notifyOwner({
+          title: `💵 Invoice paid: ${invoice.invoiceNumber}`,
+          content:
+            `$${paidTotal.toFixed(2)} paid online by ${session.customer_details?.name ?? "client"}` +
+            (tipCents > 0 ? ` (includes a $${(tipCents / 100).toFixed(2)} tip)` : ""),
+        });
+      }
+      return;
+    }
+
+    // Package purchase — create the owned-package row (idempotent on retry).
+    if (session.metadata?.type === "package_purchase") {
+      const { getClientPackageByCheckout, getPackageById: getPkg, createClientPackage, createClient } =
+        await import("./db");
+      const existing = await getClientPackageByCheckout(session.id);
+      if (existing) return; // webhook retry
+      const packageId = Number(session.metadata?.packageId) || 0;
+      const pkg = packageId ? await getPkg(packageId) : undefined;
+      if (!pkg) {
+        console.error(`[Webhook] package_purchase for unknown package ${packageId}`);
+        return;
+      }
+      const email: string | null = session.customer_details?.email ?? null;
+      const buyerName: string | null = session.customer_details?.name ?? null;
+      let client = email ? await findClientByEmailOrPhone(email) : undefined;
+      if (!client && email) {
+        const created = await createClient({
+          name: buyerName ?? email,
+          phone: "",
+          email,
+          channel: "both",
+          status: "active",
+          summary: `Bought the ${pkg.name} package online`,
+          lastMessages: [],
+        });
+        client = await getClientById((created as any).insertId);
+      }
+      if (!client) {
+        console.error(`[Webhook] package_purchase without resolvable client (session ${session.id})`);
+        return;
+      }
+      const expiresAt = new Date();
+      expiresAt.setMonth(expiresAt.getMonth() + (pkg.expiresMonths ?? 6));
+      await createClientPackage({
+        clientId: client.id,
+        packageId: pkg.id,
+        name: pkg.name,
+        sessionsTotal: pkg.sessionsTotal,
+        sessionsUsed: 0,
+        amountCents: session.amount_total ?? pkg.priceCents,
+        status: "active",
+        purchasedAt: new Date(),
+        expiresAt,
+        stripeCheckoutSessionId: session.id,
+        stripePaymentIntentId:
+          typeof session.payment_intent === "string" ? session.payment_intent : null,
+      });
+      await notifyOwner({
+        title: `📦 Package sold: ${pkg.name}`,
+        content: `$${((session.amount_total ?? pkg.priceCents) / 100).toFixed(2)} — ${buyerName ?? "?"} <${email ?? "?"}>\n${pkg.sessionsTotal} sessions, expires ${expiresAt.toLocaleDateString()}`,
+      });
+      return;
+    }
+
+    // Multi-item shop cart — one order row per line item, recorded here so
+    // abandoned sessions leave nothing behind. cartItems metadata carries
+    // "productId:qty:unitCents,…" captured at session creation, so the rows
+    // reflect the prices the buyer actually paid.
+    if (session.metadata?.type === "cart_order") {
+      // Packages riding in the cart: grant each one (idempotent per package
+      // via the session id + packageId pair; client resolved by email).
+      try {
+        const pkgIds: number[] = JSON.parse(session.metadata?.cartPackages ?? "[]");
+        if (Array.isArray(pkgIds) && pkgIds.length > 0) {
+          const { getPackageById: getPkg, createClientPackage, createClient, listClientPackagesForCheckout } =
+            await import("./db");
+          const granted = await listClientPackagesForCheckout(session.id);
+          const grantedIds = new Set(granted.map((g) => g.packageId));
+          const email: string | null = session.customer_details?.email ?? null;
+          const buyerName: string | null = session.customer_details?.name ?? null;
+          let client = email ? await findClientByEmailOrPhone(email) : undefined;
+          if (!client && email) {
+            const created = await createClient({
+              name: buyerName ?? email,
+              phone: "",
+              email,
+              channel: "both",
+              status: "active",
+              summary: "Bought a session package online",
+              lastMessages: [],
+            });
+            client = await getClientById((created as any).insertId);
+          }
+          for (const pid of pkgIds) {
+            if (grantedIds.has(pid) || !client) continue;
+            const pkg = await getPkg(pid);
+            if (!pkg) continue;
+            const expiresAt = new Date();
+            expiresAt.setMonth(expiresAt.getMonth() + (pkg.expiresMonths ?? 6));
+            await createClientPackage({
+              clientId: client.id,
+              packageId: pkg.id,
+              name: pkg.name,
+              sessionsTotal: pkg.sessionsTotal,
+              sessionsUsed: 0,
+              amountCents: pkg.priceCents,
+              status: "active",
+              purchasedAt: new Date(),
+              expiresAt,
+              stripeCheckoutSessionId: session.id,
+              stripePaymentIntentId:
+                typeof session.payment_intent === "string" ? session.payment_intent : null,
+            });
+            await notifyOwner({
+              title: `📦 Package sold: ${pkg.name}`,
+              content: `$${(pkg.priceCents / 100).toFixed(2)} — ${buyerName ?? "?"} <${email ?? "?"}> (via cart)`,
+            });
+          }
+        }
+      } catch (err) {
+        console.error("[Webhook] cart package grant failed:", err);
+      }
+
+      const existing = await getOrderByCheckoutSession(session.id);
+      if (existing) return; // webhook retry
+      const parsed = (session.metadata?.cartItems ?? "")
+        .split(",")
+        .map((part: string) => {
+          const [productId, quantity, unitCents] = part.split(":").map(Number);
+          return { productId, quantity, unitCents };
+        })
+        .filter((i: { productId: number; quantity: number; unitCents: number }) =>
+          Number.isFinite(i.productId) && i.productId > 0 &&
+          Number.isFinite(i.quantity) && i.quantity > 0 &&
+          Number.isFinite(i.unitCents) && i.unitCents >= 0
+        );
+      if (parsed.length === 0) {
+        console.error(`[Webhook] cart_order session ${session.id} had no parseable cartItems`);
+        return;
+      }
+      const email: string | null = session.customer_details?.email ?? null;
+      const buyerName: string | null = session.customer_details?.name ?? null;
+      const shipping =
+        session.collected_information?.shipping_details ?? session.shipping_details ?? null;
+      const client = email ? await findClientByEmailOrPhone(email) : undefined;
+      const summaryParts: string[] = [];
+      for (const item of parsed) {
+        const product = await getProductById(item.productId);
+        await createOrder({
+          productId: item.productId,
+          clientId: client?.id ?? null,
+          quantity: item.quantity,
+          amountCents: item.unitCents * item.quantity,
+          customerEmail: email,
+          customerName: buyerName,
+          shippingAddress: shipping,
+          status: "paid",
+          stripeCheckoutSessionId: session.id,
+          stripePaymentIntentId:
+            typeof session.payment_intent === "string" ? session.payment_intent : null,
+        });
+        summaryParts.push(`${product?.name ?? `product #${item.productId}`} ×${item.quantity}`);
+      }
+      const totalCents =
+        session.amount_total ?? parsed.reduce((sum: number, i: { quantity: number; unitCents: number }) => sum + i.unitCents * i.quantity, 0);
+      await createNotification({
+        type: "custom",
+        recipient: "yessenia",
+        clientId: client?.id ?? null,
+        appointmentId: null,
+        messageId: null,
+        channel: "push",
+        body: `New order: ${summaryParts.join(", ")} — $${(totalCents / 100).toFixed(2)} (${email ?? "no email"})`,
+        status: "sent",
+        sentAt: new Date(),
+      });
+      await notifyOwner({
+        title: `🛒 New order (${parsed.length} item${parsed.length === 1 ? "" : "s"})`,
+        content: `${summaryParts.join("\n")}\nTotal $${(totalCents / 100).toFixed(2)}\nBuyer: ${buyerName ?? "?"} <${email ?? "?"}>`,
+      });
+      return;
+    }
+
+    // Shop product purchase — the order row is created here, not at
+    // checkout time, so abandoned sessions leave nothing behind.
+    if (session.metadata?.type === "product_order") {
+      const existing = await getOrderByCheckoutSession(session.id);
+      if (existing) return; // webhook retry
+      const productId = Number(session.metadata?.productId) || 0;
+      const product = productId ? await getProductById(productId) : undefined;
+      const { getCheckoutSessionQuantity } = await import("./integrations/stripe");
+      const quantity = (await getCheckoutSessionQuantity(session.id)) ?? 1;
+      const amountCents =
+        session.amount_total ?? (product ? product.priceCents * quantity : 0);
+      const email: string | null = session.customer_details?.email ?? null;
+      const buyerName: string | null = session.customer_details?.name ?? null;
+      const shipping =
+        session.collected_information?.shipping_details ?? session.shipping_details ?? null;
+      const client = email ? await findClientByEmailOrPhone(email) : undefined;
+
+      await createOrder({
+        productId,
+        clientId: client?.id ?? null,
+        quantity,
+        amountCents,
+        customerEmail: email,
+        customerName: buyerName,
+        shippingAddress: shipping,
+        status: "paid",
+        stripeCheckoutSessionId: session.id,
+        stripePaymentIntentId:
+          typeof session.payment_intent === "string" ? session.payment_intent : null,
+      });
+      await createNotification({
+        type: "custom",
+        recipient: "yessenia",
+        clientId: client?.id ?? null,
+        appointmentId: null,
+        messageId: null,
+        channel: "push",
+        body: `New order: ${product?.name ?? `product #${productId}`} ×${quantity} — $${(amountCents / 100).toFixed(2)} (${email ?? "no email"})`,
+        status: "sent",
+        sentAt: new Date(),
+      });
+      await notifyOwner({
+        title: `🛒 New order: ${product?.name ?? `product #${productId}`}`,
+        content: `${quantity} × $${((product?.priceCents ?? 0) / 100).toFixed(2)} — total $${(amountCents / 100).toFixed(2)}\nBuyer: ${buyerName ?? "?"} <${email ?? "?"}>`,
+      });
+      return;
+    }
+
+    // Appointment deposit
+    const apptId = Number(session.metadata?.appointmentId) || 0;
+    const appt = apptId
+      ? await getAppointmentById(apptId)
+      : await getAppointmentByCheckoutSession(session.id);
+    if (!appt) return;
+    const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : null;
+    const amountLabel =
+      typeof session.amount_total === "number" ? `$${(session.amount_total / 100).toFixed(2)}` : "A payment";
+
+    // Repeat delivery of the payment already recorded: nothing to do.
+    if (appt.depositStatus === "paid" && (!paymentIntentId || appt.stripePaymentIntentId === paymentIntentId)) return;
+
+    // A different payment for an already-paid visit (e.g. an older link paid
+    // after a newer one): money moved twice. Never confirm or message the client
+    // again; the owner refunds one in Stripe.
+    if (appt.depositStatus === "paid") {
+      await raisePaymentReconciliation(
+        appt,
+        `${amountLabel} (${paymentIntentId}) arrived for appointment #${appt.id}, which was already paid ` +
+          `(${appt.stripePaymentIntentId ?? "no reference"}). Refund one of them in Stripe.`,
+      );
+      return;
+    }
+
+    // Late or replayed completion after a refund: the refund stays the truth.
+    // No paid flip, no confirmation, no ordinary notice.
+    if (appt.depositStatus === "refunded") {
+      console.warn(`[Stripe] Ignoring completion ${session.id} for refunded appointment #${appt.id}`);
+      return;
+    }
+
+    // First successful payment for a cancelled visit (cancelled by someone, or
+    // its unpaid hold already released): record the money so repeats stay
+    // idempotent, keep the visit cancelled, and raise one owner reconciliation
+    // notice. No confirmation, no client message, no automatic refund.
+    if (appt.status === "cancelled") {
+      await updateAppointment(appt.id, { depositStatus: "paid", stripePaymentIntentId: paymentIntentId });
+      await raisePaymentReconciliation(
+        appt,
+        `${amountLabel} (${paymentIntentId ?? session.id}) arrived for CANCELLED appointment #${appt.id}. ` +
+          `The visit stays cancelled and the client was not messaged. Refund it in Stripe or rebook the client.`,
+      );
+      return;
+    }
+
+    await updateAppointment(appt.id, {
+      depositStatus: "paid",
+      stripePaymentIntentId: paymentIntentId,
+    });
+    await createNotification({
+      type: "custom",
+      recipient: "yessenia",
+      clientId: appt.clientId,
+      appointmentId: appt.id,
+      messageId: null,
+      channel: "push",
+      body: `Deposit paid for appointment #${appt.id}`,
+      status: "sent",
+      sentAt: new Date(),
+    });
+    // The deposit checkout also saved the card for future use
+    // (setup_future_usage) — store the tokenized references.
+    const customerId = typeof session.customer === "string" ? session.customer : null;
+    if (paymentIntentId) {
+      const { getPaymentIntentPaymentMethod } = await import("./integrations/stripe");
+      const pmId = await getPaymentIntentPaymentMethod(paymentIntentId);
+      if (pmId) {
+        await saveCardOnClient(appt.clientId, customerId, pmId).catch(() => undefined);
+      }
+    }
+
+    // The client's confirmation was deferred until the deposit cleared.
+    await sendAppointmentConfirmation(appt.id);
+    // Deposit gate satisfied — confirm if intake is also satisfied.
+    await maybeConfirmAppointment(appt.id);
+  } else if (
+    event.type === "checkout.session.expired" ||
+    event.type === "checkout.session.async_payment_failed"
+  ) {
+    const session = event.data.object as any;
+    const apptId = Number(session.metadata?.appointmentId) || 0;
+    const appt = apptId
+      ? await getAppointmentById(apptId)
+      : await getAppointmentByCheckoutSession(session.id);
+    if (!appt || appt.depositStatus === "paid") return;
+    // Only the link currently attached to the visit may change it: an older,
+    // replaced link expiring must not mark a newer pending link as failed.
+    if (appt.stripeCheckoutSessionId && appt.stripeCheckoutSessionId !== session.id) return;
+
+    // Public web booking hold (31-minute session): release the slot by
+    // cancelling the still-unpaid booking. Owner/agent-created appointments
+    // never carry this tag and are never auto-cancelled.
+    if (session.metadata?.hold === "web_booking") {
+      const { releaseUnpaidCheckoutHold } = await import("./db");
+      const released = await releaseUnpaidCheckoutHold(appt.id, session.id);
+      if (released) await afterUnpaidHoldReleased(released);
+      return;
+    }
+
+    if (appt.depositStatus === "pending") {
+      await updateAppointment(appt.id, { depositStatus: "failed" });
+    }
+  }
+}
+
+/** Owner-facing alert for money that needs a human decision (never automatic refunds). */
+async function raisePaymentReconciliation(
+  appt: { id: number; clientId: number },
+  body: string,
+): Promise<void> {
+  console.warn(`[Stripe] Reconciliation needed: ${body}`);
+  await createNotification({
+    type: "custom",
+    recipient: "yessenia",
+    clientId: appt.clientId,
+    appointmentId: appt.id,
+    messageId: null,
+    channel: "push",
+    body,
+    status: "sent",
+    sentAt: new Date(),
+  });
+  await notifyOwner({ title: "⚠️ Payment needs review", content: body }).catch(() => undefined);
+}
+
+/**
+ * After an unpaid web booking hold is released: remove the calendar mirror made
+ * at booking so the time shows free everywhere, and tell the owner (who was
+ * already told about the new booking). The client is not messaged; they never
+ * finished booking.
+ */
+async function afterUnpaidHoldReleased(appt: {
+  id: number;
+  clientId: number;
+  serviceType: string;
+  startTime: Date;
+  googleEventId: string | null;
+}): Promise<void> {
+  if (appt.googleEventId) {
+    try {
+      const settings = await getBusinessSettings();
+      const { isCalendarConfigured, cancelCalendarEvent } = await import("./integrations/googleCalendar");
+      if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
+        await cancelCalendarEvent(settings.googleRefreshToken ?? null, settings.googleCalendarId ?? null, appt.googleEventId);
+      }
+    } catch (err) {
+      console.warn("[Stripe] Calendar cleanup after a released hold failed:", err);
+    }
+  }
+  const { formatCentralDate, formatCentralTime } = await import("./_core/time");
+  const client = await getClientById(appt.clientId).catch(() => undefined);
+  const when = `${formatCentralDate(appt.startTime)} at ${formatCentralTime(appt.startTime)}`;
+  const body =
+    `Unpaid online booking released: ${client?.name ?? "client"}, ${appt.serviceType} on ${when}. ` +
+    `Checkout expired without payment, so the time is open again.`;
+  await createNotification({
+    type: "custom",
+    recipient: "yessenia",
+    clientId: appt.clientId,
+    appointmentId: appt.id,
+    messageId: null,
+    channel: "push",
+    body,
+    status: "sent",
+    sentAt: new Date(),
+  });
+  await notifyOwner({ title: "🕓 Unpaid booking released", content: body }).catch(() => undefined);
+}
+
 // ─── Register all webhook routes ──────────────────────────────────────────────
 
 export function registerWebhooks(app: Express): void {
@@ -737,326 +1184,22 @@ export function registerWebhooks(app: Express): void {
   // ── Stripe deposit webhook ────────────────────────────────────────────────
 
   app.post("/api/webhooks/stripe", async (req: Request, res: Response) => {
-    const { constructWebhookEvent, isStripeConfigured } = await import("./integrations/stripe");
+    const { constructWebhookEvent, isStripeConfigured, isEventForConfiguredAccount } = await import("./integrations/stripe");
     if (!isStripeConfigured()) return res.status(503).send("Stripe not configured");
 
     const signature = (req.headers["stripe-signature"] as string) ?? "";
     const event = constructWebhookEvent(req.body as Buffer, signature);
     if (!event) return res.status(400).send("Invalid signature");
 
+    // Connect readiness: act only on events for this deployment's account.
+    // Others are acknowledged (so Stripe stops retrying) and ignored.
+    if (!isEventForConfiguredAccount(event)) {
+      console.warn(`[Stripe] Ignoring ${event.type} ${event.id} for another account (${event.account ?? event.context ?? "platform"})`);
+      return res.status(200).json({ received: true, ignored: true });
+    }
+
     try {
-      if (event.type === "checkout.session.completed") {
-        const session = event.data.object as any;
-
-        // Card-on-file save (Checkout in setup mode — no charge).
-        if (session.metadata?.type === "card_setup") {
-          const clientId = Number(session.metadata?.clientId) || 0;
-          const setupIntentId =
-            typeof session.setup_intent === "string" ? session.setup_intent : null;
-          const customerId = typeof session.customer === "string" ? session.customer : null;
-          if (clientId && setupIntentId) {
-            const { getSetupIntentPaymentMethod } = await import("./integrations/stripe");
-            const pmId = await getSetupIntentPaymentMethod(setupIntentId);
-            if (pmId) {
-              await saveCardOnClient(clientId, customerId, pmId);
-            }
-          }
-          return res.status(200).json({ received: true });
-        }
-
-        // Invoice payment — mark the invoice paid (idempotent: skips if already).
-        if (session.metadata?.type === "invoice_payment") {
-          const { getInvoiceById, updateInvoice } = await import("./db");
-          const invoiceId = Number(session.metadata?.invoiceId) || 0;
-          const invoice = invoiceId ? await getInvoiceById(invoiceId) : undefined;
-          if (invoice && invoice.status !== "paid") {
-            await updateInvoice(invoice.id, {
-              status: "paid",
-              paidAt: new Date(),
-              stripePaymentIntentId:
-                typeof session.payment_intent === "string" ? session.payment_intent : null,
-            });
-            await notifyOwner({
-              title: `💵 Invoice paid: ${invoice.invoiceNumber}`,
-              content: `$${invoice.total.toFixed(2)} paid online by ${session.customer_details?.name ?? "client"}`,
-            });
-          }
-          return res.status(200).json({ received: true });
-        }
-
-        // Package purchase — create the owned-package row (idempotent on retry).
-        if (session.metadata?.type === "package_purchase") {
-          const { getClientPackageByCheckout, getPackageById: getPkg, createClientPackage, createClient } =
-            await import("./db");
-          const existing = await getClientPackageByCheckout(session.id);
-          if (existing) return res.status(200).json({ received: true }); // webhook retry
-          const packageId = Number(session.metadata?.packageId) || 0;
-          const pkg = packageId ? await getPkg(packageId) : undefined;
-          if (!pkg) {
-            console.error(`[Webhook] package_purchase for unknown package ${packageId}`);
-            return res.status(200).json({ received: true });
-          }
-          const email: string | null = session.customer_details?.email ?? null;
-          const buyerName: string | null = session.customer_details?.name ?? null;
-          let client = email ? await findClientByEmailOrPhone(email) : undefined;
-          if (!client && email) {
-            const created = await createClient({
-              name: buyerName ?? email,
-              phone: "",
-              email,
-              channel: "both",
-              status: "active",
-              summary: `Bought the ${pkg.name} package online`,
-              lastMessages: [],
-            });
-            client = await getClientById((created as any).insertId);
-          }
-          if (!client) {
-            console.error(`[Webhook] package_purchase without resolvable client (session ${session.id})`);
-            return res.status(200).json({ received: true });
-          }
-          const expiresAt = new Date();
-          expiresAt.setMonth(expiresAt.getMonth() + (pkg.expiresMonths ?? 6));
-          await createClientPackage({
-            clientId: client.id,
-            packageId: pkg.id,
-            name: pkg.name,
-            sessionsTotal: pkg.sessionsTotal,
-            sessionsUsed: 0,
-            amountCents: session.amount_total ?? pkg.priceCents,
-            status: "active",
-            purchasedAt: new Date(),
-            expiresAt,
-            stripeCheckoutSessionId: session.id,
-            stripePaymentIntentId:
-              typeof session.payment_intent === "string" ? session.payment_intent : null,
-          });
-          await notifyOwner({
-            title: `📦 Package sold: ${pkg.name}`,
-            content: `$${((session.amount_total ?? pkg.priceCents) / 100).toFixed(2)} — ${buyerName ?? "?"} <${email ?? "?"}>\n${pkg.sessionsTotal} sessions, expires ${expiresAt.toLocaleDateString()}`,
-          });
-          return res.status(200).json({ received: true });
-        }
-
-        // Multi-item shop cart — one order row per line item, recorded here so
-        // abandoned sessions leave nothing behind. cartItems metadata carries
-        // "productId:qty:unitCents,…" captured at session creation, so the rows
-        // reflect the prices the buyer actually paid.
-        if (session.metadata?.type === "cart_order") {
-          // Packages riding in the cart: grant each one (idempotent per package
-          // via the session id + packageId pair; client resolved by email).
-          try {
-            const pkgIds: number[] = JSON.parse(session.metadata?.cartPackages ?? "[]");
-            if (Array.isArray(pkgIds) && pkgIds.length > 0) {
-              const { getPackageById: getPkg, createClientPackage, createClient, listClientPackagesForCheckout } =
-                await import("./db");
-              const granted = await listClientPackagesForCheckout(session.id);
-              const grantedIds = new Set(granted.map((g) => g.packageId));
-              const email: string | null = session.customer_details?.email ?? null;
-              const buyerName: string | null = session.customer_details?.name ?? null;
-              let client = email ? await findClientByEmailOrPhone(email) : undefined;
-              if (!client && email) {
-                const created = await createClient({
-                  name: buyerName ?? email,
-                  phone: "",
-                  email,
-                  channel: "both",
-                  status: "active",
-                  summary: "Bought a session package online",
-                  lastMessages: [],
-                });
-                client = await getClientById((created as any).insertId);
-              }
-              for (const pid of pkgIds) {
-                if (grantedIds.has(pid) || !client) continue;
-                const pkg = await getPkg(pid);
-                if (!pkg) continue;
-                const expiresAt = new Date();
-                expiresAt.setMonth(expiresAt.getMonth() + (pkg.expiresMonths ?? 6));
-                await createClientPackage({
-                  clientId: client.id,
-                  packageId: pkg.id,
-                  name: pkg.name,
-                  sessionsTotal: pkg.sessionsTotal,
-                  sessionsUsed: 0,
-                  amountCents: pkg.priceCents,
-                  status: "active",
-                  purchasedAt: new Date(),
-                  expiresAt,
-                  stripeCheckoutSessionId: session.id,
-                  stripePaymentIntentId:
-                    typeof session.payment_intent === "string" ? session.payment_intent : null,
-                });
-                await notifyOwner({
-                  title: `📦 Package sold: ${pkg.name}`,
-                  content: `$${(pkg.priceCents / 100).toFixed(2)} — ${buyerName ?? "?"} <${email ?? "?"}> (via cart)`,
-                });
-              }
-            }
-          } catch (err) {
-            console.error("[Webhook] cart package grant failed:", err);
-          }
-
-          const existing = await getOrderByCheckoutSession(session.id);
-          if (existing) return res.status(200).json({ received: true }); // webhook retry
-          const parsed = (session.metadata?.cartItems ?? "")
-            .split(",")
-            .map((part: string) => {
-              const [productId, quantity, unitCents] = part.split(":").map(Number);
-              return { productId, quantity, unitCents };
-            })
-            .filter((i: { productId: number; quantity: number; unitCents: number }) =>
-              Number.isFinite(i.productId) && i.productId > 0 &&
-              Number.isFinite(i.quantity) && i.quantity > 0 &&
-              Number.isFinite(i.unitCents) && i.unitCents >= 0
-            );
-          if (parsed.length === 0) {
-            console.error(`[Webhook] cart_order session ${session.id} had no parseable cartItems`);
-            return res.status(200).json({ received: true });
-          }
-          const email: string | null = session.customer_details?.email ?? null;
-          const buyerName: string | null = session.customer_details?.name ?? null;
-          const shipping =
-            session.collected_information?.shipping_details ?? session.shipping_details ?? null;
-          const client = email ? await findClientByEmailOrPhone(email) : undefined;
-          const summaryParts: string[] = [];
-          for (const item of parsed) {
-            const product = await getProductById(item.productId);
-            await createOrder({
-              productId: item.productId,
-              clientId: client?.id ?? null,
-              quantity: item.quantity,
-              amountCents: item.unitCents * item.quantity,
-              customerEmail: email,
-              customerName: buyerName,
-              shippingAddress: shipping,
-              status: "paid",
-              stripeCheckoutSessionId: session.id,
-              stripePaymentIntentId:
-                typeof session.payment_intent === "string" ? session.payment_intent : null,
-            });
-            summaryParts.push(`${product?.name ?? `product #${item.productId}`} ×${item.quantity}`);
-          }
-          const totalCents =
-            session.amount_total ?? parsed.reduce((sum: number, i: { quantity: number; unitCents: number }) => sum + i.unitCents * i.quantity, 0);
-          await createNotification({
-            type: "custom",
-            recipient: "yessenia",
-            clientId: client?.id ?? null,
-            appointmentId: null,
-            messageId: null,
-            channel: "push",
-            body: `New order: ${summaryParts.join(", ")} — $${(totalCents / 100).toFixed(2)} (${email ?? "no email"})`,
-            status: "sent",
-            sentAt: new Date(),
-          });
-          await notifyOwner({
-            title: `🛒 New order (${parsed.length} item${parsed.length === 1 ? "" : "s"})`,
-            content: `${summaryParts.join("\n")}\nTotal $${(totalCents / 100).toFixed(2)}\nBuyer: ${buyerName ?? "?"} <${email ?? "?"}>`,
-          });
-          return res.status(200).json({ received: true });
-        }
-
-        // Shop product purchase — the order row is created here, not at
-        // checkout time, so abandoned sessions leave nothing behind.
-        if (session.metadata?.type === "product_order") {
-          const existing = await getOrderByCheckoutSession(session.id);
-          if (existing) return res.status(200).json({ received: true }); // webhook retry
-          const productId = Number(session.metadata?.productId) || 0;
-          const product = productId ? await getProductById(productId) : undefined;
-          const { getCheckoutSessionQuantity } = await import("./integrations/stripe");
-          const quantity = (await getCheckoutSessionQuantity(session.id)) ?? 1;
-          const amountCents =
-            session.amount_total ?? (product ? product.priceCents * quantity : 0);
-          const email: string | null = session.customer_details?.email ?? null;
-          const buyerName: string | null = session.customer_details?.name ?? null;
-          const shipping =
-            session.collected_information?.shipping_details ?? session.shipping_details ?? null;
-          const client = email ? await findClientByEmailOrPhone(email) : undefined;
-
-          await createOrder({
-            productId,
-            clientId: client?.id ?? null,
-            quantity,
-            amountCents,
-            customerEmail: email,
-            customerName: buyerName,
-            shippingAddress: shipping,
-            status: "paid",
-            stripeCheckoutSessionId: session.id,
-            stripePaymentIntentId:
-              typeof session.payment_intent === "string" ? session.payment_intent : null,
-          });
-          await createNotification({
-            type: "custom",
-            recipient: "yessenia",
-            clientId: client?.id ?? null,
-            appointmentId: null,
-            messageId: null,
-            channel: "push",
-            body: `New order: ${product?.name ?? `product #${productId}`} ×${quantity} — $${(amountCents / 100).toFixed(2)} (${email ?? "no email"})`,
-            status: "sent",
-            sentAt: new Date(),
-          });
-          await notifyOwner({
-            title: `🛒 New order: ${product?.name ?? `product #${productId}`}`,
-            content: `${quantity} × $${((product?.priceCents ?? 0) / 100).toFixed(2)} — total $${(amountCents / 100).toFixed(2)}\nBuyer: ${buyerName ?? "?"} <${email ?? "?"}>`,
-          });
-          return res.status(200).json({ received: true });
-        }
-
-        // Appointment deposit
-        const apptId = Number(session.metadata?.appointmentId) || 0;
-        const appt = apptId
-          ? await getAppointmentById(apptId)
-          : await getAppointmentByCheckoutSession(session.id);
-        if (appt && appt.depositStatus !== "paid") {
-          await updateAppointment(appt.id, {
-            depositStatus: "paid",
-            stripePaymentIntentId:
-              typeof session.payment_intent === "string" ? session.payment_intent : null,
-          });
-          await createNotification({
-            type: "custom",
-            recipient: "yessenia",
-            clientId: appt.clientId,
-            appointmentId: appt.id,
-            messageId: null,
-            channel: "push",
-            body: `Deposit paid for appointment #${appt.id}`,
-            status: "sent",
-            sentAt: new Date(),
-          });
-          // The deposit checkout also saved the card for future use
-          // (setup_future_usage) — store the tokenized references.
-          const piId = typeof session.payment_intent === "string" ? session.payment_intent : null;
-          const customerId = typeof session.customer === "string" ? session.customer : null;
-          if (piId) {
-            const { getPaymentIntentPaymentMethod } = await import("./integrations/stripe");
-            const pmId = await getPaymentIntentPaymentMethod(piId);
-            if (pmId) {
-              await saveCardOnClient(appt.clientId, customerId, pmId).catch(() => undefined);
-            }
-          }
-
-          // The client's confirmation was deferred until the deposit cleared.
-          await sendAppointmentConfirmation(appt.id);
-          // Deposit gate satisfied — confirm if intake is also satisfied.
-          await maybeConfirmAppointment(appt.id);
-        }
-      } else if (
-        event.type === "checkout.session.expired" ||
-        event.type === "checkout.session.async_payment_failed"
-      ) {
-        const session = event.data.object as any;
-        const apptId = Number(session.metadata?.appointmentId) || 0;
-        const appt = apptId
-          ? await getAppointmentById(apptId)
-          : await getAppointmentByCheckoutSession(session.id);
-        if (appt && appt.depositStatus !== "paid") {
-          await updateAppointment(appt.id, { depositStatus: "failed" });
-        }
-      }
+      await handleStripeEvent(event);
       return res.status(200).json({ received: true });
     } catch (err) {
       console.error("[Stripe] Webhook error:", err);
@@ -1125,25 +1268,28 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   }
 
   // Payment link (stripe mode only): when Stripe is live and this appointment
-  // hasn't been paid, hold the slot and ask for payment — the Stripe webhook
-  // confirms the booking when the payment completes.
+  // hasn't been paid, ask for the booking deposit — the Stripe webhook confirms
+  // the booking when it completes. The rest is invoiced after the visit
+  // (visitBalance.ts). These links use Stripe's 24-hour default and are never
+  // auto-cancelled on expiry (only public web-booking holds are).
   const paymentMode = settings?.paymentMode ?? "zelle";
   let payUrl: string | null = null;
   try {
-    const { isStripeConfigured: stripeReady, createDepositCheckoutSession } = await import(
+    const { isStripeConfigured: stripeReady, createDepositCheckoutSession, getBookingDepositCents } = await import(
       "./integrations/stripe"
     );
     const base = getPublicBaseUrl();
     if (paymentMode === "stripe" && !appt.clientPackageId && stripeReady() && base && appt.depositStatus !== "paid") {
-      let amountCents = Math.round((appt.price ?? 0) * 100);
-      if (amountCents <= 0) {
+      let totalCents = Math.round((appt.price ?? 0) * 100);
+      if (totalCents <= 0) {
         const { priceSelectionCents } = await import("./pricing");
-        amountCents =
+        totalCents =
           priceSelectionCents(
             ((settings?.services ?? []) as Array<{ name: string; durationMinutes: number; price: number }>),
             appt.serviceType,
           ) ?? 0;
       }
+      const amountCents = getBookingDepositCents(totalCents);
       if (amountCents > 0) {
         const session = await createDepositCheckoutSession({
           appointmentId,
@@ -1193,7 +1339,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
     const smsBody =
       buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, confirmationState, publicBase) +
-      (payUrl ? ` Your time is held — complete your payment to lock it in: ${payUrl}` : "") +
+      (payUrl ? ` Your time is held — pay the booking deposit to lock it in: ${payUrl} The rest is due after your visit.` : "") +
       (appt.clientPackageId ? " This session is covered by your package." : appt.depositStatus === "paid" ? " Payment is already recorded for this visit." : "") +
       zelleSmsLine +
       (intakeUrl ? ` Please complete your intake & consent forms before your visit: ${intakeUrl}` : "");
@@ -1234,14 +1380,14 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
     const body =
       built.body +
       (appt.clientPackageId ? "\n\nThis session is covered by your package. No separate session payment is requested." : appt.depositStatus === "paid" ? "\n\nPayment is already recorded for this visit." : "") +
-      (payUrl ? `\n\nYour time is held — complete your payment to lock it in:\n${payUrl}` : "") +
+      (payUrl ? `\n\nYour time is held — pay the booking deposit to lock it in:\n${payUrl}\nThe rest is due after your visit.` : "") +
       zelleTextBlock +
       (intakeUrl ? `\n\nPlease complete your intake & consent forms before your visit:\n${intakeUrl}` : "");
     const htmlBody =
       built.htmlBody +
       (appt.clientPackageId ? "<p>This session is covered by your package. No separate session payment is requested.</p>" : appt.depositStatus === "paid" ? "<p>Payment is already recorded for this visit.</p>" : "") +
       (payUrl
-        ? `<p style="font-size: 0.9em;">Your time is held — <a href="${payUrl}">complete your payment</a> to lock it in.</p>`
+        ? `<p style="font-size: 0.9em;">Your time is held — <a href="${payUrl}">pay the booking deposit</a> to lock it in. The rest is due after your visit.</p>`
         : "") +
       zelleHtmlBlock +
       (intakeUrl
@@ -1353,6 +1499,82 @@ export async function sendAppointmentChangeNotice(
       });
     }
   }
+}
+
+/**
+ * Tells the client their balance after a visit is ready to pay online, with an
+ * optional tip, from their Account page. Same channel gates as confirmations.
+ * Returns how many channels accepted the message (0 = nothing was sent).
+ */
+export async function sendBalanceRequest(invoiceId: number): Promise<number> {
+  const { getInvoiceById } = await import("./db");
+  const { formatCentralDate } = await import("./_core/time");
+  const invoice = await getInvoiceById(invoiceId);
+  if (!invoice || (invoice.status !== "sent" && invoice.status !== "overdue")) return 0;
+  const client = await getClientById(invoice.clientId);
+  if (!client) return 0;
+  const base = getPublicBaseUrl();
+  if (!base) {
+    console.warn(`[Balance] No public base URL — balance request for invoice ${invoice.invoiceNumber} not sent`);
+    return 0;
+  }
+  const appt = invoice.appointmentId ? await getAppointmentById(invoice.appointmentId) : undefined;
+  const settings = await getBusinessSettings();
+  const businessName = settings?.businessName ?? "Yessie's Bodywork";
+  const amount = `$${invoice.total.toFixed(2)}`;
+  const visit = appt ? `your ${appt.serviceType}` : "your visit";
+  const link = `${base}/account?pay=balance`;
+  const smsBody =
+    `Hi ${client.name}, thanks for coming in to ${businessName}! The remaining balance for ${visit} is ${amount}. ` +
+    `You can pay it and add an optional tip here: ${link}`;
+  const subject = appt
+    ? `Your balance for ${appt.serviceType} on ${formatCentralDate(appt.startTime)}`
+    : `Your balance with ${businessName}`;
+
+  let sent = 0;
+  if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
+    const result = await sendSms(client.phone, smsBody);
+    if (result.success) {
+      sent++;
+      await createNotification({
+        type: "custom",
+        recipient: "client",
+        clientId: client.id,
+        appointmentId: invoice.appointmentId ?? null,
+        messageId: null,
+        channel: "sms",
+        body: smsBody,
+        status: "sent",
+        sentAt: new Date(),
+        twilioSid: result.sid ?? null,
+        deliveryStatus: "queued",
+      });
+    }
+  }
+
+  if (client.email && (client.channel === "email" || client.channel === "both")) {
+    let ok = false;
+    if (isResendConfigured()) {
+      ok = (await sendResendEmail({ to: client.email, subject, text: smsBody })).success;
+    } else if (settings?.googleRefreshToken) {
+      ok = (await sendEmail({ to: client.email, subject, body: smsBody, refreshToken: settings.googleRefreshToken })).success;
+    }
+    if (ok) {
+      sent++;
+      await createNotification({
+        type: "custom",
+        recipient: "client",
+        clientId: client.id,
+        appointmentId: invoice.appointmentId ?? null,
+        messageId: null,
+        channel: "email",
+        body: smsBody,
+        status: "sent",
+        sentAt: new Date(),
+      });
+    }
+  }
+  return sent;
 }
 
 /**

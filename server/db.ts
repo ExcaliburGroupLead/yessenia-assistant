@@ -604,6 +604,38 @@ export async function confirmAppointmentIfScheduled(id: number): Promise<boolean
   });
 }
 
+/**
+ * Release a public web booking whose Stripe checkout expired unpaid, so the
+ * slot frees up. Only the still-unpaid, still-scheduled hold attached to that
+ * exact checkout session is cancelled; a paid, confirmed, package-covered or
+ * re-linked appointment is left untouched. Lock order matches admin edits
+ * (client, schedule, appointment). Returns the pre-release snapshot, or null
+ * when nothing was released.
+ */
+export async function releaseUnpaidCheckoutHold(id: number, checkoutSessionId: string): Promise<Appointment | null> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [snapshot] = await db.select({ clientId: appointments.clientId }).from(appointments).where(eq(appointments.id, id));
+  if (!snapshot) return null;
+  return withPackageTransactionRetry(() => db.transaction(async tx => {
+    await tx.select({ id: clients.id }).from(clients).where(eq(clients.id, snapshot.clientId)).for("update");
+    await lockSchedule(tx);
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (
+      !current ||
+      current.clientId !== snapshot.clientId ||
+      current.status !== "scheduled" ||
+      current.depositStatus !== "pending" ||
+      current.stripeCheckoutSessionId !== checkoutSessionId ||
+      current.clientPackageId != null
+    ) return null;
+    const patch = { status: "cancelled" as const, depositStatus: "failed" as const };
+    await tx.update(appointments).set(patch).where(eq(appointments.id, id));
+    await recordAppointmentEffects(tx, current, { ...current, ...patch }, "payment_expired");
+    return current;
+  }));
+}
+
 export async function updateAppointment(id: number, data: Partial<Appointment>) {
   if ("bookingRequestId" in data || "bookingRequestHash" in data || "effectRevision" in data) {
     throw new Error("Booking request identity is immutable.");
@@ -1666,6 +1698,17 @@ export async function getInvoiceById(id: number): Promise<Invoice | undefined> {
   const db = await getDb();
   if (!db) return undefined;
   const rows = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+  return rows[0];
+}
+
+/** Latest non-cancelled invoice linked to an appointment (balance-request idempotency). */
+export async function getActiveInvoiceForAppointment(appointmentId: number): Promise<Invoice | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(invoices)
+    .where(and(eq(invoices.appointmentId, appointmentId), sql`${invoices.status} != 'cancelled'`))
+    .orderBy(desc(invoices.id))
+    .limit(1);
   return rows[0];
 }
 
