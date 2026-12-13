@@ -27,7 +27,9 @@ portal. Do not run it on production without an approved cutover plan. A fresh lo
 database supports `pnpm db:migrate` followed by `pnpm db:seed:qa`.
 
 Payment mode defaults to Zelle collected at the visit. Stripe is optional and adding
-its keys does not switch the mode. Google sign-in is optional alongside magic-link;
+its keys does not switch the mode. In Stripe mode, bookings pay a deposit and the
+balance is requested after the visit with an optional tip; see
+[Stripe setup](#stripe-setup-single-account-v1). Google sign-in is optional alongside magic-link;
 magic-link delivery requires a working authorized email provider outside local mocks.
 Gmail authorization/push hardening is covered by mocked tests; provider activation
 requires the mailbox/history scope, initial sync and watch prerequisites below.
@@ -290,10 +292,16 @@ policy approval or real money movement:
 Run before enabling card checkout, using synthetic events, a disposable database
 and mocked provider calls and notifications. Stripe documents
 [repeated and out-of-order delivery](https://docs.stripe.com/webhooks#event-delivery-behaviors).
-The pinned handler skips already-paid rows but not refunded rows. A controlled
-handler check found that a late completion can mark a cancelled/refunded visit
-paid locally and repeat the ordinary owner notice. It did not reopen the visit,
-charge again, or reverse a provider refund.
+Update 2026-12-12 (`claude/stripe-golive`): the handler (`handleStripeEvent` in
+`server/webhooks.ts`) now implements the expected outcomes below and they pass as
+mocked unit tests (`server/stripeWebhookEvents.test.ts`). A refunded visit is left
+refunded with no notices; a first payment for a cancelled visit is recorded, stays
+cancelled and raises one owner reconciliation notice; a second, different payment
+for an already-paid visit raises an owner notice. Earlier finding, now fixed: a late
+completion could mark a cancelled/refunded visit paid locally and repeat the
+ordinary owner notice (it never reopened the visit, charged again, or reversed a
+refund). Still to do: the same three cases against a disposable database and
+Stripe test-mode events.
 
 1. Confirm an ordinary initial completion records payment and emits its expected
    owner effect once, including on repeat delivery.
@@ -349,6 +357,90 @@ If the owner changes a rule, verify just before, at, and just after each approve
 boundary in the mock customer flow, including paid/unpaid and package cases.
 Verify the owner action remains distinct unless the owner changes it explicitly.
 No payment, counter or policy rule is changed in this documentation checkpoint.
+
+## Stripe setup (single account, v1)
+
+Added 2026-12-12 on `claude/stripe-golive`. Nothing here has run against Stripe yet:
+every step below is a plan for the first test-mode pass. Live payments, real
+customer messages and switching the payment mode need the owner's go-ahead.
+
+**How the money works in Stripe mode** (owner decision 2026-12-12):
+
+1. Booking online charges a deposit: `STRIPE_DEPOSIT_AMOUNT_CENTS` (default $20.00),
+   never more than the booking total. Package-covered bookings charge nothing.
+2. The public booking page holds the slot for 31 minutes while the client is on
+   Stripe's page. If they never pay, the session expires, the webhook cancels the
+   unpaid booking, removes the calendar copy and tells the owner. The client is not
+   messaged. Bookings made by the owner or the texting agent get a deposit link
+   instead; those links last 24 hours and are never auto-cancelled.
+3. When the owner marks a deposit-paid visit **Completed** on the Calendar, the app
+   invoices the rest (service total minus deposit) and texts/emails the client a
+   link to their Account page, where they pay it and may add a tip (No tip, 15%,
+   20%, 25% or a custom amount up to $500). The webhook marks the invoice paid and
+   adds a "Tip" line. It also works on demand via `appointments.requestBalance`
+   (no button yet; see TODO.md next steps).
+4. The card saved with the deposit is never charged automatically. No-show and
+   late-cancellation fees stay a manual owner action (client page, Charge fee).
+
+**One-time setup:**
+
+1. Yessenia invites the developer to her Stripe account: Dashboard → Settings →
+   Team → Add member → developer's email → role **Developer** → Send invites.
+   Developer can create API keys and set up webhooks; it cannot edit her bank
+   details, payout schedule or team. Nobody sends keys or passwords by text.
+2. Developer works in a Stripe **sandbox/test mode** first and creates a secret key
+   there. Live secret keys are shown only once when created; paste straight into
+   Railway, never into chat, commits or tickets.
+3. Add a webhook endpoint in the same mode:
+   `https://<live domain>/api/webhooks/stripe`, listening for
+   `checkout.session.completed`, `checkout.session.expired` and
+   `checkout.session.async_payment_failed`. Copy its signing secret (`whsec_…`).
+4. Railway variables: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, optionally
+   `STRIPE_DEPOSIT_AMOUNT_CENTS`; confirm `PUBLIC_BASE_URL` is the live HTTPS URL.
+   Leave `STRIPE_CONNECTED_ACCOUNT_ID` and `STRIPE_CONNECT_WEBHOOK_SECRET` unset.
+5. Settings → How Clients Pay → **Card via Stripe**. Adding keys alone changes
+   nothing; Zelle stays the default until this switch.
+
+**Test-mode checklist** (Stripe test card 4242 4242 4242 4242, synthetic clients):
+
+1. Book online → deposit page shows the deposit, not the full price → pay → booking
+   confirms, card saved on the client, owner notice "Deposit paid".
+2. Book online and close Stripe's page without paying → after ~31 minutes the
+   booking shows Cancelled, the slot is bookable again, owner notice "Unpaid booking
+   released". (For a faster check, expire the session early through Stripe's
+   Checkout Session expire endpoint, for example from the Stripe CLI.)
+3. Mark a deposit-paid visit Completed → balance invoice appears, client gets the
+   Account link, paying with a 20% tip records a Tip line and the right total.
+4. Cancel 48+ hours ahead → deposit refunds; resend that payment's completion event
+   to the endpoint (Stripe dashboard or CLI) → nothing changes, no new notices.
+5. Cancel an unpaid booking, then pay its old link → visit stays Cancelled, one
+   "Payment needs review" owner notice, no client message.
+6. Owner Charge fee on a client with a saved card → paid invoice recorded.
+
+Go live only after every item passes: swap in live keys and a live webhook secret,
+then repeat items 1 and 3 with a small real payment the owner refunds.
+
+## Moving to Stripe Connect later
+
+Not needed for Yessenia alone; this is for the multi-business version. Connect lets
+each business connect its own Stripe account to the platform instead of handing
+over keys. The plumbing is in place but untested against Stripe:
+
+- `STRIPE_CONNECTED_ACCOUNT_ID=acct_…` makes every Stripe call act on that connected
+  account (direct charges via `stripeContext`), with `STRIPE_SECRET_KEY` set to the
+  **platform's** key.
+- `STRIPE_CONNECT_WEBHOOK_SECRET` is the signing secret of the platform's
+  connected-accounts webhook endpoint (same URL and events as above). The route
+  accepts either secret and ignores events for any other account.
+- Unset, the app behaves exactly as the single-account setup.
+
+To switch: create the Excalibur platform account and complete its Connect platform
+profile; connect Yessenia's **existing** account (Stripe's OAuth flow for existing
+accounts) so the customers and saved cards already in it keep working; set the
+three variables; repeat the test-mode checklist. Not built yet: an in-app "Connect
+with Stripe" onboarding button, platform application fees, and per-business
+settings (the app still assumes one business everywhere). Plan these with the
+multi-business rework, not before.
 
 ## Local backup/restore rehearsal
 

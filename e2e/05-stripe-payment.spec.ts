@@ -3,7 +3,8 @@
  *
  * Requires STRIPE_SECRET_KEY (a test-mode sk_test_… key) in .env — the local
  * QA posture deliberately has none, so this spec SKIPS by default. When keys
- * are present, every non-package booking pays upfront: the review step's
+ * are present, every non-package booking pays its deposit upfront (the balance
+ * is invoiced after the visit; see RUNBOOK "Stripe setup"): the review step's
  * button becomes "Continue to Payment" and the browser is redirected to
  * Stripe Checkout. Note: completing the deposit's DB status transition needs
  * the Stripe webhook forwarded to localhost (`stripe listen`), which this
