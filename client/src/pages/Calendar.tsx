@@ -159,10 +159,20 @@ export default function Calendar() {
   });
 
   const updateMutation = trpc.appointments.update.useMutation({
-    onSuccess: () => {
+    onSuccess: (res) => {
       utils.appointments.list.invalidate();
       utils.appointments.readiness.invalidate();
       utils.clients.list.invalidate();
+      // Deposit model: completing a deposit-paid visit invoices the balance.
+      const balance = res?.balanceRequest;
+      if (balance?.status === "created") {
+        utils.invoices.list.invalidate();
+        toast.success(
+          `Visit completed. Balance of $${(balance.balanceCents / 100).toFixed(2)} invoiced (${balance.invoiceNumber})` +
+            (balance.channelsSent > 0 ? " and the client was sent a pay link with an optional tip." : "; no message could be sent, so share the Account link or collect at the visit.")
+        );
+        return;
+      }
       toast.success("Appointment updated");
     },
     onError: (err) => toast.error(err.message || "Failed to update appointment"),

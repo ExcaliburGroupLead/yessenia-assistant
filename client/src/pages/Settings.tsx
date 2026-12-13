@@ -475,8 +475,10 @@ export default function Settings() {
             <section className={PANEL}>
               <p className="microlabel">How Clients Pay</p>
               <p className="mt-1 text-xs text-white/45">
-                Zelle is active now — bookings confirm instantly and clients see your Zelle QR
-                (payment at the visit). Switch to Stripe once your Stripe account is connected.
+                Zelle: bookings confirm instantly and clients see your Zelle QR (payment at the
+                visit). Card via Stripe: clients pay a deposit when they book; when you mark the
+                visit Completed, they're sent their balance to pay online with an optional tip.
+                Switch to Stripe only after your Stripe account is connected and tested.
               </p>
               <div className="mt-4 flex gap-2">
                 {([

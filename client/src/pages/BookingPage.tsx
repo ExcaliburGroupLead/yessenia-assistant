@@ -743,13 +743,23 @@ export default function BookingPage() {
                 </span>
               </label>
 
-              {info.depositEnabled && selection && !urlContext.clientPackageId && (
-                <p className="text-xs text-white/45 mt-4 leading-relaxed">
-                  The full session total — ${selection.totalPrice} — is due now to confirm your
-                  booking; you'll be taken to a secure checkout next. It's fully refundable if you
-                  cancel at least 48 hours before your appointment.
-                </p>
-              )}
+              {info.depositEnabled && selection && !urlContext.clientPackageId && (() => {
+                // Deposit model: deposit now (capped at the total), the rest after the visit.
+                const usd = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
+                const deposit = info.depositAmountCents != null
+                  ? Math.min(info.depositAmountCents / 100, selection.totalPrice)
+                  : selection.totalPrice;
+                const rest = Math.max(0, Math.round((selection.totalPrice - deposit) * 100) / 100);
+                return (
+                  <p className="text-xs text-white/45 mt-4 leading-relaxed">
+                    A {usd(deposit)} deposit is due now to hold your time; you'll be taken to a
+                    secure checkout next.
+                    {rest > 0 ? ` The remaining ${usd(rest)} is paid after your visit, where you can add an optional tip.` : ""}{" "}
+                    The deposit is fully refundable if you cancel at least 48 hours before your
+                    appointment.
+                  </p>
+                );
+              })()}
               {(info as { paymentMode?: string }).paymentMode === "zelle" &&
                 selection &&
                 !urlContext.clientPackageId && (

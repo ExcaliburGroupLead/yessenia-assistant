@@ -17,6 +17,7 @@
  * leave it unset for the single-account setup. See AGENTS.md "Payments decision".
  */
 import Stripe from "stripe";
+import { MAX_TIP_CENTS } from "@shared/tips";
 
 let _stripe: Stripe | null = null;
 
@@ -86,7 +87,7 @@ export function getBookingDepositCents(totalCents: number): number {
 export const WEB_BOOKING_HOLD_MINUTES = 31;
 
 /** Largest optional tip accepted on a balance payment, in cents ($500). */
-export const MAX_TIP_CENTS = 50_000;
+export { MAX_TIP_CENTS };
 
 // ─── Checkout sessions ───────────────────────────────────────────────────────
 
