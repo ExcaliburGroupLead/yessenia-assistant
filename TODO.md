@@ -1,5 +1,125 @@
 # Delivery baseline and development handoff
 
+## Stripe go-live fixes, deposit + balance/tip, Connect-ready — 2026-12-12
+
+Branch `claude/stripe-golive`, based on `codex/yessenia-delivery-foundations` at
+`1a7c173`. Review: draft PR #53 into that branch (not `main`). Nothing was merged,
+deployed or sent to a real customer; no Stripe keys exist yet.
+
+### Handoff summary (read this first)
+
+Status: code complete for the planned scope; verified by typecheck, unit tests
+and a production build only. Not verified against Stripe, a real database or a
+browser. Start tomorrow at "Next steps" below.
+
+What changed, by area:
+
+| Area | Change | Files |
+| --- | --- | --- |
+| Deposit at booking | Stripe-mode web bookings charge `min(STRIPE_DEPOSIT_AMOUNT_CENTS, total)` (default $20) instead of the full price. Owner/agent payment links charge the same deposit. `booking.info` exposes the deposit; booking returns `depositCents`. | `server/integrations/stripe.ts` (`getBookingDepositCents`), `server/routers.ts` (`booking.create`, `booking.info`), `server/webhooks.ts` (`sendAppointmentConfirmation`) |
+| Abandoned checkout holds | Web booking sessions expire after 31 min, tagged `hold=web_booking`. On `checkout.session.expired` / `async_payment_failed`, the still-unpaid hold for that exact session is cancelled (`depositStatus=failed`), the calendar copy removed, the owner told. Owner/agent links keep Stripe's 24 h default and only get `depositStatus=failed`, never a cancel. An older, replaced link expiring no longer marks a newer link failed. | `server/integrations/stripe.ts` (`WEB_BOOKING_HOLD_MINUTES`, `holdMinutes`), `server/db.ts` (`releaseUnpaidCheckoutHold`), `server/appointmentEffects.ts` (reason `payment_expired`), `server/webhooks.ts` |
+| Late/replayed payments | Same payment again: silent. Refunded visit: no paid flip, no notices. First payment for a cancelled visit: recorded, stays cancelled, one "Payment needs review" owner notice, no card saved, no client message. Different second payment for a paid visit: owner notice to refund one. | `server/webhooks.ts` (`handleStripeEvent`, `raisePaymentReconciliation`) |
+| Balance after the visit + optional tip | Marking a deposit-paid visit Completed (Stripe mode) creates a `sent` balance invoice (total minus deposit, linked to the appointment) and texts/emails an Account link. Account offers No tip / 15 / 20 / 25% / Custom (≤ $500); `payInvoice` adds the tip as a second Checkout line; the webhook marks the invoice paid and appends a "Tip" line with matching totals. `appointments.requestBalance` does the same on demand (no UI button yet). Calendar toast reports the result. | `server/visitBalance.ts` (new), `server/webhooks.ts` (`sendBalanceRequest`, invoice branch), `server/routers.ts` (`appointments.update`, `appointments.requestBalance`, `account.balance`, `account.payInvoice`), `server/db.ts` (`getActiveInvoiceForAppointment`), `shared/tips.ts` (new), `client/src/pages/Account.tsx`, `client/src/pages/Calendar.tsx` |
+| Connect-ready (inert by default) | `STRIPE_CONNECTED_ACCOUNT_ID` routes every Stripe call via `stripeContext`; the webhook accepts `STRIPE_CONNECT_WEBHOOK_SECRET` too and ignores events for other accounts (single-account mode ignores all Connect events). | `server/integrations/stripe.ts` (`getConnectedAccountId`, `requestOptions`, `isEventForConfiguredAccount`, `constructWebhookEvent`), `server/webhooks.ts` (route) |
+| Testability | Stripe event handling moved verbatim into exported `handleStripeEvent(event)`; the route keeps signature check, account filter and HTTP status. Moved branches (card setup, package, cart, product) verified identical after normalizing `res` → `return`. | `server/webhooks.ts` |
+| Copy | Booking page explains deposit now, balance after visit; payment-link SMS/email say "deposit"; Settings describes both modes. | `client/src/pages/BookingPage.tsx`, `client/src/pages/Settings.tsx`, `server/webhooks.ts` |
+| Docs | AGENTS.md "Payments decision"; RUNBOOK "Stripe setup (single account, v1)" with test-mode checklist and "Moving to Stripe Connect later"; conditional Stripe walkthrough updated; `.env.example` Stripe/Connect variables. | `AGENTS.md`, `RUNBOOK.md`, `.env.example`, `e2e/05-stripe-payment.spec.ts` (comment) |
+
+Behavior changes the owner should know:
+
+- Late cancellations (inside the refund window) now keep only the deposit, since
+  only the deposit is charged up front. The rest is never collected for them.
+- Bookings the owner or texting agent creates in Stripe mode ask for the deposit
+  (was the full price).
+- A client who abandons online checkout loses the slot after ~31 minutes; the owner
+  gets an "Unpaid booking released" notice. The client gets no message.
+
+Validation (2026-12-12, Node 22.23.5, pnpm 10.4.1):
+
+- `pnpm check` (tsc): pass.
+- `pnpm test`: 442 passed / 39 files (baseline 395 / 35 before this session). New:
+  `server/stripeIntegration.test.ts` (16), `server/stripeWebhookEvents.test.ts` (14),
+  `server/visitBalance.test.ts` (14), `server/tips.test.ts` (3). Updated
+  `server/packageConfirmation.test.ts` to expect the $20 deposit link (was $115).
+- `pnpm build`: pass (existing large-client-bundle warning only).
+- Not run: Playwright browser suite (`e2e/05-stripe-payment.spec.ts` still skips
+  without test keys); MySQL-backed checks of `releaseUnpaidCheckoutHold` and
+  `getActiveInvoiceForAppointment`; any Stripe test-mode traffic; any real SMS or
+  email (all messaging mocked). Everything above is code inspection plus mocked
+  unit tests, not provider proof.
+
+Known limits and risks:
+
+1. Balance invoice idempotency is check-then-insert (no unique constraint, no
+   migration this session): two Completed clicks at the same instant could create
+   two invoices. Owner can cancel one on the Invoices page.
+2. If Stripe redelivers a *second, different* payment event, its owner notice can
+   repeat (notices are not deduplicated beyond the stored payment reference).
+3. Deposit amount is an environment variable; there is no Settings field yet.
+4. The Account link (`/account?pay=balance`) requires sign-in (magic link/Google);
+   `?pay=balance` does not open anything special yet.
+5. Visits completed before Stripe mode, or without a paid online deposit, get no
+   automatic balance invoice (by design); the owner invoices them by hand.
+6. Connect plumbing has never talked to Stripe; treat it as untested scaffolding.
+7. The 48-hour vs 24-hour cancellation-policy discrepancy is unchanged.
+
+Next steps (in order):
+
+1. Review the draft PR; merge into `codex/yessenia-delivery-foundations` when happy.
+2. Yessenia invites the developer to her Stripe account as **Developer**
+   (RUNBOOK "Stripe setup", step 1). Create sandbox/test-mode keys and the webhook.
+3. Local DB check: `pnpm db:migrate`, `pnpm db:seed:qa`, then exercise
+   `releaseUnpaidCheckoutHold` and the balance invoice flow against MySQL.
+4. Run the RUNBOOK test-mode checklist end to end (use `stripe listen` to forward
+   webhooks locally); run `pnpm exec playwright test e2e/05-stripe-payment.spec.ts`
+   with `sk_test_` keys.
+5. Small builds worth doing: a "Request balance" button (calls
+   `appointments.requestBalance`) on the client/calendar detail; a Settings field
+   for the deposit amount (needs a migration); optional client text when an unpaid
+   hold is released; a unique guard for one balance invoice per appointment.
+6. Owner decisions still open: 48 h vs 24 h refund window; whether released holds
+   should message the client.
+
+Restart: `git fetch origin claude/stripe-golive && git checkout claude/stripe-golive`,
+`pnpm install --frozen-lockfile`, `pnpm check`, `pnpm test`. Focused tests:
+`pnpm exec vitest run server/stripeIntegration.test.ts server/stripeWebhookEvents.test.ts server/visitBalance.test.ts server/tips.test.ts`.
+
+### Original session plan (recorded before implementation)
+
+Owner decisions this session (Parth, 2026-12-12):
+
+1. Scope: go-live fixes plus Connect-ready plumbing. Launch stays on Yessenia's own
+   Stripe account and keys (single account). Connect is deliberately deferred to the
+   multi-business rework; see AGENTS.md "Payments decision".
+2. Online bookings in Stripe mode charge a **deposit**; the remaining balance is
+   collected **after the visit, with an optional tip**.
+3. Zelle at the visit stays the default. Nothing here flips `paymentMode`.
+
+Intended changes:
+
+1. Abandoned checkout holds: public web-booking Checkout expires after 30 minutes;
+   on `checkout.session.expired` the still-unpaid hold is cancelled so the slot
+   frees up. Owner/agent-created appointments keep the 24-hour link and are never
+   auto-cancelled.
+2. Late or replayed `checkout.session.completed`: a refunded visit gets no paid flip
+   and no notices; a cancelled visit with no prior payment records the payment,
+   stays cancelled and raises one owner reconciliation notice (matches the RUNBOOK
+   "Conditional Stripe walkthrough").
+3. Deposit at booking: `min(STRIPE_DEPOSIT_AMOUNT_CENTS, service total)`.
+4. Balance + optional tip: when the owner marks a deposit-paid visit Completed, a
+   balance invoice (total minus deposit) is sent; the customer pays it from Account
+   with tip choices; the webhook records the payment and a Tip line.
+5. Connect-ready: optional `STRIPE_CONNECTED_ACCOUNT_ID` routes every Stripe call to
+   that connected account; the webhook also accepts a Connect signing secret and
+   ignores events for other accounts. Unset means today's single-account behavior.
+6. Docs: AGENTS.md decision note, RUNBOOK Stripe setup/Connect move, `.env.example`.
+
+Blockers and limits: no Stripe credentials or test-mode keys; validation is mocked
+unit tests plus typecheck only; no provider traffic; no schema migration planned
+(the deposit amount stays an environment variable).
+
+Status: superseded by the handoff summary above (all six intended changes landed).
+
 ## Prepaid session walkthrough prep — 2026-12-05
 
 Base `c56ee5b6059dc9a697f0f4da4e33d438204aea75`, draft #52. Documented the two synthetic

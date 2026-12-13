@@ -1,5 +1,6 @@
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { getAppointmentReadiness } from "./appointmentReadiness";
+import type { BalanceRequestResult } from "./visitBalance";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
 import { rescheduleCustomer } from "./customerRescheduling";
 import { queryOpenSlots } from "./availabilityService";
@@ -863,7 +864,32 @@ const appointmentsRouter = router({
         console.error("[appointments.update] client change notice failed:", err);
       }
 
-      return { success: true };
+      // Deposit model: completing a deposit-paid visit (Stripe mode) invoices
+      // the balance and sends the client a pay link with an optional tip.
+      // Idempotent per appointment and never fails the update.
+      let balanceRequest: BalanceRequestResult | null = null;
+      if (input.status === "completed" && existing.status !== "completed") {
+        try {
+          const { requestBalanceAfterVisit } = await import("./visitBalance");
+          balanceRequest = await requestBalanceAfterVisit(id);
+        } catch (err) {
+          console.error("[appointments.update] balance request failed:", err);
+        }
+      }
+
+      return { success: true, balanceRequest };
+    }),
+
+  /**
+   * Invoice the remaining balance for a completed, deposit-paid visit and send
+   * the client a pay link with an optional tip. Same rules as the automatic
+   * request on completion; idempotent (an existing invoice means a skip).
+   */
+  requestBalance: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const { requestBalanceAfterVisit } = await import("./visitBalance");
+      return requestBalanceAfterVisit(input.id);
     }),
 });
 
@@ -1537,7 +1563,9 @@ const bookingRouter = router({
       cancellationPolicy: settings.cancellationPolicy ?? "",
       bookingBufferMinutes: settings.bookingBufferMinutes,
       depositEnabled,
-      depositAmountCents: null, // full service total is charged, computed per selection
+      // Booking deposit when card checkout is live (capped per booking at the
+      // selection total); the balance is due after the visit.
+      depositAmountCents: depositEnabled ? getDepositAmountCents() : null,
     };
   }),
 
@@ -1794,22 +1822,23 @@ const bookingRouter = router({
 
       // Deposit (Stripe Checkout, confirm-before-charge) when enabled AND the
       // "require deposit" booking rule is on. The client's confirmation is
-      // deferred until the deposit clears (webhook).
-      const { isStripeConfigured, createDepositCheckoutSession } =
+      // deferred until the deposit clears (webhook). The balance is invoiced
+      // after the visit (visitBalance.ts) and paid with an optional tip.
+      const { isStripeConfigured, createDepositCheckoutSession, getBookingDepositCents, WEB_BOOKING_HOLD_MINUTES } =
         await import("./integrations/stripe");
       // Base URL from the request (trust proxy is on); env var only overrides.
       const depositBaseUrl =
         process.env.PUBLIC_BASE_URL ||
         `${(ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https"}://${ctx.req.headers.host || "localhost:3000"}`;
       // Uniform rule in stripe mode: whenever Stripe is live, every
-      // non-package booking pays upfront — same requirement as SMS bookings;
-      // the requireDeposit toggle only governs behavior while payment
+      // non-package booking pays its deposit upfront — same requirement as SMS
+      // bookings; the requireDeposit toggle only governs behavior while payment
       // processing is unavailable. Zelle mode never charges online.
       if (!usedPackage && (settings?.paymentMode ?? "zelle") === "stripe" && isStripeConfigured()) {
-        // Full charge for the selected service + any add-ons — same resolver
-        // that validated the selection above; the browser's price is never
-        // trusted.
-        const amountCents = Math.round(selection.totalPrice * 100);
+        // Deposit = min(configured deposit, selected service + add-ons total),
+        // priced by the same resolver that validated the selection above; the
+        // browser's price is never trusted. The rest is due after the visit.
+        const amountCents = getBookingDepositCents(Math.round(selection.totalPrice * 100));
         if (amountCents <= 0) {
           await updateAppointment(apptId, { status: "cancelled" }).catch(() => undefined);
           throw new Error(
@@ -1823,6 +1852,8 @@ const bookingRouter = router({
           clientEmail: input.email,
           successUrl: `${depositBaseUrl}/book?deposit=success`,
           cancelUrl: `${depositBaseUrl}/book?deposit=cancelled`,
+          // The unpaid hold expires with the session; the webhook frees the slot.
+          holdMinutes: WEB_BOOKING_HOLD_MINUTES,
         });
         if (session) {
           await updateAppointment(apptId, {
@@ -1838,6 +1869,7 @@ const bookingRouter = router({
             endTime: endTime.toISOString(),
             checkoutUrl: session.url,
             depositRequired: true,
+            depositCents: amountCents,
           };
         }
         // Stripe refused the checkout session: undo the hold and surface it.
@@ -3198,12 +3230,19 @@ const accountRouter = router({
       status: invoice.status,
       daysOut,
       description: invoice.lineItems?.[0]?.description ?? null,
+      // Visit-linked balances (the deposit model's after-visit invoice) accept
+      // an optional tip; fee invoices (no-show etc.) do not.
+      tipEligible: invoice.appointmentId != null,
     };
   }),
 
-  /** Pay an open invoice through Stripe Checkout (flag-gated on keys). */
+  /**
+   * Pay an open invoice through Stripe Checkout (flag-gated on keys). Visit
+   * balances may include an optional tip (whole cents, $500 cap), charged as a
+   * separate "Tip" line and recorded on the invoice by the webhook.
+   */
   payInvoice: protectedProcedure
-    .input(z.object({ invoiceId: z.number() }))
+    .input(z.object({ invoiceId: z.number(), tipCents: z.number().int().min(0).max(50_000).optional() }))
     .mutation(async ({ ctx, input }) => {
       const { isStripeConfigured, createInvoiceCheckoutSession } = await import("./integrations/stripe");
       if (!isStripeConfigured()) {
@@ -3216,6 +3255,10 @@ const accountRouter = router({
       if (invoice.status !== "sent" && invoice.status !== "overdue") {
         throw new Error("This invoice isn't payable online.");
       }
+      const tipCents = input.tipCents ?? 0;
+      if (tipCents > 0 && invoice.appointmentId == null) {
+        throw new Error("A tip can only be added to a visit balance.");
+      }
       const proto = (ctx.req.headers["x-forwarded-proto"] as string) || ctx.req.protocol || "https";
       const host = ctx.req.headers.host || "localhost:3000";
       const base = process.env.PUBLIC_BASE_URL || `${proto}://${host}`;
@@ -3223,6 +3266,7 @@ const accountRouter = router({
         invoiceId: invoice.id,
         invoiceNumber: invoice.invoiceNumber,
         amountCents: Math.round(invoice.total * 100),
+        tipCents,
         clientEmail: ctx.user.email,
         successUrl: `${base}/account?invoice=paid`,
         cancelUrl: `${base}/account?invoice=cancelled`,

@@ -31,6 +31,22 @@ This private practice-management application is an ongoing delivery goal.
 - Use Node 22 and the package manager pinned in package.json. Run checks relevant
   to the change and record results, including skips and unverified integrations.
 
+## Payments decision (2026-12-12)
+
+- v1 uses Yessenia's own Stripe account and keys (single account), not Stripe
+  Connect. This is deliberate: Connect only pays off with many businesses, and the
+  app is single-business throughout (one settings row, hardcoded Zelle details,
+  one owner and Twilio number). Do Connect with the multi-business rework.
+- Connect-ready plumbing exists and must stay inert unless configured:
+  `STRIPE_CONNECTED_ACCOUNT_ID` / `STRIPE_CONNECT_WEBHOOK_SECRET` (see RUNBOOK
+  "Moving to Stripe Connect later"). When adding Stripe calls, pass the shared
+  request options in `server/integrations/stripe.ts` so they route correctly.
+- Stripe mode charges a deposit at booking; the balance is invoiced when the
+  owner marks the visit Completed and is paid with an optional tip
+  (`server/visitBalance.ts`). Never auto-charge the saved card for the balance.
+- Only public web-booking holds (`hold=web_booking`, 31-minute session) may be
+  auto-cancelled on checkout expiry. Owner/agent-created appointments never are.
+
 ## Current delivery handoff (2026-11-06)
 
 - Continue `codex/yessenia-delivery-foundations` in draft PR #52 against `main`.

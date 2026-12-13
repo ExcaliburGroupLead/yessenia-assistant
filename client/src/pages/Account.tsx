@@ -28,6 +28,7 @@ import { createRescheduleRequests } from "@/lib/rescheduleRequests";
 import { cn } from "@/lib/utils";
 import { BUSINESS_TIMEZONE } from "@shared/const";
 import { packageRedemptionIssue } from "@shared/packageEligibility";
+import { TIP_PERCENT_OPTIONS, tipCentsFor, type TipChoice } from "@shared/tips";
 import { businessCalendarDaysUntil, businessWallInput } from "@shared/businessTime";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
@@ -208,6 +209,10 @@ export default function Account() {
   const canConfirmReschedule = rescheduleAvailabilityVerified && !!selectedRescheduleChoice && !rescheduleMutation.isPending;
 
   // ── Pay invoice ─────────────────────────────────────────────────
+  // Visit balances (deposit model) accept an optional tip; fee invoices don't.
+  const [tipChoice, setTipChoice] = useState<TipChoice>("none");
+  const [customTip, setCustomTip] = useState("");
+  const tipCents = balance?.tipEligible ? tipCentsFor(balance.total, tipChoice, customTip) : 0;
   const payInvoiceMutation = trpc.account.payInvoice.useMutation({
     onSuccess: (res) => {
       if (res.success && res.url) window.location.href = res.url;
@@ -429,12 +434,59 @@ export default function Account() {
                     {balance.description ? ` · ${balance.description}` : ""}
                     {balance.daysOut > 0 ? ` · ${balance.daysOut} days out` : ""}
                   </p>
+                  {balance.tipEligible && (
+                    <div className="mt-4" role="group" aria-label="Add a tip (optional)">
+                      <p className="text-[12px] text-white/55 mb-2">Add a tip (optional)</p>
+                      <div className="flex flex-wrap gap-2">
+                        {(["none", ...TIP_PERCENT_OPTIONS, "custom"] as const).map((opt) => (
+                          <button
+                            key={String(opt)}
+                            type="button"
+                            aria-pressed={tipChoice === opt}
+                            onClick={() => setTipChoice(opt)}
+                            className={cn(
+                              "h-8 px-3 rounded-full text-[12px] border transition-colors",
+                              tipChoice === opt
+                                ? "bg-white text-black border-white"
+                                : "border-white/[0.18] text-white/70 hover:border-white/35 hover:text-white"
+                            )}
+                          >
+                            {opt === "none" ? "No tip" : opt === "custom" ? "Custom" : `${opt}%`}
+                          </button>
+                        ))}
+                      </div>
+                      {tipChoice === "custom" && (
+                        <Input
+                          inputMode="decimal"
+                          placeholder="Tip amount in dollars"
+                          aria-label="Custom tip amount in dollars"
+                          value={customTip}
+                          onChange={(e) => setCustomTip(e.target.value)}
+                          className="mt-2"
+                        />
+                      )}
+                      {tipCents > 0 && (
+                        <p className="text-[13px] text-white/70 mt-2">
+                          Tip ${(tipCents / 100).toFixed(2)} · Total ${(balance.total + tipCents / 100).toFixed(2)}
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <Button
                     className="w-full mt-5"
-                    onClick={() => payInvoiceMutation.mutate({ invoiceId: balance.invoiceId })}
+                    onClick={() =>
+                      payInvoiceMutation.mutate({
+                        invoiceId: balance.invoiceId,
+                        ...(tipCents > 0 ? { tipCents } : {}),
+                      })
+                    }
                     disabled={payInvoiceMutation.isPending}
                   >
-                    {payInvoiceMutation.isPending ? "Opening…" : "Pay Now"}
+                    {payInvoiceMutation.isPending
+                      ? "Opening…"
+                      : tipCents > 0
+                        ? `Pay $${(balance.total + tipCents / 100).toFixed(2)}`
+                        : "Pay Now"}
                   </Button>
                 </>
               ) : (

@@ -11,7 +11,9 @@ type Reason =
   | "customer_moved"
   | "customer_cancelled"
   | "admin_changed"
-  | "confirmed";
+  | "confirmed"
+  // A public web booking's Stripe checkout expired unpaid and its hold was released.
+  | "payment_expired";
 type Kind = typeof appointmentOutbox.$inferInsert.kind;
 
 /** Caller already owns the appointment row (or inserted it in this transaction).
@@ -38,6 +40,8 @@ export async function recordAppointmentEffects(
   if (reason === "created")
     kinds.push("calendar_sync", "booking_notice", "owner_notice");
   if (reason === "customer_moved") kinds.push("calendar_sync", "owner_notice");
+  // No client change notice or waitlist outreach: the booking never completed.
+  if (reason === "payment_expired") kinds.push("calendar_sync", "owner_notice");
   if (reason === "admin_changed") {
     kinds.push("calendar_sync");
     const cancelledFuture =
