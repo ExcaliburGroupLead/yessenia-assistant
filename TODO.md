@@ -3,7 +3,7 @@
 ## Stripe go-live fixes, deposit + balance/tip, Connect-ready — 2026-12-12
 
 Branch `claude/stripe-golive`, based on `codex/yessenia-delivery-foundations` at
-`1a7c173`. Review via a draft PR into that branch (not `main`). Nothing was merged,
+`1a7c173`. Review: draft PR #53 into that branch (not `main`). Nothing was merged,
 deployed or sent to a real customer; no Stripe keys exist yet.
 
 ### Handoff summary (read this first)
