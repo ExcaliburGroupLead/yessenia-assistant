@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Saved new-issues trigger preservation — active 2026-12-14
+
+Base647f201, same draft52 and local codex/owner-review. Reproduce Calendar/Account
+readiness after retiring or repurposing a check-in containing a saved yes. Preserve
+explicit appointment triggers without rewriting submissions or inferring unrelated
+history. Validate no/no-answer/other-visit controls, correct-visit completion,
+unchanged confirmation/payment/waiver history. Synthetic fixtures and mocked
+providers only; no merge/deploy. Implementation and verification pending.
+
 ## Client-requested intake, education and readiness — 2026-12-14
 
 User approved starting all reviewed items after the pause. Base 2eefd61, same
