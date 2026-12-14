@@ -17,6 +17,12 @@ A pass here is review readiness, not permission to activate production.
    the other visit must require its full intake. Previous/unassigned submissions
    must not clear that requirement; the one-time waiver stays completed. Missing
    full-intake configuration must yield an actionable error, never false readiness.
+   Retire the check-in after saving a synthetic yes: the full intake must remain
+   pending in Account and Calendar. Changing a used form to/from Short visit
+   check-in, or deleting a used check-in, must show a preservation error. Retire
+   it and create a new template for a different purpose. Removing/repurposing
+   the required full intake must show practice/owner review, not readiness.
+   Complete the full intake for the correct visit and verify readiness clears.
 3. **Owner tablet:** At tablet width open Calendar and inspect each visit's form
    count, payment state and appointment status separately. Confirmed does not mean
    paid or ready for treatment. Review short check-in/new-issue answers before

@@ -655,6 +655,7 @@ export default function Calendar() {
                                 <a href="/invoices" className="underline">Record visit payment in Invoices</a>. Choose this client and mark the visit invoice Paid after receiving payment. Invoice payments are tracked separately from this booking.
                               </p>}
                               <p>{readiness.activeForms === 0 ? "No active intake forms" : `${readiness.perAppointmentForms ? "Forms for this visit" : "Forms on file"}: ${readiness.formsOnFile}/${readiness.activeForms}${readiness.intakeRequired ? "" : " (optional)"}`}</p>
+                              {readiness.intakeReviewRequired && <p className="text-amber-700">Saved check-in requires full intake; form unavailable. Owner review needed before this visit.</p>}
                               {!readiness.intakeComplete && readiness.intakeRequired && <p className="text-amber-700">Intake forms still needed</p>}
                             </> : <p>{readinessQuery.isError ? "Booking requirements unavailable" : "Loading booking requirements…"}</p>}
                           </div>

@@ -26,3 +26,20 @@ describe('explicit short check-in escalation',()=>{
    expect(()=>validateCheckinFields({role:'general',fields:[]})).not.toThrow();
  });
 });
+
+import {completionForAppointment, intakeNeedsOwnerReview} from './intakeCompletion';
+describe('retired check-in provenance',()=>{
+ const templates=[{id:1,role:'full_intake',isActive:true},{id:2,role:'visit_checkin',isActive:false},{id:3,role:'general',isActive:true}];
+ const answers=[{templateId:1,appointmentId:null},{templateId:2,appointmentId:10,responses:{newIssues:'yes'}}];
+ it('retirement does not reuse an older full intake',()=>{
+  expect(completionForAppointment(templates[0],templates,answers,10)).toBe(false);
+  expect(completionForAppointment(templates[0],templates,answers,11)).toBe(true);
+ });
+ it('flags missing active full intake independently of active check-ins',()=>{
+  expect(intakeNeedsOwnerReview(templates,answers,10)).toBe(false);
+  expect(intakeNeedsOwnerReview(templates.map(t=>({...t,isActive:false})),answers,10)).toBe(true);
+ });
+ it('does not infer a trigger from no, missing answers, unassigned or unrelated forms',()=>{
+  for(const s of [{templateId:2,appointmentId:10,responses:{newIssues:'no'}},{templateId:2,appointmentId:10,responses:{}},{templateId:2,appointmentId:null,responses:{newIssues:'yes'}},{templateId:3,appointmentId:10,responses:{newIssues:'yes'}}])expect(requiresFullIntakeForAppointment(templates,[s],10)).toBe(false);
+ });
+});

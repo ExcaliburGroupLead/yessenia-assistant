@@ -239,7 +239,7 @@ export default function Forms() {
                   {tpl.recurrence === "per_appointment" && (
                     <p className="text-sm text-white/60 mb-5">Each appointment needs its own submission. Earlier unassigned submissions stay in client history and do not satisfy a new visit. Check each visit in Calendar.</p>
                   )}
-                  {tpl.role === "visit_checkin" && <p className="text-sm text-white/60 mb-5">The required new-issues question controls whether this visit also needs a full intake. Yes requires a full-intake submission for this appointment. No does not replace the initial full intake.</p>}
+                  {tpl.role === "visit_checkin" && <p className="text-sm text-white/60 mb-5">The required new-issues question controls whether this visit also needs a full intake. Yes requires a full-intake submission for this appointment. No does not replace the initial full intake. After submissions are saved, retire this form instead of deleting or changing its purpose; saved visit requirements remain.</p>}
                   {tpl.role === "full_intake" && <p className="text-sm text-white/60 mb-5">Required initially, and again for a visit whose check-in reports new issues. Earlier answers remain in client history.</p>}
                   {/* Fields grid */}
                   <p className="microlabel mb-3">Fields</p>

@@ -1,5 +1,5 @@
 import { validateCheckinFields } from "./intakeCompletion";
-import { hasCompletedIntakeForAppointment, getIntakeTemplate } from "./db";
+import { hasCompletedIntakeForAppointment, getIntakeTemplate, appointmentIntakeNeedsReview } from "./db";
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { getAppointmentReadiness } from "./appointmentReadiness";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
@@ -2050,6 +2050,7 @@ const intakePublicRouter = router({
       );
 
       return {
+        intakeReviewRequired: await appointmentIntakeNeedsReview(client.id, tokenRecord.appointmentId),
         appointmentId: tokenRecord.appointmentId,
         clientName: client.name,
         clientId: client.id,
@@ -3265,11 +3266,18 @@ const accountRouter = router({
     const requirements = templates.flatMap(t => t.recurrence === "per_appointment" || (t.role === "full_intake" && upcoming.length > 0)
       ? upcoming.map(a => ({ template: t, appointmentId: a.id as number | null, appointmentStartTime: a.startTime as Date | null }))
       : [{ template: t, appointmentId: null, appointmentStartTime: null }]);
-    return Promise.all(requirements.map(async ({ template: t, appointmentId, appointmentStartTime }) => ({
-      templateId: t.id, name: t.name, category: t.category, recurrence: t.recurrence, role: t.role,
+    const forms = await Promise.all(requirements.map(async ({ template: t, appointmentId, appointmentStartTime }) => ({
+      unavailable: false, templateId: t.id, name: t.name, category: t.category, recurrence: t.recurrence, role: t.role,
       appointmentId, appointmentStartTime,
       completed: await hasCompletedIntakeForAppointment(clientId, t.id, appointmentId),
     })));
+    for (const appointment of upcoming) {
+      if (await appointmentIntakeNeedsReview(clientId, appointment.id)) forms.push({
+        unavailable: true, templateId: -1, name: "Full intake needs practice review", category: "medical", recurrence: "once", role: "full_intake",
+        appointmentId: appointment.id, appointmentStartTime: appointment.startTime, completed: false,
+      });
+    }
+    return forms;
   }),
 
   /**

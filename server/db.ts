@@ -1,4 +1,4 @@
-import { completionForAppointment } from "./intakeCompletion";
+import { completionForAppointment, intakeNeedsOwnerReview } from "./intakeCompletion";
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { businessDate, parseBusinessDateTime } from "../shared/businessTime";
 import { recordAppointmentEffects, appointmentLifecycleChanged } from "./appointmentEffects";
@@ -704,11 +704,10 @@ export async function getAppointmentIntakePath(appointmentId: number): Promise<s
     const [appointment] = await tx.select().from(appointments)
       .where(eq(appointments.id, appointmentId)).for("update");
     if (!appointment || !["scheduled", "confirmed"].includes(appointment.status)) return null;
-    const templates = await tx.select({ id: intakeFormTemplates.id, recurrence: intakeFormTemplates.recurrence, role: intakeFormTemplates.role }).from(intakeFormTemplates)
-      .where(eq(intakeFormTemplates.isActive, true));
+    const templates = await tx.select({ id: intakeFormTemplates.id, recurrence: intakeFormTemplates.recurrence, role: intakeFormTemplates.role, isActive: intakeFormTemplates.isActive }).from(intakeFormTemplates);
     const completed = await tx.select({ templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses }).from(intakeSubmissions)
       .where(eq(intakeSubmissions.clientId, appointment.clientId));
-    if (templates.every((t) => completionForAppointment(t, templates, completed, appointmentId))) return null;
+    if (!intakeNeedsOwnerReview(templates, completed, appointmentId) && templates.filter(t => t.isActive).every((t) => completionForAppointment(t, templates, completed, appointmentId))) return null;
     const [existing] = await tx.select().from(intakeTokens).where(and(
       eq(intakeTokens.appointmentId, appointmentId),
       sql`${intakeTokens.usedAt} IS NULL`,
@@ -962,13 +961,28 @@ export async function createIntakeTemplate(data: Omit<InsertIntakeFormTemplate, 
 export async function updateIntakeTemplate(id: number, data: Partial<IntakeFormTemplate>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.update(intakeFormTemplates).set(data as any).where(eq(intakeFormTemplates.id, id));
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(intakeFormTemplates).where(eq(intakeFormTemplates.id, id)).for("update");
+    if (!current) throw new Error("Form not found");
+    if (data.role && data.role !== current.role && [data.role, current.role].includes("visit_checkin")) {
+      const [submission] = await tx.select({ id: intakeSubmissions.id }).from(intakeSubmissions).where(eq(intakeSubmissions.templateId, id)).limit(1);
+      if (submission) throw new Error("A form with saved submissions cannot change to or from Short visit check-in. Retire this form and create a separate form with the new purpose; saved visit requirements are preserved.");
+    }
+    await tx.update(intakeFormTemplates).set(data as any).where(eq(intakeFormTemplates.id, id));
+  }, { isolationLevel: "read committed" });
 }
 
 export async function deleteIntakeTemplate(id: number) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.delete(intakeFormTemplates).where(eq(intakeFormTemplates.id, id));
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(intakeFormTemplates).where(eq(intakeFormTemplates.id, id)).for("update");
+    if (current?.role === "visit_checkin") {
+      const [submission] = await tx.select({ id: intakeSubmissions.id }).from(intakeSubmissions).where(eq(intakeSubmissions.templateId, id)).limit(1);
+      if (submission) throw new Error("A check-in with saved submissions cannot be deleted. Retire it instead; saved visit requirements are preserved.");
+    }
+    await tx.delete(intakeFormTemplates).where(eq(intakeFormTemplates.id, id));
+  }, { isolationLevel: "read committed" });
 }
 
 // ─── Intake Submissions ──────────────────────────────────────────────────────
@@ -1003,7 +1017,7 @@ export async function hasCompletedIntakeForAppointment(clientId: number, templat
   if (!template) return false;
   const submissions = await db.select({ templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses })
     .from(intakeSubmissions).where(eq(intakeSubmissions.clientId, clientId));
-  return completionForAppointment(template, await listIntakeTemplates(true), submissions, appointmentId);
+  return completionForAppointment(template, await listIntakeTemplates(false), submissions, appointmentId);
 }
 
 export async function hasClientCompletedTemplate(clientId: number, templateId: number): Promise<boolean> {
@@ -1783,4 +1797,11 @@ export async function deleteClientCascade(clientId: number): Promise<void> {
   await db.update(users).set({ clientId: null }).where(eq(users.clientId, clientId));
   await db.update(referrals).set({ referredClientId: null }).where(eq(referrals.referredClientId, clientId));
   await db.delete(clients).where(eq(clients.id, clientId));
+}
+
+export async function appointmentIntakeNeedsReview(clientId: number, appointmentId?: number | null) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const submissions = await db.select().from(intakeSubmissions).where(eq(intakeSubmissions.clientId, clientId));
+  return intakeNeedsOwnerReview(await listIntakeTemplates(false), submissions, appointmentId);
 }

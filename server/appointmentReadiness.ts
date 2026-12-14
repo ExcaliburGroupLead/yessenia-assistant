@@ -1,4 +1,4 @@
-import { completionForAppointment } from "./intakeCompletion";
+import { completionForAppointment, intakeNeedsOwnerReview } from "./intakeCompletion";
 import { eq, inArray } from "drizzle-orm";
 import { appointments, intakeFormTemplates, intakeSubmissions, type Appointment } from "../drizzle/schema";
 import { getDb, getBusinessSettings } from "./db";
@@ -25,13 +25,18 @@ export async function getAppointmentReadiness(ids: number[]) {
   const rows = await db.select().from(appointments).where(inArray(appointments.id, ids));
   if (!rows.length) return [];
   const [templates, submissions, settings] = await Promise.all([
-    db.select({ id: intakeFormTemplates.id, recurrence: intakeFormTemplates.recurrence, role: intakeFormTemplates.role }).from(intakeFormTemplates).where(eq(intakeFormTemplates.isActive, true)),
+    db.select({ id: intakeFormTemplates.id, recurrence: intakeFormTemplates.recurrence, role: intakeFormTemplates.role, isActive: intakeFormTemplates.isActive }).from(intakeFormTemplates),
     db.select({ clientId: intakeSubmissions.clientId, templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses }).from(intakeSubmissions)
       .where(inArray(intakeSubmissions.clientId, Array.from(new Set(rows.map(row => row.clientId))))),
     getBusinessSettings(),
   ]);
-  return rows.map(row => ({ ...appointmentReadiness(row, { paymentMode: settings?.paymentMode ?? "zelle",
-    requireIntakeSigned: settings?.requireIntakeSigned ?? true, activeTemplateIds: templates.map(template => template.id),
-    submittedTemplateIds: templates.filter(t => completionForAppointment(t, templates, submissions.filter(s => s.clientId === row.clientId), row.id)).map(t => t.id),
-  }), perAppointmentForms: templates.filter(t => t.recurrence === "per_appointment" || t.role === "visit_checkin" || t.role === "full_intake").length }));
+  const active = templates.filter(t => t.isActive);
+  return rows.map(row => {
+    const intakeReviewRequired = intakeNeedsOwnerReview(templates, submissions.filter(s => s.clientId === row.clientId), row.id);
+    const readiness = appointmentReadiness(row, { paymentMode: settings?.paymentMode ?? "zelle",
+    requireIntakeSigned: settings?.requireIntakeSigned ?? true, activeTemplateIds: active.map(template => template.id),
+    submittedTemplateIds: active.filter(t => completionForAppointment(t, templates, submissions.filter(s => s.clientId === row.clientId), row.id)).map(t => t.id),
+  });
+    return { ...readiness, intakeComplete: readiness.intakeComplete && !intakeReviewRequired, intakeReviewRequired, perAppointmentForms: active.filter(t => t.recurrence === "per_appointment" || t.role === "visit_checkin" || t.role === "full_intake").length };
+  });
 }

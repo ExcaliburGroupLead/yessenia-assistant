@@ -577,10 +577,11 @@ export default function Account() {
                     <p className="text-[13px] text-white/50 mt-2">
                       {form.completed
                         ? "Completed and on file."
-                        : "Open your forms list to complete what is needed before your visit."}
+                        : form.unavailable ? "Your saved check-in requires a full intake, but the form is unavailable. Contact the practice before this visit." : "Open your forms list to complete what is needed before your visit."}
                     </p>
                     <div className="flex items-center gap-4 mt-3">
-                      {!form.completed && (
+                      {form.unavailable && <a href="/contact" className="text-[13px] text-white underline">Contact the practice</a>}
+                      {!form.completed && !form.unavailable && (
                         <button
                           onClick={() => intakeLinkMutation.mutate(form.appointmentId ? { appointmentId: form.appointmentId } : undefined)}
                           disabled={intakeLinkMutation.isPending}

@@ -7,7 +7,24 @@ readiness after retiring or repurposing a check-in containing a saved yes. Prese
 explicit appointment triggers without rewriting submissions or inferring unrelated
 history. Validate no/no-answer/other-visit controls, correct-visit completion,
 unchanged confirmation/payment/waiver history. Synthetic fixtures and mocked
-providers only; no merge/deploy. Implementation and verification pending.
+providers only; no merge/deploy. Confirmed on pinned647f201 via real synthetic routers/MySQL and browser replay:
+retirement and role change both cleared pending full intake in Calendar/Account
+(four expected browser failures). Fix uses all retained template roles for trigger
+provenance while only active forms are requested. To avoid rewriting historical
+submissions or guessing unrelated answers, used forms cannot change to/from
+check-in and used check-ins cannot be deleted; retire/create a new purpose instead.
+Missing active full intake produces explicit review in Account, Calendar and link
+page; confirmation/payment remain separate. No schema migration or historical
+backfill. A role already changed/deleted outside these guards cannot be reconstructed
+confidently; owner review would be needed, not a guessed trigger.
+
+Current checks:404 unit/API tests, typecheck/build and disposable trigger/recurrence
+suites pass. New browser replay and existing Account/intake controls running.
+Restart: `TRIGGER_FIXTURE_PATH=/tmp/trigger-fixed.json pnpm test:intake:triggers`,
+then use that fixture with Playwright spec33 against isolated Vite. Fixture contains
+synthetic real-router projections; browser API responses are replayed, providers
+blocked. Specs28/32 cover existing failure/retry/signing paths. Full browser suite
+and live integrations are not claimed. Owner activation gates remain unchanged.
 
 ## Client-requested intake, education and readiness — 2026-12-14
 

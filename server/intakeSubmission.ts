@@ -1,4 +1,4 @@
-import { completionForAppointment } from "./intakeCompletion";
+import { completionForAppointment, intakeNeedsOwnerReview } from "./intakeCompletion";
 import { recordAppointmentEffects } from "./appointmentEffects";
 import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
@@ -59,8 +59,9 @@ export async function submitIntakeAtomically(input: {
     }
     if (!receipt && token.usedAt) invalid("This link has already been used.");
 
-    const templates = await tx.select().from(intakeFormTemplates)
-      .where(eq(intakeFormTemplates.isActive, true)).orderBy(intakeFormTemplates.id).for("share");
+    const allTemplates = await tx.select().from(intakeFormTemplates)
+      .orderBy(intakeFormTemplates.id).for("share");
+    const templates = allTemplates.filter(t => t.isActive);
     if (token.appointmentId) {
       const [linked] = await tx.select().from(appointments).where(eq(appointments.id, token.appointmentId));
       if (!linked || linked.clientId !== token.clientId) invalid("This form link does not match its appointment.");
@@ -89,7 +90,7 @@ export async function submitIntakeAtomically(input: {
     // rows reach this query only after validation and in this same transaction.
     const completed = await tx.select({ templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses })
       .from(intakeSubmissions).where(eq(intakeSubmissions.clientId, token.clientId));
-    const allCompleted = requiredTemplates.every(t => completionForAppointment(t, templates, completed, token.appointmentId));
+    const allCompleted = !intakeNeedsOwnerReview(allTemplates, completed, token.appointmentId) && requiredTemplates.every(t => completionForAppointment(t, allTemplates, completed, token.appointmentId));
     if (allCompleted) {
       await tx.update(intakeTokens).set({ usedAt: token.usedAt ?? new Date() })
         .where(eq(intakeTokens.id, token.id));

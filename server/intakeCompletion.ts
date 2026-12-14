@@ -1,4 +1,4 @@
-type Template = { id: number; recurrence?: string; role?: string };
+type Template = { id: number; recurrence?: string; role?: string; isActive?: boolean };
 type Submission = { templateId: number; appointmentId?: number | null; responses?: Record<string, unknown> | string };
 /** Only an explicit check-in answer requests a fresh full intake; no clinical inference. */
 export function requiresFullIntakeForAppointment(templates: Template[], submissions: Submission[], appointmentId?: number | null): boolean {
@@ -24,6 +24,12 @@ export function validateCheckinFields(template: { role?: string; recurrence?: st
 
 export function completionForAppointment(template: Template, templates: Template[], submissions: Submission[], appointmentId?: number | null): boolean {
   const fullRequired = requiresFullIntakeForAppointment(templates, submissions, appointmentId);
-  if (fullRequired && template.role === "visit_checkin" && !templates.some(t => t.role === "full_intake")) return false;
+  if (fullRequired && template.role === "visit_checkin" && !templates.some(t => t.role === "full_intake" && t.isActive !== false)) return false;
   return intakeTemplateCompleted(template, submissions, appointmentId, fullRequired);
+}
+
+/** An explicit trigger cannot disappear just because its required form was retired. */
+export function intakeNeedsOwnerReview(templates: Template[], submissions: Submission[], appointmentId?: number | null): boolean {
+  return requiresFullIntakeForAppointment(templates, submissions, appointmentId)
+    && !templates.some(t => t.role === "full_intake" && t.isActive !== false);
 }

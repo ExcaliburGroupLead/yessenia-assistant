@@ -19,6 +19,7 @@
     "db:seed:qa": "tsx server/seedQa.ts",
     "test:migrations": "tsx scripts/test-migrations.ts",
     "test:intake:transactions": "tsx scripts/test-intake-transactions.ts",
+    "test:intake:triggers": "tsx scripts/test-intake-trigger-preservation.ts",
     "test:intake:recurrence": "tsx scripts/test-intake-recurrence.ts",
     "test:packages:transactions": "tsx scripts/test-package-transactions.ts",
     "test:reschedule:transactions": "tsx scripts/test-reschedule-transactions.ts",

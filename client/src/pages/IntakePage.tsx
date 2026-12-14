@@ -72,7 +72,7 @@ export default function IntakePage() {
   );
 
   const allDone =
-    data?.templates.every((t) => isCompleted(t.id)) ?? false;
+    !data?.intakeReviewRequired && (data?.templates.every((t) => isCompleted(t.id)) ?? false);
 
   const currentTemplate = data?.templates.find((t) => t.id === activeTemplate);
 
@@ -110,6 +110,7 @@ export default function IntakePage() {
 
   return (
     <IntakeShell>
+      {data.intakeReviewRequired && <div role="alert" className="mb-6 rounded-xl border border-amber-400/40 p-4">Your saved check-in requires a full intake, but the form is unavailable. <a className="underline" href="/contact">Contact the practice before this visit.</a></div>}
       <AnimatePresence mode="wait">
         {/* ─── All Done ─────────────────────────────────────────────── */}
         {allDone && !activeTemplate && (
