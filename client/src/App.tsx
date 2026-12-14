@@ -32,6 +32,7 @@ import ContactPage from "./pages/ContactPage";
 import Reviews from "./pages/Reviews";
 import PayPage from "./pages/PayPage";
 import Blog from "./pages/Blog";
+import EducationPage from "./pages/EducationPage";
 import BlogPostPage from "./pages/BlogPostPage";
 import BlogAdmin from "./pages/BlogAdmin";
 import Referrals from "./pages/Referrals";
@@ -58,6 +59,7 @@ function Router() {
       <Route path="/contact" component={ContactPage} />
       <Route path="/pay" component={PayPage} />
       <Route path="/blog" component={Blog} />
+      <Route path="/education" component={EducationPage} />
       <Route path="/blog/:slug" component={BlogPostPage} />
 
       {/* Customer routes — any signed-in user */}

@@ -44,6 +44,7 @@ export default function LandingPage() {
             <NavLink href="/services">Services</NavLink>
             <NavLink href="/shop">Shop</NavLink>
             <NavLink href="/blog">Journal</NavLink>
+            <NavLink href="/education">Education</NavLink>
             <AuthNavButton />
             <Button size="sm" asChild>
               <a href="/book">Book Session</a>

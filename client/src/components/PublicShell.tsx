@@ -83,7 +83,8 @@ export function PublicFooter({
         <p>
           © {new Date().getFullYear()} Yessie's Bodywork{admin ? " — Admin" : ""}
         </p>
-        <div className="flex items-center gap-6">
+        <div className="flex items-center justify-center flex-wrap gap-4 sm:gap-6">
+          {!admin && <a href="/education" className="text-white/70 hover:text-white">Education</a>}
           {right ?? (
             <>
               <span>Licensed &amp; Insured</span>

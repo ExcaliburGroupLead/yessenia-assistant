@@ -4,13 +4,16 @@
 
 User approved starting all reviewed items after the pause. Base 2eefd61, same
 draft #52. Implement explicit per-appointment intake recurrence and one-time waiver
-separation with historical records preserved; conservative default full intake before
-treatment, existing confirmation rules unchanged. Existing custom forms need owner
+separation with historical records preserved; initial proposed full-intake default superseded by user: short visit check-in,
+full intake for new issues, existing confirmation rules unchanged. Existing custom forms need owner
 recurrence selection. Add education-interest page (not paid/credited courses), tablet
 checks and Stripe/advertising readiness assessment. No live providers/payments,
-settings, accreditation claims, merge or deployment. Actual deadline and course
-recognition remain owner decisions; three-week screenshot timing is unanchored.
-Verification pending.
+settings, accreditation claims, merge or deployment. User target is ASAP (no fixed date); CE recognition unknown and a message draft
+was supplied for owner clarification. Education /education and footer/landing
+navigation pass 390/820/1440 browser checks, plus mobile visual recheck; Contact
+and Journal clicks work, no inquiry submitted. Integration/advertising research
+in docs/INTEGRATION_READINESS.md identifies external access/approval gates. Intake
+implementation and broader tablet validation remain in progress.
 
 ## Owner review package — current revision
 
