@@ -233,8 +233,12 @@ export async function seedBusinessEssentials() {
   if (!templateRow) {
   // ─── Intake Form Templates ────────────────────────────────────────────────
   await db.insert(intakeFormTemplates).values([
+    { name: "Visit check-in", category: "medical", recurrence: "per_appointment", role: "visit_checkin", sortOrder: 0,
+      fields: [{ id: "newIssues", type: "radio", label: "Do you have new health issues or changes since your last full intake?", required: true, options: ["yes", "no"] }] },
     {
       name: "Medical History & Health Intake",
+      recurrence: "once",
+      role: "full_intake",
       description: "Help us understand your health background so we can provide safe, effective treatment.",
       category: "medical",
       sortOrder: 1,

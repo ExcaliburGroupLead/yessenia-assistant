@@ -560,7 +560,7 @@ export default function Account() {
               <div className="grid gap-4 md:grid-cols-2">
                 {forms.map((form) => (
                   <div
-                    key={form.templateId}
+                    key={`${form.templateId}:${form.appointmentId ?? "client"}`}
                     className="rounded-xl border border-white/10 bg-white/[0.03] p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -568,22 +568,25 @@ export default function Account() {
                       {form.completed ? (
                         <Badge variant="olive">Completed</Badge>
                       ) : (
-                        <Badge variant="amber">Signature needed</Badge>
+                        <Badge variant="amber">Needs completion</Badge>
                       )}
                     </div>
+                    <p className="text-[13px] text-white/65 mt-2">
+                      {form.appointmentStartTime ? `For ${fmtDate(form.appointmentStartTime, { weekday: "short" })} at ${fmtTime(form.appointmentStartTime)}` : "Once per client"}
+                    </p>
                     <p className="text-[13px] text-white/50 mt-2">
                       {form.completed
                         ? "Completed and on file."
-                        : "Open your forms list to complete pending signatures before your next visit."}
+                        : "Open your forms list to complete what is needed before your visit."}
                     </p>
                     <div className="flex items-center gap-4 mt-3">
                       {!form.completed && (
                         <button
-                          onClick={() => intakeLinkMutation.mutate()}
+                          onClick={() => intakeLinkMutation.mutate(form.appointmentId ? { appointmentId: form.appointmentId } : undefined)}
                           disabled={intakeLinkMutation.isPending}
                           className="text-[13px] text-white underline underline-offset-4 hover:text-white/80"
                         >
-                          {intakeLinkMutation.isPending ? "Opening…" : "Open forms to sign"}
+                          {intakeLinkMutation.isPending ? "Opening…" : form.appointmentId ? "Complete visit forms" : "Open forms to sign"}
                         </button>
                       )}
                     </div>

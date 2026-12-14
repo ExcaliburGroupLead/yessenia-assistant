@@ -1,3 +1,4 @@
+import { completionForAppointment } from "./intakeCompletion";
 import { recordAppointmentEffects } from "./appointmentEffects";
 import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
@@ -60,16 +61,23 @@ export async function submitIntakeAtomically(input: {
 
     const templates = await tx.select().from(intakeFormTemplates)
       .where(eq(intakeFormTemplates.isActive, true)).orderBy(intakeFormTemplates.id).for("share");
+    if (token.appointmentId) {
+      const [linked] = await tx.select().from(appointments).where(eq(appointments.id, token.appointmentId));
+      if (!linked || linked.clientId !== token.clientId) invalid("This form link does not match its appointment.");
+    }
+    const requiredTemplates = templates.filter(t => token.appointmentId || t.recurrence !== "per_appointment");
     if (!receipt) {
-      const template = templates.find(t => t.id === input.templateId);
+      const template = requiredTemplates.find(t => t.id === input.templateId);
       if (!template) invalid("This form is no longer available.");
+      if (template.role === "visit_checkin" && !["yes", "no"].includes(String(input.responses.newIssues))) invalid("Please answer whether you have new issues: yes or no.");
+      if (template.role === "visit_checkin" && input.responses.newIssues === "yes" && !templates.some(t => t.role === "full_intake")) invalid("Please contact the practice: the full intake form for new issues has not been configured. Your check-in is not complete.");
       const fields: IntakeFormTemplate["fields"] = typeof template.fields === "string"
         ? JSON.parse(template.fields) : template.fields;
       let validated: ReturnType<typeof validateIntakeResponses>;
       try { validated = validateIntakeResponses(fields, input.responses); }
       catch (error) { invalid(error instanceof Error ? error.message : "Please check the form answers."); }
       const result = await tx.insert(intakeSubmissions).values({
-        clientId: token.clientId, templateId: input.templateId,
+        clientId: token.clientId, templateId: input.templateId, appointmentId: token.appointmentId,
         responses: validated.responses, signedAt: validated.signed ? new Date() : null,
       });
       await tx.insert(intakeSubmissionReceipts).values({
@@ -79,14 +87,16 @@ export async function submitIntakeAtomically(input: {
     }
     // Deliberately preserve the prior treatment of historical submissions. New
     // rows reach this query only after validation and in this same transaction.
-    const completed = await tx.select({ templateId: intakeSubmissions.templateId })
+    const completed = await tx.select({ templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses })
       .from(intakeSubmissions).where(eq(intakeSubmissions.clientId, token.clientId));
-    const completedIds = new Set(completed.map(row => row.templateId));
-    const allCompleted = templates.every(t => completedIds.has(t.id));
+    const allCompleted = requiredTemplates.every(t => completionForAppointment(t, templates, completed, token.appointmentId));
     if (allCompleted) {
       await tx.update(intakeTokens).set({ usedAt: token.usedAt ?? new Date() })
         .where(eq(intakeTokens.id, token.id));
-      if (token.appointmentId) {
+    }
+    // Visit check-in/new-issues readiness does not add a booking confirmation gate.
+    const confirmationComplete = templates.filter(t => t.role !== "visit_checkin").every(t => completed.some(s => s.templateId === t.id));
+    if (token.appointmentId && confirmationComplete) {
         const [appointment] = await tx.select().from(appointments)
           .where(eq(appointments.id, token.appointmentId)).for("update");
         if (appointment && appointment.clientId !== token.clientId) {
@@ -103,7 +113,6 @@ export async function submitIntakeAtomically(input: {
           await tx.update(appointments).set({ status: "confirmed" }).where(eq(appointments.id, appointment.id));
           await recordAppointmentEffects(tx, appointment, { ...appointment, status: "confirmed" }, "confirmed");
         }
-      }
     }
     return { success: true as const, allCompleted };
   }, { isolationLevel: "read committed" });

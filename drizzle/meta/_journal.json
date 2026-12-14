@@ -176,6 +176,20 @@
       "when": 1795881600000,
       "tag": "0024_waitlist_selection_key",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1797286915166,
+      "tag": "0025_intake_recurrence",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1797287033017,
+      "tag": "0026_intake_roles",
+      "breakpoints": true
     }
   ]
 }

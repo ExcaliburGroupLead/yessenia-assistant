@@ -1,3 +1,5 @@
+import { validateCheckinFields } from "./intakeCompletion";
+import { hasCompletedIntakeForAppointment, getIntakeTemplate } from "./db";
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { getAppointmentReadiness } from "./appointmentReadiness";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
@@ -1892,6 +1894,8 @@ const intakeRouter = router({
       z.object({
         name: z.string().min(1),
         description: z.string().optional(),
+        role: z.enum(["general", "full_intake", "visit_checkin"]).optional(),
+        recurrence: z.enum(["once", "per_appointment"]).optional(),
         category: z.enum(["medical", "waiver", "preferences", "emergency"]),
         fields: z.array(
           z.object({
@@ -1907,10 +1911,13 @@ const intakeRouter = router({
       })
     )
     .mutation(async ({ input }) => {
+      validateCheckinFields({ ...input, recurrence: input.recurrence ?? "once" });
       const result = await createIntakeTemplate({
         name: input.name,
         description: input.description ?? null,
         category: input.category,
+        recurrence: input.recurrence ?? "once",
+        role: input.role ?? "general",
         fields: input.fields,
         isActive: true,
         sortOrder: input.sortOrder ?? 0,
@@ -1935,12 +1942,17 @@ const intakeRouter = router({
             placeholder: z.string().optional(),
           })
         ).optional(),
+        role: z.enum(["general", "full_intake", "visit_checkin"]).optional(),
+        recurrence: z.enum(["once", "per_appointment"]).optional(),
         isActive: z.boolean().optional(),
         sortOrder: z.number().optional(),
       })
     )
     .mutation(async ({ input }) => {
       const { id, ...data } = input;
+      const current = await getIntakeTemplate(id);
+      if (!current) throw new Error("Form not found");
+      validateCheckinFields({ ...current, ...data });
       await updateIntakeTemplate(id, data as any);
       return { success: true };
     }),
@@ -2027,17 +2039,18 @@ const intakePublicRouter = router({
       const client = await getClientById(tokenRecord.clientId);
       if (!client) throw new Error("Client not found");
 
-      const templates = await listIntakeTemplates(true);
+      const templates = (await listIntakeTemplates(true)).filter(t => tokenRecord.appointmentId || t.recurrence !== "per_appointment");
 
       // Check which ones the client already completed
       const completionStatus = await Promise.all(
         templates.map(async (t) => ({
           templateId: t.id,
-          completed: await hasClientCompletedTemplate(client.id, t.id),
+          completed: await hasCompletedIntakeForAppointment(client.id, t.id, tokenRecord.appointmentId),
         }))
       );
 
       return {
+        appointmentId: tokenRecord.appointmentId,
         clientName: client.name,
         clientId: client.id,
         templates,
@@ -3248,28 +3261,33 @@ const accountRouter = router({
     const clientId = await resolveOwnClientId(ctx.user);
     if (!clientId) return [];
     const templates = await listIntakeTemplates(true);
-    return Promise.all(
-      templates.map(async (t) => ({
-        templateId: t.id,
-        name: t.name,
-        category: t.category,
-        completed: await hasClientCompletedTemplate(clientId, t.id),
-      }))
-    );
+    const upcoming = (await listAppointments({ clientId })).filter(a => a.startTime >= new Date() && ["scheduled", "confirmed"].includes(a.status));
+    const requirements = templates.flatMap(t => t.recurrence === "per_appointment" || (t.role === "full_intake" && upcoming.length > 0)
+      ? upcoming.map(a => ({ template: t, appointmentId: a.id as number | null, appointmentStartTime: a.startTime as Date | null }))
+      : [{ template: t, appointmentId: null, appointmentStartTime: null }]);
+    return Promise.all(requirements.map(async ({ template: t, appointmentId, appointmentStartTime }) => ({
+      templateId: t.id, name: t.name, category: t.category, recurrence: t.recurrence, role: t.role,
+      appointmentId, appointmentStartTime,
+      completed: await hasCompletedIntakeForAppointment(clientId, t.id, appointmentId),
+    })));
   }),
 
   /**
    * Mint a fresh signing link for the customer's own intake/consent forms.
    * Reuses the public /intake/:token page (signature capture, signedAt + IP).
    */
-  getIntakeLink: protectedProcedure.mutation(async ({ ctx }) => {
+  getIntakeLink: protectedProcedure.input(z.object({ appointmentId: z.number().int().positive().optional() }).optional()).mutation(async ({ ctx, input }) => {
     const clientId = await resolveOwnClientId(ctx.user);
     if (!clientId) {
       throw new Error("No client profile is linked to this account yet — book a session first.");
     }
+    if (input?.appointmentId) {
+      const appointment = await getAppointmentById(input.appointmentId);
+      if (!appointment || appointment.clientId !== clientId || !["scheduled", "confirmed"].includes(appointment.status)) throw new Error("Appointment not found");
+    }
     const token = randomUUID().replace(/-/g, "");
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await createIntakeToken({ token, clientId, expiresAt });
+    await createIntakeToken({ token, clientId, appointmentId: input?.appointmentId, expiresAt });
     return { path: `/intake/${token}` };
   }),
 

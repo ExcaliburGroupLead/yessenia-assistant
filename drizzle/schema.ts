@@ -370,6 +370,8 @@ export type AuditLog = typeof auditLog.$inferSelect;
 
 // ─── Intake Form Templates ───────────────────────────────────────────────────
 export const intakeFormTemplates = mysqlTable("intake_form_templates", {
+  role: mysqlEnum("role", ["general", "full_intake", "visit_checkin"]).default("general").notNull(),
+  recurrence: mysqlEnum("recurrence", ["once", "per_appointment"]).default("once").notNull(),
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   description: text("description"),
@@ -394,6 +396,7 @@ export type InsertIntakeFormTemplate = typeof intakeFormTemplates.$inferInsert;
 
 // ─── Intake Form Submissions ─────────────────────────────────────────────────
 export const intakeSubmissions = mysqlTable("intake_submissions", {
+  appointmentId: int("appointmentId"),
   id: int("id").autoincrement().primaryKey(),
   clientId: int("clientId").notNull(),
   templateId: int("templateId").notNull(),

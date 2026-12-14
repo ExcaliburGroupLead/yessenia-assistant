@@ -7,6 +7,7 @@ vi.mock('./db', () => ({
   getBusinessSettings: async () => ({ businessName: 'Synthetic Practice', paymentMode: 'zelle', cancellationPolicy: 'Existing policy unchanged.', services: [] }),
   listIntakeTemplates: mocks.templates,
   hasClientCompletedTemplate: async () => false,
+  hasCompletedIntakeForAppointment: vi.fn(async (...args) => { expect(args).toEqual([1, 7, 1]); return false; }),
   createIntakeToken: mocks.token,
   canSendSmsTo: mocks.allowed,
   updateAppointment: mocks.update,

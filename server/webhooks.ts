@@ -558,7 +558,7 @@ export async function maybeConfirmAppointment(appointmentId: number): Promise<bo
 
     const templates = await listIntakeTemplates(true);
     let intakeComplete = true;
-    for (const t of templates) {
+    for (const t of templates.filter(t => t.role !== "visit_checkin")) {
       if (!(await hasClientCompletedTemplate(appt.clientId, t.id))) {
         intakeComplete = false;
         break;
@@ -1102,11 +1102,11 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   try {
     const base = getPublicBaseUrl();
     if (base) {
-      const { listIntakeTemplates, hasClientCompletedTemplate, createIntakeToken } = await import("./db");
+      const { listIntakeTemplates, hasCompletedIntakeForAppointment, createIntakeToken } = await import("./db");
       const templates = await listIntakeTemplates(true);
       if (templates.length > 0) {
         const done = await Promise.all(
-          templates.map((t) => hasClientCompletedTemplate(client.id, t.id))
+          templates.map((t) => hasCompletedIntakeForAppointment(client.id, t.id, appointmentId))
         );
         if (done.some((d) => !d)) {
           const token = randomUUID().replace(/-/g, "");

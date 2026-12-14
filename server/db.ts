@@ -1,3 +1,4 @@
+import { completionForAppointment } from "./intakeCompletion";
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { businessDate, parseBusinessDateTime } from "../shared/businessTime";
 import { recordAppointmentEffects, appointmentLifecycleChanged } from "./appointmentEffects";
@@ -703,11 +704,11 @@ export async function getAppointmentIntakePath(appointmentId: number): Promise<s
     const [appointment] = await tx.select().from(appointments)
       .where(eq(appointments.id, appointmentId)).for("update");
     if (!appointment || !["scheduled", "confirmed"].includes(appointment.status)) return null;
-    const templates = await tx.select({ id: intakeFormTemplates.id }).from(intakeFormTemplates)
+    const templates = await tx.select({ id: intakeFormTemplates.id, recurrence: intakeFormTemplates.recurrence, role: intakeFormTemplates.role }).from(intakeFormTemplates)
       .where(eq(intakeFormTemplates.isActive, true));
-    const completed = await tx.select({ templateId: intakeSubmissions.templateId }).from(intakeSubmissions)
+    const completed = await tx.select({ templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses }).from(intakeSubmissions)
       .where(eq(intakeSubmissions.clientId, appointment.clientId));
-    if (templates.every((t) => completed.some((s) => s.templateId === t.id))) return null;
+    if (templates.every((t) => completionForAppointment(t, templates, completed, appointmentId))) return null;
     const [existing] = await tx.select().from(intakeTokens).where(and(
       eq(intakeTokens.appointmentId, appointmentId),
       sql`${intakeTokens.usedAt} IS NULL`,
@@ -979,6 +980,7 @@ export async function listClientSubmissions(clientId: number): Promise<(IntakeSu
       id: intakeSubmissions.id,
       clientId: intakeSubmissions.clientId,
       templateId: intakeSubmissions.templateId,
+      appointmentId: intakeSubmissions.appointmentId,
       responses: intakeSubmissions.responses,
       signedAt: intakeSubmissions.signedAt,
       ipAddress: intakeSubmissions.ipAddress,
@@ -991,6 +993,17 @@ export async function listClientSubmissions(clientId: number): Promise<(IntakeSu
     .where(eq(intakeSubmissions.clientId, clientId))
     .orderBy(desc(intakeSubmissions.createdAt));
   return rows as any;
+}
+
+/** Treatment readiness, separate from the historical booking confirmation gate. */
+export async function hasCompletedIntakeForAppointment(clientId: number, templateId: number, appointmentId?: number | null): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const template = await getIntakeTemplate(templateId);
+  if (!template) return false;
+  const submissions = await db.select({ templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses })
+    .from(intakeSubmissions).where(eq(intakeSubmissions.clientId, clientId));
+  return completionForAppointment(template, await listIntakeTemplates(true), submissions, appointmentId);
 }
 
 export async function hasClientCompletedTemplate(clientId: number, templateId: number): Promise<boolean> {

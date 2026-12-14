@@ -79,16 +79,17 @@ try {
   console.log("PASS different forms submitted concurrently complete one token consistently");
 
   const bad = await fixture("rollback", true);
-  // A deliberately mismatched synthetic appointment fails AFTER insert/receipt.
+  // Appointment-scoped forms reject a mismatched appointment before storing answers.
   await connection.execute("UPDATE intake_tokens SET appointmentId=? WHERE token=?", [one.appointmentId,bad.token]);
-  await submit(bad.token);
+  await assert.rejects(submit(bad.token), /does not match/);
   await assert.rejects(submit(bad.token, 2), /does not match/);
-  assert.equal((await rows("SELECT COUNT(*) AS n FROM intake_submissions WHERE clientId=?", [bad.clientId]))[0].n, 1);
-  assert.equal((await rows("SELECT COUNT(*) AS n FROM intake_submission_receipts r JOIN intake_tokens t ON t.id=r.tokenId WHERE t.token=?", [bad.token]))[0].n, 1);
+  assert.equal((await rows("SELECT COUNT(*) AS n FROM intake_submissions WHERE clientId=?", [bad.clientId]))[0].n, 0);
+  assert.equal((await rows("SELECT COUNT(*) AS n FROM intake_submission_receipts r JOIN intake_tokens t ON t.id=r.tokenId WHERE t.token=?", [bad.token]))[0].n, 0);
   assert.equal((await rows("SELECT usedAt FROM intake_tokens WHERE token=?", [bad.token]))[0].usedAt, null);
   await connection.execute("UPDATE intake_tokens SET appointmentId=? WHERE token=?", [bad.appointmentId,bad.token]);
+  await submit(bad.token);
   assert((await submit(bad.token, 2)).allCompleted);
-  console.log("PASS mid-transaction failure rolls back form, receipt and token; same request succeeds after repair");
+  console.log("PASS mismatched appointment rejects before form/receipt writes; same requests succeed after repair");
 
   const legacy = await fixture("legacy");
   await connection.execute("INSERT INTO intake_submissions (clientId,templateId,responses) VALUES (?,1,'{}')", [legacy.clientId]);

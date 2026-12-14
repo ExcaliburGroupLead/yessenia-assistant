@@ -56,7 +56,7 @@ test("booking success link enforces required intake and confirms the appointment
     const submit = page.getByRole("button", { name: `Submit ${template.name}`, exact: true });
     if (index === 0) {
       await submit.click();
-      await expect(page.getByRole("alert")).toContainText(/required|checked/);
+      await expect(page.getByRole("alert")).toContainText(/required|checked|answer whether you have new issues/);
       expect((await appointmentsForEmail(email))[0].status).toBe("scheduled");
     }
     for (const field of template.fields) {
@@ -80,9 +80,9 @@ test("booking success link enforces required intake and confirms the appointment
     await submit.click();
     await expect(submit).not.toBeVisible();
   }
-  await expect(page.getByRole("heading", { name: "All forms completed." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Forms for this link completed." })).toBeVisible();
   expect((await appointmentsForEmail(email))[0].status).toBe("confirmed");
-  await expect(page.getByText(/Your forms are saved/)).toBeVisible();
+  await expect(page.getByText(/These forms are saved/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Go to my account" })).toBeVisible();
   const [submissions] = await db().execute("SELECT templateId, signedAt FROM intake_submissions WHERE clientId = ?", [appointment.clientId]);
   const rows = submissions as Array<{ templateId: number; signedAt: Date | null }>;

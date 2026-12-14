@@ -12,6 +12,17 @@ The feature branch is a release candidate until the activation gates below are
 signed off. No production access, grants, real sends/payments/refunds, merge or
 cutover is authorized by this document. Synthetic tests are not live-provider proof.
 
+## Client-requested intake and education amendment
+
+The current target is ASAP. Returning clients use a short appointment-specific
+check-in; an explicit report of new issues requires a full intake for that visit.
+An initial full intake is still required and the liability waiver remains once per
+client. Historical/custom forms keep their current roles until explicitly configured
+by the owner. Visit readiness is separate from booking confirmation and payment.
+The Education page collects interest through the existing Contact route only;
+course enrollment, payments, certificates and CE-credit claims remain deferred.
+Start the owner review at [the short sequence](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate).
+
 ## Must-have acceptance matrix
 
 | ID | Must-have | Verifiable acceptance / evidence | Candidate state |

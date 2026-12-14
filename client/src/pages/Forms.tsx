@@ -37,6 +37,8 @@ type EditableTemplate = {
   description: string;
   category: "medical" | "waiver" | "preferences" | "emergency";
   isActive: boolean;
+  recurrence: "once" | "per_appointment";
+  role: "general" | "full_intake" | "visit_checkin";
   fields: Field[];
   dirty: boolean;
 };
@@ -70,6 +72,8 @@ export default function Forms() {
           description: t.description ?? "",
           category: t.category,
           isActive: t.isActive,
+          recurrence: t.recurrence ?? "once",
+          role: t.role ?? "general",
           fields: Array.isArray(t.fields) ? t.fields : [],
           dirty: false,
         }))
@@ -119,6 +123,8 @@ export default function Forms() {
           name: d.name.trim(),
           description: d.description.trim() || undefined,
           category: d.category,
+          recurrence: d.recurrence,
+          role: d.role,
           fields: d.fields,
         });
       } else {
@@ -128,6 +134,8 @@ export default function Forms() {
           description: d.description.trim() || undefined,
           fields: d.fields,
           isActive: d.isActive,
+          recurrence: d.recurrence,
+          role: d.role,
         } as any);
       }
     }
@@ -142,8 +150,8 @@ export default function Forms() {
         <p className="eyebrow mb-3">Forms &amp; Waivers</p>
         <h1 className="text-3xl sm:text-[36px] font-medium text-white">Intake forms &amp; waivers</h1>
         <p className="text-[15px] text-white/55 mt-3 max-w-2xl leading-relaxed">
-          What clients read, fill, and sign — and how often. Required forms block booking
-          confirmation until they're in.
+          Choose what clients complete once and what they complete for every appointment.
+          Check visit-specific completion in Calendar before treatment; confirmation and payment remain separate.
         </p>
 
         {isLoading ? (
@@ -158,7 +166,7 @@ export default function Forms() {
                   className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6"
                 >
                   {/* Header row */}
-                  <div className="flex items-center justify-between gap-4 mb-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
                     <Input
                       className="text-[17px] font-medium bg-transparent border-transparent hover:border-white/15 focus-visible:border-white/40 px-2 -ml-2 max-w-sm"
                       value={tpl.name}
@@ -192,11 +200,34 @@ export default function Forms() {
                   </div>
 
                   {/* Stats row */}
-                  <div className="flex items-center gap-4 mb-6">
-                    <span className="rounded-full border border-white/[0.18] px-4 py-1.5 text-[13px] text-white/70">
-                      Once per client
-                    </span>
-                    {stat && (
+                  <div className="flex flex-wrap items-center gap-4 mb-6">
+                    <label className="text-sm text-white/70">
+                      Completion frequency
+                      <select aria-label={`Completion frequency for ${tpl.name}`}
+                        className="block mt-2 rounded-lg bg-[#15261d] border border-white/25 px-3 py-2 text-white"
+                        value={tpl.recurrence}
+                        onChange={e => patchDraft(tIdx, { recurrence: e.target.value as EditableTemplate["recurrence"] })}>
+                        <option value="once">Once per client</option>
+                        <option value="per_appointment">Every appointment</option>
+                      </select>
+                    </label>
+                    <label className="text-sm text-white/70">Form purpose
+                      <select aria-label={`Form purpose for ${tpl.name}`}
+                        className="block mt-2 rounded-lg bg-[#15261d] border border-white/25 px-3 py-2 text-white"
+                        value={tpl.role}
+                        onChange={e => {
+                          const role = e.target.value as EditableTemplate["role"];
+                          const fields = role === "visit_checkin" && !tpl.fields.some(f => f.id === "newIssues")
+                            ? [...tpl.fields, { id: "newIssues", type: "radio" as const, label: "Are you having any new issues or changes since your last visit?", required: true, options: ["no", "yes"] }]
+                            : tpl.fields;
+                          patchDraft(tIdx, { role, fields, ...(role === "visit_checkin" ? { recurrence: "per_appointment" as const } : role === "full_intake" ? { recurrence: "once" as const } : {}) });
+                        }}>
+                        <option value="general">General / waiver</option>
+                        <option value="full_intake">Full intake</option>
+                        <option value="visit_checkin">Short visit check-in</option>
+                      </select>
+                    </label>
+                    {stat && tpl.recurrence === "once" && tpl.role === "general" && (
                       <p className="text-[13px] text-white/50">
                         {stat.signed === stat.totalClients
                           ? `All ${stat.totalClients} clients complete`
@@ -205,6 +236,11 @@ export default function Forms() {
                     )}
                   </div>
 
+                  {tpl.recurrence === "per_appointment" && (
+                    <p className="text-sm text-white/60 mb-5">Each appointment needs its own submission. Earlier unassigned submissions stay in client history and do not satisfy a new visit. Check each visit in Calendar.</p>
+                  )}
+                  {tpl.role === "visit_checkin" && <p className="text-sm text-white/60 mb-5">The required new-issues question controls whether this visit also needs a full intake. Yes requires a full-intake submission for this appointment. No does not replace the initial full intake.</p>}
+                  {tpl.role === "full_intake" && <p className="text-sm text-white/60 mb-5">Required initially, and again for a visit whose check-in reports new issues. Earlier answers remain in client history.</p>}
                   {/* Fields grid */}
                   <p className="microlabel mb-3">Fields</p>
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -260,7 +296,7 @@ export default function Forms() {
                   </div>
 
                   {/* Awaiting signatures */}
-                  {stat && stat.awaiting.length > 0 && (
+                  {stat && tpl.recurrence === "once" && tpl.role === "general" && stat.awaiting.length > 0 && (
                     <div className="border-t border-white/[0.08] mt-6 pt-4 flex items-center gap-3 flex-wrap">
                       <p className="text-[13px] text-[#d9b98a]">
                         Awaiting signature:{" "}
@@ -288,6 +324,8 @@ export default function Forms() {
                     name: "New Form",
                     description: "",
                     category: "waiver",
+                    recurrence: "once",
+                    role: "general",
                     isActive: true,
                     fields: [
                       { id: newFieldId(), type: "text", label: "Full Name", required: true },

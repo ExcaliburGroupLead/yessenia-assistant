@@ -1,5 +1,51 @@
 # RUNBOOK — Yessie's Bodywork Assistant
 
+## Short owner review sequence — client-requested release candidate
+
+Use synthetic data and mocked providers. Record pass/fail and the exact revision.
+A pass here is review readiness, not permission to activate production.
+
+1. **Forms setup:** In Forms, mark the existing full intake as Full intake / Once
+   per client, the liability waiver General / Once per client, and a short form
+   Short visit check-in / Every appointment. The check-in needs the required
+   new-issues yes/no question. Existing records are not migrated into new roles;
+   review the template selection before activation. Fresh empty databases get
+   starter roles; existing practices are not silently changed on startup.
+2. **First versus repeat visit:** As a new synthetic client, answer no on the
+   check-in: initial full intake and waiver must still be pending. As a returning
+   client with two visits, no should complete only that visit's check-in. Yes on
+   the other visit must require its full intake. Previous/unassigned submissions
+   must not clear that requirement; the one-time waiver stays completed. Missing
+   full-intake configuration must yield an actionable error, never false readiness.
+3. **Owner tablet:** At tablet width open Calendar and inspect each visit's form
+   count, payment state and appointment status separately. Confirmed does not mean
+   paid or ready for treatment. Review short check-in/new-issue answers before
+   treatment; changing roles does not rewrite old answers or approve clinical care.
+4. **One authoritative booking:** Book once, retry the same synthetic request,
+   reload Account and compare appointment ID, Central time, status and payment
+   record with Calendar. Expect one booking/receipt/effect set, no duplicate charge
+   or mock notice. A pending approval for a specific slot is not confirmation; a
+   waitlist request is not a booking or reserved slot. Keep each in its own view.
+5. **Changes and payment:** Follow Account to the correct visit's move/cancel
+   controls; verify refreshed time after reload. If sign-in is unavailable, follow
+   Login → Contact. Record a synthetic invoice Paid only as bookkeeping for money
+   independently received; it must not perform a payment. Reconcile uncertain
+   provider outcomes rather than blindly repeating charges or notices.
+6. **Education and optional cutover:** Open Education from the public footer on a
+   tablet, follow Contact/Journal, and confirm there is no enrollment or CE-credit
+   promise. Legacy Reception, pending deposit holds, prepaid/package/gift balances,
+   renewals and waitlist alerts are conditional: first confirm whether the practice
+   uses them, then follow the relevant detailed walkthrough below. Do not import,
+   activate, resend or charge anything as part of this review.
+
+**Remaining gates:** owner-approved form content/roles and waiver revision policy;
+24-hour cancellation copy versus the 48-hour automatic card-refund cutoff; actual
+Stripe/access and HSA/FSA classification if enabled; one verified transactional
+auth/email path; CE provider/delivery recognition before course claims; any ad
+eligibility/budget/tracking approval; approved legacy mapping and isolated restore;
+manual recovery owner; explicit merge/deployment/cutover approval. Target: ASAP,
+without an invented fixed date. See RELEASE.md and docs/INTEGRATION_READINESS.md.
+
 ## Deployment and migration gate (2026-11-03)
 
 No deployment or production access was performed during this assessment. Historical

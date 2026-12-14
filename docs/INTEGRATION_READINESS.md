@@ -17,6 +17,30 @@ Research checked 2026-12-14 against primary sources; repository baseline `2eefd6
 
 **Gate now:** no connected Stripe capability or authorized account session in this task. No account readiness claim is possible. Owner must supply the account/environment decision and arrange approved access; development can continue with mocks meanwhile.
 
+### Business classification, HSA/FSA and privacy review
+
+The selected Health and wellness category is not evidence of HSA/FSA acceptance.
+Stripe describes eligible merchant-code and other qualification routes; card issuers
+can still decline. Ask Stripe to confirm the classification and acceptance route for
+the actual services before advertising acceptance. Do not choose Other medical
+services simply to unlock payment eligibility. No classification was changed here.
+[Stripe HSA/FSA guidance](https://support.stripe.com/questions/can-i-process-hsa-fsa-cards-using-stripe)
+
+Separately determine whether the practice is a HIPAA covered entity and whether
+its vendors are business associates, based on actual operations and transactions.
+A payment category or a database restructuring does not establish that status or
+complete compliance. If applicable, review data flows, safeguards, vendor agreements
+and operational procedures before activation. This task has not determined the
+practice’s status or certified compliance. [HHS covered entities](https://www.hhs.gov/hipaa/for-professionals/covered-entities/index.html),
+[HHS cloud guidance](https://www.hhs.gov/hipaa/for-professionals/special-topics/health-information-technology/cloud-computing/index.html)
+
+Keep the current working public booking URL during onboarding until a separately
+approved site cutover. Draft factual business description for owner verification:
+“Massage, assisted stretching and bodywork appointments focused on mobility and
+recovery.” Confirm services/licensure and the actual public URL before use; no
+medical-treatment, HSA/FSA or CE-credit promise is included. No account fields or
+existing GlossGenius links were accessed or changed.
+
 ## 2. ChatGPT advertising — prepare a draft, verify eligibility, then approve spend
 
 Current official documentation lists **United States self-service Ads Manager availability**. Actual account access still needs verification; signup is not evidence of campaign approval or delivery. [Country availability](https://help.openai.com/en/articles/20001245-ads-manager-availability-by-country)
@@ -49,3 +73,13 @@ The direct TDLR provider application requires a $200 fee, evidence of instructio
 - Owner decisions: Stripe sandbox identity/developer email; ad-account owner, service area and spend limit; course audience/topic/format and credentials; actual target date for the historical three-week request.
 - After those decisions: independently schedule sandbox verification, advertising eligibility review and CE-format review. Keep each acceptance record separate; none substitutes for the website release gates in RELEASE.md/RUNBOOK.md.
 - Documentation validation only: source URLs reviewed and repository integration entry points inspected. No runtime tests or provider verification were run for this research. Root owns the coordinated notes/commit/push and PR update.
+
+## Draft creative for owner review (not submitted)
+
+- **Variant A — Bodywork in Houston.** Explore massage and assisted stretching with Yessie's Bodywork. View services and request a session. **CTA:** View services.
+- **Variant B — Plan your next bodywork session.** Browse Yessie's Bodywork services and available appointment times in Houston. **CTA:** Request a session.
+
+Use only after the owner confirms the advertised service names, actual location,
+landing URL and provider eligibility. No prices, medical outcomes, CE credits,
+guaranteed availability or guaranteed results are claimed. No campaign, tracking
+pixel, audience upload or spending has been configured.

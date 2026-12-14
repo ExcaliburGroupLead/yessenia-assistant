@@ -13,7 +13,47 @@ was supplied for owner clarification. Education /education and footer/landing
 navigation pass 390/820/1440 browser checks, plus mobile visual recheck; Contact
 and Journal clicks work, no inquiry submitted. Integration/advertising research
 in docs/INTEGRATION_READINESS.md identifies external access/approval gates. Intake
-implementation and broader tablet validation remain in progress.
+implementation now uses explicit full-intake/check-in roles, per-appointment submissions
+and owner-configured recurrence. A yes answer requires that visit’s full intake; no
+reuses prior full intake, never substitutes for a first intake. A missing full-intake
+configuration fails safely. Booking confirmation/payment rules remain separate.
+
+Validation: 401 tests across 36 unit/API files; typecheck and production build pass.
+Fresh synthetic migrations/seed pass. Disposable MySQL suites cover new recurrence
+and role semantics, six intake transaction groups and seven public-booking groups
+(including eight concurrent requests yielding one appointment/effect set). Two real
+browser flows pass: booking → intake → confirmation → Account, and owner invoice
+bookkeeping → customer-owned balance. All providers mocked; no money moved.
+Browser check-in/editor and prior Account/Calendar regression receipts are recorded
+in the final verification section below. No complete all-browser-suite run claimed.
+
+Restart: install pinned dependencies; apply committed migrations only to an empty
+isolated database, run `pnpm test:intake:recurrence`, `pnpm test:intake:transactions`
+and `pnpm test:public-booking:transactions`; run unit/check/build and targeted
+Playwright specs 07, 14, 28, 31, 32 with synthetic fixtures. Follow the six-step
+owner review at the top of RUNBOOK.md. Existing practices need explicit form role
+configuration; no historical reclassification or automatic live activation occurred.
+Next gates: approve actual form content/roles, resolve cancellation policy, verify
+transactional auth/email and optional Stripe/account eligibility, confirm CE status
+and delivery format, approve any ad budget, and separately approve cutover.
+Education interest is implemented; paid/credited courses and campaigns stay deferred.
+
+### Final targeted browser verification
+
+- Education spec31: 3 passes at 390/820/1440, plus mobile visual recheck.
+- Owner Calendar spec16: 16 passes in UTC and America/Chicago, including DST
+  gaps/folds, create/reschedule exact instants and block boundaries.
+- Account forms spec28: 11 passes in the combined run; one desktop case timed out
+  during its initial fixture heading, before the link-failure action. Unchanged
+  trace-enabled isolated rerun passed (1/1); no assertion or app change masked it.
+- New scoped intake spec32: 4 passes with normal batching, tablet/desktop yes/no
+  branches, initial full-intake control and owner purpose editor. APIs mocked.
+- Real disposable-DB specs07/14: 2 passes for customer booking/forms/confirmation
+  and owner invoice bookkeeping/customer balance. Outbound providers mocked.
+
+These are targeted checks (37 distinct cases), not a full-browser-suite claim or
+live-provider certification. Test runtimes stopped; disposable databases retained.
+Migration0025/0026 apply only in the release draft until an approved restore/cutover.
 
 ## Owner review package — current revision
 
@@ -23,7 +63,8 @@ preserves the original checkout. Goal: run synthetic booking/owner entry points,
 fix confirmed blockers without policy changes, and consolidate a short review
 sequence separating confirmed visits, slot approvals and waitlist requests.
 Conditional legacy Reception, holds, prepaid/gift balances and alerts require owner
-scope confirmation. Runtime/dependency restoration and smoke checks pending.
+scope confirmation. Runtime/dependencies restored; current synthetic smoke receipts
+and the short review sequence supersede the earlier pending status.
 No production activation, providers, customer data, payments, merge or deployment.
 
 ## Prepaid session walkthrough prep — 2026-12-05
