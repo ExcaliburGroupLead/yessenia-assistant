@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Owner review package — current revision
+
+Base `1a7c173199cadb1b3ce07e7c26d4491bb788bf16`, existing draft #52.
+Reconciled newer conditional cutover notes; isolated worktree `yessenia-review`
+preserves the original checkout. Goal: run synthetic booking/owner entry points,
+fix confirmed blockers without policy changes, and consolidate a short review
+sequence separating confirmed visits, slot approvals and waitlist requests.
+Conditional legacy Reception, holds, prepaid/gift balances and alerts require owner
+scope confirmation. Runtime/dependency restoration and smoke checks pending.
+No production activation, providers, customer data, payments, merge or deployment.
+
 ## Prepaid session walkthrough prep — 2026-12-05
 
 Base `c56ee5b6059dc9a697f0f4da4e33d438204aea75`, draft #52. Documented the two synthetic
