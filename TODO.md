@@ -1,5 +1,17 @@
 # Delivery baseline and development handoff
 
+## Client-requested intake, education and readiness — 2026-12-14
+
+User approved starting all reviewed items after the pause. Base 2eefd61, same
+draft #52. Implement explicit per-appointment intake recurrence and one-time waiver
+separation with historical records preserved; conservative default full intake before
+treatment, existing confirmation rules unchanged. Existing custom forms need owner
+recurrence selection. Add education-interest page (not paid/credited courses), tablet
+checks and Stripe/advertising readiness assessment. No live providers/payments,
+settings, accreditation claims, merge or deployment. Actual deadline and course
+recognition remain owner decisions; three-week screenshot timing is unanchored.
+Verification pending.
+
 ## Owner review package — current revision
 
 Base `1a7c173199cadb1b3ce07e7c26d4491bb788bf16`, existing draft #52.
