@@ -18,8 +18,17 @@ page; confirmation/payment remain separate. No schema migration or historical
 backfill. A role already changed/deleted outside these guards cannot be reconstructed
 confidently; owner review would be needed, not a guessed trigger.
 
-Current checks:404 unit/API tests, typecheck/build and disposable trigger/recurrence
-suites pass. New browser replay and existing Account/intake controls running.
+Final checks:404 unit/API tests across36 files, typecheck/build, disposable trigger
+and recurrence suites, and all six existing intake-transaction groups pass. All24
+browser cases pass:12 Account query/error/retry controls,4 visit signing/editor
+controls and8 Calendar/Account trigger states at tablet width. Baseline647f201 real
+router projections produced four expected failures in these views (retirement and
+role-change × Calendar/Account); fixed projections pass. Projections are replayed
+into the current UI, not a live-provider or end-to-end HTTP certification. Missing
+full-intake review is checked through the actual token API; its separate link-page
+warning was not independently browser-tested. No submission/status/payment/waiver
+history rewrite; no notifications recorded in disposable trigger tests. No schema
+change. Implementation380e770 pushed and remote verified; final receipt follows.
 Restart: `TRIGGER_FIXTURE_PATH=/tmp/trigger-fixed.json pnpm test:intake:triggers`,
 then use that fixture with Playwright spec33 against isolated Vite. Fixture contains
 synthetic real-router projections; browser API responses are replayed, providers
