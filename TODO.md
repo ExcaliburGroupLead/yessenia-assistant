@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Isolated review publication — active 2026-12-15
+
+Candidate660eb6c, existing draft52. User requests publication for review, not live
+booking cutover. Check authorized hosting/access and Stripe sandbox evidence; build
+exact candidate with isolated synthetic DB and outbound providers/payments disabled.
+No billed resource, production access/settings, real communications, merge or client
+contact. Cloud status currently has no HTTP/SSH portals; Railway documented but no
+CLI/session/variables available here. Stripe secrets absent and connection unverified.
+Sites compatibility and safe local preview verification pending; no URL published.
+
 ## Owner-to-customer intake rehearsal — active 2026-12-15
 
 Basefb2dc34, local codex/owner-review, existing draft52. Close the remaining
