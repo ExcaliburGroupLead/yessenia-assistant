@@ -12,7 +12,8 @@ same sequence; the integration details are in docs/INTEGRATION_READINESS.md.
 | Education | Public footer → Education → Contact or Journal on phone/tablet/desktop. No enrollment, charge, certificate or CE-credit claim. | Provider recognition, eligible states/format/content and explicit course scope before credited/paid courses. |
 
 Use synthetic data and mocked providers. Record pass/fail and the exact revision.
-A pass here is review readiness, not permission to activate production.
+A pass here is review readiness, not permission to activate production. For future
+staging, use the [Railway preflight](#railway-staging-preflight--before-an-authorized-review-deploy).
 
 1. **Forms setup:** In Forms, mark the existing full intake as Full intake / Once
    per client, the liability waiver General / Once per client, and a short form
@@ -60,6 +61,69 @@ auth/email path; CE provider/delivery recognition before course claims; any ad
 eligibility/budget/tracking approval; approved legacy mapping and isolated restore;
 manual recovery owner; explicit merge/deployment/cutover approval. Target: ASAP,
 without an invented fixed date. See RELEASE.md and docs/INTEGRATION_READINESS.md.
+
+## Railway staging preflight — before an authorized review deploy
+
+Checked 2026-12-15. This is a future staging checklist, not deployment approval.
+Railway says new services cannot opt into `railway.json`/`railway.toml`; existing
+users of those files stop reading them on **January 1, 2027**. Use supported service
+settings or reviewed Infrastructure as Code, and inspect the effective configuration
+in deployment details, including each setting’s source. Legacy file values can
+still override dashboard settings before the cutoff. See [Config as Code](https://docs.railway.com/config-as-code)
+and [migration guidance](https://docs.railway.com/infrastructure-as-code#migrating-from-config-as-code).
+
+1. **Pin the target and source.** Record the authorized nonproduction project,
+   environment, service, reviewer audience and exact reviewed commit before any
+   deploy. Inspected candidate: `58d693037355fc0d1f0ae11a7b8515c2e942e1fa`
+   (application tree tested at `660eb6c9f4601d32cb6e9c47c79ac91035a245b2`).
+   A later candidate needs its own recorded SHA; do not deploy a moving branch by
+   assumption. Remote `main` at `dc42574b2c5ff76698333f4db26924c1bcb4dd9f`
+   still specifies `node dist/reconcile.js && pnpm drizzle-kit push --force && pnpm start`.
+   **Do not use that legacy startup for this candidate.** Neither Git file proves
+   which revision or settings are currently live.
+2. **Verify effective build and runtime settings.** The candidate’s [legacy file](railway.json)
+   still names `NIXPACKS`; this docs change does not convert it. Resolve any legacy
+   override through the supported configuration mechanism before proceeding.
+   Check the settings and actual build logs against this table; stop on mismatch.
+
+   | Setting | Required staging value / evidence |
+   | --- | --- |
+   | Builder | Railpack; confirm actual selected builder, not just a dashboard edit |
+   | Runtime | Node `22.x`; record resolved `node --version` |
+   | Package manager | pnpm `10.4.1`, as pinned in `packageManager`; record `pnpm --version` and use the committed lockfile |
+   | Build | Explicit `pnpm build`; verify `dist/index.js`, `dist/migrate.js` and committed `drizzle/` are available at runtime |
+   | Start | Explicit `node dist/migrate.js && pnpm start`; migration failure must prevent server start |
+   | Health | `/api/health`, timeout **120 seconds**, on the app’s Railway-provided `PORT` |
+
+   Compare [package scripts](package.json), [migration entry point](server/migrate.ts)
+   and [HTTP entry point](server/_core/index.ts). Railpack can recognize Vite as a
+   static site: retain the explicit server start command rather than accepting
+   static-only hosting. Check version overrides as well as package metadata.
+   [Railpack Node guidance](https://railpack.com/languages/node/)
+3. **Isolate before first start.** Verify `DATABASE_URL` targets a distinct, empty
+   synthetic MySQL database and the correct staging service. Do not clone production
+   secrets, configuration, OAuth grants, customer rows or provider subscriptions.
+   Establish private reviewer access and synthetic owner/customer identities first;
+   use production runtime mode, never public `/api/dev-login`. Keep external
+   email/SMS/calendar/AI/payment credentials absent, outbound providers disabled,
+   webhook and checkout routes denied, AI paused and campaigns inactive. Verify
+   those controls before bootstrap/schedulers run; do not rely on mock mode alone.
+   Keep Zelle-at-visit as the review default. Stop on an unknown DB or access target.
+4. **Check the actual reviewer URL after authorized deployment.** Record the URL,
+   deployed SHA and who can open it, including whether Yessenia is authorized.
+   Test signed-out denial, customer Account access with owner API denial, and owner
+   Calendar/Forms access. Exercise `/book` → Account → visit intake using synthetic
+   data; verify one persisted appointment after reload and its owner Calendar row.
+   Confirm disabled provider/webhook/payment paths and zero external notices or
+   charges. Repeat the [owner review sequence](#short-owner-review-sequence--client-requested-release-candidate).
+   Railway’s probe is deployment readiness, not a booking test; this app’s health
+   handler does not query MySQL. [Healthcheck guidance](https://docs.railway.com/deployments/healthchecks)
+
+**Separate gate:** Stripe sandbox connection is not required to share a disabled-
+payment review link. Sandbox verification needs its own authorized account and
+secure credentials; a developer invitation or passing mocks is not a connection.
+No Railway settings, Railpack build, hosted URL, reviewer grants or Stripe connection
+were verified live here. Existing staging access is still required.
 
 ## Deployment and migration gate (2026-11-03)
 

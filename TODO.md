@@ -6,7 +6,21 @@ Base58d6930, existing draft52/local codex/owner-review. Docs-only: verify curren
 Railway Config-as-Code retirement, Railpack/runtime settings, candidate/main startup
 difference and isolated reviewer acceptance. No hosting changes, deployment, live
 data, account/provider access or new resources. Runbook rendering/link and source
-checks pending; staging access remains unavailable.
+checks complete; staging access remains unavailable. Railway official Config-as-Code,
+IaC migration, healthcheck and Railpack Node docs checked. RUNBOOK preflight records
+new-service restriction/2027-01-01 cutoff, explicit effective Railpack/Node22/pnpm10.4.1
+checks, build/start/health settings, source SHA vs main legacy startup, pre-start
+synthetic DB/provider isolation and actual reviewer-URL acceptance. Candidate file
+still declares NIXPACKS; no config conversion was performed or implied.
+
+Validation: local GFM rendering in Chromium passed README → RUNBOOK → preflight
+anchor → HTTP source; all new relative/anchor links resolve, external source pages
+opened, six settings rows/commands match package.json, railway.json, migration and
+HTTP entry points. Remote main dc42574b verified before comparison. Git diff check
+passed; only RUNBOOK/TODO changed. No app tests/build or hosted acceptance rerun for
+this docs-only checkpoint. Actual Railway target/settings/Railpack build, isolated
+hosted DB, reviewer grants/URL and Stripe connection remain unverified. No deploy,
+settings changes, provider/live data access, new host, merge or client contact.
 
 ## Isolated review publication — active 2026-12-15
 
