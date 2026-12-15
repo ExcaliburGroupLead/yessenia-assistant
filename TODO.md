@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Railway staging preflight — active 2026-12-15
+
+Base58d6930, existing draft52/local codex/owner-review. Docs-only: verify current
+Railway Config-as-Code retirement, Railpack/runtime settings, candidate/main startup
+difference and isolated reviewer acceptance. No hosting changes, deployment, live
+data, account/provider access or new resources. Runbook rendering/link and source
+checks pending; staging access remains unavailable.
+
 ## Isolated review publication — active 2026-12-15
 
 Candidate660eb6c, existing draft52. User requests publication for review, not live
