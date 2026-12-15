@@ -2,6 +2,15 @@
 
 ## Short owner review sequence — client-requested release candidate
 
+The three requested areas are tracked together below. Use the six steps in this
+same sequence; the integration details are in docs/INTEGRATION_READINESS.md.
+
+| Requested area | Actual review entry points and pass condition | Remaining external gate |
+| --- | --- | --- |
+| Visit intake / one-time waiver | Forms → Calendar; Account → appointment forms → Contact if unavailable. Returning no needs only short check-in; yes needs that visit’s full intake. Waiver stays on file. Retirement cannot erase the saved trigger. | Owner approves actual form wording/roles and waiver revision policy. |
+| Payments / onboarding | Book with Zelle at visit → Account; owner Invoices records an independently received payment. Paid records never initiate a transfer. Optional card states/failed refunds are mocked, not live-certified. | Authorized Stripe sandbox/account verification and merchant/HSA/FSA eligibility if enabling cards; resolve 24h copy vs48h automatic refund policy. |
+| Education | Public footer → Education → Contact or Journal on phone/tablet/desktop. No enrollment, charge, certificate or CE-credit claim. | Provider recognition, eligible states/format/content and explicit course scope before credited/paid courses. |
+
 Use synthetic data and mocked providers. Record pass/fail and the exact revision.
 A pass here is review readiness, not permission to activate production.
 

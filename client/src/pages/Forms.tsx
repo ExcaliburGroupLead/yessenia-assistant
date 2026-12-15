@@ -113,31 +113,36 @@ export default function Forms() {
       toast.info("Nothing to save");
       return;
     }
-    for (const d of dirty) {
-      if (!d.name.trim()) {
-        toast.error("Every form needs a name");
-        return;
+    try {
+      for (const d of dirty) {
+        if (!d.name.trim()) {
+          toast.error("Every form needs a name");
+          return;
+        }
+        if (d.id == null) {
+          await createMutation.mutateAsync({
+            name: d.name.trim(),
+            description: d.description.trim() || undefined,
+            category: d.category,
+            recurrence: d.recurrence,
+            role: d.role,
+            fields: d.fields,
+          });
+        } else {
+          await updateMutation.mutateAsync({
+            id: d.id,
+            name: d.name.trim(),
+            description: d.description.trim() || undefined,
+            fields: d.fields,
+            isActive: d.isActive,
+            recurrence: d.recurrence,
+            role: d.role,
+          } as any);
+        }
       }
-      if (d.id == null) {
-        await createMutation.mutateAsync({
-          name: d.name.trim(),
-          description: d.description.trim() || undefined,
-          category: d.category,
-          recurrence: d.recurrence,
-          role: d.role,
-          fields: d.fields,
-        });
-      } else {
-        await updateMutation.mutateAsync({
-          id: d.id,
-          name: d.name.trim(),
-          description: d.description.trim() || undefined,
-          fields: d.fields,
-          isActive: d.isActive,
-          recurrence: d.recurrence,
-          role: d.role,
-        } as any);
-      }
+    } catch {
+      // Mutation onError already shows the server explanation. Keep edits for correction.
+      return;
     }
     await utils.intake.templates.invalidate();
     await utils.intake.formStats.invalidate();

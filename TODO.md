@@ -7,7 +7,22 @@ real-HTTP/browser gap for owner Forms preservation errors and customer missing-f
 recovery: synthetic returning client, saved yes, retire check-in/full intake, verify
 Calendar and Account, follow actual intake link → Contact without sending, restore
 full intake and complete the correct visit. New empty local DB/providers disabled;
-no policy, production, merge or deployment. Verification pending. Existing owner
+no policy, production, merge or deployment. Baseline real-HTTP browser reproduction found a handled server rejection escaping
+Forms.saveAll as an unhandled promise after displaying its error. Catch the mutation
+rejection, retain edits and omit success/invalidation until saves succeed. No server
+or policy change. New spec34 passes the actual owner error/retirement → customer
+Account/link warning → Contact → restored full-intake completion flow. It checks
+unchanged appointment/payment/waiver history and no extra inbox/notification rows.
+One synthetic 390px customer and820px owner, local API/MySQL (not replayed).
+Payment checks07/14 passed over local HTTP/SQL: Zelle booking/intake confirmation
+and owner paid-invoice/customer balance, with no money transfer. Education31 passed
+at390/820/1440 via mocked reads and actual footer/Contact/Journal navigation. All404
+unit/API cases pass. Typecheck/build pending final receipt. The owner checklist in
+RUNBOOK now maps the three requested areas to these entry points and external gates.
+Seven original screenshots remain visible in this task; the newer reference to four
+was not accompanied by a distinct accessible attachment batch. Intake/waiver,
+payment onboarding and education are the three asks mapped from available evidence.
+No client transcript or screenshot contents are included in the PR. Existing owner
 policy/access/activation gates remain; cancellation clarification requested.
 
 ## Saved new-issues trigger preservation — active 2026-12-14
