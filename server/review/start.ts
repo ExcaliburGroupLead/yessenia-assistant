@@ -1,5 +1,6 @@
 // Deliberately no dotenv or application import before the environment is isolated.
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import mysql from "mysql2/promise";
 import { disableReviewHttp } from "./outbound";
@@ -7,10 +8,24 @@ import { reviewConfig, markReviewPrepared } from "./gate";
 
 async function main() {
   const config = reviewConfig(process.env);
+  if (config.existingTarget) {
+    const artifact = JSON.parse(
+      readFileSync(new URL("./review-build.json", import.meta.url), "utf8")
+    );
+    if (artifact.profile !== "isolated-docker-review-v1")
+      throw new Error("Isolated review build required");
+  }
   const retained = Object.fromEntries(
-    ["PATH", "PORT", "RAILWAY_GIT_COMMIT_SHA"].flatMap(key =>
-      process.env[key] ? [[key, process.env[key]!]] : []
-    )
+    [
+      "PATH",
+      "PORT",
+      "RAILWAY_GIT_COMMIT_SHA",
+      "RAILWAY_PROJECT_ID",
+      "RAILWAY_ENVIRONMENT_ID",
+      "RAILWAY_SERVICE_ID",
+      "RAILWAY_ENVIRONMENT_NAME",
+      "REVIEW_EXISTING_TEST_SITE",
+    ].flatMap(key => (process.env[key] ? [[key, process.env[key]!]] : []))
   );
   for (const key of Object.keys(process.env)) delete process.env[key];
   Object.assign(process.env, retained, {

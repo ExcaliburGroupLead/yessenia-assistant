@@ -33,6 +33,41 @@ describe("explicit private review", () => {
       expect(() => reviewConfig({ ...env, ...change })).toThrow();
     expect(reviewConfig(env).origin).toBe(env.REVIEW_PUBLIC_URL);
   });
+  it("permits only the explicitly authorized existing Railway test identity", () => {
+    const exact = {
+      ...env,
+      REVIEW_EXISTING_TEST_SITE: "hfc-test-one-week",
+      RAILWAY_PROJECT_ID: "4298b741-8b04-4e97-8b05-3a68b034d90c",
+      RAILWAY_ENVIRONMENT_ID: "b8a68353-02e6-4cc8-a671-f33b6bead1e3",
+      RAILWAY_SERVICE_ID: "40cfcf09-3f3a-4357-978d-b384ff709f4c",
+      RAILWAY_ENVIRONMENT_NAME: "production",
+      REVIEW_PUBLIC_URL: "https://yessenia-assistant-production.up.railway.app",
+    };
+    expect(reviewConfig(exact).existingTarget).toBe(true);
+    for (const key of [
+      "REVIEW_EXISTING_TEST_SITE",
+      "RAILWAY_PROJECT_ID",
+      "RAILWAY_ENVIRONMENT_ID",
+      "RAILWAY_SERVICE_ID",
+      "REVIEW_PUBLIC_URL",
+    ]) {
+      expect(() => reviewConfig({ ...exact, [key]: undefined })).toThrow();
+      expect(() => reviewConfig({ ...exact, [key]: "wrong" })).toThrow();
+    }
+    expect(() =>
+      reviewConfig({
+        ...exact,
+        REVIEW_PUBLIC_URL: exact.REVIEW_PUBLIC_URL + "/",
+      })
+    ).toThrow();
+    expect(() =>
+      reviewConfig({
+        ...exact,
+        REVIEW_DATABASE_URL: "mysql://localhost/railway",
+      })
+    ).toThrow();
+    expect(reviewConfig(env).existingTarget).toBe(false);
+  });
   it("gates static and API, isolates identity, blocks integrations, batches and cross-origin writes", async () => {
     const app = express();
     await installReviewGate(app, reviewConfig(env));

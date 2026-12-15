@@ -7,7 +7,7 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./e2e",
-  testIgnore: ["**/35-private-review.spec.ts"], // opt-in production review launcher suite
+  testIgnore: ["**/35-private-review.spec.ts", "**/36-existing-review.spec.ts"], // opt-in production review launcher suite
   timeout: 60_000,
   expect: { timeout: 10_000 },
   // Booking tests mutate shared availability — run serially for determinism.

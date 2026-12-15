@@ -29,8 +29,21 @@ export const reviewPeople = {
 export function reviewConfig(env: NodeJS.ProcessEnv) {
   if (env.REVIEW_PROFILE !== "isolated-synthetic")
     throw new Error("Explicit isolated review profile required");
-  if (env.RAILWAY_ENVIRONMENT_NAME?.toLowerCase() === "production")
+  const existingTarget = env.REVIEW_EXISTING_TEST_SITE !== undefined;
+  if (existingTarget) {
+    if (
+      env.REVIEW_EXISTING_TEST_SITE !== "hfc-test-one-week" ||
+      env.RAILWAY_PROJECT_ID !== "4298b741-8b04-4e97-8b05-3a68b034d90c" ||
+      env.RAILWAY_ENVIRONMENT_ID !== "b8a68353-02e6-4cc8-a671-f33b6bead1e3" ||
+      env.RAILWAY_SERVICE_ID !== "40cfcf09-3f3a-4357-978d-b384ff709f4c" ||
+      env.REVIEW_PUBLIC_URL !==
+        "https://yessenia-assistant-production.up.railway.app"
+    ) {
+      throw new Error("Existing test-site review target mismatch");
+    }
+  } else if (env.RAILWAY_ENVIRONMENT_NAME?.toLowerCase() === "production") {
     throw new Error("Review cannot run in production environment");
+  }
   const database = new URL(env.REVIEW_DATABASE_URL || "");
   if (
     database.protocol !== "mysql:" ||
@@ -66,6 +79,7 @@ export function reviewConfig(env: NodeJS.ProcessEnv) {
   )
     throw new Error("Review URL must be an origin");
   return {
+    existingTarget,
     database: database.toString(),
     owner,
     customer,

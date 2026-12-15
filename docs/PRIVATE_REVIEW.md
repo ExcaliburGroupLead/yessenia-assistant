@@ -6,6 +6,10 @@ No host, Railway service, resource, invitation or live integration was created b
 this change. The coordinator verified the existing Railway project has production
 only; separate staging usage/resources still need approval.
 
+For the separately authorized replacement of the existing test URL, use the
+[exact-target exception and clean build](EXISTING_TEST_REVIEW.md). It supersedes
+the separate-environment requirement only for that explicit target.
+
 ## Future authorized Railway recipe
 
 1. Follow the [Railway preflight](../RUNBOOK.md#railway-staging-preflight--before-an-authorized-review-deploy)

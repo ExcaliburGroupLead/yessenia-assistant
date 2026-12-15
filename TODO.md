@@ -9,7 +9,54 @@ preserve the environment label, enforce clean isolated build artifacts, and reta
 fresh synthetic DB/access/provider protections. Existing app DB/data/secrets are
 not read or changed. Test refusals before DB connection, fresh MySQL/browser and
 build isolation; document staged config and rollback without old-DB migration.
-Implementation/validation pending.
+Implemented exact opt-in REVIEW_EXISTING_TEST_SITE=hfc-test-one-week for the
+specified Railway project/environment/service and exact canonical HTTPS origin.
+Wrong/missing identity or opt-in refuses before DB; generic production-label refusal
+remains. The actual platform label is retained, never spoofed. Exact-target startup
+requires the isolated Docker artifact marker. Docker accepts no service-variable
+ARGs, copies only allowed source and uses a fixed shell entrypoint to strip inherited
+variables (including NODE_OPTIONS) before Node. Fresh private synthetic DB, independent
+secrets, anonymous gate, provider denial, paused AI and disabled jobs remain required.
+Default production start/root config unchanged. See docs/EXISTING_TEST_REVIEW.md:
+custom /review/railway.json, Docker path, empty pre-deploy, fixed shell start, health,
+and staged-only rollback preserving the previous source/config/DB/secrets.
+
+Validation: 409 unit/API tests across38 files and typecheck passed. Fresh Docker
+install/build succeeded with pinned Node22.24.0/pnpm10.4.1. Cloud-only temporary
+Dockerfile adaptation mounted the session CA for install; no CA or proxy values
+were committed. Initial Corepack/proxy attempts failed; pinned npm installation
+succeeded. Nonroot image inspection exposed source-mode permissions; final COPY
+ownership corrected this. Image scan passed allowed runtime contents, marker, and
+absence of dummy VITE/provider build-arg, dotenv and old-export canaries. All dummy
+files removed. Final tested image af64d9139ac42bb85e3a59f685bbffcc1e94161fcb04b917b22ea91d457cac7b.
+
+Real compiled-image refusal matrix: ten wrong/missing target cases plus wrong build
+marker rejected with zero connections to a local DB trap. Correct target booted a
+fresh synthetic MySQL DB with deliberately invalid inherited NODE_OPTIONS and fake
+provider keys, proving pre-Node isolation. Four Chromium/TLS/HTTP/MySQL tests passed:
+anonymous health/browser entry plus signed-out HTTP denial, separate customer/owner
+flows/admin denial, integration denial, actual Zelle booking → Account reload →
+owner Calendar. One appointment, AI paused, Zelle, zero campaigns and sent SMS/email
+records verified in that fixture. Original DATABASE_URL was a connection trap;
+positive review never connected to it. Existing business/payment policies untouched.
+
+Browser limit: an initial canonical-host attempt failed at the Cloud proxy tunnel;
+no deployed page loaded. Final tests use localhost TLS, block all non-local browser
+requests, and project Origin through the local TLS proxy. Signed-out HTTP checks
+use the same local TLS entry because the headless Basic challenge stalls fetch.
+API responses and DB writes are real synthetic fixtures; actual Railway routing,
+TLS, effective config/variables, original data and live providers remain unverified.
+Docker lifecycle overhead required one-container refusal checks rather than short
+per-container timeouts. Docs/config/link/diff checks passed. No Railway mutations,
+real data/secrets, customer communications, merge or deployment.
+
+Next: coordinator stages all source/custom-config/review variables atomically before
+applying. Never apply review variables with the old startup or run a standalone
+migration first. Verify effective /review/railway.json (legacy precedence until
+2027-01-01), no old data mount/old-app overlap, and keep old DB/credentials intact.
+Coordinator alone deploys and verifies the actual HTTPS URL under the approved
+one-week scope, then stops/revokes access at its end. Rollback settings can be staged;
+old source boot runs bootstrap/jobs and is not approved for automatic reactivation.
 
 ## Private review launcher — active
 
