@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Deployment-only fallback hardening — active
+
+Base 4dff7e2b980588ca4bedf5bfbb962829ca0cc293; branch
+`codex/yessenia-private-review-deploy`. Coordinator requested a short-lived
+deployment-only branch with identical root/custom Railway config, root Docker
+fallback and fail-closed package defaults. PR52 defaults remain untouched.
+Implement and verify local build/launcher only; coordinator owns Railway.
+No deployment, old DB access, secrets, providers or migrations on existing data.
+Validation pending.
+
+
 ## Exact existing test-site review — active
 
 Base89f1959, draft52/local codex/owner-review. Owner authorized replacing the
