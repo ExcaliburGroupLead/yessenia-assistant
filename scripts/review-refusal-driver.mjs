@@ -29,4 +29,7 @@ writeFileSync(
   JSON.stringify({ profile: "wrong" })
 );
 refused({ ...process.env });
-console.log("PASS: ten target refusals and invalid build marker.");
+const staging = { ...process.env, RAILWAY_ENVIRONMENT_NAME: "staging" };
+delete staging.REVIEW_EXISTING_TEST_SITE;
+refused(staging);
+console.log("PASS: ten target refusals and invalid build marker for exact target and staging.");

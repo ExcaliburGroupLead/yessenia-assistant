@@ -48,8 +48,9 @@ and committed migrations. Runtime retains the installed dependencies because the
 current server imports Vite even in production mode; do not prune them independently.
 No host volume or old application/export directory may
 be mounted into `/app`. Review runtime is nonroot. Its fixed shell entrypoint allowlists variables before
-Node starts, excluding inherited NODE_OPTIONS/preloads as well as provider keys. Normal `pnpm build/start` and
-root `railway.json` remain unchanged.
+Node starts, excluding inherited NODE_OPTIONS/preloads as well as provider keys. On PR52 normal `pnpm build/start` and root `railway.json` remain unchanged.
+On this deployment-only branch they are intentionally guarded/replaced as
+described in the final section.
 
 Build includes Node22.24.0, npm-installed pnpm10.4.1, `pnpm install --frozen-lockfile
 --prod=false`, then `pnpm build`. No custom build args or secret mounts are needed
@@ -59,7 +60,8 @@ an accidental ordinary Railpack artifact from being served; it is not a signed
 supply-chain attestation.
 
 For this grandfathered service, stage custom config path **`/review/railway.json`**
-(absolute repository path), not `/railway.json`. It selects DOCKERFILE builder,
+(absolute repository path). The deployment-only root fallback is identical.
+It selects DOCKERFILE builder,
 `review/Dockerfile`, no custom build command, **empty pre-deploy commands**,
 **`/bin/sh /app/review-entrypoint.sh`**, `/__review_health`, timeout120 and bounded restart retries.
 The launcher itself performs only guarded synthetic-DB migrations. Do not run the
@@ -73,7 +75,7 @@ and are supported only for grandfathered services until January1,2027. Custom
 paths are documented there; [builder/path/pre-deploy settings](https://docs.railway.com/config-as-code/reference)
 are explicit. If this service is not eligible or config is ignored, stop and use
 supported service/IaC settings with the same effective values; never fall back to
-root legacy startup. This task has not verified the live config-file selection.
+ordinary app startup. This task has not verified the live config-file selection.
 
 Keep the URL unchanged, one replica and zero old-deployment overlap. Verify the
 previous app process is no longer serving/running before asserting outbound is
@@ -131,3 +133,36 @@ exact-target profile, not Railway TLS, routing, live variables or the deployed s
 local review container), remove its generated `/tmp/yessenia-exact-review.*`,
 `/tmp/yessenia-review-test-access.json` and bad-marker fixture, then stop the local
 DB. Never copy these fixture secrets into a real service.
+
+## Short-lived deployment branch fallback
+
+`codex/yessenia-private-review-deploy` starts at review commit
+`4dff7e2b980588ca4bedf5bfbb962829ca0cc293`; it is intentionally separate from PR52.
+Do not merge these deployment defaults into main or the review feature branch.
+On this branch root `railway.json` is byte-identical to `review/railway.json`,
+root `Dockerfile` is byte-identical to `review/Dockerfile`, and both Docker-specific
+ignore files plus root `.dockerignore` enforce the same source allowlist.
+Thus legacy root config and default Docker detection select the isolated image.
+
+If a build system instead selects Railpack/package scripts, `pnpm build` refuses
+without `/opt/isolated-review-build`, a file created only inside the Docker build
+stage. Docker's own `pnpm build` retains the complete original application build.
+`pnpm start` and `start:review` invoke only `/app/review-entrypoint.sh`; outside the
+image that installed entrypoint is absent. Dev and ordinary DB push/migrate/seed
+package commands refuse on this branch. The built standalone index/reconcile
+entrypoints throw; the guarded review bundle embeds its application entrypoint.
+All review launches require the isolated artifact marker, even nonproduction ones.
+The private DB migrations remain reachable only through the intended guarded
+launcher in the supported deployment recipe. This does not defend against an
+operator deliberately overriding the image entrypoint/commands or modifying files.
+
+Deploy only the final verified deployment-branch SHA, with the exact-target
+identity, independent review variables/database and single-replica/no-overlap
+checks above. Keep `/review/railway.json` selected; root fallback is defense in
+depth, not a reason to skip checking effective settings. Existing dashboard custom
+predeploy/start commands must still be cleared/verified. No Railway deployment
+has been performed from this task. Preserve the staged-only rollback restriction.
+
+Local static/default checks: `node scripts/test-review-deploy-defaults.mjs`.
+Local image/DB/browser checks reuse `scripts/check-review-image.mjs`,
+`scripts/test-existing-review.mjs` and `e2e/existing-review.config.ts`.

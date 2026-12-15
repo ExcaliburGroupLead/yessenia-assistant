@@ -7,16 +7,16 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "NODE_ENV=development tsx watch server/_core/index.ts",
-    "build": "vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && esbuild server/migrate.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/migrate.js && esbuild server/reconcile.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/reconcile.js && esbuild server/review/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/review.js",
-    "start": "NODE_ENV=production node dist/index.js",
+    "dev": "echo 'Disabled on deployment-only review branch; use isolated Docker launcher' >&2; exit 1",
+    "build": "test -f /opt/isolated-review-build && vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && esbuild server/migrate.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/migrate.js && esbuild server/reconcile.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/reconcile.js && esbuild server/review/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/review.js",
+    "start": "/bin/sh /app/review-entrypoint.sh",
     "check": "tsc --noEmit",
     "format": "prettier --write .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "db:push": "drizzle-kit generate && drizzle-kit migrate",
-    "db:migrate": "tsx server/migrate.ts",
-    "db:seed:qa": "tsx server/seedQa.ts",
+    "db:push": "echo 'Disabled on deployment-only review branch; use isolated Docker launcher' >&2; exit 1",
+    "db:migrate": "echo 'Disabled on deployment-only review branch; use isolated Docker launcher' >&2; exit 1",
+    "db:seed:qa": "echo 'Disabled on deployment-only review branch; use isolated Docker launcher' >&2; exit 1",
     "test:migrations": "tsx scripts/test-migrations.ts",
     "test:intake:transactions": "tsx scripts/test-intake-transactions.ts",
     "test:intake:triggers": "tsx scripts/test-intake-trigger-preservation.ts",
@@ -35,7 +35,7 @@
     "test:waitlist:closeout": "tsx scripts/test-waitlist-closeout.ts",
     "test:waitlist:active": "tsx scripts/test-waitlist-active.ts",
     "test:reminders:transactions": "tsx scripts/test-reminder-races.ts",
-    "start:review": "node dist/review.js"
+    "start:review": "/bin/sh /app/review-entrypoint.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",

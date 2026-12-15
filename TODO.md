@@ -8,7 +8,36 @@ deployment-only branch with identical root/custom Railway config, root Docker
 fallback and fail-closed package defaults. PR52 defaults remain untouched.
 Implement and verify local build/launcher only; coordinator owns Railway.
 No deployment, old DB access, secrets, providers or migrations on existing data.
-Validation pending.
+Implemented byte-identical root/custom Railway configs and root/review Dockerfiles
+with matching allowlisted contexts. Package build refuses outside the Docker build
+stage; package start uses only the installed isolated shell launcher. Ordinary dev,
+DB push/migrate/seed scripts refuse. Image standalone index/reconcile throw; the
+review bundle embeds the app. Every review launch requires the Docker marker.
+
+Validation: static config/context equality and seven outside-image default refusals
+passed; typecheck and four focused gate tests passed. Fresh pinned Docker build
+passed (Cloud-only temporary session-CA install mounts; no CA/proxy committed).
+After formatting, the rebuilt final image remained
+47b420d7122a6fb5b04133316b3b60242459d83ff1763b1d2cca3b4b01a836b9.
+Image inspection passed artifact/context checks and actual standalone index/reconcile
+refusals. Twelve compiled launcher refusal cases passed with zero DB-trap
+connections: ten target mismatches, plus wrong marker for exact and staging targets.
+Correct identity launched with fresh local synthetic MySQL, inherited fake provider
+keys/invalid NODE_OPTIONS stripped. Four local HTTPS Chromium/HTTP/SQL tests passed
+in10.7s: anonymous denial, customer/owner separation, provider denial and actual
+Zelle booking visible after Account reload and on owner Calendar (one unpaid visit).
+
+Receipts: /tmp/yessenia-deploy-{build-final,check,unit,image,launcher,browser}.log.
+No full historical browser/unit suite rerun for these packaging-only defaults.
+Browser uses localhost TLS with projected canonical Origin and blocks nonlocal
+requests; actual Railway config, image build/network, DNS/TLS and deployed URL are
+not verified. See docs/EXISTING_TEST_REVIEW.md final section for deploy-branch
+recipe and limits. Coordinator must select this deployment branch's final SHA,
+verify effective config/independent DB and credentials/no old process overlap,
+and perform external HTTPS acceptance. No Railway operations, old records or
+credentials accessed, external sends, deployment, merge or new PR. PR52 branch
+remains4dff7e2b980588ca4bedf5bfbb962829ca0cc293. Stage-only rollback restrictions
+remain; one-week expiry requires coordinated stop/revoke, not automatic old startup.
 
 
 ## Exact existing test-site review — active

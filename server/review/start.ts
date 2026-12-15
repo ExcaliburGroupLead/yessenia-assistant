@@ -8,7 +8,8 @@ import { reviewConfig, markReviewPrepared } from "./gate";
 
 async function main() {
   const config = reviewConfig(process.env);
-  if (config.existingTarget) {
+  {
+    // Deployment branch: every launch requires the isolated Docker artifact.
     const artifact = JSON.parse(
       readFileSync(new URL("./review-build.json", import.meta.url), "utf8")
     );
