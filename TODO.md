@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Private review launcher — active
+
+Base a2fc733, existing draft52/local codex/owner-review. Add an explicitly opt-in
+review launcher, outer authentication for pages/assets/API, synthetic owner/customer
+identities, isolated database guard and stripped provider environment. Production
+start remains unchanged. Test actual browser roles and denied paths; no deploy,
+resources, real records/providers or credentials. Parent verified existing Railway
+HFC-Recovery has production only; staging usage/access approval remains pending.
+Implementation and validation pending.
+
 ## Railway staging preflight — active 2026-12-15
 
 Base58d6930, existing draft52/local codex/owner-review. Docs-only: verify current
