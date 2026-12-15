@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Owner-to-customer intake rehearsal — active 2026-12-15
+
+Basefb2dc34, local codex/owner-review, existing draft52. Close the remaining
+real-HTTP/browser gap for owner Forms preservation errors and customer missing-form
+recovery: synthetic returning client, saved yes, retire check-in/full intake, verify
+Calendar and Account, follow actual intake link → Contact without sending, restore
+full intake and complete the correct visit. New empty local DB/providers disabled;
+no policy, production, merge or deployment. Verification pending. Existing owner
+policy/access/activation gates remain; cancellation clarification requested.
+
 ## Saved new-issues trigger preservation — active 2026-12-14
 
 Base647f201, same draft52 and local codex/owner-review. Reproduce Calendar/Account
