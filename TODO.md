@@ -8,7 +8,35 @@ exact candidate with isolated synthetic DB and outbound providers/payments disab
 No billed resource, production access/settings, real communications, merge or client
 contact. Cloud status currently has no HTTP/SSH portals; Railway documented but no
 CLI/session/variables available here. Stripe secrets absent and connection unverified.
-Sites compatibility and safe local preview verification pending; no URL published.
+Hosting investigation complete: Cloud has no HTTP/SSH portal and no forwarding
+capability was offered. Sites contains an existing Bodywork Design Study (version1,
+Cloudflare, custom access, zero external visitor grants); it is a demonstration, not
+this candidate, and was left unchanged. Sites requires static or fetch-handler
+Worker output with no raw TCP; this candidate is Express plus MySQL. Publishing it
+there unchanged is unsupported. No alternative/billed resource was created.
+
+Exact application tree660eb6c rebuilt under Node22.24; fresh isolated MySQL database
+yessenia_private_preview_1215 migrated/seeded with synthetic fixtures. Production
+build ran behind a local authenticated gateway on3000 with separate synthetic owner
+and customer sessions, provider credentials excluded, AI paused, Zelle default,
+webhooks/provider-auth/dev-login/checkout paths blocked. Three Playwright checks
+passed: anonymous pages/API401 and malformed-auth rejection; customer Account and
+owner-API403; owner Calendar/Forms and correct effective roles, with disabled endpoint
+403 for both. No hosted URL exists; local gateway verification is not hosted access
+verification, Stripe connectivity, or external-recipient approval. No credentials
+were printed or committed. Local review harness stayed outside the app checkout;
+private session material was removed after verification and processes stopped.
+
+Stripe: no Stripe secret/webhook credentials in runtime, configured Cloud secrets,
+or either checkout dotenv (neither exists). No Stripe account/API call was made;
+previous payment tests are mocks. An invitation alone does not connect the app.
+Smallest shareable-release next step: authorize/connect an existing nonproduction
+Railway app plus isolated MySQL and its access-control configuration; no current
+staging target/access is available here. Provide sandbox credentials through approved
+secret storage separately if Stripe verification is wanted. For owner-only Cloud
+review, add HTTP Previews port3000 in Edit Environment and Apply to this chat, then
+restart/reverify; Cloud owner-only access is not a Yessenia-shareable link. Keep the
+live booking host, integrations and existing design study unchanged.
 
 ## Owner-to-customer intake rehearsal — active 2026-12-15
 
