@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Exact existing test-site review — active
+
+Base89f1959, draft52/local codex/owner-review. Owner authorized replacing the
+existing test app URL for one week; coordinator alone operates Railway. Add an
+explicit exact project/environment/service/origin exception to the review guard,
+preserve the environment label, enforce clean isolated build artifacts, and retain
+fresh synthetic DB/access/provider protections. Existing app DB/data/secrets are
+not read or changed. Test refusals before DB connection, fresh MySQL/browser and
+build isolation; document staged config and rollback without old-DB migration.
+Implementation/validation pending.
+
 ## Private review launcher — active
 
 Base a2fc733, existing draft52/local codex/owner-review. Add an explicitly opt-in
