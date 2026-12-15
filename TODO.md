@@ -17,7 +17,14 @@ One synthetic 390px customer and820px owner, local API/MySQL (not replayed).
 Payment checks07/14 passed over local HTTP/SQL: Zelle booking/intake confirmation
 and owner paid-invoice/customer balance, with no money transfer. Education31 passed
 at390/820/1440 via mocked reads and actual footer/Contact/Journal navigation. All404
-unit/API cases pass. Typecheck/build pending final receipt. The owner checklist in
+unit/API cases pass; typecheck and production build pass. Final receipt: six browser
+cases (one real owner/customer recovery, two real booking/invoice flows, three
+mocked-read education sizes),404 unit/API cases, fresh migration,check/build. The
+baseline failure was an unhandled form-save rejection; fixed real-HTTP rerun passed.
+No provider access, messages, payments, policy change, merge or deployment. Synthetic
+database retained. Implementation9728a15 pushed/verified. Restart spec34 against a
+new isolated database named yessenia_owner_rehearsal_* with MESSAGING_MOCK and
+external credentials scrubbed; test owns only that synthetic DB. The owner checklist in
 RUNBOOK now maps the three requested areas to these entry points and external gates.
 Seven original screenshots remain visible in this task; the newer reference to four
 was not accompanied by a distinct accessible attachment batch. Intake/waiver,
