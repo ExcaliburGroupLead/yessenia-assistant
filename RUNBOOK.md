@@ -62,6 +62,11 @@ eligibility/budget/tracking approval; approved legacy mapping and isolated resto
 manual recovery owner; explicit merge/deployment/cutover approval. Target: ASAP,
 without an invented fixed date. See RELEASE.md and docs/INTEGRATION_READINESS.md.
 
+For the opt-in authenticated synthetic staging launcher, use the
+[private review recipe](docs/PRIVATE_REVIEW.md). Its `pnpm start:review` and
+`/__review_health` replace the general candidate start/health values below **only
+for that isolated review service**; the production start remains unchanged.
+
 ## Railway staging preflight — before an authorized review deploy
 
 Checked 2026-12-15. This is a future staging checklist, not deployment approval.

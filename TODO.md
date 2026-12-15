@@ -8,7 +8,44 @@ identities, isolated database guard and stripped provider environment. Productio
 start remains unchanged. Test actual browser roles and denied paths; no deploy,
 resources, real records/providers or credentials. Parent verified existing Railway
 HFC-Recovery has production only; staging usage/access approval remains pending.
-Implementation and validation pending.
+Implemented `pnpm start:review`: explicit synthetic target/marker validation before
+migrations, environment allowlist/no dotenv, independent reviewer secrets, first
+middleware Basic-auth gate, fixed synthetic identities ignoring app cookies,
+same-origin writes, explicit API allowlist, browser CSP and outbound HTTP/fetch
+block. Review-only bootstrap pauses AI/Zelle; no scheduled jobs. Direct app start
+cannot bypass launcher preparation. Default production start remains unchanged.
+Single listener is protected before static/API/body-parser routes; there is no
+public upstream listener. Sole unauthenticated route is empty HTTP200
+`/__review_health`, not booking/DB acceptance. See docs/PRIVATE_REVIEW.md for exact
+Railway recipe, secret variables, role access/revocation and limits.
+
+Validation: 408 unit/API tests across38 files, typecheck and build passed under
+Node22.24/pnpm10.4.1. Four real Chromium/HTTP/MySQL tests passed against a fresh
+synthetic database and compiled review launcher: anonymous pages/assets/API denied,
+separate customer/owner sessions and customer admin denial, provider/auth/checkout
+routes denied, actual public Zelle booking → Account reload → owner Calendar with
+one persisted unpaid visit. Injected fake provider variables do not enable sends.
+Guard script passed nonempty-unmarked DB refusal (sentinel table preserved), wrong
+marker/production-environment refusal, same-DB restart preserving the visit, paused
+AI/Zelle and zero sent SMS/email records. HTTP/fetch denial and cross-origin/mixed
+batch/cookie-spoof guards have focused tests. Existing in-app push alert rows are
+preserved; those are not external delivery proof. Early test corrections: supplied
+the missing synthetic phone, used the full accessible Calendar client label, and
+separated internal push records from external SMS/email in the assertion. No
+booking/provider business behavior was changed to satisfy those fixtures.
+Documentation relative links, start commands and diff checks passed. Full historical
+browser suite, Railway Railpack build/HTTPS/credentials/sharing/health routing and
+real providers remain unverified. No deploy, resource, live settings/data, messages,
+merge or owner contact. Integration/deferred screens intentionally fail closed.
+
+Restart: follow docs/PRIVATE_REVIEW.md. Local harness creates a new disposable DB
+on127.0.0.1:3307 and ephemeral mode0600 credentials; run the separate review browser
+config, stop harness, then run `node scripts/test-review-guards.mjs`, then remove
+temporary credentials and stop the local DB. Next: approval for incremental Railway
+staging usage, provision/verify isolated nonproduction service+DB and independent
+secrets, then separately authorized deployment and actual reviewer-URL checks.
+Stripe sandbox remains a separate access/configuration gate; no preview publish
+or connected account is implied.
 
 ## Railway staging preflight — active 2026-12-15
 

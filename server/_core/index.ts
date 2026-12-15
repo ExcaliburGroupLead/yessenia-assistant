@@ -57,6 +57,12 @@ async function pingHeartbeat(status: "success" | "fail"): Promise<void> {
 
 async function startServer() {
   const app = express();
+  const isolatedReview = process.env.REVIEW_PROFILE === "isolated-synthetic";
+  if (isolatedReview) {
+    const { installReviewGate, reviewConfig, assertReviewPrepared } = await import("../review/gate");
+    assertReviewPrepared();
+    await installReviewGate(app, reviewConfig(process.env));
+  }
   // Trust Railway / reverse proxy so req.protocol, req.secure, and req.ip
   // reflect the original client request (needed for secure cookies + OAuth
   // redirect URLs behind the HTTPS-terminating proxy).
@@ -111,7 +117,7 @@ async function startServer() {
   }
 
   const preferredPort = parseInt(process.env.PORT || "3000");
-  const port = await findAvailablePort(preferredPort);
+  const port = isolatedReview ? preferredPort : await findAvailablePort(preferredPort);
 
   if (port !== preferredPort) {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
@@ -138,6 +144,7 @@ async function startServer() {
     // First-boot bootstrap: on an empty database, create Yessenia's real
     // business data (settings, intake forms, products, packages) so a fresh
     // deploy is bookable out of the box. No-ops when data already exists.
+    if (isolatedReview) return; // Review launcher already seeded; never run background/provider jobs.
     import("../seed")
       .then((m) => m.seedBusinessEssentials())
       .catch((err) => console.error("[Bootstrap] failed:", err));

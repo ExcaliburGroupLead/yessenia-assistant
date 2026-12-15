@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "NODE_ENV=development tsx watch server/_core/index.ts",
-    "build": "vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && esbuild server/migrate.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/migrate.js && esbuild server/reconcile.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/reconcile.js",
+    "build": "vite build && esbuild server/_core/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && esbuild server/migrate.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/migrate.js && esbuild server/reconcile.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/reconcile.js && esbuild server/review/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/review.js",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc --noEmit",
     "format": "prettier --write .",
@@ -34,7 +34,8 @@
     "test:waitlist:availability": "tsx scripts/test-waitlist-availability.ts",
     "test:waitlist:closeout": "tsx scripts/test-waitlist-closeout.ts",
     "test:waitlist:active": "tsx scripts/test-waitlist-active.ts",
-    "test:reminders:transactions": "tsx scripts/test-reminder-races.ts"
+    "test:reminders:transactions": "tsx scripts/test-reminder-races.ts",
+    "start:review": "node dist/review.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",
