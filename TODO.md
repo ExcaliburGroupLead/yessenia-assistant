@@ -40,7 +40,8 @@ with a clean environment, no dependency install. Fixture rehearsal is not a real
 Stripe round-trip, runtime production webhook hardening or concurrency/crash
 idempotency certification. Docs: docs/STRIPE_LOCAL_SANDBOX_TEST.md (CLI sources,
 minimum capabilities, independent sandbox authorization/identity and listener gates,
-repeat commands/cleanup). No production code/business settings changed; fixture
+repeat commands/cleanup). CLI isolation must share the local app network; separate
+container localhost is not an app route. No production code/business settings changed; fixture
 settings live only in new local synthetic DBs. No live/client records, external
 sends, Stripe/Railway access, deploy-only branch edits, merge or deployment.
 

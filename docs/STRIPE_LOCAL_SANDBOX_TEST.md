@@ -82,7 +82,11 @@ Required capabilities to verify, not an assertion about granted permissions:
   `checkout.session.completed` forwarding to
   `http://127.0.0.1:3017/api/webhooks/stripe`.
 
-Inside only that newly authorized isolated CLI container/profile, the intended
+The isolated CLI environment must share the app’s loopback network (for example,
+a Linux container with host networking and no host home/credential mounts). A
+separate container’s default localhost will not reach the app. Verify that local
+route first; do not expose the test server publicly to work around it. Inside
+that newly authorized isolated CLI environment/profile, the intended
 [listener](https://docs.stripe.com/cli/listen) is (never add `--live`):
 
 ```sh
