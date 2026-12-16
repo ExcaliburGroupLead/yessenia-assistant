@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Disposable local Stripe test harness — active
+
+Base4dff7e2b, draft52/local codex/owner-review. Prepare opt-in local test tooling
+for temporary rkcs_test_ credentials, verified sandbox/test-mode preflight, actual
+booking/Checkout/webhook/SQL/reload and sequential duplicate delivery assertions.
+Prove with synthetic adapters now; no Stripe provisioning, profile/key reuse,
+identity transmission, Railway changes or deploy-branch edits. Jobs and external
+communications disabled; real provider round-trip remains unverified.
+
+
 ## Exact existing test-site review — active
 
 Base89f1959, draft52/local codex/owner-review. Owner authorized replacing the
