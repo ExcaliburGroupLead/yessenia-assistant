@@ -9,6 +9,41 @@ Prove with synthetic adapters now; no Stripe provisioning, profile/key reuse,
 identity transmission, Railway changes or deploy-branch edits. Jobs and external
 communications disabled; real provider round-trip remains unverified.
 
+Implemented scripts/stripe-test shell launcher, strict contract/guard tests and
+loopback-only app harness. Real router/webhook/database/auth and browser UI are
+used; Stripe HTTP/Checkout/listener are synthetic in the validated run. Future
+sandbox mode requires explicitly supplied temporary rkcs_test_ key, account ID,
+listener secret; verifies account/test balance before Checkout and test-mode
+session/amount/appointment/payment intent before forwarding a signed completion.
+No CLI/profile lookup/provisioning. Existing app/provider credentials are stripped
+before Node, no normal startup/scheduler, no non-Stripe HTTP. Browser05 now checks
+persisted state and Account reload plus sequential duplicate delivery, not only
+redirect. Main Playwright config refuses payment opt-in; dedicated config required.
+
+Evidence: fresh empty local MySQL and clean client build passed; Chromium Book →
+synthetic Checkout → real signed webhook → paid SQL row → Account/reload → repeated
+signed event passed (1 test,6.9s). Bad signature left pending; one appointment,
+matching session/payment intent, unchanged notification count on repeat and zero
+sent email/SMS asserted. Invalid inherited NODE_OPTIONS was stripped on this run.
+Typecheck passed. Guard tests cover default-off, local-only, live/unsupported keys,
+missing listener/account, account mismatch, unknown/live responses and missing or
+mismatched paid persistence. Explicit missing manifest and ordinary-config opt-in
+both failed collection rather than skipping/starting the normal server.
+
+Corrections during verification: public Stripe booking resolves the full selected
+service price ($115 synthetic 60min), stored in deposit fields; the initial $20
+harness assumption failed before Checkout and was corrected without policy change.
+A second run passed payment/reload but failed a test SQL table name; corrected to
+notification_log, then reran fresh. Clean pnpm build initially tried a tool download
+under isolated HOME; harness now directly uses the already installed Vite binary
+with a clean environment, no dependency install. Fixture rehearsal is not a real
+Stripe round-trip, runtime production webhook hardening or concurrency/crash
+idempotency certification. Docs: docs/STRIPE_LOCAL_SANDBOX_TEST.md (CLI sources,
+minimum capabilities, independent sandbox authorization/identity and listener gates,
+repeat commands/cleanup). No production code/business settings changed; fixture
+settings live only in new local synthetic DBs. No live/client records, external
+sends, Stripe/Railway access, deploy-only branch edits, merge or deployment.
+
 
 ## Exact existing test-site review — active
 

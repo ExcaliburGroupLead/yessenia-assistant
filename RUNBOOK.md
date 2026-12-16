@@ -1,5 +1,9 @@
 # RUNBOOK — Yessie's Bodywork Assistant
 
+For the independent, opt-in disposable Stripe payment rehearsal, see
+[local sandbox testing](docs/STRIPE_LOCAL_SANDBOX_TEST.md). Synthetic evidence does
+not establish a real Stripe connection.
+
 ## Short owner review sequence — client-requested release candidate
 
 The three requested areas are tracked together below. Use the six steps in this
