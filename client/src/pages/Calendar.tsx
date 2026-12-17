@@ -659,7 +659,9 @@ export default function Calendar() {
                   .map((appt) => {
                     const StatusIcon = STATUS_ICONS[appt.status] ?? Clock;
                     const client = clients?.find((c) => c.id === appt.clientId);
-                    const readiness = readinessQuery.data?.find(row => row.appointmentId === appt.id);
+                    const readiness = readinessQuery.isError ? undefined : readinessQuery.data?.find(row => row.appointmentId === appt.id);
+                    const receipts = readiness?.paidInvoices ?? [];
+                    const collectAtVisit = readiness?.paymentLabel === "Zelle at visit" && !receipts.length;
                     return (
                       <Card key={appt.id} className="overflow-hidden" data-testid={`owner-appointment-${appt.id}`}>
                         <div className={`h-1 ${
@@ -690,9 +692,15 @@ export default function Calendar() {
                           )}
                           <div className="text-xs space-y-1" aria-label="Booking requirements">
                             {readiness ? <>
-                              <p>{readiness.paymentLabel}</p>
-                              {readiness.paymentLabel === "Zelle at visit" && !["cancelled", "no_show"].includes(appt.status) && <VisitPayment />}
-                              {readiness.paymentLabel === "Zelle at visit" && <p className="text-muted-foreground">
+                              {(!receipts.length || readiness.paymentLabel !== "Zelle at visit") && <p>{readiness.paymentLabel}</p>}
+                              {receipts.map(receipt => (
+                                <a className="block underline" key={receipt.id} href={`/invoices#receipt-${receipt.id}`}>
+                                  Paid invoice {receipt.invoiceNumber}
+                                </a>
+                              ))}
+                              {receipts.length > 0 && <p>Check any remaining balance before collecting another payment.</p>}
+                              {collectAtVisit && !["cancelled", "no_show"].includes(appt.status) && <VisitPayment />}
+                              {collectAtVisit && <p className="text-muted-foreground">
                                 <a href="/invoices" className="underline">Record visit payment in Invoices</a>. Choose this client and mark the visit invoice Paid after receiving payment. Invoice payments are tracked separately from this booking.
                               </p>}
                               <p>{readiness.activeForms === 0 ? "No active intake forms" : `${readiness.perAppointmentForms ? "Forms for this visit" : "Forms on file"}: ${readiness.formsOnFile}/${readiness.activeForms}${readiness.intakeRequired ? "" : " (optional)"}`}</p>

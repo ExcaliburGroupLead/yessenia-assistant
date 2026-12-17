@@ -1,5 +1,4 @@
 import DashboardLayout from "@/components/DashboardLayout";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -10,8 +9,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { format } from "date-fns";
 import { businessWallInput, businessDate } from "@shared/businessTime";
-import { CheckCircle2, Clock, DollarSign, FileText, Plus, Send, XCircle } from "lucide-react";
-import { useState } from "react";
+import { CheckCircle2, Clock, FileText, Plus, Send, XCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 const STATUS_CONFIG: Record<string, { label: string; icon: typeof Clock; className: string }> = {
@@ -29,7 +28,17 @@ export default function Invoices() {
   const [open, setOpen] = useState(false);
   const blank = () => ({ clientId: 0, description: "", amount: "", notes: "", invoiceDate: businessWallInput(new Date()).date, appointmentId: 0, clientPackageId: 0 });
   const [form, setForm] = useState(blank);
-  const [group, setGroup] = useState<"Open" | "Closed">("Open");
+  const receiptTarget = useRef(/^#receipt-\d+$/.test(location.hash) ? location.hash.slice(1) : "");
+  const [group, setGroup] = useState<"Open" | "Closed">(receiptTarget.current ? "Closed" : "Open");
+  useEffect(() => {
+    if (!list || !receiptTarget.current) return;
+    const receipt = document.getElementById(receiptTarget.current);
+    if (receipt) {
+      receipt.focus();
+      receipt.scrollIntoView({ block: "center" });
+    }
+    receiptTarget.current = "";
+  }, [list]);
   const [payment, setPayment] = useState<{id: number; date: string} | null>(null);
   const paymentInvoice = list?.find(inv => inv.id === payment?.id);
   const today = businessWallInput(new Date()).date;
@@ -53,6 +62,7 @@ export default function Invoices() {
     onError: e => toast.error(e.message),
     onSuccess: (_, change) => {
       utils.invoices.list.invalidate();
+      utils.appointments.readiness.invalidate();
       if (change.status === "paid") {
         setPayment(null);
         setYear("");
@@ -188,7 +198,7 @@ export default function Invoices() {
                 const cfg = STATUS_CONFIG[inv.status] ?? STATUS_CONFIG.draft;
                 const Icon = cfg.icon;
                 return (
-                  <Card key={inv.id}>
+                  <Card key={inv.id} id={`receipt-${inv.id}`} tabIndex={-1} className="target:ring-2 target:ring-primary">
                     <CardContent className="p-4 flex flex-wrap items-center gap-3">
                       <div className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${cfg.className}`}>
                         <Icon className="h-4 w-4" />

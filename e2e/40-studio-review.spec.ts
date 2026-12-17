@@ -347,3 +347,84 @@ test("Settings distinguishes disabled screened calls from studio texts", async (
   await expect(calls).not.toContainText(/5550197|5550149|webhook/);
   await expect(page.getByText("Twilio SMS", { exact: true })).toBeVisible();
 });
+
+test("Calendar shows the linked paid invoice instead of another Zelle prompt", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const key = Date.now();
+  const name = "Calendar receipt " + key;
+  const [client]: any = await db().execute(
+    "INSERT INTO clients(name,channel) VALUES (?, 'email')",
+    [name]
+  );
+  const [visit]: any = await db().execute(
+    "INSERT INTO appointments(clientId,serviceType,startTime,endTime,status,price) VALUES (?, 'Synthetic receipt visit', NOW(), DATE_ADD(NOW(),INTERVAL 1 HOUR), 'confirmed',115)",
+    [client.insertId]
+  );
+  const id = visit.insertId;
+  // Even a mismatched historical link cannot supply this client's receipt.
+  const [other]: any = await db().execute(
+    "INSERT INTO clients(name,channel) VALUES (?, 'email')",
+    ["Unrelated receipt " + key]
+  );
+  await db().execute(
+    "INSERT INTO invoices(clientId,appointmentId,invoiceNumber,lineItems,subtotal,total,status) VALUES (?,?,?, '[]',115,115,'paid')",
+    [other.insertId, id, "UNRELATED-" + key]
+  );
+  const snapshot = async () =>
+    (
+      await db().query(
+        "SELECT status,depositStatus,price,clientPackageId FROM appointments WHERE id=?",
+        [id]
+      )
+    )[0];
+  const before = await snapshot();
+  await page.goto("/api/dev-login");
+  await page.goto("/calendar");
+  const row = page.getByTestId("owner-appointment-" + id);
+  const reveal = row.getByRole("button", { name: "Show Zelle at visit" });
+  await expect(reveal).toBeVisible();
+  await reveal.click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: "Pay at your visit" })
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Hide payment details" }).click();
+  await row
+    .getByRole("link", { name: "Record visit payment in Invoices" })
+    .click();
+  await page.getByRole("button", { name: "New Invoice" }).click();
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name, exact: true }).click();
+  await dialog.getByLabel("Appointment (optional)").selectOption(String(id));
+  await dialog
+    .getByLabel("Service / Description")
+    .fill("Synthetic visit receipt");
+  await dialog.getByLabel("Amount").fill("25");
+  await dialog
+    .getByRole("button", { name: "Create Invoice", exact: true })
+    .click();
+  const card = page.locator('[data-slot="card"]').filter({ hasText: name });
+  await expect(card).toContainText("Appointment #" + id);
+  await page.goto("/calendar");
+  await expect(reveal).toBeVisible();
+  await row
+    .getByRole("link", { name: "Record visit payment in Invoices" })
+    .click();
+  await card.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Paid", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Confirm received payment" })
+    .click();
+  await expect(card).toContainText(/Paid \d+-\d+-\d+ CT/);
+  const number = await card.locator("code").innerText();
+  await page.goto("/calendar");
+  await expect(row).toContainText("Check any remaining balance");
+  await expect(reveal).toHaveCount(0);
+  await expect(row).not.toContainText("UNRELATED-");
+  await row.getByRole("link", { name: "Paid invoice " + number }).click();
+  await expect(card).toBeFocused();
+  await expect(card).toContainText("Appointment #" + id);
+  expect(await snapshot()).toEqual(before);
+});

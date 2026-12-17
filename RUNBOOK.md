@@ -27,7 +27,12 @@ that build. No hosted revision is implied. See
 **Backdated manual receipts.** In Invoices, create a draft with the issue
 date from the original document or use the existing open invoice. Choose
 Paid, set **Payment received on** to the actual Central day and confirm only
-after verifying receipt. Reload Closed and filter by payment year. A December
+after verifying receipt. When recording a visit, select its matching
+appointment. Return to Calendar and open the linked paid invoice. It should
+focus that exact receipt in Closed. Check the balance before collecting
+anything else. A linked payment can cover only part of a visit. It leaves
+booking status, deposit status and package credits alone. Unlinked receipts
+need manual review. Reload Closed and filter by payment year. A December
 invoice paid in January belongs to January’s payment year. Dated totals sum
 paid invoices by this field. Undated history remains in All closed invoices.
 Today uses the server time. Earlier dates are stored at Central noon as a

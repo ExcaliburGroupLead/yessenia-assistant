@@ -49,6 +49,22 @@ adding the missing request object to one test caller. TypeScript, lint
 synthetic browser walkthrough are running. See the first section of
 RUNBOOK.md for the consolidated owner checks and external prerequisites.
 
+At 73b17937, the full 460 unit/API tests, 46 targeted Chromium checks
+(14/16/20/31/32/33 education/37–40), eight trigger checks (33 intake),
+four built private-review checks (35) and GitHub Verify application passed.
+Disposable MySQL intake scripts passed transaction, recurrence and trigger
+controls including concurrent submissions, scoped new issues and one-time
+waivers. Local copies changed only hardcoded loopback ports and scratch paths
+for this environment. No live account, delivery, payment or hosted checks.
+
+Follow-up from the same walkthrough. At 73b17937, a synthetic appointment
+still offered Zelle after a linked invoice was marked paid. Calendar now
+offers the linked receipt instead, without assuming the whole visit is paid.
+A focused Chromium test passed on the correction with a partial invoice,
+a draft control, an unrelated client's mismatched link, navigation to the
+exact closed invoice and no change to the appointment. Rechecking the built
+app, affected workflows, intake and CI before owner handoff.
+
 ## Foundations and bodywork — draft ready for owner review
 
 Continue draft #52 on `codex/yessenia-delivery-foundations`. Started from
