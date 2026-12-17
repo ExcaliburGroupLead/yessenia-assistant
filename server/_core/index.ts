@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { Sentry, sentryEnabled } from "./instrument";
+import { logStartup, recordEvent } from "./events";
 import { ENV } from "./env";
 import express from "express";
 import { installHttpDefaults, limitSignIn, publicBudget } from "./http";
@@ -51,8 +52,8 @@ async function pingHeartbeat(status: "success" | "fail"): Promise<void> {
   const target = status === "fail" ? `${base.replace(/\/$/, "")}/fail` : base;
   try {
     await fetch(target, { method: "POST" });
-  } catch (err) {
-    console.warn("[Heartbeat] ping failed:", err);
+  } catch {
+    recordEvent("warn", { event: "heartbeat.failed" });
   }
 }
 
@@ -98,7 +99,7 @@ async function startServer() {
   if (process.env.NODE_ENV === "development") {
     const { default: devRouter } = await import("../devLogin");
     app.use(devRouter);
-    console.log("[Dev] Dev login available at /api/dev-login");
+    recordEvent("info", { event: "dev.login_available" });
   }
   // tRPC API
   app.use(
@@ -124,38 +125,24 @@ async function startServer() {
   const port = isolatedReview ? preferredPort : await findAvailablePort(preferredPort);
 
   if (port !== preferredPort) {
-    console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
+    recordEvent("warn", { event: "server.port_changed", port });
   }
 
   server.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}/`);
-    console.log(
-      `[Build] commit=${(process.env.RAILWAY_GIT_COMMIT_SHA ?? "unknown").slice(0, 7)} deployed=${new Date().toISOString()}`
-    );
-    // One-glance AI config: which provider/model the pipeline will use.
-    const aiProvider = process.env.ANTHROPIC_API_KEY
-      ? "anthropic"
-      : ENV.llmApiKey
-        ? "openai-compatible"
-        : "NONE (replies fall back to the static menu)";
-    console.log(
-      `[AI] provider=${aiProvider} model=${
-        process.env.ANTHROPIC_API_KEY
-          ? (ENV.llmModel?.startsWith("claude") ? ENV.llmModel : "claude-opus-4-8")
-          : ENV.llmModel
-      } base=${ENV.llmApiUrl}`
-    );
+    logStartup(port, isolatedReview, process.env.ANTHROPIC_API_KEY
+      ? "anthropic" : ENV.llmApiKey ? "openai-compatible" : "disabled");
     // First-boot bootstrap: on an empty database, create Yessenia's real
     // business data (settings, intake forms, products, packages) so a fresh
     // deploy is bookable out of the box. No-ops when data already exists.
     if (isolatedReview) return; // Review launcher already seeded; never run background/provider jobs.
     import("../seed")
       .then((m) => m.seedBusinessEssentials())
-      .catch((err) => console.error("[Bootstrap] failed:", err));
+      .catch(() => recordEvent("error", { event: "bootstrap.failed" }));
     // Hourly scheduled jobs: reminders (quiet-hours aware), DB↔calendar
     // reconciliation, and the once-a-day 8am digest. Each pass ends with a
     // heartbeat ping so a silently-dead scheduler is detected within the hour.
     const runScheduledJobs = async () => {
+      const start = performance.now();
       try {
         await sendPendingReminders();
         await reconcileCalendar();
@@ -164,8 +151,9 @@ async function startServer() {
         const { sendDueCampaigns } = await import("../campaigns");
         await sendDueCampaigns();
         await pingHeartbeat("success");
+        recordEvent("info", { event: "scheduler.completed", durationMs: Math.round(performance.now() - start) });
       } catch (err) {
-        console.error(err);
+        recordEvent("error", { event: "scheduler.failed", durationMs: Math.round(performance.now() - start) });
         if (sentryEnabled) Sentry.captureException(err);
         await pingHeartbeat("fail");
       }
@@ -175,4 +163,7 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+startServer().catch(() => {
+  recordEvent("error", { event: "server.failed" });
+  process.exitCode = 1;
+});

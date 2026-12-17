@@ -1,3 +1,4 @@
+import { recordEvent } from "./events";
 import { randomUUID } from "node:crypto";
 import type { Express, Request, RequestHandler } from "express";
 import ipaddr from "ipaddr.js";
@@ -33,22 +34,21 @@ export function requestEvents(
     res.setHeader("X-Request-ID", id);
     res.once("close", () => {
       const status = res.writableFinished ? res.statusCode : null;
-      write(
-        JSON.stringify({
-          timestamp: new Date().toISOString(),
-          level:
-            status && status >= 500
-              ? "error"
-              : !status || status >= 400
-                ? "warn"
-                : "info",
+      recordEvent(
+        status && status >= 500
+          ? "error"
+          : !status || status >= 400
+            ? "warn"
+            : "info",
+        {
           event: status ? "http.completed" : "http.interrupted",
           requestId: id,
           method,
           route,
           status,
           durationMs: Math.round(performance.now() - start),
-        })
+        },
+        write
       );
     });
     next();
@@ -107,9 +107,10 @@ export function budget(
   const buckets = new Map<string, { used: number; until: number }>();
   return (req: Request, operation: string) => {
     const time = now();
-    for (const [key, bucket] of buckets) {
-      if (bucket.until > time) break;
-      buckets.delete(key);
+    while (buckets.size) {
+      const first = buckets.entries().next();
+      if (first.done || first.value[1].until > time) break;
+      buckets.delete(first.value[0]);
     }
     const key = operation + "/" + network(req);
     let bucket = buckets.get(key);
@@ -128,14 +129,11 @@ export function limitSignIn(): RequestHandler {
   return (req, res, next) => {
     const wait = consume(req, "signin");
     if (!wait) return next();
-    res
-      .set("Retry-After", String(wait))
-      .status(429)
-      .json({
-        ok: false,
-        error:
-          "Too many sign-in requests. Please wait before requesting another email.",
-      });
+    res.set("Retry-After", String(wait)).status(429).json({
+      ok: false,
+      error:
+        "Too many sign-in requests. Please wait before requesting another email.",
+    });
   };
 }
 

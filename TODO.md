@@ -2,6 +2,15 @@
 
 ## Impeccable Foundations review — in progress
 
+Corrected the typecheck result recorded below. GitHub run 50176410009 and
+the original local output showed TS2802 on Map iteration. Changed expiration
+to use the oldest iterator entry directly. pnpm check now exited 0, the build
+and four focused HTTP tests passed. A local synthetic server emitted JSON for
+startup, scheduler completion and a 200 request. The query canary was absent
+from these events. Historical subsystem loggers are outside this guarantee.
+All 53 targeted Chromium cases passed on the updated dependency set, plus
+the owner rehearsal in its own database. Verify new CI and private launcher.
+
 Prepared a read-only GitHub Actions job for PRs and main with pinned action
 commits, frozen install, lint, typecheck, tests, build and high-severity audit.
 Workflow YAML parsed locally. GitHub execution and reviewer URL are unverified.
@@ -16,7 +25,7 @@ profile isolation stays separate. See SECURITY.md for proxy and privacy limits.
 
 Added lint, Dependabot configuration, scoped dependency updates and an override
 for old transitive lodash-es. Node 22.24.0 and pnpm 10.4.1 frozen install,
-check, build and 434 unit/API tests passed. Oxlint 0 errors, 61 warnings.
+build and 434 unit/API tests passed. The first full typecheck failed on Map iteration. Oxlint 0 errors, 61 warnings.
 Registry audit on the candidate went from 8 critical and 90 high to zero
 in both categories. Remaining 19 moderate and 3 low need review. These are
 dependency findings, not an assessment of exploitability or the installed CLI.
