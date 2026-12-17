@@ -281,7 +281,7 @@ export default function Account() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Nav */}
-      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
+      <header className="frost border-b border-border sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
           <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
             Yessie's Bodywork
@@ -293,7 +293,7 @@ export default function Account() {
             <a href="/book" className="text-sm text-white/80 hover:text-white transition-colors hidden sm:block">
               Book a Session
             </a>
-            <span className="h-8 w-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-xs text-white">
+            <span className="h-8 w-8 rounded-full bg-white/10 border border-border flex items-center justify-center text-xs text-white">
               {(firstName || "Y").charAt(0).toUpperCase()}
             </span>
             <button
@@ -308,7 +308,7 @@ export default function Account() {
 
       <main className="flex-1">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 w-full">
-          {cancelFeedback && <div role="status" className="mb-6 rounded-xl border border-white/20 p-4 text-white/90">
+          {cancelFeedback && <div role="status" className="mb-6 rounded-xl border border-primary p-4 text-white/90">
             <p>{cancelFeedback.message}</p>
             {cancelFeedback.needsReview && <a href="/contact" className="underline">Contact the practice about this payment</a>}
           </div>}
@@ -333,7 +333,7 @@ export default function Account() {
 
           {/* Row 1: next session + balance */}
           <div className="grid gap-5 lg:grid-cols-3 mb-5">
-            <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
+            <div className="lg:col-span-2 rounded-2xl border border-border bg-card backdrop-blur-xl p-6">
               <div className="flex items-start justify-between gap-3 mb-4">
                 <p className="microlabel">Next session</p>
                 {nextSession && daysUntil(nextSession.startTime) <= 14 && (
@@ -362,7 +362,7 @@ export default function Account() {
                     <p className="text-sm text-white/70 mt-1.5">
                       {fmtDate(nextSession.startTime)} · {fmtTime(nextSession.startTime)}
                     </p>
-                    <p className="text-[13px] text-white/45 mt-0.5">The Studio — Houston, TX</p>
+                    <p className="text-[13px] text-muted-foreground mt-0.5">The Studio — Houston, TX</p>
                     <div className="flex items-center gap-4 mt-5">
                       <Button
                         variant="outline"
@@ -373,14 +373,14 @@ export default function Account() {
                       </Button>
                       <button
                         onClick={() => setCancelTarget(nextSession)}
-                        className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors"
+                        className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-white transition-colors"
                       >
                         Cancel Session
                       </button>
                     </div>
                   </section>
                   {laterSessions.length > 0 && (
-                    <div className="border-t border-white/[0.08] mt-5 pt-4 space-y-5">
+                    <div className="border-t border-border mt-5 pt-4 space-y-5">
                       <p className="microlabel">Other upcoming visits</p>
                       {laterSessions.map((appointment) => (
                         <section key={appointment.id}
@@ -394,7 +394,7 @@ export default function Account() {
                               Reschedule
                             </Button>
                             <button onClick={() => setCancelTarget(appointment)}
-                              className="text-[13px] text-white/55 underline underline-offset-4 hover:text-white transition-colors">
+                              className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-white transition-colors">
                               Cancel Session
                             </button>
                           </div>
@@ -405,7 +405,7 @@ export default function Account() {
                 </>
               ) : (
                 <div className="py-4">
-                  <p className="text-sm text-white/55 mb-4">
+                  <p className="text-sm text-muted-foreground mb-4">
                     {me?.client
                       ? "No upcoming appointments."
                       : "We couldn't find any bookings under this email yet."}
@@ -418,7 +418,7 @@ export default function Account() {
             </div>
 
             {/* Balance */}
-            <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
+            <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 flex flex-col">
               <p className="microlabel mb-4">Invoice balance</p>
               {balanceLoading ? <Skeleton className="h-24 bg-white/[0.06]" /> : balanceError ? (
                 <div role="alert" className="text-sm text-white/70">
@@ -428,7 +428,7 @@ export default function Account() {
               ) : balance ? (
                 <>
                   <p className="text-[28px] font-medium text-white">${balance.total.toFixed(2)}</p>
-                  <p className="text-[13px] text-white/45 mt-1 flex-1">
+                  <p className="text-[13px] text-muted-foreground mt-1 flex-1">
                     Invoice {balance.invoiceNumber}
                     {balance.description ? ` · ${balance.description}` : ""}
                     {balance.daysOut > 0 ? ` · ${balance.daysOut} days out` : ""}
@@ -444,7 +444,7 @@ export default function Account() {
               ) : (
                 <div className="flex-1 flex flex-col">
                   <p className="text-[28px] font-medium text-white">$0.00</p>
-                  <p className="text-[13px] text-white/45 mt-1">No unpaid invoices. Session payment may still be due at your visit.</p>
+                  <p className="text-[13px] text-muted-foreground mt-1">No unpaid invoices. Session payment may still be due at your visit.</p>
                 </div>
               )}
             </div>
@@ -453,7 +453,7 @@ export default function Account() {
           {/* Row 2: package · membership · referrals */}
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 mb-5">
             {/* Package */}
-            <section aria-label="Packages and membership" className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
+            <section aria-label="Packages and membership" className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 flex flex-col">
               <p className="microlabel mb-4">Package</p>
               {packagesError ? (
                 <div role="alert" className="text-sm text-white/70">
@@ -472,7 +472,7 @@ export default function Account() {
                   <div className="mt-3">
                     <ProgressBar value={activePackage.sessionsUsed} max={activePackage.sessionsTotal} />
                   </div>
-                  <p className="text-[12.5px] text-white/45 mt-2 flex-1">
+                  <p className="text-[12.5px] text-muted-foreground mt-2 flex-1">
                     {activePackage.sessionsUsed} of {activePackage.sessionsTotal} used ·{" "}
                     {activePackage.sessionsTotal - activePackage.sessionsUsed} remaining
                     {activePackage.expiresAt &&
@@ -482,7 +482,7 @@ export default function Account() {
                     <a href={`/book?pkg=${activePackage.id}`}>Use a Session</a>
                   </Button>
                   {pkgData.packages.filter(p => p.id !== activePackage.id && packageRedemptionIssue(p) === null).map(p => (
-                    <div className="border-t border-white/10 mt-4 pt-4" key={p.id}>
+                    <div className="border-t border-border mt-4 pt-4" key={p.id}>
                       <h3 className="text-sm font-medium text-white">{p.name}</h3>
                       <p className="text-xs text-white/60">Purchase #{p.id}</p>
                       <p className="text-sm text-white/65 mt-1">
@@ -497,7 +497,7 @@ export default function Account() {
                 </>
               ) : pkgData.packages.length === 0 && !pkgData.membership ? (
                 <>
-                  <p className="text-sm text-white/55 flex-1">
+                  <p className="text-sm text-muted-foreground flex-1">
                     Compare multi-session packages. Your remaining credits will appear here.
                   </p>
                   <Button variant="outline" size="sm" className="w-full mt-4" asChild>
@@ -505,19 +505,19 @@ export default function Account() {
                   </Button>
                 </>
               ) : (
-                <p className="text-sm text-white/55">No package is currently available to use.</p>
+                <p className="text-sm text-muted-foreground">No package is currently available to use.</p>
               )}
             </section>
 
             {/* Membership */}
             {packagesLoaded && !packagesError && pkgData?.membership && (
-              <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
+              <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 flex flex-col">
                 <div className="flex items-start justify-between gap-3 mb-4">
                   <p className="microlabel">Membership</p>
                   <Badge variant="olive">Active</Badge>
                 </div>
                 <h3 className="text-[15.5px] font-medium text-white">{pkgData.membership.name}</h3>
-                <p className="text-[12.5px] text-white/45 mt-2 flex-1">
+                <p className="text-[12.5px] text-muted-foreground mt-2 flex-1">
                   {pkgData.membership.sessionsTotal - pkgData.membership.sessionsUsed} session credit
                   {pkgData.membership.sessionsTotal - pkgData.membership.sessionsUsed === 1 ? "" : "s"}{" "}
                   available
@@ -527,7 +527,7 @@ export default function Account() {
 
             {/* Referrals */}
             {referral && (
-              <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
+              <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 flex flex-col">
                 <p className="microlabel mb-4">Referrals</p>
                 <h3 className="text-[15.5px] font-medium text-white">
                   {referral.credited >= referral.target
@@ -537,7 +537,7 @@ export default function Account() {
                 <div className="mt-3">
                   <ProgressBar value={referral.credited} max={referral.target} />
                 </div>
-                <p className="text-[12.5px] text-white/45 mt-2 flex-1">
+                <p className="text-[12.5px] text-muted-foreground mt-2 flex-1">
                   {referral.credited >= referral.target
                     ? "Mention it at your next visit — the 60-min session is on us."
                     : `${referral.target - referral.credited} more booked referral${referral.target - referral.credited === 1 ? "" : "s"} earns a free 60-min session.`}
@@ -560,7 +560,7 @@ export default function Account() {
           </div>
 
           {/* Forms & waivers */}
-            <section aria-label="Forms and waivers" className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 mb-10">
+            <section aria-label="Forms and waivers" className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 mb-10">
               <p className="microlabel mb-5">Forms &amp; Waivers</p>
               {formsError ? (
                 <div role="alert" className="text-sm text-white/70">
@@ -579,7 +579,7 @@ export default function Account() {
                 {forms.map((form) => (
                   <div
                     key={`${form.templateId}:${form.appointmentId ?? "client"}`}
-                    className="rounded-xl border border-white/10 bg-white/[0.03] p-5"
+                    className="rounded-xl border border-border bg-secondary p-5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="text-[15px] font-medium text-white">{form.name}</h3>
@@ -592,7 +592,7 @@ export default function Account() {
                     <p className="text-[13px] text-white/65 mt-2">
                       {form.appointmentStartTime ? `For ${fmtDate(form.appointmentStartTime, { weekday: "short" })} at ${fmtTime(form.appointmentStartTime)}` : "Once per client"}
                     </p>
-                    <p className="text-[13px] text-white/50 mt-2">
+                    <p className="text-[13px] text-muted-foreground mt-2">
                       {form.completed
                         ? "Completed and on file."
                         : form.unavailable ? "Your saved check-in requires a full intake, but the form is unavailable. Contact the practice before this visit." : "Open your forms list to complete what is needed before your visit."}
@@ -623,11 +623,11 @@ export default function Account() {
                 {myWaitlist.map((w) => (
                   <div
                     key={w.id}
-                    className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-4 flex items-center justify-between gap-3"
+                    className="rounded-2xl border border-border bg-card backdrop-blur-xl p-4 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-white truncate">{w.serviceName}</p>
-                      <p className="text-xs text-white/45 mt-0.5">
+                      <p className="text-xs text-muted-foreground mt-0.5">
                         {w.preferredDate
                           ? new Date(w.preferredDate + "T12:00:00").toLocaleDateString("en-US", {
                               weekday: "long",
@@ -641,7 +641,7 @@ export default function Account() {
                     <button
                       onClick={() => leaveWaitlistMutation.mutate({ id: w.id })}
                       disabled={leaveWaitlistMutation.isPending}
-                      className="text-[13px] text-white/50 underline underline-offset-4 hover:text-white shrink-0"
+                      className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-white shrink-0"
                     >
                       Leave
                     </button>
@@ -662,7 +662,7 @@ export default function Account() {
             <section aria-label="Notes shared with you" className="mb-12">
               <h2 className="text-xl font-medium text-white mb-3">Notes shared with you</h2>
               {me.sharedNotes?.length ? me.sharedNotes.map(note => (
-                <article key={note.id} className="py-4 border-t border-white/10">
+                <article key={note.id} className="py-4 border-t border-border">
                   <p className="text-sm text-white/60">{fmtShortDate(note.createdAt)}</p>
                   <p className="mt-2 text-white/90 whitespace-pre-wrap break-words">{note.note}</p>
                 </article>
@@ -690,23 +690,23 @@ export default function Account() {
           <div className="mb-12">
             <div className="flex items-baseline gap-3 mb-2">
               <h2 className="text-xl font-medium text-white">Past Visits</h2>
-              {past.length > 0 && <span className="text-[13px] text-white/40">{past.length} shown</span>}
+              {past.length > 0 && <span className="text-[13px] text-muted-foreground">{past.length} shown</span>}
             </div>
             {apptsLoading ? <p>Loading visit history…</p> : apptsError ?
               <p>Visit history unavailable. <button className="underline" onClick={() => void reloadAppointments()}>Retry visit history</button></p>
               : past.length === 0 ? (
-              <p className="text-sm text-white/45 py-6 border-t border-white/[0.08]">
+              <p className="text-sm text-muted-foreground py-6 border-t border-border">
                 Your visit history will appear here after your first session.
               </p>
             ) : (
-              <div className="border-t border-white/[0.08]">
+              <div className="border-t border-border">
                 {past.map((a) => (
-                  <div key={a.id} className="py-4 border-b border-white/[0.06]">
+                  <div key={a.id} className="py-4 border-b border-border">
                     <div className="flex items-center gap-4">
-                      <p className="text-[13px] text-white/45 w-28 shrink-0">{fmtShortDate(a.startTime)}</p>
+                      <p className="text-[13px] text-muted-foreground w-28 shrink-0">{fmtShortDate(a.startTime)}</p>
                       <div className="flex-1 min-w-0">
                         <p className="text-[14.5px] font-medium text-white truncate">{a.serviceType}</p>
-                        <p className="text-[12.5px] text-white/40 mt-0.5 capitalize">{a.status.replace("_", " ")}</p>
+                        <p className="text-[12.5px] text-muted-foreground mt-0.5 capitalize">{a.status.replace("_", " ")}</p>
                       </div>
                       {a.price != null && (
                         <p className="text-sm text-white/85 shrink-0">${a.price}</p>
@@ -716,7 +716,7 @@ export default function Account() {
                       </Button>
                     </div>
                     {a.homework?.trim() && a.id !== latestHomework?.id && (
-                      <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
+                      <div className="mt-3 rounded-xl border border-border bg-card p-3.5">
                         <p className="microlabel mb-1.5">Homework from this visit</p>
                         <p className="text-[13.5px] text-white/70 whitespace-pre-wrap leading-relaxed">
                           {a.homework}
@@ -733,10 +733,10 @@ export default function Account() {
           {orders && orders.length > 0 && (
             <div className="mb-12">
               <h2 className="text-xl font-medium text-white mb-2">Your Orders</h2>
-              <div className="border-t border-white/[0.08]">
+              <div className="border-t border-border">
                 {orders.map((o) => (
-                  <div key={o.id} className="flex items-center gap-4 py-4 border-b border-white/[0.06]">
-                    <p className="text-[13px] text-white/45 w-28 shrink-0">{fmtShortDate(o.createdAt)}</p>
+                  <div key={o.id} className="flex items-center gap-4 py-4 border-b border-border">
+                    <p className="text-[13px] text-muted-foreground w-28 shrink-0">{fmtShortDate(o.createdAt)}</p>
                     <p className="flex-1 text-[14.5px] font-medium text-white truncate">
                       {o.productName ?? "Product"} ×{o.quantity}
                     </p>
@@ -750,7 +750,7 @@ export default function Account() {
 
           {/* Account settings */}
           {!meError && me?.client && (
-            <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 max-w-2xl">
+            <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 max-w-2xl">
               <p className="microlabel mb-5">Your details</p>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
@@ -777,7 +777,7 @@ export default function Account() {
               <div className="flex items-start justify-between gap-4 mt-5">
                 <div>
                   <p className="text-sm font-medium text-white">Appointment texts</p>
-                  <p className="text-xs text-white/45 mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     Confirmations and reminders by SMS. Turning this off also opts you out of marketing texts.{" "}
                     {me.client.emailOnly && "Turning this on adds SMS to your email contact preference."}
                   </p>
@@ -809,10 +809,10 @@ export default function Account() {
                   </Button>
                 </div>
               )}
-              <div className="flex items-start justify-between gap-4 mt-5 pt-5 border-t border-white/[0.08]">
+              <div className="flex items-start justify-between gap-4 mt-5 pt-5 border-t border-border">
                 <div>
                   <p className="text-sm font-medium text-white">Card on file</p>
-                  <p className="text-xs text-white/45 mt-0.5">
+                  <p className="text-xs text-muted-foreground mt-0.5">
                     {me.client.hasCardOnFile
                       ? `${(me.client.cardBrand ?? "Card").replace(/^\w/, (c) => c.toUpperCase())} •••• ${me.client.cardLast4 ?? "????"} — stored securely by Stripe.`
                       : "Save a card for faster checkout. Stored securely by Stripe — we never see the number."}
@@ -822,7 +822,7 @@ export default function Account() {
                   <button
                     onClick={() => removeCardMutation.mutate()}
                     disabled={removeCardMutation.isPending}
-                    className="text-[13px] text-white/50 underline underline-offset-4 hover:text-white shrink-0"
+                    className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-white shrink-0"
                   >
                     Remove
                   </button>
@@ -934,7 +934,7 @@ export default function Account() {
                 ) : rescheduleSlotsError ? (
                   <p role="alert" className="text-sm text-red-300">Unable to verify availability. Please try again shortly.</p>
                 ) : !alternativeRescheduleSlots.length ? (
-                  <p className="text-sm text-white/50 py-2">
+                  <p className="text-sm text-muted-foreground py-2">
                     No open times that day — try another date.
                   </p>
                 ) : (
@@ -947,7 +947,7 @@ export default function Account() {
                           "h-9 rounded-full text-[12.5px] border transition-all",
                           selectedRescheduleChoice?.time === slot.time
                             ? "bg-white text-black border-white"
-                            : "border-white/[0.18] text-white/80 hover:border-white/35"
+                            : "border-primary text-white/80 hover:border-primary"
                         )}
                       >
                         {slot.display}

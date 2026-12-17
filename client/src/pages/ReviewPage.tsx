@@ -31,7 +31,7 @@ export default function ReviewPage() {
     return (
       <Shell>
         <div className="flex items-center justify-center py-24">
-          <div className="h-8 w-8 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+          <div className="h-8 w-8 border-2 border-primary border-t-white rounded-full animate-spin" />
         </div>
       </Shell>
     );
@@ -43,7 +43,7 @@ export default function ReviewPage() {
       <Shell>
         <div className="flex flex-col items-center justify-center py-16 text-center gap-4">
           <div className="h-14 w-14 rounded-full bg-destructive/10 flex items-center justify-center">
-            <AlertCircle className="h-7 w-7 text-destructive" />
+            <AlertCircle className="h-7 w-7 text-danger" />
           </div>
           <h2 className="text-xl font-medium text-white">
             {msg.includes("already") ? "Already Reviewed" : "Link Unavailable"}
@@ -66,7 +66,7 @@ export default function ReviewPage() {
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
-            className="mx-auto h-16 w-16 rounded-full bg-white/10 border border-white/15 flex items-center justify-center mb-6"
+            className="mx-auto h-16 w-16 rounded-full bg-white/10 border border-border flex items-center justify-center mb-6"
           >
             <Check className="h-8 w-8 text-white" />
           </motion.div>
@@ -87,7 +87,7 @@ export default function ReviewPage() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.5 }}
-              className="mt-8 pt-6 border-t border-white/[0.08]"
+              className="mt-8 pt-6 border-t border-border"
             >
               <p className="text-sm text-muted-foreground mb-3">
                 Would you also leave us a review on Google? It helps others find us!
@@ -96,7 +96,7 @@ export default function ReviewPage() {
                 href={googleLink.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-white/25 text-white/85 hover:bg-white/10 hover:border-white/40 hover:text-white transition-all text-sm"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-primary text-white/85 hover:bg-white/10 hover:border-primary hover:text-white transition-all text-sm"
               >
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
                   <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/>
@@ -144,7 +144,7 @@ export default function ReviewPage() {
                   "h-10 w-10 transition-colors",
                   s <= (hoveredStar || rating)
                     ? "fill-amber-400 text-amber-400"
-                    : "text-white/20 hover:text-amber-300"
+                    : "text-muted-foreground hover:text-amber-300"
                 )}
               />
             </button>
@@ -195,7 +195,7 @@ export default function ReviewPage() {
           </Button>
 
           {submitMutation.isError && (
-            <p className="text-destructive text-sm text-center mt-3">
+            <p className="text-danger text-sm text-center mt-3">
               Something went wrong. Please try again.
             </p>
           )}
@@ -209,7 +209,7 @@ export default function ReviewPage() {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="frost border-b border-white/[0.08]">
+      <header className="frost border-b border-border">
         <div className="max-w-lg mx-auto px-4 sm:px-6 h-16 flex items-center">
           <span className="text-[17px] font-medium tracking-[0.01em] text-white">
             Yessie's Bodywork
@@ -217,8 +217,8 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <div className="max-w-lg mx-auto w-full px-4 sm:px-6 py-10 sm:py-16 flex-1">{children}</div>
-      <footer className="border-t border-white/[0.08] mt-auto">
-        <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 flex items-center justify-between text-xs text-white/40">
+      <footer className="border-t border-border mt-auto">
+        <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 flex items-center justify-between text-xs text-muted-foreground">
           <p>© {new Date().getFullYear()} Yessie's Bodywork</p>
           <p>Thank you for visiting</p>
         </div>

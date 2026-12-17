@@ -47,13 +47,13 @@ export function PublicNav({
   className?: string;
 }) {
   return (
-    <header className={cn("frost border-b border-white/[0.08] sticky top-0 z-40", className)}>
+    <header className={cn("frost border-b border-border sticky top-0 z-40", className)}>
       <TextToBookBanner />
-      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-8 min-h-16 py-3 flex flex-wrap gap-y-2 gap-x-3 items-center justify-between">
         <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white whitespace-nowrap">
           Yessie's Bodywork
         </a>
-        <nav className="flex items-center gap-3 sm:gap-7">{right}</nav>
+        <nav className="flex items-center ml-auto gap-3 lg:gap-7">{right}</nav>
       </div>
     </header>
   );
@@ -63,7 +63,7 @@ export function NavLink({ href, children }: { href: string; children: React.Reac
   return (
     <a
       href={href}
-      className="text-sm text-white/80 hover:text-white transition-colors hidden sm:block"
+      className="text-sm text-white/80 hover:text-white transition-colors hidden md:block"
     >
       {children}
     </a>
@@ -78,8 +78,8 @@ export function PublicFooter({
   admin?: boolean;
 }) {
   return (
-    <footer className="border-t border-white/[0.08] mt-auto">
-      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/40">
+    <footer className="border-t border-border mt-auto">
+      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-muted-foreground">
         <p>
           © {new Date().getFullYear()} Yessie's Bodywork{admin ? " — Admin" : ""}
         </p>

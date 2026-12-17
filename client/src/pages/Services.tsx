@@ -38,7 +38,7 @@ export default function Services() {
         <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight max-w-2xl">
           Bodywork built around how hard you train.
         </h1>
-        <p className="text-[15px] text-white/55 mt-4 max-w-xl leading-relaxed">
+        <p className="text-[15px] text-muted-foreground mt-4 max-w-xl leading-relaxed">
           Every session is tailored on the table — these are the starting points. Pick a
           service and duration when you book; add enhancements to any session.
         </p>
@@ -59,12 +59,12 @@ export default function Services() {
               {groups.map((g) => (
                 <section
                   key={g.name}
-                  className="rounded-2xl border border-white/12 bg-white/[0.04] backdrop-blur-xl p-6 sm:p-8"
+                  className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 sm:p-8"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-6">
                     <div className="max-w-xl">
-                      <h2 className="text-[22px] font-medium text-white">{g.name}</h2>
-                      <p className="text-sm text-white/55 mt-2.5 leading-relaxed">{g.description}</p>
+                      <h2 className="text-[22px] font-medium text-white bg-olive rounded-lg px-3 py-1 w-fit">{g.name}</h2>
+                      <p className="text-sm text-muted-foreground mt-2.5 leading-relaxed">{g.description}</p>
                     </div>
                     <div className="shrink-0 sm:text-right">
                       <p className="microlabel mb-2.5">Length &amp; pricing</p>
@@ -72,7 +72,7 @@ export default function Services() {
                         {g.variants.map((v) => (
                           <li key={v.minutes} className="text-[15px] text-white/85 tabular-nums">
                             {v.minutes} min
-                            <span className="text-white/35 mx-2">·</span>
+                            <span className="text-muted-foreground mx-2">·</span>
                             <span className="text-white font-medium">${v.price}</span>
                           </li>
                         ))}
@@ -95,12 +95,12 @@ export default function Services() {
                 <h2 className="text-2xl font-medium text-white">Add to any session</h2>
                 <div className="mt-6 grid sm:grid-cols-3 gap-4">
                   {enhancements.map((e) => (
-                    <div key={e.name} className="rounded-2xl border border-white/12 bg-white/[0.04] p-5">
+                    <div key={e.name} className="rounded-2xl border border-border bg-card p-5">
                       <div className="flex items-start justify-between gap-3">
                         <p className="text-[15px] font-medium text-white leading-snug">{e.name}</p>
                         <p className="text-[15px] font-medium text-white shrink-0">+${e.price}</p>
                       </div>
-                      <p className="text-[13px] text-white/50 mt-2 leading-relaxed">{e.description}</p>
+                      <p className="text-[13px] text-muted-foreground mt-2 leading-relaxed">{e.description}</p>
                     </div>
                   ))}
                 </div>
@@ -108,7 +108,7 @@ export default function Services() {
             )}
 
             {info?.cancellationPolicy && (
-              <section className="mt-14 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+              <section className="mt-14 rounded-2xl border border-border bg-secondary p-6">
                 <p className="microlabel mb-2">Cancellation policy</p>
                 <p className="text-sm text-white/60 leading-relaxed max-w-2xl">
                   {info.cancellationPolicy}

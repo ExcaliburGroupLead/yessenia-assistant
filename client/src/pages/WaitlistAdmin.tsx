@@ -151,7 +151,7 @@ export default function WaitlistAdmin() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive shrink-0"
+                        className="h-8 w-8 text-danger hover:text-danger shrink-0"
                         onClick={() => removeMutation.mutate({ id: e.id })}
                         title="Remove from waitlist"
                       >

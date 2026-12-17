@@ -146,7 +146,7 @@ export default function BlogAdmin() {
                       <Pencil className="h-3 w-3" /> Edit
                     </Button>
                     <Button
-                      variant="ghost" size="sm" className="h-7 px-2 text-destructive hover:text-destructive"
+                      variant="ghost" size="sm" className="h-7 px-2 text-danger hover:text-danger"
                       onClick={() => {
                         if (window.confirm(`Delete "${p.title}"? This can't be undone.`)) {
                           deleteMutation.mutate({ id: p.id });

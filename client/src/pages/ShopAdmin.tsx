@@ -190,7 +190,7 @@ export default function ShopAdmin() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        className="h-8 w-8 text-danger hover:text-danger"
                         onClick={() => {
                           if (confirm(`Remove "${p.name}" from the shop? Past orders keep their records.`)) {
                             deleteMutation.mutate({ id: p.id });

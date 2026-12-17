@@ -105,7 +105,7 @@ export default function Marketing() {
                   <Button type="button" variant="outline" disabled={draftMutation.isPending} onClick={() => { setSuggestion(""); draftMutation.mutate({ goal: draftGoal, tone: draftTone }); }}>
                     {draftMutation.isPending ? "Drafting…" : "Suggest promotional text"}
                   </Button>
-                  {draftMutation.error && <p role="alert" className="text-sm text-destructive">{draftMutation.error.message}</p>}
+                  {draftMutation.error && <p role="alert" className="text-sm text-danger">{draftMutation.error.message}</p>}
                   {suggestion && <div className="space-y-2">
                     <Label htmlFor="ai-suggestion">Editable suggestion</Label>
                     <Textarea id="ai-suggestion" value={suggestion} maxLength={480} rows={4} onChange={e => setSuggestion(e.target.value)} />

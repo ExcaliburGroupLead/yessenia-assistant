@@ -22,7 +22,7 @@ export default function EducationPage() {
           <h3 className="text-xl font-medium text-white mt-8">Course 1 · Evaluating bodywork research</h3>
           <p className="mt-2 text-white/70">Use these three short guides to turn an interest into a focused question and evaluate a study.</p>
           <div className="mt-6 space-y-4">
-            <details className="rounded-2xl border border-white/15 bg-white/[0.04] p-5">
+            <details className="rounded-2xl border border-border bg-card p-5">
               <summary className="cursor-pointer min-h-11 text-lg font-medium text-white focus-visible:outline focus-visible:outline-2">1. Turn a topic into a research question</summary>
               <div className="mt-4 text-white/75 leading-relaxed space-y-3">
                 <p><strong className="text-white">Goal:</strong> make a broad interest specific enough to investigate.</p>
@@ -31,14 +31,14 @@ export default function EducationPage() {
                 <p><strong className="text-white">Check your work:</strong> can someone else tell what evidence would answer your question? List one thing the question does not address.</p>
               </div>
             </details>
-            <details className="rounded-2xl border border-white/15 bg-white/[0.04] p-5">
+            <details className="rounded-2xl border border-border bg-card p-5">
               <summary className="cursor-pointer min-h-11 text-lg font-medium text-white focus-visible:outline focus-visible:outline-2">2. Read beyond the headline</summary>
               <div className="mt-4 text-white/75 leading-relaxed space-y-3">
                 <p><strong className="text-white">Goal:</strong> distinguish a source's findings from the claims made about it.</p>
                 <p>Choose a source from the reading list below. Note the author or organization, publication date, original references, and any commercial purpose. For a study, record who participated, what was compared, what was measured, and how long participants were followed.</p>
                 <p><strong className="text-white">Try it:</strong> write two sentences: “The source reports…” and “It does not establish…”. Keep uncertainty and limitations in both your notes and any summary you share.</p>
                 <p><strong className="text-white">Check your work:</strong> could a reader follow your link and distinguish your interpretation from the source itself?</p>
-                <fieldset className="rounded-xl border border-white/20 p-4">
+                <fieldset className="rounded-xl border border-primary p-4">
                   <legend className="px-2 font-medium text-white">Practice: interpret an abstract</legend>
                   <p className="text-sm">Fictional teaching study: Twenty volunteers attended a workshop. Their average score on a knowledge quiz was higher immediately afterward. There was no comparison group and no later assessment.</p>
                   <p className="mt-3 font-medium">Which summary stays within what was measured?</p>
@@ -51,7 +51,7 @@ export default function EducationPage() {
                       onChange={() => { setAnswer(value); setChecked(false); }} className="mt-1" />
                     <span>{label}</span>
                   </label>)}
-                  <button type="button" disabled={!answer} onClick={() => setChecked(true)} className="rounded-full bg-white text-black px-5 min-h-11 disabled:opacity-40">Check my answer</button>
+                  <button type="button" disabled={!answer} onClick={() => setChecked(true)} className="btn-pill-light px-5 min-h-11 disabled:opacity-40">Check my answer</button>
                   {checked && <p role="status" className="mt-4 text-white">
                     {answer === "measured"
                       ? "Correct. The quiz measured immediate knowledge in this group. Without a comparison group or later assessment, it does not establish causation, lasting practical skill, or CE eligibility. Continue to guide 3 to turn these limits into questions for an instructor."
@@ -60,7 +60,7 @@ export default function EducationPage() {
                 </fieldset>
               </div>
             </details>
-            <details className="rounded-2xl border border-white/15 bg-white/[0.04] p-5">
+            <details className="rounded-2xl border border-border bg-card p-5">
               <summary className="cursor-pointer min-h-11 text-lg font-medium text-white focus-visible:outline focus-visible:outline-2">3. Plan a clear learning conversation</summary>
               <div className="mt-4 text-white/75 leading-relaxed space-y-3">
                 <p><strong className="text-white">Goal:</strong> explain what you want to learn without promising an outcome.</p>
@@ -82,11 +82,11 @@ export default function EducationPage() {
             <li>Offer choices before inviting participation. “You can observe, ask questions or volunteer. You can change your mind at any time.” Leave time to answer.</li>
             <li>Ask your partner to explain the choices in their own words. Repeat the opening with a clearer invitation if they thought volunteering was required.</li>
           </ol>
-          <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-5 mt-5">
+          <div className="rounded-2xl border border-border bg-card p-5 mt-5">
             <p className="font-medium text-white">A participant says, “Maybe later.” What would you say next?</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <button type="button" className="rounded-xl border border-white/25 p-3 hover:bg-white/10" onClick={() => setResponse("assume")}>“I’ll put you down for the next round.”</button>
-              <button type="button" className="rounded-xl border border-white/25 p-3 hover:bg-white/10" onClick={() => setResponse("ask")}>“You’re welcome to watch. Let me know if you want to volunteer.”</button>
+              <button type="button" className="rounded-xl border border-primary p-3 hover:bg-white/10" onClick={() => setResponse("assume")}>“I’ll put you down for the next round.”</button>
+              <button type="button" className="rounded-xl border border-primary p-3 hover:bg-white/10" onClick={() => setResponse("ask")}>“You’re welcome to watch. Let me know if you want to volunteer.”</button>
             </div>
             {response && <p role="status" className="mt-4 text-white/85">
               {response === "ask" ? "That keeps the decision with the participant. Practice closing your introduction by inviting questions." :
@@ -102,14 +102,14 @@ export default function EducationPage() {
             <li><a href="https://www.nccih.nih.gov/health/know-science/finding-and-evaluating-online-resources" className="inline-flex min-h-11 items-center text-white underline underline-offset-4">Finding and Evaluating Online Resources — NCCIH</a><p className="text-sm">A guide to assessing online information, including the difference between information and advertising. Use it alongside the headline-reading exercise above.</p></li>
           </ul>
         </section>
-        <section aria-labelledby="education-status" className="mt-10 rounded-2xl border border-white/12 bg-white/[0.04] p-6 sm:p-8">
+        <section aria-labelledby="education-status" className="mt-10 rounded-2xl border border-border bg-card p-6 sm:p-8">
           <h2 id="education-status" className="text-xl font-medium text-white">What to expect for now</h2>
           <p className="mt-3 text-white/70 leading-relaxed">
             Instructor-led workshops are not open for enrollment. Dates, format, pricing, and any
             continuing education credit eligibility have not been announced.
             No CE credit or certificate is offered through this page.
           </p>
-          <a href="/contact" className="rounded-full bg-white text-black hover:bg-white/90 inline-flex items-center justify-center min-h-11 px-6 py-3 mt-6 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
+          <a href="/contact" className="btn-pill-light inline-flex items-center justify-center min-h-11 px-6 py-3 mt-6 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
             Share your education interests
           </a>
           <p className="mt-4 text-sm text-white/60 leading-relaxed">

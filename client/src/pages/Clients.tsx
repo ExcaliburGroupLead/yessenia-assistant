@@ -121,16 +121,16 @@ export default function Clients() {
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-white/40 pointer-events-none" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
               <Input
                 placeholder="Search clients…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="h-9 w-52 sm:w-60 rounded-full border-white/15 bg-white/[0.06] pl-10 pr-4 text-sm text-white placeholder:text-white/40 focus-visible:ring-1"
+                className="h-9 w-52 sm:w-60 rounded-full border-border bg-white/[0.06] pl-10 pr-4 text-sm text-white placeholder:text-muted-foreground focus-visible:ring-1"
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-28 rounded-full border-white/15 bg-white/[0.06] text-sm text-white/70">
+              <SelectTrigger className="h-9 w-28 rounded-full border-border bg-white/[0.06] text-sm text-white/70">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -217,11 +217,11 @@ export default function Clients() {
         </div>
 
         {/* Client list */}
-        <div className="mt-8 border-t border-white/[0.06]">
+        <div className="mt-8 border-t border-border">
           {isLoading ? (
             <div>
               {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-4 py-4 border-b border-white/[0.06]">
+                <div key={i} className="flex items-center gap-4 py-4 border-b border-border">
                   <Skeleton className="h-10 w-10 rounded-full bg-white/[0.06]" />
                   <div className="flex-1 space-y-2">
                     <Skeleton className="h-3.5 w-40 bg-white/[0.06]" />
@@ -232,7 +232,7 @@ export default function Clients() {
             </div>
           ) : filtered?.length === 0 ? (
             <div className="py-20 text-center">
-              <p className="text-sm text-white/45">No clients found</p>
+              <p className="text-sm text-muted-foreground">No clients found</p>
             </div>
           ) : (
             filtered?.map((client) => {
@@ -247,24 +247,24 @@ export default function Clients() {
               return (
                 <div
                   key={client.id}
-                  className="flex items-center gap-3 sm:gap-4 py-4 border-b border-white/[0.06] cursor-pointer group"
+                  className="flex items-center gap-3 sm:gap-4 py-4 border-b border-border cursor-pointer group"
                   onClick={() => setLocation(`/clients/${client.id}`)}
                 >
-                  <div className="h-10 w-10 rounded-full bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+                  <div className="h-10 w-10 rounded-full bg-white/10 border border-border flex items-center justify-center shrink-0">
                     <span className="text-xs text-white/85 tracking-wide">
                       {initials(client.name)}
                     </span>
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-white truncate">{client.name}</p>
-                    <p className="text-[13px] text-white/55 truncate mt-0.5">{descriptor}</p>
+                    <p className="text-[13px] text-muted-foreground truncate mt-0.5">{descriptor}</p>
                   </div>
                   <div className="hidden md:block w-28 shrink-0 text-right text-[13px]">
-                    <span className="text-white/45">Last: </span>
+                    <span className="text-muted-foreground">Last: </span>
                     <span className="text-white/70">{times?.last ? fmtDay(times.last) : "—"}</span>
                   </div>
                   <div className="hidden md:block w-28 shrink-0 text-right text-[13px]">
-                    <span className="text-white/45">Next: </span>
+                    <span className="text-muted-foreground">Next: </span>
                     <span className="text-white/70">{times?.next ? fmtDay(times.next) : "—"}</span>
                   </div>
                   <div className="hidden sm:flex items-center gap-1.5 shrink-0">

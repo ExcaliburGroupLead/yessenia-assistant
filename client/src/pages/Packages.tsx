@@ -35,7 +35,7 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
     if (purchaseMessage) feedbackRef.current?.scrollIntoView({ block: "nearest" });
   }, [purchaseMessage]);
   const purchaseFeedback = purchaseMessage && (
-    <div ref={feedbackRef} className="my-3 scroll-m-6 rounded-xl border border-white/20 p-4 text-sm text-white/80">
+    <div ref={feedbackRef} className="my-3 scroll-m-6 rounded-xl border border-primary p-4 text-sm text-white/80">
       <p role="status">{purchaseMessage}</p>
       <a href="/contact" className="inline-flex items-center min-h-11 text-white underline">Contact the practice</a>
     </div>
@@ -80,11 +80,11 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
       <Content className="flex-1">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-12 sm:pt-16 pb-16 w-full">
           {banner === "success" && (
-            <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/15 bg-white/[0.06] backdrop-blur-xl p-4">
-              <Check className="h-4 w-4 text-[#c6cf9d] mt-0.5 shrink-0" />
+            <div className="mb-8 flex items-start gap-3 rounded-2xl border border-border bg-white/[0.06] backdrop-blur-xl p-4">
+              <Check className="h-4 w-4 text-primary mt-0.5 shrink-0" />
               <div className="text-sm">
                 <p className="font-medium text-white">Check your package status</p>
-                <p className="text-white/55 mt-0.5">
+                <p className="text-muted-foreground mt-0.5">
                   A checkout return does not confirm payment or activate a package. Sign in with
                   your checkout email and verify the package appears before booking against it.
                 </p>
@@ -92,9 +92,9 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
             </div>
           )}
           {banner === "cancelled" && (
-            <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
-              <X className="h-4 w-4 text-white/45 mt-0.5 shrink-0" />
-              <p className="text-sm text-white/55">
+            <div className="mb-8 flex items-start gap-3 rounded-2xl border border-border bg-card p-4">
+              <X className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
+              <p className="text-sm text-muted-foreground">
                 Checkout was interrupted. Check your account or payment receipt before trying again.
               </p>
             </div>
@@ -106,7 +106,7 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Commit to the block.
             </h1>
-            <p className="text-[15px] text-white/55 mt-4 max-w-lg leading-relaxed">
+            <p className="text-[15px] text-muted-foreground mt-4 max-w-lg leading-relaxed">
               Compare sessions, price and expiry. Your account tracks each purchase and its remaining credits.
             </p>
           </div>
@@ -127,7 +127,7 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
                 return (
                   <div
                     key={pkg.id}
-                    className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 sm:p-7 flex flex-col"
+                    className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 sm:p-7 flex flex-col"
                   >
                     <div className="flex items-start justify-between gap-3 mb-4">
                       <p className="microlabel">{pkg.category}</p>
@@ -137,18 +137,18 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
                     </div>
                     <h2 className="text-xl font-medium text-white">{pkg.name}</h2>
                     {pkg.tagline && (
-                      <p className="text-[13.5px] text-white/55 mt-1.5 leading-relaxed">{pkg.tagline}</p>
+                      <p className="text-[13.5px] text-muted-foreground mt-1.5 leading-relaxed">{pkg.tagline}</p>
                     )}
                     <p className="mt-5 mb-1">
                       <span className="text-[32px] font-medium text-white">{money(pkg.priceCents)}</span>
-                      <span className="text-[13px] text-white/45 ml-2.5">
+                      <span className="text-[13px] text-muted-foreground ml-2.5">
                         ${perSession} per session
                       </span>
                     </p>
-                    <div className="border-t border-white/[0.08] mt-3 pt-4 space-y-2.5 flex-1">
+                    <div className="border-t border-border mt-3 pt-4 space-y-2.5 flex-1">
                       {pkg.bullets.map((b, i) => (
                         <p key={i} className="text-[13.5px] text-white/70 leading-relaxed flex gap-2.5">
-                          <span className="text-white/30 mt-[1px]">•</span>
+                          <span className="text-muted-foreground mt-[1px]">•</span>
                           {b}
                         </p>
                       ))}
@@ -172,20 +172,20 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
           )}
 
           {/* How it works strip */}
-          <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-4 flex flex-col md:flex-row gap-3 md:gap-10 md:items-center md:justify-center">
+          <div className="mt-10 rounded-2xl border border-border bg-secondary px-6 py-4 flex flex-col md:flex-row gap-3 md:gap-10 md:items-center md:justify-center">
             {[
               "Buy your package once",
               "Book sessions whenever — they draw down automatically",
               "Track progress and expiry in your dashboard",
             ].map((step, i) => (
               <p key={step} className="text-[13px] text-white/60 flex items-center gap-2.5">
-                <span className="text-white/35">{i + 1}</span>
+                <span className="text-muted-foreground">{i + 1}</span>
                 {step}
               </p>
             ))}
           </div>
 
-          <p className="text-xs text-white/40 mt-5">
+          <p className="text-xs text-muted-foreground mt-5">
             Package credits become available after payment is confirmed. Sign in with your purchase email to see remaining sessions and expiry in Account.
             <a className="underline ml-1" href="/account">View my credits</a>
           </p>

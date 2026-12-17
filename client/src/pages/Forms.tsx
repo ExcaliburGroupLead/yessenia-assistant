@@ -154,7 +154,7 @@ export default function Forms() {
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
         <p className="eyebrow mb-3">Forms &amp; Waivers</p>
         <h1 className="text-3xl sm:text-[36px] font-medium text-white">Intake forms &amp; waivers</h1>
-        <p className="text-[15px] text-white/55 mt-3 max-w-2xl leading-relaxed">
+        <p className="text-[15px] text-muted-foreground mt-3 max-w-2xl leading-relaxed">
           Choose what clients complete once and what they complete for every appointment.
           Check visit-specific completion in Calendar before treatment; confirmation and payment remain separate.
         </p>
@@ -168,12 +168,12 @@ export default function Forms() {
               return (
                 <div
                   key={tpl.id ?? `new-${tIdx}`}
-                  className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6"
+                  className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6"
                 >
                   {/* Header row */}
                   <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
                     <Input
-                      className="text-[17px] font-medium bg-transparent border-transparent hover:border-white/15 focus-visible:border-white/40 px-2 -ml-2 max-w-sm"
+                      className="text-[17px] font-medium bg-transparent border-transparent hover:border-border focus-visible:border-primary px-2 -ml-2 max-w-sm"
                       value={tpl.name}
                       placeholder="Form name"
                       onChange={(e) => patchDraft(tIdx, { name: e.target.value })}
@@ -196,7 +196,7 @@ export default function Forms() {
                             deleteMutation.mutate({ id: tpl.id });
                           }
                         }}
-                        className="text-white/40 hover:text-white transition-colors"
+                        className="text-muted-foreground hover:text-white transition-colors"
                         aria-label="Remove form"
                       >
                         <X className="h-4 w-4" />
@@ -209,7 +209,7 @@ export default function Forms() {
                     <label className="text-sm text-white/70">
                       Completion frequency
                       <select aria-label={`Completion frequency for ${tpl.name}`}
-                        className="block mt-2 rounded-lg bg-[#15261d] border border-white/25 px-3 py-2 text-white"
+                        className="block mt-2 rounded-lg bg-secondary border border-primary px-3 py-2 text-white"
                         value={tpl.recurrence}
                         onChange={e => patchDraft(tIdx, { recurrence: e.target.value as EditableTemplate["recurrence"] })}>
                         <option value="once">Once per client</option>
@@ -218,7 +218,7 @@ export default function Forms() {
                     </label>
                     <label className="text-sm text-white/70">Form purpose
                       <select aria-label={`Form purpose for ${tpl.name}`}
-                        className="block mt-2 rounded-lg bg-[#15261d] border border-white/25 px-3 py-2 text-white"
+                        className="block mt-2 rounded-lg bg-secondary border border-primary px-3 py-2 text-white"
                         value={tpl.role}
                         onChange={e => {
                           const role = e.target.value as EditableTemplate["role"];
@@ -233,7 +233,7 @@ export default function Forms() {
                       </select>
                     </label>
                     {stat && tpl.recurrence === "once" && tpl.role === "general" && (
-                      <p className="text-[13px] text-white/50">
+                      <p className="text-[13px] text-muted-foreground">
                         {stat.signed === stat.totalClients
                           ? `All ${stat.totalClients} clients complete`
                           : `${stat.signed} of ${stat.totalClients} signed · ${stat.totalClients - stat.signed} pending`}
@@ -252,10 +252,10 @@ export default function Forms() {
                     {tpl.fields.map((field, fIdx) => (
                       <div
                         key={field.id}
-                        className="flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.03] pl-4 pr-2 py-2"
+                        className="flex items-center gap-2 rounded-xl border border-border bg-secondary pl-4 pr-2 py-2"
                       >
                         <Input
-                          className="flex-1 bg-transparent border-transparent hover:border-white/15 focus-visible:border-white/40 h-8 px-1 text-[14px]"
+                          className="flex-1 bg-transparent border-transparent hover:border-border focus-visible:border-primary h-8 px-1 text-[14px]"
                           value={field.label}
                           onChange={(e) => patchField(tIdx, fIdx, { label: e.target.value })}
                         />
@@ -278,7 +278,7 @@ export default function Forms() {
                           onClick={() =>
                             patchDraft(tIdx, { fields: tpl.fields.filter((_, j) => j !== fIdx) })
                           }
-                          className="text-white/35 hover:text-white p-1 shrink-0"
+                          className="text-muted-foreground hover:text-white p-1 shrink-0"
                           aria-label={`Remove ${field.label}`}
                         >
                           <X className="h-3.5 w-3.5" />
@@ -294,7 +294,7 @@ export default function Forms() {
                           ],
                         })
                       }
-                      className="rounded-xl border border-dashed border-white/25 text-white/60 hover:text-white hover:border-white/40 px-4 py-2.5 text-sm text-left transition-colors"
+                      className="rounded-xl border border-dashed border-primary text-white/60 hover:text-white hover:border-primary px-4 py-2.5 text-sm text-left transition-colors"
                     >
                       + Add Field
                     </button>
@@ -302,7 +302,7 @@ export default function Forms() {
 
                   {/* Awaiting signatures */}
                   {stat && tpl.recurrence === "once" && tpl.role === "general" && stat.awaiting.length > 0 && (
-                    <div className="border-t border-white/[0.08] mt-6 pt-4 flex items-center gap-3 flex-wrap">
+                    <div className="border-t border-border mt-6 pt-4 flex items-center gap-3 flex-wrap">
                       <p className="text-[13px] text-[#d9b98a]">
                         Awaiting signature:{" "}
                         {stat.awaiting.map((a: { clientId: number; name: string }) => a.name).join(", ")}
@@ -340,7 +340,7 @@ export default function Forms() {
                   },
                 ])
               }
-              className="rounded-full border border-dashed border-white/25 text-white/70 hover:text-white hover:border-white/40 px-5 py-2 text-sm transition-colors"
+              className="rounded-full border border-dashed border-primary text-white/70 hover:text-white hover:border-primary px-5 py-2 text-sm transition-colors"
             >
               + Add Form
             </button>

@@ -336,7 +336,7 @@ export default function BookingPage() {
     return (
       <BookingShell>
         <div className="flex flex-col items-center justify-center py-24 text-center gap-4">
-          <p role="alert" className="text-white/55">We couldn't load online booking. Please try again or contact the practice.</p>
+          <p role="alert" className="text-muted-foreground">We couldn't load online booking. Please try again or contact the practice.</p>
           <Button onClick={() => void reloadInfo()}>Try again</Button>
           <a href="/contact" className="text-sm text-white/70 underline">Contact the practice</a>
         </div>
@@ -356,7 +356,7 @@ export default function BookingPage() {
             const past = STEP_ORDER.indexOf(s.key) < stepIndex;
             return (
               <div key={s.key} className="flex items-center gap-3 sm:gap-4">
-                {i > 0 && <span className="text-white/20 text-sm">/</span>}
+                {i > 0 && <span className="text-muted-foreground text-sm">/</span>}
                 <button
                   onClick={() => past && setStep(s.key)}
                   disabled={!past}
@@ -366,7 +366,7 @@ export default function BookingPage() {
                       ? "text-white border-white"
                       : past
                         ? "text-white/60 border-transparent hover:text-white cursor-pointer"
-                        : "text-white/30 border-transparent cursor-default"
+                        : "text-muted-foreground border-transparent cursor-default"
                   )}
                 >
                   {s.label}
@@ -387,7 +387,7 @@ export default function BookingPage() {
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Choose your service
             </h1>
-            <p className="text-[15px] text-white/55 mt-3 max-w-lg leading-relaxed">
+            <p className="text-[15px] text-muted-foreground mt-3 max-w-lg leading-relaxed">
               Every session is tailored — pick the starting point and we'll shape the rest
               together.
             </p>
@@ -404,7 +404,7 @@ export default function BookingPage() {
                       "rounded-2xl border p-6 backdrop-blur-xl cursor-pointer transition-all flex flex-col",
                       active
                         ? "border-white bg-white/[0.08]"
-                        : "border-white/12 bg-[rgb(21_38_29/0.66)] hover:border-white/30"
+                        : "border-border bg-card hover:border-primary"
                     )}
                   >
                     <p className="microlabel mb-3">{group.name}</p>
@@ -414,7 +414,7 @@ export default function BookingPage() {
                         ${group.variants.find((v) => v.minutes === minutes)?.price ?? group.variants[0]?.price}
                       </span>
                     </div>
-                    <p className="text-[13.5px] text-white/55 mt-2 leading-relaxed flex-1">
+                    <p className="text-[13.5px] text-muted-foreground mt-2 leading-relaxed flex-1">
                       {group.description}
                     </p>
                     <p className="microlabel mt-5 mb-2">Session length</p>
@@ -425,7 +425,7 @@ export default function BookingPage() {
                         setSelectedGroup(group.name);
                       }}
                     >
-                      <SelectTrigger className="w-full rounded-xl bg-black/30 border-white/15 h-11">
+                      <SelectTrigger className="w-full rounded-xl bg-black/30 border-border h-11">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -446,7 +446,7 @@ export default function BookingPage() {
               <div className="mt-12">
                 <div className="flex items-baseline gap-3 mb-5">
                   <h2 className="text-xl font-medium text-white">Enhancements</h2>
-                  <span className="text-[13px] text-white/45">Optional — add to any session</span>
+                  <span className="text-[13px] text-muted-foreground">Optional — add to any session</span>
                 </div>
                 <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
                   {enhancements.map((e) => {
@@ -463,7 +463,7 @@ export default function BookingPage() {
                           "rounded-2xl border p-5 text-left backdrop-blur-xl transition-all",
                           active
                             ? "border-white bg-white/[0.08]"
-                            : "border-white/12 bg-[rgb(21_38_29/0.66)] hover:border-white/30"
+                            : "border-border bg-card hover:border-primary"
                         )}
                       >
                         <div className="flex items-baseline justify-between gap-3">
@@ -472,8 +472,8 @@ export default function BookingPage() {
                             +${e.price}
                           </span>
                         </div>
-                        <p className="text-[13px] text-white/55 mt-1.5 leading-relaxed">{e.description}</p>
-                        <p className="text-[12px] text-white/35 mt-2">+{e.minutes} min</p>
+                        <p className="text-[13px] text-muted-foreground mt-1.5 leading-relaxed">{e.description}</p>
+                        <p className="text-[12px] text-muted-foreground mt-2">+{e.minutes} min</p>
                       </button>
                     );
                   })}
@@ -490,7 +490,7 @@ export default function BookingPage() {
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Pick a date &amp; time
             </h1>
-            <p className="text-[15px] text-white/55 mt-3">
+            <p className="text-[15px] text-muted-foreground mt-3">
               {selection.group.name} · {selection.totalMinutes} minutes · ${selection.totalPrice}
             </p>
 
@@ -507,7 +507,7 @@ export default function BookingPage() {
                         : { year: calMonth.year, month: calMonth.month - 1 };
                       setCalMonth(prev);
                     }}
-                    className="h-10 w-10 rounded-full border border-white/20 flex items-center justify-center text-white/70 hover:text-white hover:border-white/40 transition-colors"
+                    className="h-10 w-10 rounded-full border border-primary flex items-center justify-center text-white/70 hover:text-white hover:border-primary transition-colors"
                     aria-label="Previous month"
                   >
                     <ArrowLeft className="h-4 w-4" />
@@ -519,7 +519,7 @@ export default function BookingPage() {
                         : { year: calMonth.year, month: calMonth.month + 1 };
                       setCalMonth(next);
                     }}
-                    className="h-10 w-10 rounded-full border border-white/20 flex items-center justify-center text-white/70 hover:text-white hover:border-white/40 transition-colors"
+                    className="h-10 w-10 rounded-full border border-primary flex items-center justify-center text-white/70 hover:text-white hover:border-primary transition-colors"
                     aria-label="Next month"
                   >
                     <ArrowRight className="h-4 w-4" />
@@ -529,7 +529,7 @@ export default function BookingPage() {
 
               <div className="grid grid-cols-7 gap-1.5 mb-1.5">
                 {DAY_HEADERS.map((d) => (
-                  <div key={d} className="text-center text-[11px] uppercase tracking-[0.15em] text-white/40 py-2">
+                  <div key={d} className="text-center text-[11px] uppercase tracking-[0.15em] text-muted-foreground py-2">
                     {d}
                   </div>
                 ))}
@@ -554,8 +554,8 @@ export default function BookingPage() {
                       className={cn(
                         "h-11 rounded-xl text-sm transition-all duration-150",
                         enabled
-                          ? "border border-white/15 text-white/85 hover:border-white/40 active:scale-95"
-                          : "text-white/20 cursor-not-allowed",
+                          ? "border border-border text-white/85 hover:border-primary active:scale-95"
+                          : "text-muted-foreground cursor-not-allowed",
                         isSelected && "bg-white text-black border-white hover:border-white"
                       )}
                     >
@@ -588,8 +588,8 @@ export default function BookingPage() {
                       <Button variant="outline" className="mt-3" onClick={() => void reloadAvailability()}>Retry available times</Button>
                     </div>
                   ) : !availability?.slots.length ? (
-                    <div className="text-center py-8 px-4 bg-white/[0.04] border border-white/10 rounded-2xl">
-                      <p className="text-sm text-white/55">No open times on this date.</p>
+                    <div className="text-center py-8 px-4 bg-card border border-border rounded-2xl">
+                      <p className="text-sm text-muted-foreground">No open times on this date.</p>
                       {!waitlistJoined ? (
                         <button
                           type="button"
@@ -614,7 +614,7 @@ export default function BookingPage() {
                             "h-11 rounded-full text-[13.5px] border transition-all duration-150 active:scale-95",
                             selectedSlot?.time === slot.time
                               ? "bg-white text-black border-white"
-                              : "border-white/[0.18] bg-[rgb(28_26_23/0.5)] text-white/80 hover:border-white/35 hover:text-white"
+                              : "border-primary bg-card text-white/80 hover:border-primary hover:text-white"
                           )}
                         >
                           {slot.display}
@@ -635,7 +635,7 @@ export default function BookingPage() {
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Your information
             </h1>
-            <p className="text-[15px] text-white/55 mt-3">We'll send your confirmation here.</p>
+            <p className="text-[15px] text-muted-foreground mt-3">We'll send your confirmation here.</p>
 
             <div className="space-y-6 max-w-xl mt-9">
               <div>
@@ -671,7 +671,7 @@ export default function BookingPage() {
               </div>
               <div>
                 <Label htmlFor="notes" className="text-sm text-white/80 mb-2 block">
-                  Special Requests <span className="text-white/40 font-normal">(optional)</span>
+                  Special Requests <span className="text-muted-foreground font-normal">(optional)</span>
                 </Label>
                 <Textarea
                   id="notes"
@@ -693,14 +693,14 @@ export default function BookingPage() {
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Review &amp; confirm
             </h1>
-            <p className="text-[15px] text-white/55 mt-3">Review your appointment details before booking.</p>
+            <p className="text-[15px] text-muted-foreground mt-3">Review your appointment details before booking.</p>
 
             <div className="max-w-xl mt-9">
-              <div className="rounded-2xl border border-white/12 bg-[rgb(35_32_28/0.8)] backdrop-blur-xl p-6 space-y-5">
+              <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 space-y-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-[16px] font-medium text-white">{selection.group.name}</p>
-                    <p className="text-[13px] text-white/45 mt-1">
+                    <p className="text-[13px] text-muted-foreground mt-1">
                       {selection.variant.minutes} minutes
                       {selection.extras.length > 0 &&
                         ` · + ${selection.extras.map((e) => e.name).join(" + ")}`}
@@ -718,7 +718,7 @@ export default function BookingPage() {
                     })}{" "}
                     at {selectedSlot.display}
                   </p>
-                  <p className="text-[13px] text-white/45 mt-1">
+                  <p className="text-[13px] text-muted-foreground mt-1">
                     {contactInfo.name} · {contactInfo.phone} · {contactInfo.email}
                   </p>
                 </div>
@@ -737,14 +737,14 @@ export default function BookingPage() {
                   onChange={(e) => setSmsConsent(e.target.checked)}
                   className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-white"
                 />
-                <span className="text-xs text-white/55 leading-relaxed">
+                <span className="text-xs text-muted-foreground leading-relaxed">
                   Optional: I agree to receive appointment texts (confirmations &amp; reminders) from{" "}
                   {info.businessName}. Msg &amp; data rates may apply. Reply STOP to opt out.
                 </span>
               </label>
 
               {info.depositEnabled && selection && !urlContext.clientPackageId && (
-                <p className="text-xs text-white/45 mt-4 leading-relaxed">
+                <p className="text-xs text-muted-foreground mt-4 leading-relaxed">
                   The full session total — ${selection.totalPrice} — is due now to confirm your
                   booking; you'll be taken to a secure checkout next. It's fully refundable if you
                   cancel at least 48 hours before your appointment.
@@ -753,18 +753,18 @@ export default function BookingPage() {
               {(info as { paymentMode?: string }).paymentMode === "zelle" &&
                 selection &&
                 !urlContext.clientPackageId && (
-                  <p className="text-xs text-white/45 mt-4 leading-relaxed">
+                  <p className="text-xs text-muted-foreground mt-4 leading-relaxed">
                     Total ${selection.totalPrice} — payment is by Zelle at your visit. Nothing is
                     charged online; we'll show you the Zelle code after you confirm.
                   </p>
                 )}
               {urlContext.clientPackageId && (
-                <p className="text-xs text-[#c6cf9d] mt-4 leading-relaxed">
+                <p className="text-xs text-primary mt-4 leading-relaxed">
                   This session will be drawn from your package — no payment needed today.
                 </p>
               )}
               {info.cancellationPolicy && (
-                <p className="text-xs text-white/40 mt-3 leading-relaxed">{info.cancellationPolicy}</p>
+                <p className="text-xs text-muted-foreground mt-3 leading-relaxed">{info.cancellationPolicy}</p>
               )}
             </div>
           </motion.div>
@@ -814,10 +814,10 @@ export default function BookingPage() {
             )}
 
             {selection && (
-              <div className="max-w-xl mx-auto mt-9 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-5 flex items-center justify-between gap-4 text-left">
+              <div className="max-w-xl mx-auto mt-9 rounded-2xl border border-border bg-card backdrop-blur-xl p-5 flex items-center justify-between gap-4 text-left">
                 <div>
                   <p className="text-[15px] font-medium text-white">{selection.group.name}</p>
-                  <p className="text-[13px] text-white/45 mt-0.5">
+                  <p className="text-[13px] text-muted-foreground mt-0.5">
                     {selection.totalMinutes} minutes · {urlContext.clientPackageId ? "Covered by your package" : `$${selection.totalPrice}`}
                   </p>
                 </div>
@@ -857,7 +857,7 @@ export default function BookingPage() {
                       <div>
                         <p className="text-[14.5px] font-medium text-white">{zelle.name}</p>
                         <p className="text-[13.5px] text-white/60 mt-0.5">{zelle.phone}</p>
-                        <p className="text-[12.5px] text-white/45 mt-2 leading-relaxed">
+                        <p className="text-[12.5px] text-muted-foreground mt-2 leading-relaxed">
                           In your bank app: Zelle → scan code,
                           <br />
                           or send to the number above.
@@ -900,10 +900,10 @@ export default function BookingPage() {
       {step !== "success" && (
         <>
           <div className="h-28" aria-hidden="true" />
-          <div className="fixed inset-x-0 bottom-0 z-30 px-5 sm:px-8 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] bg-[rgb(12_20_15/0.92)] backdrop-blur-xl border-t border-white/[0.1]">
+          <div className="fixed inset-x-0 bottom-0 z-30 px-5 sm:px-8 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] bg-secondary backdrop-blur-xl border-t border-border">
             <div className="max-w-5xl mx-auto">
               {bookMutation.isError && (
-                <p role="alert" className="text-destructive text-sm text-center mb-2.5">
+                <p role="alert" className="text-danger text-sm text-center mb-2.5">
                   {bookMutation.error.message || "We couldn't confirm the result. Retry or check your appointments."}
                 </p>
               )}
@@ -993,7 +993,7 @@ export default function BookingPage() {
                 onChange={(e) => setSmsConsent(e.target.checked)}
                 className="mt-0.5 h-4 w-4 shrink-0 rounded border-input accent-white"
               />
-              <span className="text-xs text-white/55 leading-relaxed">
+              <span className="text-xs text-muted-foreground leading-relaxed">
                 Text me if a spot opens. Msg &amp; data rates may apply; reply STOP to opt out.
               </span>
             </label>
@@ -1011,7 +1011,7 @@ export default function BookingPage() {
 function BookingShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
+      <header className="frost border-b border-border sticky top-0 z-40">
         <div className="max-w-[1400px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
           <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
             Yessie's Bodywork
@@ -1027,8 +1027,8 @@ function BookingShell({ children }: { children: React.ReactNode }) {
 
       <div className="max-w-5xl mx-auto w-full px-5 sm:px-8 py-10 sm:py-14 flex-1">{children}</div>
 
-      <footer className="border-t border-white/[0.08] mt-auto">
-        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/40">
+      <footer className="border-t border-border mt-auto">
+        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-muted-foreground">
           <p>© {new Date().getFullYear()} Yessie's Bodywork</p>
           <div className="flex items-center gap-6">
             <span>Licensed &amp; Insured</span>

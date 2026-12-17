@@ -503,7 +503,7 @@ export default function Calendar() {
                         : today
                         ? "border-primary/30 bg-primary/5"
                         : "border-transparent hover:border-border hover:bg-muted/30"
-                    } ${!isCurrentMonth ? "opacity-40" : ""}`}
+                    } ${!isCurrentMonth ? "text-muted-foreground" : ""}`}
                   >
                     <div
                       className={`text-xs font-medium mb-1 h-5 w-5 flex items-center justify-center rounded-full ${

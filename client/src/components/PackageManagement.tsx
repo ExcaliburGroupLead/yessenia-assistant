@@ -83,7 +83,7 @@ export default function PackageManagement() {
       {draft && (
         <form
           key={draft.id ?? "new"}
-          className="space-y-4 rounded-xl border border-white/15 p-5"
+          className="space-y-4 rounded-xl border border-border p-5"
           onSubmit={e => {
             e.preventDefault();
             setError(null);
@@ -227,11 +227,11 @@ export default function PackageManagement() {
         {list.data?.map(pkg => (
           <div
             key={pkg.id}
-            className="rounded-xl border border-white/15 p-4 flex justify-between gap-4"
+            className="rounded-xl border border-border p-4 flex justify-between gap-4"
           >
             <div>
               <h3 className="font-medium">{pkg.name}</h3>
-              <span className="text-xs text-white/55">Offer #{pkg.id}</span>
+              <span className="text-xs text-muted-foreground">Offer #{pkg.id}</span>
               <p className="text-sm text-white/60">
                 {pkg.sessionsTotal} sessions · $
                 {(pkg.priceCents / 100).toFixed(2)} · {pkg.expiresMonths} months

@@ -4,9 +4,16 @@
 
 Review draft #52 on codex/yessenia-delivery-foundations at f6487bc against
 main dc42574. Check the tracked tree with the public Impeccable scanner and
-verify customer-visible findings locally. The hosted checklist is inaccessible
-from this workspace. Reconcile the export when available. Keep any private
-access links and reports out of Git. No hosting or provider changes.
+verify customer-visible findings locally. Received the screenshots covering 45 distinct rows. The hosted dashboard
+is inaccessible here. Keep private links and reports out of Git.
+
+Applied the six-color black and olive palette across shared and inline surfaces,
+removed the zoom cap and respected reduced motion. Inspected 375px home and
+services screenshots on disposable MySQL. A first Chromium sweep showed
+unlabelled booking/owner controls and low-contrast adjacent-month dates.
+Adjusted Calendar, switch states and error text. Next verify accessible names,
+keyboard operation and contrast again, then operations and security. Full checks
+pending. No hosting or provider changes.
 
 ## Practice workflow checklist — ready for owner review
 

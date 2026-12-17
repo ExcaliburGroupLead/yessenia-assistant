@@ -201,8 +201,8 @@ export default function Expenses() {
                         {exp.vendor && ` · ${exp.vendor}`}
                       </p>
                     </div>
-                    <p className="font-semibold text-sm text-destructive shrink-0">-${Number(exp.amount).toFixed(2)}</p>
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" onClick={() => deleteMutation.mutate({ id: exp.id })}>
+                    <p className="font-semibold text-sm text-danger shrink-0">-${Number(exp.amount).toFixed(2)}</p>
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-danger" onClick={() => deleteMutation.mutate({ id: exp.id })}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </CardContent>
