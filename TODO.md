@@ -1,5 +1,18 @@
 # Delivery baseline and development handoff
 
+## Studio contact and brand follow-up — in progress
+
+Resume draft #52 on `codex/yessenia-delivery-foundations` from b98bef31.
+Preserve the existing site photography and verify the six colors and two
+bodywork groups. The prior checklist includes forwarding individual inbound
+texts, but calls currently have no route. Prepare optional incoming voice
+forwarding with a separate private destination, an owner setup check and
+synthetic tests. No calls, sends, number purchases, provider changes or deploy.
+Review the independent public payment instructions with the owner before
+activation. Existing payment behavior is unchanged at this checkpoint.
+Additional pasted text could not be retrieved. Follow the visible conversation
+and the seven areas in RUNBOOK.md. Implementation and validation pending.
+
 ## Foundations and bodywork — draft ready for owner review
 
 Continue draft #52 on `codex/yessenia-delivery-foundations`. Started from
