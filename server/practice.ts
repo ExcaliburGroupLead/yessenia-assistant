@@ -109,7 +109,11 @@ const offer = z.object({
     .max(50)
     .transform(values => values.filter(Boolean)),
   kind: z.enum(["package", "membership"]),
-  expiresMonths: id,
+  expiresMonths: id.refine(months => {
+    const expiry = new Date();
+    expiry.setMonth(expiry.getMonth() + months);
+    return expiry.getTime() <= 2147483647000;
+  }, "Choose an expiration within the supported date range."),
   isActive: z.boolean(),
   sortOrder: z.number().int().min(0).max(2147483647),
 });
@@ -124,16 +128,35 @@ export const editOffer = adminProcedure
   .mutation(async ({ input }) => {
     const db = await database();
     const { id, kind, ...changes } = input;
-    const [existing] = await db
-      .select({ kind: packages.kind })
-      .from(packages)
-      .where(eq(packages.id, id));
-    if (!existing) throw new Error("Package no longer exists.");
-    if (kind && kind !== existing.kind)
-      throw new Error("Create a new offer to change the package type.");
-    if (Object.keys(changes).length)
-      await db.update(packages).set(changes).where(eq(packages.id, id));
-    return { id };
+    return db.transaction(async tx => {
+      const [existing] = await tx
+        .select()
+        .from(packages)
+        .where(eq(packages.id, id))
+        .for("update");
+      if (!existing) throw new Error("Package no longer exists.");
+      if (kind && kind !== existing.kind)
+        throw new Error("Create a new offer to change the package type.");
+      // Payment callbacks for existing direct and cart checkouts resolve by ID.
+      // Keep that ID's terms intact, including while a checkout is in flight.
+      const next = { ...existing, ...changes };
+      if (
+        next.name !== existing.name ||
+        next.priceCents !== existing.priceCents ||
+        next.sessionsTotal !== existing.sessionsTotal ||
+        next.expiresMonths !== existing.expiresMonths
+      ) {
+        const values = offer.parse({ ...next, bullets: next.bullets ?? [] });
+        await tx
+          .update(packages)
+          .set({ isActive: false })
+          .where(eq(packages.id, id));
+        return { id: insertIdOf(await tx.insert(packages).values(values)) };
+      }
+      if (Object.keys(changes).length)
+        await tx.update(packages).set(changes).where(eq(packages.id, id));
+      return { id };
+    });
   });
 
 // A manual sale records money received separately. No card or messaging API.
@@ -196,40 +219,36 @@ export const recordPackageSale = adminProcedure
         expiry = new Date(now);
       expiry.setMonth(expiry.getMonth() + pkg.expiresMonths);
       const purchaseId = insertIdOf(
-        await tx
-          .insert(clientPackages)
-          .values({
-            manualSaleId: input.saleId,
-            clientId: owner.id,
-            name: pkg.name,
-            packageId: pkg.id,
-            amountCents: pkg.priceCents,
-            sessionsTotal: pkg.sessionsTotal,
-            purchasedAt: now,
-            expiresAt: expiry,
-          })
+        await tx.insert(clientPackages).values({
+          manualSaleId: input.saleId,
+          clientId: owner.id,
+          name: pkg.name,
+          packageId: pkg.id,
+          amountCents: pkg.priceCents,
+          sessionsTotal: pkg.sessionsTotal,
+          purchasedAt: now,
+          expiresAt: expiry,
+        })
       );
       const amount = pkg.priceCents / 100;
-      await tx
-        .insert(invoices)
-        .values({
-          clientId: owner.id,
-          clientPackageId: purchaseId,
-          invoiceNumber: "PKG-" + purchaseId,
-          invoiceDate: businessWallInput(now).date,
-          paidAt: now,
-          status: "paid",
-          subtotal: amount,
-          total: amount,
-          lineItems: [
-            {
-              description: pkg.name,
-              quantity: 1,
-              unitPrice: amount,
-              total: amount,
-            },
-          ],
-        });
+      await tx.insert(invoices).values({
+        clientId: owner.id,
+        clientPackageId: purchaseId,
+        invoiceNumber: "PKG-" + purchaseId,
+        invoiceDate: businessWallInput(now).date,
+        paidAt: now,
+        status: "paid",
+        subtotal: amount,
+        total: amount,
+        lineItems: [
+          {
+            description: pkg.name,
+            quantity: 1,
+            unitPrice: amount,
+            total: amount,
+          },
+        ],
+      });
       return { id: purchaseId };
     });
   });

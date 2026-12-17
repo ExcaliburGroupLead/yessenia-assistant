@@ -12,6 +12,17 @@ No deployment, merges, real sends or changes to the separate review deployment.
 External provider access, owner-approved content and credited course decisions
 remain open.
 
+End-to-end checkpoint. All five new browser workflows in e2e/37 passed
+against a dedicated local MySQL database with simulated providers. The tests
+cover duplicate paid-sale requests, wrong-client and stale price rejection,
+two independent balances, linked dated invoices, staff notes and direct
+messages, opt-in and withdrawal, explicit Calendar save/clear with a simulated
+service account, and a signed-out Journal article. A material edit creates
+a new catalog ID and keeps prior checkout terms intact. The mixed-eligibility
+regression now checks every eligible link, with the newest still first.
+TypeScript and production build passed. Next reconcile owner checks and
+validate that campaign estimates and the actual recipient guards agree.
+
 Owner and learning checkpoint. Two free self-paced courses now cover
 research literacy and how to open a stretching workshop with participant
 choice. Journal links to Education. No treatment instructions or CE awards.

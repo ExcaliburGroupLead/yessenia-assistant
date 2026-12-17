@@ -53,7 +53,14 @@ for(const touch of [false,true])test.describe(touch?'touch390 Tokyo':'desktop144
   }else{
    await expect(use).toHaveCount(1);await expect(use).toHaveAttribute('href',`/book?pkg=${scenario.selected}`);
    await expect(page.getByRole('heading',{name:`Synthetic package ${scenario.selected}`,exact:true})).toBeVisible();
-   await expect(page.getByText(/2 of 6 used · 4 remaining/)).toBeVisible();
+   const expectedIds=scenario.selected===43 ? [43,42] : [scenario.selected];
+   await expect(page.getByText(/2 of 6 used · 4 remaining/)).toHaveCount(expectedIds.length);
+   const links=page.locator('a[href^="/book?pkg="]');
+   await expect(links).toHaveCount(expectedIds.length);
+   for(const [index,id] of expectedIds.entries()){
+    await expect(links.nth(index)).toHaveAttribute('href',`/book?pkg=${id}`);
+    await expect(page.getByRole('heading',{name:`Synthetic package ${id}`,exact:true})).toBeVisible();
+   }
   }
   await expect(page.getByRole('link',{name:'Browse Packages',exact:true})).toHaveCount(0);
   await expect(page.getByText('3 session credits available',{exact:true})).toBeVisible();expect(posts()).toBe(0);

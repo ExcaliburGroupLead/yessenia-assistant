@@ -43,6 +43,10 @@ export default function Services() {
           service and duration when you book; add enhancements to any session.
         </p>
 
+        <a className="inline-flex min-h-11 items-center text-sm text-white underline underline-offset-4" href="#packages">
+          Explore service packages
+        </a>
+
         {isLoading ? (
           <div className="mt-12 space-y-6">
             {[0, 1, 2].map((i) => (

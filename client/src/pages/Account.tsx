@@ -140,6 +140,7 @@ export default function Account() {
       name: profile.name.trim() || undefined,
       phone: profile.phone.trim() || undefined,
       smsConsent: profile.smsConsent !== me?.client?.smsConsent ? profile.smsConsent : undefined,
+      enableSmsChannel: me?.client?.emailOnly && profile.smsConsent ? true : undefined,
       marketingTexts: profile.marketingTexts !== me?.client?.marketingTexts ||
         profile.phone.trim() !== (me?.client?.phone ?? "") ? profile.marketingTexts : undefined,
     });
@@ -467,6 +468,7 @@ export default function Account() {
               ) : activePackage ? (
                 <>
                   <h3 className="text-[15.5px] font-medium text-white">{activePackage.name}</h3>
+                  <p className="text-xs text-white/60">Purchase #{activePackage.id}</p>
                   <div className="mt-3">
                     <ProgressBar value={activePackage.sessionsUsed} max={activePackage.sessionsTotal} />
                   </div>
@@ -482,6 +484,7 @@ export default function Account() {
                   {pkgData.packages.filter(p => p.id !== activePackage.id && packageRedemptionIssue(p) === null).map(p => (
                     <div className="border-t border-white/10 mt-4 pt-4" key={p.id}>
                       <h3 className="text-sm font-medium text-white">{p.name}</h3>
+                      <p className="text-xs text-white/60">Purchase #{p.id}</p>
                       <p className="text-sm text-white/65 mt-1">
                         {p.sessionsUsed} of {p.sessionsTotal} used · {p.sessionsTotal - p.sessionsUsed} remaining
                         {p.expiresAt && ` · Expires ${fmtShortDate(p.expiresAt)}`}
@@ -775,7 +778,8 @@ export default function Account() {
                 <div>
                   <p className="text-sm font-medium text-white">Appointment texts</p>
                   <p className="text-xs text-white/45 mt-0.5">
-                    Confirmations and reminders by SMS. Turning this off also opts you out of marketing texts.
+                    Confirmations and reminders by SMS. Turning this off also opts you out of marketing texts.{" "}
+                    {me.client.emailOnly && "Turning this on adds SMS to your email contact preference."}
                   </p>
                 </div>
                 <Switch

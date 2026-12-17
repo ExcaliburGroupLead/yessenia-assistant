@@ -58,7 +58,7 @@ export default function PackageManagement() {
         <h2 className="text-xl font-medium">Package catalog</h2>
         <p className="text-sm text-white/60 mt-2">
           Manage the offers shown under Services. Hiding an offer removes it
-          from new purchases; existing purchase records and credits are
+          from new purchases. Existing purchase records and credits are
           retained.
         </p>
       </div>
@@ -82,6 +82,7 @@ export default function PackageManagement() {
       )}
       {draft && (
         <form
+          key={draft.id ?? "new"}
           className="space-y-4 rounded-xl border border-white/15 p-5"
           onSubmit={e => {
             e.preventDefault();
@@ -116,12 +117,28 @@ export default function PackageManagement() {
             />
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
+            {(["priceCents", "savingsCents"] as const).map(key => (
+              <label key={key}>
+                {key === "priceCents" ? "Price (USD)" : "Savings shown (USD)"}
+                <Input
+                  type="number"
+                  required
+                  step="0.01"
+                  min={key === "priceCents" ? "0.01" : "0"}
+                  defaultValue={(draft[key] / 100).toFixed(2)}
+                  onChange={e =>
+                    setDraft({
+                      ...draft,
+                      [key]: Math.round(Number(e.target.value) * 100),
+                    })
+                  }
+                />
+              </label>
+            ))}
             {(
               [
-                ["priceCents", "Price (cents)", 1],
                 ["sessionsTotal", "Session credits", 1],
                 ["expiresMonths", "Expires after (months)", 1],
-                ["savingsCents", "Savings shown (cents)", 0],
                 ["sortOrder", "Display order", 0],
               ] as const
             ).map(([key, label, min]) => (
@@ -179,7 +196,9 @@ export default function PackageManagement() {
           </label>
           <p className="text-sm text-white/60">
             Catalog edits do not grant credits or change recorded purchases.
-            Payment confirmation still controls activation.
+            Changes to the name, price, credits or expiry create a new offer and
+            hide the previous one. Customers who already opened checkout keep
+            their original terms.
           </p>
           {error && (
             <p role="alert" className="text-red-300">
@@ -212,6 +231,7 @@ export default function PackageManagement() {
           >
             <div>
               <h3 className="font-medium">{pkg.name}</h3>
+              <span className="text-xs text-white/55">Offer #{pkg.id}</span>
               <p className="text-sm text-white/60">
                 {pkg.sessionsTotal} sessions · $
                 {(pkg.priceCents / 100).toFixed(2)} · {pkg.expiresMonths} months

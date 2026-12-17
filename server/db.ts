@@ -203,7 +203,7 @@ export async function updateClient(id: number, data: Partial<Client>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   // An opt-out always clears promotional consent. Never transfer it to another number.
-  if (data.smsOptOutAt || data.smsConsent === false || data.status === "blocked" ||
+  if (data.smsOptOutAt || data.smsConsent === false || data.status === "blocked" || data.channel === "email" ||
       (data.phone !== undefined && data.marketingSmsAt === undefined &&
        normalizePhone(data.phone) !== normalizePhone((await getClientById(id))?.phone))) {
     data = {...data,marketingSmsAt:null,marketingSmsPhone:null};

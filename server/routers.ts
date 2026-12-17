@@ -2945,9 +2945,10 @@ const accountRouter = router({
             name: client.name,
             phone: client.phone,
             email: client.email,
-            smsConsent: client.smsConsent && !client.smsOptOutAt,
+            smsConsent: client.channel !== "email" && client.smsConsent && !client.smsOptOutAt,
             marketingTexts: Boolean(client.smsConsent && !client.smsOptOutAt && client.marketingSmsAt && client.marketingSmsPhone && client.marketingSmsPhone === normalizePhone(client.phone)),
-            marketingAvailable: client.status !== "blocked" && client.channel !== "email",
+            marketingAvailable: client.status !== "blocked",
+            emailOnly: client.channel === "email",
             cardBrand: client.cardBrand,
             cardLast4: client.cardLast4,
             hasCardOnFile: Boolean(client.stripePaymentMethodId),
@@ -3026,6 +3027,7 @@ const accountRouter = router({
         phone: z.string().min(7).max(32).optional(),
         smsConsent: z.boolean().optional(),
         marketingTexts: z.boolean().optional(),
+        enableSmsChannel: z.literal(true).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -3046,10 +3048,17 @@ const accountRouter = router({
           data.smsOptOutAt = new Date();
         }
       }
+      const client = input.marketingTexts || input.enableSmsChannel ? await getClientById(clientId) : undefined;
+      if (input.enableSmsChannel) {
+        if (!input.smsConsent || !client || client.status === "blocked" ||
+            !/^\+[1-9]\d{7,14}$/.test(normalizePhone(input.phone ?? client.phone))) {
+          throw new Error("Check your phone and text preferences before enabling texts.");
+        }
+        if (client.channel === "email") data.channel = "both";
+      }
       if (input.marketingTexts === true) {
-        const client = await getClientById(clientId);
         const phone = normalizePhone(input.phone ?? client?.phone);
-        if (!client || client.status === "blocked" || client.channel === "email" ||
+        if (!client || client.status === "blocked" || (client.channel === "email" && !input.enableSmsChannel) ||
             !(input.smsConsent ?? (client.smsConsent && !client.smsOptOutAt)) || !/^\+[1-9]\d{7,14}$/.test(phone))
           throw new Error("Check your phone and text preferences before opting in.");
         data.marketingSmsAt = new Date();
