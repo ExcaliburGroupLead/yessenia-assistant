@@ -10,7 +10,13 @@ Existing functionality counts when verified. Use fresh local MySQL and synthetic
 browser accounts only, keep provider activation and payment behavior unchanged.
 No deployment, merges, real sends or changes to the separate review deployment.
 External provider access, owner-approved content and credited course decisions
-remain open. Implementation and validation pending.
+remain open.
+
+Education checkpoint. Journal and owner blog editor already exist. Added three
+free guides, a research reading list and a scored interpretation exercise with
+retry and feedback. Three synthetic Chromium cases passed at 390, 820 and 1440
+pixels, including Journal and Contact navigation. No CE, enrollment or medical
+claims. Invoice, CRM, package and messaging work in progress, validation pending.
 
 ## Disposable local Stripe test harness — prior checkpoint
 
