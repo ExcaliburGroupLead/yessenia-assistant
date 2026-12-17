@@ -1,69 +1,66 @@
 # Delivery baseline and development handoff
 
-## Studio contact and brand follow-up — in progress
+## Studio follow-up — ready for owner review on draft #52
 
-Resume draft #52 on `codex/yessenia-delivery-foundations` from b98bef31.
-Preserve the existing site photography and verify the six colors and two
-bodywork groups. The prior checklist includes forwarding individual inbound
-texts. Calls had no route at the baseline. Prepare optional incoming voice
-forwarding with a separate private destination, an owner setup check and
-synthetic tests. No calls, sends, number purchases, provider changes or deploy.
-The user supplied the complete follow-up inline and chose owner-only Zelle
-details at the visit. Remove the public asset, booking payload and message
-details, keep pay-at-visit, and provide a private presentation screen.
-Add manual payment dates separate from invoice dates. Verify package counts
-and reuse the existing locked redemption path in the owner calendar as well
-as client bookings. No retrospective balance edits. Voice is exploratory
-and must remain off. Keep free education separate from any CE decisions.
-Zelle checkpoint. Public data, static QR and message details removed.
-Settings and Calendar offer an explicit owner-only reveal with a banking-app
-fallback. No credentials configured. See RUNBOOK.md for server-only setup.
-31 focused unit/API tests and seven Chromium checks (03, 39, 40) passed on
-a new synthetic local MySQL database. Owner, customer and anonymous roles
-tested with a dummy PNG. Build checked for absence of the old phone and
-public QR. All three landing images match f6487bc5 byte for byte and loaded
-with the six requested colors. First typecheck passed, final checks pending.
-Package checkpoint. The existing count input now says Number of sessions.
-Owner Calendar uses the same purchase balances and locked transaction as
-Account. Selection is explicit. No guessing between purchases or automatic
-debits for invoice links. In e2e/40 a two-session sale went 2 → 1 via
-Calendar and 1 → 0 via Account. Repeating the owner POST left one appointment,
-one confirmation and a single deduction. Wrong-client and non-admin requests
-failed. 15 package SQL scenarios passed, including cancel/restore, conflicts
-and concurrent final credit. TypeScript clean. No real provider activity.
+Start from `codex/yessenia-delivery-foundations`, not the deployment branch.
+The [owner walkthrough](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
+covers the menu, linked receipts, sessions, portal, intake, contact options,
+calendar and education. Use only synthetic records. No publication, provider
+changes, real payments or outreach.
 
-Manual invoice receipts now use a separate Central payment day. The Closed
-view totals dated payments by year. No transfers, historical edits or new
-credits. e2e/40 verified a 2024 invoice paid in 2025 on a Tokyo device,
-reload and refusal of invalid dates and conflicting receipt retries. The
-owner/customer isolation case in e2e/14 timed out at sixty seconds and
-passed in 11 seconds after blocking nonlocal browser requests. Five date
-tests passed. Recheck final all-time labels and cents with the release suite.
-Optional calls checkpoint. Settings → Integrations reports the status of
-a separate server-only voice option. It defaults off, refuses review and
-mock modes, validates signed callbacks and screens the fixed private
-destination before bridging. The Contact page receives only the public line.
-No activation or provider access. The local HTTP suite passed 18/18 after
-adding the missing request object to one test caller. TypeScript, lint
-(61 warnings, zero errors) and build passed. Full tests and the combined
-synthetic browser walkthrough are running. See the first section of
-RUNBOOK.md for the consolidated owner checks and external prerequisites.
+### What changed since b98bef31
 
-At 73b17937, the full 460 unit/API tests, 46 targeted Chromium checks
-(14/16/20/31/32/33 education/37–40), eight trigger checks (33 intake),
-four built private-review checks (35) and GitHub Verify application passed.
-Disposable MySQL intake scripts passed transaction, recurrence and trigger
-controls including concurrent submissions, scoped new issues and one-time
-waivers. Local copies changed only hardcoded loopback ports and scratch paths
-for this environment. No live account, delivery, payment or hosted checks.
+- Verified the six colors, three original photos and Maintenance / Targeted
+  menu. Check Settings → Services for missing lengths or older prices before
+  approving an existing catalog. No saved catalog was overwritten.
+- Zelle stays at the visit. Public assets, booking data, confirmations and
+  reminders no longer include recipient details. Owners reveal them only on
+  request in Settings or Calendar. The private review profile blocks them.
+- Settings → Packages asks for Number of sessions. For a two-session sale,
+  owner Calendar debited one and the customer used the last one via Account.
+  Replaying the owner request left one appointment, one confirmation and a
+  single deduction. Wrong-client and non-admin requests failed.
+- Closed invoices group dated payments by Central year. A Tokyo device
+  recorded a December 2024 invoice as paid in January 2025, including
+  cents and reload. Invalid dates and conflicting retries failed. No
+  retrospective package credits or transfers. An initial invoice isolation
+  run timed out. The local-only browser guard resolved the delay.
+- At 73b17937 a paid linked invoice still left a Zelle prompt in Calendar.
+  At 5674a3ac a partial paid invoice led to the exact closed receipt. An
+  unrelated client's mismatched link and a draft did not suppress the prompt.
+  Booking, deposit and package fields stayed unchanged.
+- Optional screened studio calls are off. The real local HTTP routes passed
+  18 signed, invalid and disabled configuration cases with synthetic inputs.
+  No provider route, call quality or delivery was verified.
 
-Follow-up from the same walkthrough. At 73b17937, a synthetic appointment
-still offered Zelle after a linked invoice was marked paid. Calendar now
-offers the linked receipt instead, without assuming the whole visit is paid.
-A focused Chromium test passed on the correction with a partial invoice,
-a draft control, an unrelated client's mismatched link, navigation to the
-exact closed invoice and no change to the appointment. Rechecking the built
-app, affected workflows, intake and CI before owner handoff.
+### Verification
+
+- 5674a3ac passed [CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/50182409377), typecheck, build, 460 unit/API tests and lint (58 warnings,
+  zero errors). Checked 453 tracked files and 17 build files for the former
+  recipient number and QR. The three built photos match f6487bc5 byte for byte.
+- 73b17937 passed GitHub Verify application, 46 browser cases (14/16/20/31/32/
+  33 education/37–40), eight intake trigger cases and four built private-review
+  cases. The final application revision 5674a3ac passed the 12 affected cases
+  (14/37/40), eight Calendar/Account trigger checks and four built review
+  checks including access isolation and a persisted Zelle booking. These are
+  overlapping runs. No hosted environment was exercised.
+- Disposable MySQL passed 15 package scenarios, six intake transaction groups,
+  visit recurrence and saved-trigger checks. Repeated the trigger suite after
+  the Calendar change. Local copies adjusted only hardcoded loopback ports
+  and scratch paths. Use the repository scripts with their default local
+  ports on a fresh isolated database. For e2e/40 use the e2e/37 practice
+  setup with a synthetic-only recipient and a one-pixel PNG as detailed in
+  the spec and runbook.
+
+### Next
+
+Review the owner sequence against an approved synthetic build. Check the
+public business line, configure private payment details only after approval
+or keep using the banking app, and address prior hosted copies and caches
+at cutover. Historical messages and private Git history are unchanged.
+Confirm the form roles and prices, any forwarding service and cost, and
+the 24/48-hour policy. Leave voice, provider activation and CE-credit claims
+on hold. Earlier integration, restore and cutover gates still apply.
 
 ## Foundations and bodywork — draft ready for owner review
 
