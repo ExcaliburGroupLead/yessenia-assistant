@@ -2,6 +2,12 @@
 
 ## Impeccable Foundations review — in progress
 
+Prepared a read-only GitHub Actions job for PRs and main with pinned action
+commits, frozen install, lint, typecheck, tests, build and high-severity audit.
+Workflow YAML parsed locally. GitHub execution and reviewer URL are unverified.
+The Scale screenshot repeats existing items. Only structured logs were marked
+for repair there. Neither the public share nor deployment settings changed.
+
 HTTP updates add structured completion/interruption events without raw input,
 suppress credential-bearing auth diagnostics, and add response headers plus
 per-process throttling for sign-in and public RPCs, including batched calls.
