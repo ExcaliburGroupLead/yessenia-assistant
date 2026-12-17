@@ -1,4 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { servePages } from "./_core/pages";
+import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
 import express, { type Request } from "express";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -27,6 +31,37 @@ async function exercise(
 }
 
 describe("HTTP foundations", () => {
+  it("serves real deep links, trusted social images and HTTP 404 responses", async () => {
+    const app = express();
+    // Serve the source HTML in this test so it also works before the CI build.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pages-"));
+    try {
+      fs.copyFileSync("client/index.html", path.join(dir, "index.html"));
+      fs.copyFileSync("client/public/404.html", path.join(dir, "404.html"));
+      servePages(app, dir, "https://example.test/");
+      await exercise(app, async base => {
+        for (const route of [
+          "/book?date=2027-01-04",
+          "/blog/example",
+          "/intake/token",
+          "/clients/12",
+        ]) {
+          const page = await fetch(base + route);
+          expect(page.status).toBe(200);
+          const html = await page.text();
+          expect(html).toContain(
+            'content="https://example.test/social-card.png"'
+          );
+          expect(html).not.toContain("maximum-scale");
+        }
+        const missing = await fetch(base + "/no-such-page");
+        expect(missing.status).toBe(404);
+        expect(await missing.text()).toContain("Page not found");
+      });
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
   it("writes only bounded fields, excluding identifiers, secrets and input", async () => {
     const logs: string[] = [];
     const app = express();

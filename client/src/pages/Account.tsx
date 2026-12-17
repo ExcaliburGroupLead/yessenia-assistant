@@ -751,7 +751,12 @@ export default function Account() {
           {/* Account settings */}
           {!meError && me?.client && (
             <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 max-w-2xl">
-              <p className="microlabel mb-5">Your details</p>
+              <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+                <p className="microlabel">Your details</p>
+                <a className="text-sm underline underline-offset-4" href="/privacy#account-requests">
+                  Privacy and deletion requests
+                </a>
+              </div>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="acct-name" className="text-xs text-white/70">Name</Label>

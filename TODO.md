@@ -2,6 +2,18 @@
 
 ## Impeccable Foundations review — in progress
 
+CI run 50176824947 passed at ce4d60b. Built candidate adds shared routes,
+HTTP 404, a proposed Y mark and social card, and a visible path from Account to
+draft a request using the existing Privacy address. No message is sent by
+navigation. Self-service erasure and contact verification remain open.
+Removed production stack display and tightened isolated review script policy.
+
+Node 22 check, build, 435 unit/API tests and four isolated production-build
+Chromium checks passed. Verified signed-out denials, customer/owner boundaries,
+assets, privacy path, missing page and Zelle booking after reload. Local preview
+events included 139 completed requests (200/401/403/404), startup and no raw
+URLs. No hosted activation. Next consolidate the 45 check results and verify CI.
+
 Corrected the typecheck result recorded below. GitHub run 50176410009 and
 the original local output showed TS2802 on Map iteration. Changed expiration
 to use the oldest iterator entry directly. pnpm check now exited 0, the build

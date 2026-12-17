@@ -1,8 +1,14 @@
+import { useEffect } from "react";
 import { PublicNav, NavLink, PublicFooter , AuthNavButton } from "@/components/PublicShell";
 
 const serif = { fontFamily: "var(--font-display, Georgia), serif" } as const;
 
 export default function Privacy() {
+  useEffect(() => {
+    if (window.location.hash === "#account-requests") {
+      document.getElementById("account-requests")?.scrollIntoView();
+    }
+  }, []);
   const lastUpdated = "April 19, 2026";
 
   return (
@@ -131,7 +137,7 @@ export default function Privacy() {
             </p>
           </section>
 
-          <section>
+          <section id="account-requests" className="scroll-mt-32">
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>8. Your rights</h2>
             <p>
               You may request a copy of the personal information we have about you,
@@ -139,6 +145,14 @@ export default function Privacy() {
               required to retain records, such as treatment notes required by state
               licensing). To make a request, email us using the address at the bottom
               of this page.
+            </p>
+            <a className="btn-pill-light mt-3 px-4 py-2" href="mailto:hello@yesseniasbodywork.com?subject=Account%20deletion%20request">
+              Draft an account deletion request
+            </a>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This opens your email app. The practice reviews requests. Opening a draft
+              does not delete records or cancel appointments. Please leave health and
+              payment details out of your email.
             </p>
           </section>
 

@@ -13,6 +13,10 @@ test("anonymous pages, static assets and API are denied", async ({
     "/account",
     "/calendar",
     "/assets/index.js",
+    "/apple-touch-icon.png",
+    "/favicon.svg",
+    "/social-card.png",
+    "/404.html",
     "/api/trpc/auth.me",
     "/api/health",
   ])
@@ -65,6 +69,29 @@ for (const role of ["customer", "owner"])
         expect(
           (await context.request.get("/api/trpc/clients.list")).status()
         ).toBe(403);
+        await page
+          .getByRole("link", { name: "Privacy and deletion requests" })
+          .click();
+        await expect(page.locator("#account-requests")).toBeInViewport();
+        await expect(
+          page.getByRole("link", { name: "Draft an account deletion request" })
+        ).toHaveAttribute(
+          "href",
+          /^mailto:.*subject=Account%20deletion%20request$/
+        );
+        const missing = await page.goto("/missing-review-page");
+        expect(missing?.status()).toBe(404);
+        await page.getByRole("link", { name: "Go home" }).click();
+        await expect(
+          page.getByRole("link", { name: "Book Session", exact: true })
+        ).toBeVisible();
+        for (const asset of [
+          "/favicon.svg",
+          "/apple-touch-icon.png",
+          "/social-card.png",
+        ]) {
+          expect((await context.request.get(asset)).status()).toBe(200);
+        }
       }
       const me = await context.request.get("/api/trpc/auth.me");
       expect((await me.json()).result.data.json.role).toBe(
