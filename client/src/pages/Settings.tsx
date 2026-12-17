@@ -1,3 +1,4 @@
+import VisitPayment from "@/components/VisitPayment";
 import { bodyworkSection, missingBodyworkOptions } from "@shared/bodywork";
 import PackageManagement from "@/components/PackageManagement";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -451,12 +452,13 @@ export default function Settings() {
                   <Input id="settings-owner" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Your name" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="settings-phone" className="text-xs text-white/60">Business Phone</Label>
-                  <Input id="settings-phone"
+                  <Label htmlFor="settings-phone" className="text-xs text-white/60">Public studio phone</Label>
+                  <Input id="settings-phone" aria-describedby="phone-help"
                     value={businessPhone}
                     onChange={(e) => setBusinessPhone(e.target.value)}
                     placeholder="+1 (555) 000-0000"
                   />
+                  <p id="phone-help" className="text-xs text-muted-foreground">Appears on Contact and in client messages. Leave blank to keep your personal line private.</p>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="settings-email" className="text-xs text-white/60">Business Email</Label>
@@ -485,9 +487,10 @@ export default function Settings() {
             <section className={PANEL}>
               <p className="microlabel">How Clients Pay</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Zelle is active now — bookings confirm instantly and clients see your Zelle QR
-                (payment at the visit). Switch to Stripe once your Stripe account is connected.
+                Zelle details are shown in person on this owner screen or in Calendar.
+                Check for a prior payment before showing the code.
               </p>
+              {settings?.paymentMode === "zelle" && <div className="mt-3"><VisitPayment /></div>}
               <div className="mt-4 flex gap-2">
                 {([
                   { key: "zelle", label: "Zelle — pay at visit" },

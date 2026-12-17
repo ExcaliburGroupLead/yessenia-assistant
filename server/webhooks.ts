@@ -59,7 +59,7 @@ import {
 } from "./db";
 import { isResendConfigured, sendResendEmail } from "./integrations/resend";
 import { isQuietHours } from "./_core/time";
-import { ZELLE } from "@shared/const";
+import { publicLine } from "./visitPayment";
 import { processMessage, getEffectiveAgentMode, resolveAction, buildClientSummary } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
 import { clients } from "../drizzle/schema";
@@ -1092,7 +1092,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
 
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
-  const businessPhone = settings?.phone ?? null;
+  const businessPhone = publicLine(settings?.phone);
   const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
 
   // If the client still has consent/intake forms to sign, include a signing
@@ -1174,19 +1174,10 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
   let zelleTextBlock = "";
   let zelleHtmlBlock = "";
   if (paymentMode === "zelle" && !appt.clientPackageId && appt.depositStatus !== "paid") {
-    zelleSmsLine = publicBase
-      ? ` Payment${priceTag} is by Zelle at your visit — save the QR & details here: ${publicBase}/pay.`
-      : ` Payment${priceTag} is by Zelle at your visit — send to ${ZELLE.phone} (${ZELLE.recipientName}).`;
-    zelleTextBlock =
-      `\n\nPayment${priceTag} is by Zelle at your visit — send to ${ZELLE.phone} (${ZELLE.recipientName}).` +
-      (publicBase ? `\nSave the QR code & details: ${publicBase}/pay` : "");
-    zelleHtmlBlock =
-      `<p style="font-size: 0.9em;">Payment${priceTag} is by Zelle at your visit — send to ${ZELLE.phone} (${ZELLE.recipientName}).` +
-      (publicBase ? ` <a href="${publicBase}/pay">Save the QR &amp; details</a>.` : "") +
-      `</p>` +
-      (publicBase
-        ? `<p><img src="${publicBase}${ZELLE.qrPath}" width="180" alt="Zelle QR code" /></p>`
-        : "");
+    const instructions = `Payment${priceTag} is by Zelle at your visit. The studio will show you the payment details in person.`;
+    zelleSmsLine = " " + instructions;
+    zelleTextBlock = "\n\n" + instructions;
+    zelleHtmlBlock = `<p style="font-size: 0.9em;">${instructions}</p>`;
   }
 
   // SMS confirmation
@@ -1383,7 +1374,7 @@ export async function sendPendingReminders(): Promise<void> {
 
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
-  const businessPhone = settings?.phone ?? null;
+  const businessPhone = publicLine(settings?.phone);
   const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
 
   const zelleActive = (settings?.paymentMode ?? "zelle") === "zelle";
@@ -1399,8 +1390,8 @@ export async function sendPendingReminders(): Promise<void> {
     // In Zelle mode the day-before reminder doubles as the bring-payment
     // nudge — the booking itself carried no upfront payment ask.
     const zelleTail =
-      zelleActive && appt.price != null && appt.price > 0
-        ? ` Friendly reminder: payment ($${appt.price}) is by Zelle at your visit — ${ZELLE.phone}${reminderBase ? `, or save the code: ${reminderBase}/pay` : ""}.`
+      zelleActive && !appt.clientPackageId && appt.depositStatus !== "paid" && appt.price != null && appt.price > 0
+        ? ` Friendly reminder: payment ($${appt.price}) is by Zelle at your visit. The studio will show you the payment details in person.`
         : "";
 
     // SMS reminder

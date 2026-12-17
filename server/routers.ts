@@ -5,7 +5,8 @@ import { getAppointmentReadiness } from "./appointmentReadiness";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
 import { rescheduleCustomer } from "./customerRescheduling";
 import { queryOpenSlots } from "./availabilityService";
-import { COOKIE_NAME, ZELLE } from "@shared/const";
+import { ownerZelleDetails, publicLine } from "./visitPayment";
+import { COOKIE_NAME } from "@shared/const";
 import * as practice from "./practice";
 import { draftMarketingText } from "./marketingDraft";
 import { businessDate, businessWallInput } from "@shared/businessTime";
@@ -1103,6 +1104,11 @@ const blogPublicRouter = router({
 
 // ─── Settings ─────────────────────────────────────────────────────────────────
 const settingsRouter = router({
+  visitPayment: adminProcedure.query(async ({ ctx }) => {
+    ctx.res.setHeader("Cache-Control", "private, no-store");
+    if (process.env.REVIEW_PROFILE || (await getBusinessSettings())?.paymentMode !== "zelle") return null;
+    return ownerZelleDetails();
+  }),
   get: adminProcedure.query(async () => {
     const settings = await getBusinessSettings();
     return settings ?? null;
@@ -1549,11 +1555,10 @@ const bookingRouter = router({
     return {
       businessName: settings.businessName,
       ownerName: settings.ownerName,
-      phone: settings.phone,
+      phone: publicLine(settings.phone),
       /** The Twilio text line the AI answers on — for the "text us" banner. */
-      smsTextLine: getTwilioPhone(),
+      smsTextLine: publicLine(getTwilioPhone()),
       paymentMode,
-      zelle: { name: ZELLE.recipientName, phone: ZELLE.phone, qrUrl: ZELLE.qrPath },
       email: settings.email,
       services: settings.services ?? [],
       ...groupServicesForBooking((settings.services ?? []) as FlatService[]),

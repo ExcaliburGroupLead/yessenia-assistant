@@ -23,6 +23,23 @@ that build. No hosted revision is implied. See
 | Calendar | Settings → Integrations → Google Calendar. Check the selected calendar, save once, reload, then clear to restore the default. A service account takes precedence over Google OAuth. With separately approved access, verify one synthetic event through creation, move, cancellation and busy-time checks on the intended calendar. A configured badge alone does not establish sync. |
 | Journal and courses | In the isolated local database, use the blog editor and check the article signed out. Follow Journal → Free courses and research reading. Try both short courses, feedback and external reading links. No registration, billing, certificate or continuing education credit. |
 
+**Zelle at the visit.** In Settings → Business or on a Calendar visit marked
+Zelle at visit, check for an existing receipt and choose **Show Zelle at visit**.
+Keep control of the tablet. Confirm the recipient in the banking app and hide
+the screen afterward. No money or invoice state changes by showing it.
+An owner can use their banking app if the private details are missing.
+Old /pay links explain the in-person handoff. There must be no recipient or
+code on that page, in public booking data, in messages or at the old PNG URL.
+
+For an authorized setup use only private server configuration. Set
+`ZELLE_QR_PNG_BASE64` to the verified PNG in raw base64 and/or set
+`ZELLE_RECIPIENT_NAME` and `ZELLE_RECIPIENT_PHONE` (+1 and ten digits).
+Never use a public file or a VITE variable. Check the studio phone field
+separately and clear any personal contact before launch. Use a synthetic
+one-pixel PNG for local e2e/40. The isolated review gate blocks real details.
+Prior deployments, caches, messages and private Git history are separate.
+Review cached copies and purge the old URL at an authorized cutover.
+
 **Reconciliation.** For an uncertain manual package receipt check the client’s
 purchase history and closed invoices before starting another sale. Retrying
 the same selection in the open editor reuses its receipt. A fresh selection or

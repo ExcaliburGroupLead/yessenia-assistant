@@ -6,6 +6,9 @@
  * Stripe calls. Tests that need a credential set a fake one themselves.
  */
 const EXTERNAL_SERVICE_VARS = [
+  "ZELLE_RECIPIENT_NAME",
+  "ZELLE_RECIPIENT_PHONE",
+  "ZELLE_QR_PNG_BASE64",
   "TWILIO_ACCOUNT_SID",
   "TWILIO_AUTH_TOKEN",
   "TWILIO_PHONE_NUMBER",

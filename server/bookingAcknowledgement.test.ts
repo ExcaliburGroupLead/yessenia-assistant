@@ -73,6 +73,10 @@ describe("truthful booking acknowledgements", () => {
     expect(email.text).toContain("remaining forms or payment steps");
     expect(email.html).not.toContain("Appointment Confirmed");
     expect(email.text).toContain("Zelle at your visit");
+    for (const copy of [text, email.text, email.html]) {
+      expect(copy).toContain("payment details in person");
+      expect(copy).not.toMatch(/send to|\/pay\b|QR code|data:image/i);
+    }
   });
   it("uses confirmed wording only for a persisted confirmed appointment", async () => {
     mocks.appointment.mockResolvedValue(appointment({ status: "confirmed" }));

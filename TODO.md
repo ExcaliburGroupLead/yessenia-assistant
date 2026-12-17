@@ -15,7 +15,15 @@ Add manual payment dates separate from invoice dates. Verify package counts
 and reuse the existing locked redemption path in the owner calendar as well
 as client bookings. No retrospective balance edits. Voice is exploratory
 and must remain off. Keep free education separate from any CE decisions.
-Rehearse these updates with synthetic data. Implementation and checks pending.
+Zelle checkpoint. Public data, static QR and message details removed.
+Settings and Calendar offer an explicit owner-only reveal with a banking-app
+fallback. No credentials configured. See RUNBOOK.md for server-only setup.
+31 focused unit/API tests and seven Chromium checks (03, 39, 40) passed on
+a new synthetic local MySQL database. Owner, customer and anonymous roles
+tested with a dummy PNG. Build checked for absence of the old phone and
+public QR. All three landing images match f6487bc5 byte for byte and loaded
+with the six requested colors. First typecheck passed, final checks pending.
+Next address owner package use, payment dates and optional screened calls.
 
 ## Foundations and bodywork — draft ready for owner review
 

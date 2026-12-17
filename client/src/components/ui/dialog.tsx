@@ -93,10 +93,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  opaqueOverlay = false,
   onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  opaqueOverlay?: boolean;
 }) {
   const { isComposing } = useDialogComposition();
 
@@ -120,7 +122,7 @@ function DialogContent({
 
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
+      <DialogOverlay className={opaqueOverlay ? "bg-black" : undefined} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(

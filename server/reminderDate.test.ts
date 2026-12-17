@@ -35,7 +35,7 @@ for (const zone of ['UTC','Asia/Tokyo']) for (const clock of ['2026-11-30T16:00:
     expect(surface).toContain('Monday, November 30'); expect(surface).toContain('2:00 PM');
     expect(surface).not.toMatch(/today|tomorrow|yesterday/i);
   }
-  for(const surface of [sms,email.text,email.html]) { expect(surface).toContain('Existing policy unchanged.'); expect(surface).toContain('Zelle at your visit'); }
+  for(const surface of [sms,email.text,email.html]) { expect(surface).toContain('Existing policy unchanged.'); expect(surface).toContain('Zelle at your visit'); expect(surface).toContain('payment details in person'); expect(surface).not.toMatch(/\/pay\b|save the code/i); }
   expect(sms).toContain('https://synthetic.invalid/account'); expect(sms).toContain('https://synthetic.invalid/contact');
   expect(m.mark).toHaveBeenCalledTimes(2);
   for (const [observed,sentAt] of m.mark.mock.calls) { expect(observed).toMatchObject({id:7,clientId:9,startTime:row.startTime,endTime:row.endTime,effectRevision:0}); expect(sentAt).toEqual(new Date(clock)); }

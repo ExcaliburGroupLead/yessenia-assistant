@@ -1,3 +1,4 @@
+import VisitPayment from "@/components/VisitPayment";
 import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
@@ -645,12 +646,13 @@ export default function Calendar() {
                               {appt.status.replace("_", " ")}
                             </Badge>
                           </div>
-                          {appt.price && (
+                          {appt.price != null && !appt.clientPackageId && (
                             <p className="text-xs text-muted-foreground">${appt.price} · {appt.durationMinutes}min</p>
                           )}
                           <div className="text-xs space-y-1" aria-label="Booking requirements">
                             {readiness ? <>
                               <p>{readiness.paymentLabel}</p>
+                              {readiness.paymentLabel === "Zelle at visit" && !["cancelled", "no_show"].includes(appt.status) && <VisitPayment />}
                               {readiness.paymentLabel === "Zelle at visit" && <p className="text-muted-foreground">
                                 <a href="/invoices" className="underline">Record visit payment in Invoices</a>. Choose this client and mark the visit invoice Paid after receiving payment. Invoice payments are tracked separately from this booking.
                               </p>}
