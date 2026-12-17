@@ -5,7 +5,7 @@
 Resume draft #52 on `codex/yessenia-delivery-foundations` from b98bef31.
 Preserve the existing site photography and verify the six colors and two
 bodywork groups. The prior checklist includes forwarding individual inbound
-texts, but calls currently have no route. Prepare optional incoming voice
+texts. Calls had no route at the baseline. Prepare optional incoming voice
 forwarding with a separate private destination, an owner setup check and
 synthetic tests. No calls, sends, number purchases, provider changes or deploy.
 The user supplied the complete follow-up inline and chose owner-only Zelle
@@ -39,7 +39,15 @@ reload and refusal of invalid dates and conflicting receipt retries. The
 owner/customer isolation case in e2e/14 timed out at sixty seconds and
 passed in 11 seconds after blocking nonlocal browser requests. Five date
 tests passed. Recheck final all-time labels and cents with the release suite.
-Next verify optional screened calls and consolidate the review steps.
+Optional calls checkpoint. Settings → Integrations reports the status of
+a separate server-only voice option. It defaults off, refuses review and
+mock modes, validates signed callbacks and screens the fixed private
+destination before bridging. The Contact page receives only the public line.
+No activation or provider access. The local HTTP suite passed 18/18 after
+adding the missing request object to one test caller. TypeScript, lint
+(61 warnings, zero errors) and build passed. Full tests and the combined
+synthetic browser walkthrough are running. See the first section of
+RUNBOOK.md for the consolidated owner checks and external prerequisites.
 
 ## Foundations and bodywork — draft ready for owner review
 
@@ -101,8 +109,8 @@ launcher follow [private review](docs/PRIVATE_REVIEW.md).
 
 Next obtain owner approval of package prices, offline receipt reconciliation,
 form and sharing choices, marketing permission language, forwarding destination
-and educational material. The current choice is manual forwarding of selected
-incoming texts, without voice routing. History remains capped at 20. Free
+and educational material. Manual forwarding applies to selected
+incoming texts. Optional call forwarding remains off. History remains capped at 20. Free
 learning includes no CE or certification. Verify authorized Google Calendar,
 auth/email, messaging, AI and optional card integrations separately. The
 24/48-hour policy decision and release, data and deployment approvals remain

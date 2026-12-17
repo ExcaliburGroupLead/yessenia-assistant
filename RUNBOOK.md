@@ -6,7 +6,7 @@ not establish a real Stripe connection.
 
 ## Short owner review sequence — client-requested release candidate
 
-Review the seven requested workflows below alongside the visit sequence.
+Review the studio menu and requested workflows alongside the visit sequence.
 Use local development with mock adapters for the full checklist. A private
 review build intentionally blocks settings changes, provider actions,
 checkout and other unlisted APIs. Test that those actions stay blocked in
@@ -15,11 +15,12 @@ that build. No hosted revision is implied. See
 
 | Owner check | Pass condition |
 | --- | --- |
+| Home → Services → Book | Check the three original photos, dark background, soft white pricing and olive accents. Under Maintenance check Assisted Stretching (30/60/90 min at $50/$95/$140) and Deep Tissue (60/90/120 min at $115/$170/$230). Under Targeted check Therapeutic and Sports (each 60/90/120 min at $125/$190/$250), limited to 2/3/4 areas respectively, with no full-body promise. Check price and duration again in Book. Settings → Services can stage missing lengths. Compare saved prices before saving changes to any older catalog. |
 | Invoices | Create a dated invoice, choose the client’s visit and purchased series, and follow both links. Draft, sent and overdue appear under Open. Paid and cancelled appear under Closed. Older records use their Central creation date if no issue date exists. Changing status never moves money. |
 | Packages | Settings → Packages → Add package → Number of sessions. Enter two. Check the offer under Services and the shared cart. With Zelle, arrange payment separately. For a synthetic external payment use Clients → Profile → Record package sale once. Expect one paid invoice, one purchase and the right remaining credits in Account. In Calendar → New Appointment select that client, service and purchase under Use a package session. Expect one credit left in both the profile and Account. Use Account → Use a Session for the second visit. Expect zero remaining and no further redemption link. Hiding an offer preserves existing credits. |
 | Client portal | Sign in with the unique booking email. Check the portal link on the owner profile, the most recent 20 history entries and separate purchase balances on Account. Add a private note, edit and explicitly share it, then remove it. Reload Account each time. Only the shared version should appear. Verify Message client opens that client’s thread. |
 | Intake | Use Forms → Completion frequency and the visit checks below. A prior waiver stays complete. A saved yes on new issues keeps the correct visit pending until its full intake is complete. |
-| Texts | In Account grant appointment texts first, then optional marketing texts. Create an SMS-only draft with Marketing → New Campaign. AI suggestions need deliberate acceptance. Verify one eligible synthetic recipient, then zero after withdrawal. Clients → Messages → Forward to owner requires confirmation and a separately configured owner number. No automatic forwarding or voice routing. |
+| Texts | In Account grant appointment texts first, then optional marketing texts. Create an SMS-only draft with Marketing → New Campaign. AI suggestions need deliberate acceptance. Verify one eligible synthetic recipient, then zero after withdrawal. Clients → Messages → Forward to owner requires confirmation and a separately configured owner number. No automatic text forwarding. In Settings → Integrations check that Call forwarding shows Off until separately approved. |
 | Calendar | Settings → Integrations → Google Calendar. Check the selected calendar, save once, reload, then clear to restore the default. A service account takes precedence over Google OAuth. With separately approved access, verify one synthetic event through creation, move, cancellation and busy-time checks on the intended calendar. A configured badge alone does not establish sync. |
 | Journal and courses | In the isolated local database, use the blog editor and check the article signed out. Follow Journal → Free courses and research reading. Try both short courses, feedback and external reading links. No registration, billing, certificate or continuing education credit. |
 
@@ -50,6 +51,30 @@ separately and clear any personal contact before launch. Use a synthetic
 one-pixel PNG for local e2e/40. The isolated review gate blocks real details.
 Prior deployments, caches, messages and private Git history are separate.
 Review cached copies and purge the old URL at an authorized cutover.
+
+**Optional screened calls.** Keep this off until the practice approves
+the line, destination, routing costs and missed-call behavior. The private
+review profile cannot enable it. Do not use a personal number as the
+public business phone. A real call test needs separate permission.
+
+The isolated rehearsal uses local requests in `server/voice.test.ts` and
+the real Settings tab in `e2e/40-studio-review.spec.ts`. After approval,
+the server would need the matching `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+canonical HTTPS origin in `PUBLIC_BASE_URL`, public voice-capable
+`TWILIO_VOICE_NUMBER`, private `TWILIO_FORWARD_TO` and explicit
+`TWILIO_VOICE_ENABLED=true`. Use distinct +1 numbers. Leave the SMS webhook
+alone. The [voice webhook](https://www.twilio.com/docs/usage/webhooks/webhooks-security)
+uses POST to the exact origin plus `/api/webhooks/twilio/voice` without query
+parameters. The screen and accept URLs are internal callbacks. The private
+destination is included in the signed request’s dialing response to Twilio.
+Keep request and response bodies out of logs.
+
+Check Contact links to the public studio line. The owner should hear the
+[screening prompt](https://www.twilio.com/docs/voice/twiml/number) and press
+1 to accept. Check refusal, voicemail, no keypress and unanswered calls
+before advertising the line. Declining or timing out should end the call.
+The status badge only checks local configuration. Stop by disabling the
+server flag and removing the provider's voice route with approval.
 
 **Reconciliation.** For an uncertain manual package receipt check the client’s
 purchase history and closed invoices before starting another sale. Retrying

@@ -106,9 +106,17 @@ test("two purchased sessions shared by Calendar and Account, with safe replay", 
     name = "Series QA " + key,
     email = "series" + key + "@example.test",
     offer = "Duo " + key;
+  const [existing]: any = await db().query(
+    "SELECT phone FROM clients WHERE phone LIKE '+171355501%'"
+  );
+  const phone = Array.from(
+    { length: 20 },
+    (_, i) => "+171355501" + (80 + i)
+  ).find(n => !existing.some((r: { phone: string }) => r.phone === n));
+  if (!phone) throw new Error("Use a fresh disposable practice database.");
   const [entry]: any = await db().execute(
     "INSERT INTO clients(name,email,phone,channel) VALUES (?,?,?, 'email')",
-    [name, email, "+17135550189"]
+    [name, email, phone]
   );
   const id = entry.insertId;
   await page.goto("/api/dev-login");
@@ -228,7 +236,7 @@ test("two purchased sessions shared by Calendar and Account, with safe replay", 
     .click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Full Name").fill(name);
-  await page.getByLabel("Phone Number").fill("(713) 555-0189");
+  await page.getByLabel("Phone Number").fill(phone.slice(2));
   await page.getByLabel("Email Address").fill(email);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Confirm Booking" }).click();
@@ -325,4 +333,17 @@ test("invoice issue date and payment year stay distinct on a Tokyo device", asyn
   } finally {
     await page.close();
   }
+});
+
+test("Settings distinguishes disabled screened calls from studio texts", async ({
+  page,
+}) => {
+  await page.goto("/api/dev-login");
+  await page.goto("/settings");
+  await page.getByRole("tab", { name: "Integrations" }).click();
+  const calls = page.getByRole("region", { name: "Call forwarding" });
+  await expect(calls.getByText("Off", { exact: true })).toBeVisible();
+  await expect(calls).toContainText("press 1");
+  await expect(calls).not.toContainText(/5550197|5550149|webhook/);
+  await expect(page.getByText("Twilio SMS", { exact: true })).toBeVisible();
 });

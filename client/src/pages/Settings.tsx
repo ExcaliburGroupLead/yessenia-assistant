@@ -24,6 +24,7 @@ import {
   ExternalLink,
   Mail,
   MessageSquare,
+  PhoneCall,
   RotateCcw,
   X,
   Zap,
@@ -917,6 +918,36 @@ export default function Settings() {
 
           {/* ── Integrations Tab ─────────────────────────────────────────── */}
           <TabsContent value="integrations" className="space-y-6">
+            <section className={PANEL} aria-labelledby="voice-heading">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="voice-heading" className="flex items-center gap-3 text-[15px] font-medium text-white">
+                  <PhoneCall className="h-4 w-4" aria-hidden="true" /> Call forwarding
+                </h2>
+                <Badge variant={integrationStatus?.voice?.configured ? "olive" : "secondary"}>
+                  {!integrationStatus?.voice ? "Status unavailable"
+                    : integrationStatus.voice.configured ? "Configured · verify calls"
+                    : integrationStatus.voice.requested ? "Setup incomplete" : "Off"}
+                </Badge>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                Forward studio calls to a private phone. Answer and press 1 to take the call.
+                Text messages stay separate.
+              </p>
+              {integrationStatus?.voice?.configured ? (
+                <dl className="mt-4 grid gap-1 break-all text-sm">
+                  <dt className="text-muted-foreground">Public studio line</dt>
+                  <dd>{integrationStatus.voice.line}</dd>
+                  <dt className="mt-2 text-muted-foreground">Incoming voice webhook (POST)</dt>
+                  <dd>{integrationStatus.voice.webhook}</dd>
+                </dl>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Setup requires a voice-capable studio line and a separate destination
+                  configured on the server. Keep personal numbers out of the public business profile.
+                </p>
+              )}
+            </section>
+
             {/* Twilio SMS */}
             <section className={PANEL}>
               <div className="flex items-center justify-between gap-4">

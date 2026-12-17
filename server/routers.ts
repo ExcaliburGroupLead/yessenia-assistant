@@ -6,6 +6,7 @@ import { getAppointmentReadiness } from "./appointmentReadiness";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
 import { rescheduleCustomer } from "./customerRescheduling";
 import { queryOpenSlots } from "./availabilityService";
+import { voiceStatus } from "./voice";
 import { ownerZelleDetails, publicLine } from "./visitPayment";
 import { COOKIE_NAME } from "@shared/const";
 import * as practice from "./practice";
@@ -1178,6 +1179,7 @@ const integrationsRouter = router({
     const { isServiceAccountConfigured, isCalendarConfigured } = await import("./integrations/googleCalendar");
     const settings = await getBusinessSettings();
     return {
+      voice: voiceStatus(),
       twilio: {
         configured: isTwilioConfigured(),
         phoneNumber: getTwilioPhone(),
@@ -1571,7 +1573,7 @@ const bookingRouter = router({
     return {
       businessName: settings.businessName,
       ownerName: settings.ownerName,
-      phone: publicLine(settings.phone),
+      phone: voiceStatus().line ?? publicLine(settings.phone),
       /** The Twilio text line the AI answers on — for the "text us" banner. */
       smsTextLine: publicLine(getTwilioPhone()),
       paymentMode,

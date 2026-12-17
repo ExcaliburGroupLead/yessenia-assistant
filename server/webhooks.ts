@@ -59,6 +59,7 @@ import {
 } from "./db";
 import { isResendConfigured, sendResendEmail } from "./integrations/resend";
 import { isQuietHours } from "./_core/time";
+import { registerVoice } from "./voice";
 import { publicLine } from "./visitPayment";
 import { processMessage, getEffectiveAgentMode, resolveAction, buildClientSummary } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
@@ -612,6 +613,7 @@ async function saveCardOnClient(
 // ─── Register all webhook routes ──────────────────────────────────────────────
 
 export function registerWebhooks(app: Express): void {
+  registerVoice(app);
 
   // ── Twilio inbound SMS ────────────────────────────────────────────────────
 
