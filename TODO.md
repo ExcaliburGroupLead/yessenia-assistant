@@ -1,80 +1,32 @@
 # Delivery baseline and development handoff
 
-## Impeccable Foundations review — in progress
+## Foundations and bodywork — draft ready for owner review
 
-CI run 50176824947 passed at ce4d60b. Built candidate adds shared routes,
-HTTP 404, a proposed Y mark and social card, and a visible path from Account to
-draft a request using the existing Privacy address. No message is sent by
-navigation. Self-service erasure and contact verification remain open.
-Removed production stack display and tightened isolated review script policy.
+Continue draft #52 on `codex/yessenia-delivery-foundations`. Started from
+f6487bc5. The [45 checks and owner steps](docs/FOUNDATIONS.md) cover every
+visible screenshot row. The Scale image repeats structured logs and the
+building queue. The hosted dashboard and full separate pasted record were
+unavailable here. No share, production service or provider setting changed.
 
-Node 22 check, build, 435 unit/API tests and four isolated production-build
-Chromium checks passed. Verified signed-out denials, customer/owner boundaries,
-assets, privacy path, missing page and Zelle booking after reload. Local preview
-events included 139 completed requests (200/401/403/404), startup and no raw
-URLs. No hosted activation. Next consolidate the 45 check results and verify CI.
-
-Corrected the typecheck result recorded below. GitHub run 50176410009 and
-the original local output showed TS2802 on Map iteration. Changed expiration
-to use the oldest iterator entry directly. pnpm check now exited 0, the build
-and four focused HTTP tests passed. A local synthetic server emitted JSON for
-startup, scheduler completion and a 200 request. The query canary was absent
-from these events. Historical subsystem loggers are outside this guarantee.
-All 53 targeted Chromium cases passed on the updated dependency set, plus
-the owner rehearsal in its own database. Verify new CI and private launcher.
-
-Prepared a read-only GitHub Actions job for PRs and main with pinned action
-commits, frozen install, lint, typecheck, tests, build and high-severity audit.
-Workflow YAML parsed locally. GitHub execution and reviewer URL are unverified.
-The Scale screenshot repeats existing items. Only structured logs were marked
-for repair there. Neither the public share nor deployment settings changed.
-
-HTTP updates add structured completion/interruption events without raw input,
-suppress credential-bearing auth diagnostics, and add response headers plus
-per-process throttling for sign-in and public RPCs, including batched calls.
-Built HTML has one same-origin script and no inline debug runtime. Review
-profile isolation stays separate. See SECURITY.md for proxy and privacy limits.
-
-Added lint, Dependabot configuration, scoped dependency updates and an override
-for old transitive lodash-es. Node 22.24.0 and pnpm 10.4.1 frozen install,
-build and 434 unit/API tests passed. The first full typecheck failed on Map iteration. Oxlint 0 errors, 61 warnings.
-Registry audit on the candidate went from 8 critical and 90 high to zero
-in both categories. Remaining 19 moderate and 3 low need review. These are
-dependency findings, not an assessment of exploitability or the installed CLI.
-Vite's development JSX location plugin declares an older peer range.
-16 timezone cases passed after correcting the path. Rehearsal 34 passed in
-a separate owner-only synthetic database. The trigger script produced real
-SQL/API projections and passed via node --import tsx. Combined rerun underway.
-Next verify workflow, preview, public metadata and the final checklist.
-
-The supplied menu separates Maintenance and Targeted Bodywork. Services and
-Book share the grouping, session-area limits and accessible selection. Empty
-installs get the twelve listed options. For an existing menu open Settings →
-Services → Review missing bodywork options. Stage only the intended additions,
-check the prices and save. No automatic changes to saved catalogs, historic
-names, add-ons or other services. The design preference is still provisional.
-The complete pasted record could not be downloaded here.
-
-Added labels and native actions across owner and customer forms, plus mobile
-navigation. Node 22 typecheck passed. Thirteen resolver/menu tests and three
-local Chromium checks passed including adding the four missing rows to a
-disposable older catalog. Targeted axe rules had no findings on 14 sampled
-page states after fixes. A wider test found a machine-specific Vite path in
-the timezone spec. Switched to the checkout path. Reruns, mobile menu click
-and wider checks in progress.
-
-Review draft #52 on codex/yessenia-delivery-foundations at f6487bc against
-main dc42574. Check the tracked tree with the public Impeccable scanner and
-verify customer-visible findings locally. Received the screenshots covering 45 distinct rows. The hosted dashboard
-is inaccessible here. Keep private links and reports out of Git.
-
-Applied the six-color black and olive palette across shared and inline surfaces,
-removed the zoom cap and respected reduced motion. Inspected 375px home and
-services screenshots on disposable MySQL. A first Chromium sweep showed
-unlabelled booking/owner controls and low-contrast adjacent-month dates.
-Adjusted Calendar, switch states and error text. Next verify accessible names,
-keyboard operation and contrast again, then operations and security. Full checks
-pending. No hosting or provider changes.
+- The six-color theme, keyboard-accessible service choices, mobile navigation,
+  Maintenance and Targeted menus and optional additions for existing catalogs
+  are ready to review. Check the four extra lengths in Settings → Services,
+  the proposed icon, the existing additional services and prices before saving.
+- Added operational events, request budgets, production headers, a security
+  policy, dependency monitoring, CI, lint and refreshed packages. The first
+  CI run caught a Map iteration error. Corrected and verified on GitHub.
+- [CI for application revision 01d96acf](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/50177359137)
+  passed. Local frozen install, typecheck, build, 435 unit/API tests, 53 targeted
+  Chromium checks, one separate owner rehearsal and four built private review
+  checks passed across the documented checkpoints. Lint has 61 warnings.
+  Remaining registry findings are 19 moderate and 3 low. No hosted rescan.
+- Next verify the monitored privacy/security channel, retention and account
+  re-linking before any self-service erasure. Account currently helps draft a
+  request only. Hosted preview automation needs authorization, proxy and DNS
+  checks need the actual target. Neither the private deployment branch nor
+  hosted environments were changed. Resume the existing owner walkthrough and
+  open policy decisions below. Keep external messages, payments and historical
+  data changes out of testing.
 
 ## Practice workflow checklist — ready for owner review
 
