@@ -5,6 +5,7 @@ import { NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
 export default function EducationPage() {
   const [answer, setAnswer] = useState("");
   const [checked, setChecked] = useState(false);
+  const [response, setResponse] = useState<"ask" | "assume" | null>(null);
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <PublicNav right={<><NavLink href="/blog">Journal</NavLink><NavLink href="/contact">Contact</NavLink></>} />
@@ -17,7 +18,9 @@ export default function EducationPage() {
         </p>
         <section aria-labelledby="free-learning" className="mt-10">
           <h2 id="free-learning" className="text-2xl font-medium text-white">Start learning today</h2>
-          <p className="mt-3 text-white/70 leading-relaxed">Three free, self-paced study guides for thoughtful learning about bodywork. Use a notebook for the exercises; nothing you write is collected here. These guides teach research and communication skills, not hands-on treatment techniques.</p>
+          <p className="mt-3 text-white/70 leading-relaxed">Both mini-courses are free and self-paced. Use a notebook for the exercises. Your answers stay on this page.</p>
+          <h3 className="text-xl font-medium text-white mt-8">Course 1 · Evaluating bodywork research</h3>
+          <p className="mt-2 text-white/70">Use these three short guides to turn an interest into a focused question and evaluate a study.</p>
           <div className="mt-6 space-y-4">
             <details className="rounded-2xl border border-white/15 bg-white/[0.04] p-5">
               <summary className="cursor-pointer min-h-11 text-lg font-medium text-white focus-visible:outline focus-visible:outline-2">1. Turn a topic into a research question</summary>
@@ -68,6 +71,29 @@ export default function EducationPage() {
             </details>
           </div>
         </section>
+        <section aria-labelledby="workshop-course" className="mt-10">
+          <h3 id="workshop-course" className="text-xl font-medium text-white">Course 2 · Leading a stretching workshop introduction</h3>
+          <p className="mt-2 text-white/70 leading-relaxed">
+            Practice leading a two-minute, hands-off introduction for a group of massage therapists.
+            Use a fictional workshop and practice the words with a colleague.
+          </p>
+          <ol className="list-decimal pl-6 space-y-3 mt-5 text-white/80 leading-relaxed">
+            <li>Open with one observable goal. For example, “By the end, you’ll be able to describe the difference between watching a demonstration and volunteering for one.”</li>
+            <li>Offer choices before inviting participation. “You can observe, ask questions or volunteer. You can change your mind at any time.” Leave time to answer.</li>
+            <li>Ask your partner to explain the choices in their own words. Repeat the opening with a clearer invitation if they thought volunteering was required.</li>
+          </ol>
+          <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-5 mt-5">
+            <p className="font-medium text-white">A participant says, “Maybe later.” What would you say next?</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <button type="button" className="rounded-xl border border-white/25 p-3 hover:bg-white/10" onClick={() => setResponse("assume")}>“I’ll put you down for the next round.”</button>
+              <button type="button" className="rounded-xl border border-white/25 p-3 hover:bg-white/10" onClick={() => setResponse("ask")}>“You’re welcome to watch. Let me know if you want to volunteer.”</button>
+            </div>
+            {response && <p role="status" className="mt-4 text-white/85">
+              {response === "ask" ? "That keeps the decision with the participant. Practice closing your introduction by inviting questions." :
+                "Try again. The participant hasn’t agreed. Offer an option that lets them decide later."}
+            </p>}
+          </div>
+        </section>
         <section aria-labelledby="research-library" className="mt-10">
           <h2 id="research-library" className="text-2xl font-medium text-white">Free research reading</h2>
           <p className="mt-3 text-white/70">Independent resources from the National Center for Complementary and Integrative Health (NCCIH), part of the NIH. These external readings are not Yessie's courses or an endorsement of this practice.</p>
@@ -79,7 +105,7 @@ export default function EducationPage() {
         <section aria-labelledby="education-status" className="mt-10 rounded-2xl border border-white/12 bg-white/[0.04] p-6 sm:p-8">
           <h2 id="education-status" className="text-xl font-medium text-white">What to expect for now</h2>
           <p className="mt-3 text-white/70 leading-relaxed">
-            Courses are not open for enrollment. Dates, format, pricing, and any
+            Instructor-led workshops are not open for enrollment. Dates, format, pricing, and any
             continuing education credit eligibility have not been announced.
             No CE credit or certificate is offered through this page.
           </p>

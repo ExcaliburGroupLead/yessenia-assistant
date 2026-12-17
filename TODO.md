@@ -12,6 +12,18 @@ No deployment, merges, real sends or changes to the separate review deployment.
 External provider access, owner-approved content and credited course decisions
 remain open.
 
+Owner and learning checkpoint. Two free self-paced courses now cover
+research literacy and how to open a stretching workshop with participant
+choice. Journal links to Education. No treatment instructions or CE awards.
+Signed-out synthetic Journal article and all three education viewport checks
+passed. Profile → direct conversation now has a named Send reply button.
+A first test used plain Enter (a newline). Clicking Send reply passed with
+a mock SMS after waiting for the real saved note. The portal showed only
+the shared edit and removed it after deletion. Actual disposable SQL tests
+passed for recurrence and saved triggers, plus eight replayed Account and
+Calendar projections and the owner retirement browser rehearsal on its own
+fresh database. Final package, marketing and combined checks in progress.
+
 Workflow checkpoint. TypeScript passed. The draft includes client-scoped invoice
 links, date and status groups, Settings → Packages, offers under Services,
 manual paid receipts with credits, linked sign-ins and selective portal sharing,

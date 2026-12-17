@@ -41,6 +41,10 @@ export default function Blog() {
           Recovery, mobility, and bodywork — written by Yessenia, for the people she works on.
         </p>
 
+        <a href="/education" className="inline-flex min-h-11 items-center underline underline-offset-4 text-white">
+          Free courses and research reading
+        </a>
+
         {isLoading ? (
           <div className="mt-12 grid sm:grid-cols-2 gap-5">
             {[0, 1].map((i) => (

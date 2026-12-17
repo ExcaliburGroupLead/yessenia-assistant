@@ -72,7 +72,7 @@ export default function Conversation() {
   });
 
   const handleSendReply = (body: string, originalMessageId?: number) => {
-    if (!body.trim()) return;
+    if (!body.trim() || sendReplyMutation.isPending) return;
     sendReplyMutation.mutate({
       clientId: id,
       body: body.trim(),
@@ -288,6 +288,8 @@ export default function Conversation() {
                 <div className="flex flex-col gap-2">
                   <Button
                     size="icon"
+                    aria-label="Send reply"
+                    title="Send reply"
                     onClick={() => handleSendReply(replyBody)}
                     disabled={!replyBody.trim() || sendReplyMutation.isPending}
                     className="h-10 w-10"
@@ -316,7 +318,7 @@ export default function Conversation() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground mt-1.5">
-                Press ⌘+Enter to send · Click <Sparkles className="h-3 w-3 inline" /> to process with AI
+                Press Ctrl+Enter or ⌘+Enter to send · Click <Sparkles className="h-3 w-3 inline" /> to process as an incoming client message
               </p>
             </div>
           </div>

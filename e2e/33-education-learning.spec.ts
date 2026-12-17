@@ -19,6 +19,10 @@ for(const width of [390,820,1440])test(`research learning and inquiry at ${width
  await page.getByLabel('The workshop produced lasting practical skills.',{exact:true}).check();await page.getByRole('button',{name:'Check my answer'}).click();await expect(page.getByRole('status')).toContainText('Try again.');
  await page.getByLabel('This group scored higher immediately afterward; lasting skills were not assessed.',{exact:true}).check();await expect(page.getByRole('status')).toHaveCount(0);await page.getByRole('button',{name:'Check my answer'}).click();await expect(page.getByRole('status')).toContainText('Correct.');
  await page.getByText('3. Plan a clear learning conversation',{exact:true}).click();await expect(page.getByText(/draft a short workshop interest note/)).toBeVisible();
+ await page.getByRole('button',{name:/put you down for the next round/}).click();
+ await expect(page.getByText(/The participant hasn’t agreed/)).toBeVisible();
+ await page.getByRole('button',{name:/welcome to watch/}).click();
+ await expect(page.getByText(/keeps the decision with the participant/)).toBeVisible();
  await expect(page.getByRole('link',{name:'Massage Therapy: What You Need To Know — NCCIH'})).toHaveAttribute('href','https://www.nccih.nih.gov/health/massage-therapy-what-you-need-to-know');
  await expect(page.getByRole('link',{name:'Finding and Evaluating Online Resources — NCCIH'})).toHaveAttribute('href','https://www.nccih.nih.gov/health/know-science/finding-and-evaluating-online-resources');
  await expect(page.getByText(/No CE credit or certificate is offered/)).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
