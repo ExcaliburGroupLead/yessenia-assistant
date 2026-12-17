@@ -68,11 +68,16 @@ try {
     await assert.rejects(upgrade.connection.query("SELECT paymentMode FROM business_settings"));
     await upgrade.connection.query("INSERT INTO clients (name,email) VALUES ('Synthetic preserved client','migration@example.com')");
     await upgrade.connection.query("INSERT INTO client_packages (clientId,packageId,name,sessionsTotal,sessionsUsed,amountCents) VALUES (1,1,'Synthetic purchase',6,2,45000)");
-    const [before] = await upgrade.connection.query("SELECT * FROM client_packages");
+    await upgrade.connection.query("INSERT INTO client_notes (clientId,note) VALUES (1,'Existing private note')");
+    const [before] = await upgrade.connection.query<mysql.RowDataPacket[]>("SELECT * FROM client_packages");
     run(upgrade.url);
     await verifySchema(upgrade.connection);
     const [after] = await upgrade.connection.query("SELECT * FROM client_packages");
-    assert.deepEqual(after, before, "Upgrade must preserve purchases/balances");
+    assert.deepEqual(after, before.map(row => ({...row, manualSaleId: null})), "Upgrade must preserve purchases/balances");
+    const [legacyNotes] = await upgrade.connection.query("SELECT note,sharedWithClient,deletedAt FROM client_notes");
+    assert.deepEqual(legacyNotes, [{note:"Existing private note", sharedWithClient:0, deletedAt:null}]);
+    const [consent] = await upgrade.connection.query("SELECT marketingSmsPhone,marketingSmsAt FROM clients");
+    assert.deepEqual(consent, [{marketingSmsPhone:null,marketingSmsAt:null}]);
     console.log("PASS historical 0016 upgrade: missing column reproduced; purchase rows preserved");
   } finally { await upgrade.connection.end(); }
 

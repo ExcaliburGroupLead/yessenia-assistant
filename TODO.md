@@ -12,6 +12,13 @@ No deployment, merges, real sends or changes to the separate review deployment.
 External provider access, owner-approved content and credited course decisions
 remain open.
 
+Storage checkpoint. Migration 0027 adds optional links and issue dates for
+invoices, a unique manual receipt, private-by-default note sharing with soft
+deletion, and separate phone-bound marketing permission. All five disposable
+MySQL migration checks passed including repeat, historical upgrade, partial
+schema and legacy refusal. Next verify the new workflows from the browser.
+No existing record was promoted to shared or opted in.
+
 Education checkpoint. Journal and owner blog editor already exist. Added three
 free guides, a research reading list and a scored interpretation exercise with
 retry and feedback. Three synthetic Chromium cases passed at 390, 820 and 1440

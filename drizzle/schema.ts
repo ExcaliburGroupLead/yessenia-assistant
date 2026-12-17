@@ -1,5 +1,6 @@
 import {
   boolean,
+  date,
   float,
   index,
   int,
@@ -78,6 +79,8 @@ export const clients = mysqlTable("clients", {
   // on STOP. Sends are suppressed app-side when opted out (or status=blocked).
   smsConsent: boolean("smsConsent").default(false).notNull(),
   smsConsentAt: timestamp("smsConsentAt"),
+  marketingSmsAt: timestamp("marketingSmsAt"),
+  marketingSmsPhone: varchar("marketingSmsPhone", { length: 32 }),
   smsOptOutAt: timestamp("smsOptOutAt"),
   /** Last win-back nudge, so a lapsed client is never nagged repeatedly. */
   lastRebookReminderAt: timestamp("lastRebookReminderAt"),
@@ -112,6 +115,8 @@ export const clientNotes = mysqlTable("client_notes", {
   id: int("id").autoincrement().primaryKey(),
   clientId: int("clientId").notNull(),
   note: text("note").notNull(),
+  sharedWithClient: boolean("sharedWithClient").default(false).notNull(),
+  deletedAt: timestamp("deletedAt"),
   createdBy: mysqlEnum("createdBy", ["yessenia", "ai"]).default("yessenia").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
@@ -500,6 +505,8 @@ export const invoices = mysqlTable("invoices", {
   id: int("id").autoincrement().primaryKey(),
   clientId: int("clientId").notNull(),
   appointmentId: int("appointmentId"),
+  clientPackageId: int("clientPackageId"),
+  invoiceDate: date("invoiceDate", { mode: "string" }),
   invoiceNumber: varchar("invoiceNumber", { length: 32 }).notNull().unique(),
   /** Line items as JSON: [{ description, quantity, unitPrice, total }] */
   lineItems: json("lineItems").$type<Array<{
@@ -609,6 +616,7 @@ export const clientPackages = mysqlTable("client_packages", {
   sessionsUsed: int("sessionsUsed").default(0).notNull(),
   amountCents: int("amountCents").notNull(),
   status: mysqlEnum("status", ["active", "completed", "expired", "cancelled"]).default("active").notNull(),
+  manualSaleId: varchar("manualSaleId", { length: 36 }).unique(),
   purchasedAt: timestamp("purchasedAt").defaultNow().notNull(),
   expiresAt: timestamp("expiresAt"),
   stripeCheckoutSessionId: varchar("stripeCheckoutSessionId", { length: 256 }),
