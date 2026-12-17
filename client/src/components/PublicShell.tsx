@@ -1,3 +1,5 @@
+import { Children, isValidElement } from "react";
+import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -46,14 +48,29 @@ export function PublicNav({
   right: React.ReactNode;
   className?: string;
 }) {
+  const links = Children.toArray(isValidElement<{children?: React.ReactNode}>(right) ? right.props.children : right)
+    .filter(child => isValidElement(child) && child.type === NavLink);
   return (
     <header className={cn("frost border-b border-border sticky top-0 z-40", className)}>
       <TextToBookBanner />
       <div className="max-w-[1400px] mx-auto px-4 sm:px-8 min-h-16 py-3 flex flex-wrap gap-y-2 gap-x-3 items-center justify-between">
-        <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white whitespace-nowrap">
+        <a href="/" className="text-[15px] sm:text-[17px] font-medium tracking-[0.01em] text-white whitespace-nowrap">
           Yessie's Bodywork
         </a>
-        <nav className="flex items-center ml-auto gap-3 lg:gap-7">{right}</nav>
+        <nav className="flex items-center ml-auto gap-2 sm:gap-3 lg:gap-7">
+          {right}
+          {links.length > 0 && (
+            <details className="relative md:hidden">
+              <summary className="cursor-pointer list-none p-1 [&::-webkit-details-marker]:hidden">
+                <Menu aria-hidden="true" className="size-5" />
+                <span className="sr-only">Menu</span>
+              </summary>
+              <div className="absolute right-0 mt-2 min-w-40 rounded-xl border border-primary bg-secondary p-2 shadow-xl [&>a]:block [&>a]:p-3">
+                {links}
+              </div>
+            </details>
+          )}
+        </nav>
       </div>
     </header>
   );

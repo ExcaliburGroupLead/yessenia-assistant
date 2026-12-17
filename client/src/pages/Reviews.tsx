@@ -210,7 +210,7 @@ export default function Reviews() {
                       {/* Response input */}
                       {respondingTo === review.id && (
                         <div className="space-y-2 mb-3">
-                          <Textarea
+                          <Textarea aria-label="Response to review"
                             placeholder="Write your response..."
                             value={responseText}
                             onChange={(e) => setResponseText(e.target.value)}

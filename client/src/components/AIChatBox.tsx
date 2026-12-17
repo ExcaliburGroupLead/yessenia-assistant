@@ -308,7 +308,7 @@ export function AIChatBox({
         onSubmit={handleSubmit}
         className="flex gap-2 p-4 border-t bg-background/50 items-end"
       >
-        <Textarea
+        <Textarea aria-label="Message to assistant"
           ref={textareaRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}

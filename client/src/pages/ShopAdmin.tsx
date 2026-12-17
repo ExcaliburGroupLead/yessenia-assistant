@@ -247,7 +247,7 @@ export default function ShopAdmin() {
                             orderStatusMutation.mutate({ id: o.id, status: v as (typeof ORDER_STATUSES)[number] })
                           }
                         >
-                          <SelectTrigger
+                          <SelectTrigger aria-label={"Status for order " + o.id}
                             className={`h-7 w-[120px] text-xs capitalize ${ORDER_STATUS_STYLES[o.status] ?? ""}`}
                           >
                             <SelectValue />

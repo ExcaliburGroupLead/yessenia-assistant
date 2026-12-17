@@ -256,8 +256,8 @@ export default function Calendar() {
                 </DialogHeader>
                 <div className="space-y-4 pt-2">
                   <div className="space-y-1.5">
-                    <Label>What for? (only you see this)</Label>
-                    <Input
+                    <Label htmlFor="calendar-block-title">What for? (only you see this)</Label>
+                    <Input id="calendar-block-title"
                       placeholder="Lunch, gym, appointment…"
                       value={blockForm.title}
                       onChange={(e) => setBlockForm({ ...blockForm, title: e.target.value })}
@@ -265,24 +265,24 @@ export default function Calendar() {
                   </div>
                   <div className="grid grid-cols-3 gap-3">
                     <div className="space-y-1.5">
-                      <Label>Date</Label>
-                      <Input
+                      <Label htmlFor="calendar-block-date">Date</Label>
+                      <Input id="calendar-block-date"
                         type="date"
                         value={blockForm.date}
                         onChange={(e) => setBlockForm({ ...blockForm, date: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>From</Label>
-                      <Input
+                      <Label htmlFor="calendar-block-start">From</Label>
+                      <Input id="calendar-block-start"
                         type="time"
                         value={blockForm.start}
                         onChange={(e) => setBlockForm({ ...blockForm, start: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>To</Label>
-                      <Input
+                      <Label htmlFor="calendar-block-end">To</Label>
+                      <Input id="calendar-block-end"
                         type="time"
                         value={blockForm.end}
                         onChange={(e) => setBlockForm({ ...blockForm, end: e.target.value })}
@@ -300,8 +300,8 @@ export default function Calendar() {
                   </label>
                   {blockForm.weekly && (
                     <div className="space-y-1.5">
-                      <Label>Until (optional — leave empty to repeat indefinitely)</Label>
-                      <Input
+                      <Label htmlFor="calendar-block-until">Until (optional — leave empty to repeat indefinitely)</Label>
+                      <Input id="calendar-block-until"
                         type="date"
                         value={blockForm.until}
                         onChange={(e) => setBlockForm({ ...blockForm, until: e.target.value })}
@@ -353,12 +353,12 @@ export default function Calendar() {
                 </DialogHeader>
                 <div className="space-y-4 pt-2">
                   <div className="space-y-1.5">
-                    <Label>Client *</Label>
+                    <Label htmlFor="calendar-visit-client">Client *</Label>
                     <Select
                       value={newAppt.clientId}
                       onValueChange={(v) => setNewAppt({ ...newAppt, clientId: v })}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="calendar-visit-client">
                         <SelectValue placeholder="Select client" />
                       </SelectTrigger>
                       <SelectContent>
@@ -371,7 +371,7 @@ export default function Calendar() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Service *</Label>
+                    <Label htmlFor="calendar-visit-service">Service *</Label>
                     <Select
                       value={newAppt.serviceType}
                       onValueChange={(v) => {
@@ -384,7 +384,7 @@ export default function Calendar() {
                         });
                       }}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="calendar-visit-service">
                         <SelectValue placeholder="Select service" />
                       </SelectTrigger>
                       <SelectContent>
@@ -398,32 +398,32 @@ export default function Calendar() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <Label>Date *</Label>
-                      <Input
+                      <Label htmlFor="calendar-visit-date">Date *</Label>
+                      <Input id="calendar-visit-date"
                         type="date"
                         value={newAppt.startDate}
                         onChange={(e) => setNewAppt({ ...newAppt, startDate: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Time *</Label>
-                      <Input
+                      <Label htmlFor="calendar-visit-time">Time *</Label>
+                      <Input id="calendar-visit-time"
                         type="time"
                         value={newAppt.startTime}
                         onChange={(e) => setNewAppt({ ...newAppt, startTime: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Duration (min)</Label>
-                      <Input
+                      <Label htmlFor="calendar-duration">Duration (min)</Label>
+                      <Input id="calendar-duration"
                         type="number"
                         value={newAppt.durationMinutes}
                         onChange={(e) => setNewAppt({ ...newAppt, durationMinutes: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Price ($)</Label>
-                      <Input
+                      <Label htmlFor="calendar-price">Price ($)</Label>
+                      <Input id="calendar-price"
                         type="number"
                         value={newAppt.price}
                         onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
@@ -431,8 +431,8 @@ export default function Calendar() {
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Notes</Label>
-                    <Textarea
+                    <Label htmlFor="calendar-notes">Notes</Label>
+                    <Textarea id="calendar-notes"
                       value={newAppt.notes}
                       onChange={(e) => setNewAppt({ ...newAppt, notes: e.target.value })}
                       className="resize-none min-h-[60px]"
@@ -749,16 +749,16 @@ export default function Calendar() {
             <div className="space-y-4 pt-2">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label>New date</Label>
-                  <Input
+                  <Label htmlFor="calendar-move-date">New date</Label>
+                  <Input id="calendar-move-date"
                     type="date"
                     value={resched?.date ?? ""}
                     onChange={(e) => setResched((r) => (r ? { ...r, date: e.target.value } : r))}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>New time</Label>
-                  <Input
+                  <Label htmlFor="calendar-move-time">New time</Label>
+                  <Input id="calendar-move-time"
                     type="time"
                     value={resched?.time ?? ""}
                     onChange={(e) => setResched((r) => (r ? { ...r, time: e.target.value } : r))}
@@ -798,7 +798,7 @@ export default function Calendar() {
               <DialogTitle>Session Homework</DialogTitle>
             </DialogHeader>
             <div className="space-y-4 pt-2">
-              <Textarea
+              <Textarea aria-label="Homework"
                 value={homework?.text ?? ""}
                 onChange={(e) => setHomework((h) => (h ? { ...h, text: e.target.value } : h))}
                 rows={7}

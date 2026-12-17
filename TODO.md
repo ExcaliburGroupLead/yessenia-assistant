@@ -2,6 +2,22 @@
 
 ## Impeccable Foundations review — in progress
 
+The supplied menu separates Maintenance and Targeted Bodywork. Services and
+Book share the grouping, session-area limits and accessible selection. Empty
+installs get the twelve listed options. For an existing menu open Settings →
+Services → Review missing bodywork options. Stage only the intended additions,
+check the prices and save. No automatic changes to saved catalogs, historic
+names, add-ons or other services. The design preference is still provisional.
+The complete pasted record could not be downloaded here.
+
+Added labels and native actions across owner and customer forms, plus mobile
+navigation. Node 22 typecheck passed. Thirteen resolver/menu tests and three
+local Chromium checks passed including adding the four missing rows to a
+disposable older catalog. Targeted axe rules had no findings on 14 sampled
+page states after fixes. A wider test found a machine-specific Vite path in
+the timezone spec. Switched to the checkout path. Reruns, mobile menu click
+and wider checks in progress.
+
 Review draft #52 on codex/yessenia-delivery-foundations at f6487bc against
 main dc42574. Check the tracked tree with the public Impeccable scanner and
 verify customer-visible findings locally. Received the screenshots covering 45 distinct rows. The hosted dashboard

@@ -22,7 +22,7 @@ import { trpc } from "@/lib/trpc";
 import { BUSINESS_TIMEZONE } from "@shared/const";
 import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { Link } from "wouter";
 import { toast } from "sonner";
 
 // ─── Formatting helpers ──────────────────────────────────────────────────────
@@ -47,7 +47,6 @@ function fmtDay(d: Date) {
 }
 
 export default function Clients() {
-  const [, setLocation] = useLocation();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [addOpen, setAddOpen] = useState(false);
@@ -122,7 +121,7 @@ export default function Clients() {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-              <Input
+              <Input aria-label="Search clients"
                 placeholder="Search clients…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -130,7 +129,7 @@ export default function Clients() {
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-28 rounded-full border-border bg-white/[0.06] text-sm text-white/70">
+              <SelectTrigger aria-label="Filter clients by status" className="h-9 w-28 rounded-full border-border bg-white/[0.06] text-sm text-white/70">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -153,8 +152,8 @@ export default function Clients() {
                 </DialogHeader>
                 <div className="space-y-4 pt-2">
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-white/70">Name *</Label>
-                    <Input
+                    <Label htmlFor="clients-name" className="text-xs text-white/70">Name *</Label>
+                    <Input id="clients-name"
                       value={newClient.name}
                       onChange={(e) => setNewClient({ ...newClient, name: e.target.value })}
                       placeholder="Full name"
@@ -162,16 +161,16 @@ export default function Clients() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <Label className="text-xs text-white/70">Phone</Label>
-                      <Input
+                      <Label htmlFor="clients-phone" className="text-xs text-white/70">Phone</Label>
+                      <Input id="clients-phone"
                         value={newClient.phone}
                         onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })}
                         placeholder="+1 (555) 000-0000"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs text-white/70">Email</Label>
-                      <Input
+                      <Label htmlFor="clients-email" className="text-xs text-white/70">Email</Label>
+                      <Input id="clients-email"
                         value={newClient.email}
                         onChange={(e) => setNewClient({ ...newClient, email: e.target.value })}
                         placeholder="email@example.com"
@@ -180,12 +179,12 @@ export default function Clients() {
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-white/70">Preferred Channel</Label>
+                    <Label htmlFor="clients-channel" className="text-xs text-white/70">Preferred Channel</Label>
                     <Select
                       value={newClient.channel}
                       onValueChange={(v) => setNewClient({ ...newClient, channel: v as any })}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="clients-channel">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -196,8 +195,8 @@ export default function Clients() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-white/70">Preferences / Notes</Label>
-                    <Input
+                    <Label htmlFor="clients-preferences" className="text-xs text-white/70">Preferences / Notes</Label>
+                    <Input id="clients-preferences"
                       value={newClient.preferences}
                       onChange={(e) => setNewClient({ ...newClient, preferences: e.target.value })}
                       placeholder="e.g. Prefers deep tissue, allergic to lavender"
@@ -245,10 +244,10 @@ export default function Clients() {
                 client.email ||
                 "No contact info";
               return (
-                <div
+                <Link
                   key={client.id}
                   className="flex items-center gap-3 sm:gap-4 py-4 border-b border-border cursor-pointer group"
-                  onClick={() => setLocation(`/clients/${client.id}`)}
+                  href={`/clients/${client.id}`}
                 >
                   <div className="h-10 w-10 rounded-full bg-white/10 border border-border flex items-center justify-center shrink-0">
                     <span className="text-xs text-white/85 tracking-wide">
@@ -272,18 +271,8 @@ export default function Clients() {
                     {client.status === "blocked" && <Badge variant="destructive">Blocked</Badge>}
                     {client.isFlagged && <Badge variant="outline">Flagged</Badge>}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setLocation(`/clients/${client.id}`);
-                    }}
-                  >
-                    Open
-                  </Button>
-                </div>
+                  <span className="rounded-full border border-primary px-4 py-1 text-sm group-hover:bg-olive">Open</span>
+                </Link>
               );
             })
           )}

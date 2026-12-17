@@ -72,10 +72,10 @@ export default function Marketing() {
             <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Create Campaign</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
-                <div><Label className="text-sm">Campaign Name</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g., Spring Special Offer" /></div>
-                <div><Label className="text-sm">Channel</Label>
+                <div><Label htmlFor="marketing-name" className="text-sm">Campaign Name</Label><Input id="marketing-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g., Spring Special Offer" /></div>
+                <div><Label htmlFor="marketing-channel" className="text-sm">Channel</Label>
                   <Select value={form.channel} onValueChange={(v) => setForm({ ...form, channel: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="marketing-channel"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="sms">SMS Only</SelectItem>
                       <SelectItem value="email">Email Only</SelectItem>
@@ -84,7 +84,7 @@ export default function Marketing() {
                   </Select>
                 </div>
                 {(form.channel === "email" || form.channel === "both") && (
-                  <div><Label className="text-sm">Email Subject</Label><Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Subject line" /></div>
+                  <div><Label htmlFor="marketing-subject" className="text-sm">Email Subject</Label><Input id="marketing-subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Subject line" /></div>
                 )}
                 <div><Label htmlFor="campaign-message" className="text-sm">Message</Label><Textarea id="campaign-message" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={4} placeholder="Write your message..." /></div>
                 <section aria-label="AI writing assistant" className="space-y-3 rounded-lg border p-3">

@@ -68,9 +68,9 @@ export default function Invoices() {
             <DialogContent className="max-h-[90dvh] overflow-y-auto">
               <DialogHeader><DialogTitle>Create Invoice</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
-                <div><Label className="text-sm">Client</Label>
+                <div><Label htmlFor="invoices-client" className="text-sm">Client</Label>
                   <Select onValueChange={(v) => setForm({ ...form, clientId: parseInt(v), appointmentId: 0, clientPackageId: 0 })}>
-                    <SelectTrigger><SelectValue placeholder="Select client" /></SelectTrigger>
+                    <SelectTrigger id="invoices-client"><SelectValue placeholder="Select client" /></SelectTrigger>
                     <SelectContent>{clients?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
@@ -93,9 +93,9 @@ export default function Invoices() {
                     <p className="text-xs text-muted-foreground">Check prior payments and credits before billing. Linking a record does not use sessions or charge the client.</p>
                   </>}
                 </div>}
-                <div><Label className="text-sm">Service / Description</Label><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g., Deep Tissue Massage - 60 min" /></div>
-                <div><Label className="text-sm">Amount</Label><Input type="number" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" /></div>
-                <div><Label className="text-sm">Notes (optional)</Label><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+                <div><Label htmlFor="invoices-description" className="text-sm">Service / Description</Label><Input id="invoices-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="e.g., Deep Tissue Massage - 60 min" /></div>
+                <div><Label htmlFor="invoices-amount" className="text-sm">Amount</Label><Input id="invoices-amount" type="number" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0.00" /></div>
+                <div><Label htmlFor="invoices-notes" className="text-sm">Notes (optional)</Label><Input id="invoices-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
                 <Button className="w-full" disabled={!form.clientId || !form.description.trim() || !(Number(form.amount)>0) || !form.invoiceDate || createMutation.isPending}
                   onClick={() => {
                     const amount = parseFloat(form.amount);

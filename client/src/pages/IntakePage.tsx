@@ -284,14 +284,16 @@ export default function IntakePage() {
                 if (field.type === "select" || field.type === "radio") {
                   return (
                     <div key={field.id}>
-                      <Label className="text-sm font-medium mb-1.5 block">
+                      <p id={field.id} className="text-sm font-medium mb-1.5 block">
                         {field.label}
                         {field.required && <span className="text-danger ml-0.5">*</span>}
-                      </Label>
-                      <div className="flex flex-wrap gap-2">
+                      </p>
+                      <div role="group" aria-labelledby={field.id} className="flex flex-wrap gap-2">
                         {field.options?.map((opt) => (
                           <button
                             key={opt}
+                            type="button"
+                            aria-pressed={responses[field.id] === opt}
                             onClick={() => setResponses({ ...responses, [field.id]: opt })}
                             className={cn(
                               "px-3.5 py-1.5 rounded-full text-sm border transition-all",
@@ -327,11 +329,12 @@ export default function IntakePage() {
                 if (field.type === "signature") {
                   return (
                     <div key={field.id} className="bg-white/[0.05] border border-border rounded-2xl p-4">
-                      <Label className="text-sm font-medium mb-2 block">
+                      <Label htmlFor={field.id} className="text-sm font-medium mb-2 block">
                         {field.label}
                         {field.required && <span className="text-danger ml-0.5">*</span>}
                       </Label>
                       <Input
+                        id={field.id}
                         placeholder="Type your full legal name as signature"
                         value={(responses[field.id] as string) ?? ""}
                         onChange={(e) => setResponses({ ...responses, [field.id]: e.target.value })}

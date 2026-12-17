@@ -200,7 +200,7 @@ export default function Conversation() {
                             </CardHeader>
                             <CardContent className="px-3 pb-3 space-y-2">
                               {editingDraft?.messageId === msg.id ? (
-                                <Textarea
+                                <Textarea aria-label="Edit draft reply"
                                   value={editingDraft.draft}
                                   onChange={(e) => setEditingDraft({ messageId: msg.id, draft: e.target.value })}
                                   className="text-xs min-h-[80px] resize-none"
@@ -274,7 +274,7 @@ export default function Conversation() {
             {/* Reply Box */}
             <div className="px-6 py-4 border-t bg-background shrink-0">
               <div className="flex gap-2 items-end">
-                <Textarea
+                <Textarea aria-label="Reply to client"
                   placeholder={`Reply to ${client?.name ?? "client"} via ${client?.channel === "email" ? "email" : "SMS"}...`}
                   value={replyBody}
                   onChange={(e) => setReplyBody(e.target.value)}

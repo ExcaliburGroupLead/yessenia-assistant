@@ -76,11 +76,11 @@ export default function WaitlistAdmin() {
           {/* Manual notify for a date */}
           <div className="flex items-end gap-2 mt-4">
             <div>
-              <label className="text-xs text-muted-foreground flex items-center gap-1 mb-1">
+              <label htmlFor="waitlistadmin-offer-date" className="text-xs text-muted-foreground flex items-center gap-1 mb-1">
                 <CalendarClock className="h-3 w-3" />
                 Offer a specific date to everyone waiting
               </label>
-              <Input
+              <Input id="waitlistadmin-offer-date"
                 type="date"
                 value={notifyDateValue}
                 onChange={(e) => setNotifyDateValue(e.target.value)}

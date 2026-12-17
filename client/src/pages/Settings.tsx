@@ -1,3 +1,4 @@
+import { bodyworkSection, missingBodyworkOptions } from "@shared/bodywork";
 import PackageManagement from "@/components/PackageManagement";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
@@ -59,13 +60,7 @@ const DEFAULT_HOURS: Record<string, { open: string; close: string; enabled: bool
 
 type FlatService = { name: string; durationMinutes: number; price: number; description: string };
 
-const DEFAULT_SERVICES: FlatService[] = [
-  { name: "Swedish Massage", durationMinutes: 60, price: 90, description: "Gentle, relaxing full-body massage" },
-  { name: "Deep Tissue Massage", durationMinutes: 60, price: 110, description: "Targets deep muscle layers for tension relief" },
-  { name: "Hot Stone Massage", durationMinutes: 90, price: 140, description: "Heated stones for deep relaxation" },
-  { name: "Prenatal Massage", durationMinutes: 60, price: 100, description: "Safe and soothing massage for expecting mothers" },
-  { name: "Sports Massage", durationMinutes: 75, price: 120, description: "Focused on athletic performance and recovery" },
-];
+const DEFAULT_SERVICES: FlatService[] = [];
 
 // Matches names like "Deep Tissue Massage — 60 Min" (same rule the backend uses
 // to group the flat list into the booking flow's service cards).
@@ -85,12 +80,14 @@ type ServiceGroup = {
 // Duration and name edits regroup rows, so they commit on blur/Enter instead of
 // per keystroke — otherwise a row could jump sections mid-typing.
 function CommitTextInput({
+  label,
   value,
   onCommit,
   className,
   placeholder,
   disabled,
 }: {
+  label: string;
   value: string;
   onCommit: (v: string) => void;
   className?: string;
@@ -100,7 +97,7 @@ function CommitTextInput({
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
-    <input
+    <input aria-label={label}
       value={draft}
       placeholder={placeholder}
       disabled={disabled}
@@ -119,11 +116,13 @@ function CommitTextInput({
 }
 
 function CommitNumberInput({
+  label,
   value,
   onCommit,
   className,
   disabled,
 }: {
+  label: string;
   value: number;
   onCommit: (v: number) => void;
   className?: string;
@@ -132,7 +131,7 @@ function CommitNumberInput({
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
   return (
-    <input
+    <input aria-label={label}
       type="number"
       inputMode="decimal"
       value={draft}
@@ -376,6 +375,7 @@ export default function Settings() {
     updateMutation.mutate({ businessHours: hours });
   };
 
+  const missingOptions = missingBodyworkOptions(services);
   const handleSaveServices = () => {
     const payload = services.filter(
       (svc) => svc.durationMinutes <= 15 || !inactiveBases.has(serviceBaseName(svc.name))
@@ -439,28 +439,28 @@ export default function Settings() {
               </p>
               <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/60">Business Name</Label>
-                  <Input
+                  <Label htmlFor="settings-business" className="text-xs text-white/60">Business Name</Label>
+                  <Input id="settings-business"
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
                     placeholder="e.g. Serenity Massage Studio"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/60">Owner Name</Label>
-                  <Input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Your name" />
+                  <Label htmlFor="settings-owner" className="text-xs text-white/60">Owner Name</Label>
+                  <Input id="settings-owner" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Your name" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/60">Business Phone</Label>
-                  <Input
+                  <Label htmlFor="settings-phone" className="text-xs text-white/60">Business Phone</Label>
+                  <Input id="settings-phone"
                     value={businessPhone}
                     onChange={(e) => setBusinessPhone(e.target.value)}
                     placeholder="+1 (555) 000-0000"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-white/60">Business Email</Label>
-                  <Input
+                  <Label htmlFor="settings-email" className="text-xs text-white/60">Business Email</Label>
+                  <Input id="settings-email"
                     value={businessEmail}
                     onChange={(e) => setBusinessEmail(e.target.value)}
                     placeholder="hello@yourbusiness.com"
@@ -468,8 +468,8 @@ export default function Settings() {
                   />
                 </div>
                 <div className="sm:col-span-2 space-y-1.5">
-                  <Label className="text-xs text-white/60">Cancellation Policy</Label>
-                  <Textarea
+                  <Label htmlFor="settings-cancellation" className="text-xs text-white/60">Cancellation Policy</Label>
+                  <Textarea id="settings-cancellation"
                     value={cancellationPolicy}
                     onChange={(e) => setCancellationPolicy(e.target.value)}
                     placeholder="e.g. 24-hour cancellation notice required. Late cancellations may be charged 50% of service fee."
@@ -527,7 +527,7 @@ export default function Settings() {
                       bookings without payment.
                     </p>
                   </div>
-                  <Switch checked={requireDeposit} onCheckedChange={setRequireDeposit} />
+                  <Switch aria-label="Require payment at booking" checked={requireDeposit} onCheckedChange={setRequireDeposit} />
                 </div>
                 <div className="flex items-start justify-between gap-4 border-t border-white/[0.07] pt-5">
                   <div>
@@ -537,7 +537,7 @@ export default function Settings() {
                       confirmation).
                     </p>
                   </div>
-                  <Switch checked={requireIntakeSigned} onCheckedChange={setRequireIntakeSigned} />
+                  <Switch aria-label="Require signed consent and intake forms" checked={requireIntakeSigned} onCheckedChange={setRequireIntakeSigned} />
                 </div>
               </div>
             </section>
@@ -549,12 +549,12 @@ export default function Settings() {
                   A gentle "ready for another session?" text to lapsed clients who gave SMS consent. Off by default —
                   this is promotional, so turn it on only when you want it.
                 </p>
-                <Switch checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
+                <Switch aria-label="Rebooking reminders" checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
               </div>
               {rebookRemindersEnabled && (
                 <div className="mt-4 flex items-center gap-3 border-t border-white/[0.07] pt-4">
-                  <Label className="text-xs text-muted-foreground whitespace-nowrap">Consider a client lapsed after</Label>
-                  <Input
+                  <Label htmlFor="settings-lapsed-days" className="text-xs text-muted-foreground whitespace-nowrap">Consider a client lapsed after</Label>
+                  <Input id="settings-lapsed-days"
                     type="number"
                     min={7}
                     max={365}
@@ -703,20 +703,20 @@ export default function Settings() {
                       className="flex items-center gap-4 py-3 border-b border-border last:border-0"
                     >
                       <span className="w-10 text-sm text-white/70">{DAY_SHORT[day]}</span>
-                      <Switch
+                      <Switch aria-label={"Open on " + day}
                         checked={h.enabled}
                         onCheckedChange={(v) => setHours({ ...hours, [day]: { ...h, enabled: v } })}
                       />
                       {h.enabled ? (
                         <div className="flex items-center gap-2">
-                          <Input
+                          <Input aria-label={day + " opening time"}
                             type="time"
                             value={h.open}
                             onChange={(e) => setHours({ ...hours, [day]: { ...h, open: e.target.value } })}
                             className="h-8 w-28 text-sm"
                           />
                           <span className="text-xs text-muted-foreground">to</span>
-                          <Input
+                          <Input aria-label={day + " closing time"}
                             type="time"
                             value={h.close}
                             onChange={(e) => setHours({ ...hours, [day]: { ...h, close: e.target.value } })}
@@ -746,13 +746,31 @@ export default function Settings() {
                 booking flow when you save.
               </p>
 
+              {settings && missingOptions.length > 0 && (
+                <details className="mt-4 rounded-xl bg-secondary border p-4">
+                  <summary className="cursor-pointer">Review missing bodywork options ({missingOptions.length})</summary>
+                  <p className="text-sm text-muted-foreground mt-3">Add individual options to this draft. Existing prices stay as entered. Review all changes before saving.</p>
+                  <ul className="mt-3 space-y-2">
+                    {missingOptions.map(option => (
+                      <li key={option.name}>
+                        <Button type="button" variant="outline" className="whitespace-normal h-auto text-left"
+                          disabled={inactiveBases.has(serviceBaseName(option.name))}
+                          onClick={() => setServices(prev => [...prev, option])}>
+                          Add {option.name} · ${option.price}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               <div className="mt-5 divide-y divide-border">
                 {groups.map((group) => {
                   const inactive = inactiveBases.has(group.base);
                   return (
                     <div key={group.base} className="py-5 first:pt-0 last:pb-0">
+                      <p className="microlabel mb-2">{bodyworkSection(group.base)}</p>
                       <div className="flex items-center gap-3">
-                        <CommitTextInput
+                        <CommitTextInput label={"Service name for " + group.base}
                           value={group.base}
                           onCommit={(v) => renameGroup(group, v)}
                           placeholder="Service name"
@@ -762,7 +780,7 @@ export default function Settings() {
                           )}
                         />
                         <div className="flex items-center gap-2 shrink-0">
-                          <Switch checked={!inactive} onCheckedChange={(v) => toggleGroupActive(group, v)} />
+                          <Switch aria-label={"Active service " + group.base} checked={!inactive} onCheckedChange={(v) => toggleGroupActive(group, v)} />
                           <span className={cn("text-xs", inactive ? "text-muted-foreground" : "text-white/70")}>
                             {inactive ? "Off" : "Active"}
                           </span>
@@ -788,14 +806,14 @@ export default function Settings() {
                             key={slot.index}
                             className="flex items-center gap-1.5 rounded-xl border border-border bg-card pl-3 pr-1.5 py-1.5"
                           >
-                            <CommitNumberInput
+                            <CommitNumberInput label={group.base + " duration in minutes, slot " + (slot.index + 1)}
                               value={slot.durationMinutes}
                               onCommit={(v) => updateServiceEntry(slot.index, { durationMinutes: v })}
                               className="w-10 bg-transparent text-right text-sm text-white outline-none"
                             />
                             <span className="text-xs text-muted-foreground">min</span>
                             <span className="pl-2 text-xs text-muted-foreground">$</span>
-                            <CommitNumberInput
+                            <CommitNumberInput label={group.base + " price, slot " + (slot.index + 1)}
                               value={slot.price}
                               onCommit={(v) => updateServiceEntry(slot.index, { price: v })}
                               className="w-12 bg-transparent text-sm text-white outline-none"
@@ -845,21 +863,21 @@ export default function Settings() {
                     key={index}
                     className="flex flex-wrap items-center gap-3 py-3 border-b border-border last:border-0"
                   >
-                    <CommitTextInput
+                    <CommitTextInput label={"Enhancement name for " + svc.name}
                       value={svc.name}
                       onCommit={(v) => updateServiceEntry(index, { name: v })}
                       placeholder="Enhancement name"
                       className="min-w-[160px] flex-1 bg-transparent text-sm text-white outline-none placeholder:text-muted-foreground border-b border-transparent focus:border-primary transition-colors"
                     />
                     <div className="flex items-center gap-1.5 rounded-xl border border-border bg-card pl-3 pr-1.5 py-1.5">
-                      <CommitNumberInput
+                      <CommitNumberInput label={svc.name + " duration in minutes"}
                         value={svc.durationMinutes}
                         onCommit={(v) => updateServiceEntry(index, { durationMinutes: v })}
                         className="w-10 bg-transparent text-right text-sm text-white outline-none"
                       />
                       <span className="text-xs text-muted-foreground">min</span>
                       <span className="pl-2 text-xs text-muted-foreground">$</span>
-                      <CommitNumberInput
+                      <CommitNumberInput label={svc.name + " price"}
                         value={svc.price}
                         onCommit={(v) => updateServiceEntry(index, { price: v })}
                         className="w-12 bg-transparent text-sm text-white outline-none"
@@ -889,7 +907,7 @@ export default function Settings() {
 
             <ShopProductsPanel />
 
-            <Button onClick={handleSaveServices} disabled={updateMutation.isPending}>
+            <Button onClick={handleSaveServices} disabled={!settings || updateMutation.isPending}>
               Save Changes
             </Button>
           </TabsContent>
@@ -948,13 +966,13 @@ export default function Settings() {
                     <div className="border-t border-border pt-4 space-y-3">
                       <p className="text-sm text-white/85">Send Test SMS</p>
                       <div className="flex flex-wrap gap-2">
-                        <Input
+                        <Input aria-label="Test SMS recipient"
                           value={testSmsTo}
                           onChange={(e) => setTestSmsTo(e.target.value)}
                           placeholder="+1 (555) 000-0000"
                           className="w-48"
                         />
-                        <Input
+                        <Input aria-label="Test SMS message"
                           value={testSmsMsg}
                           onChange={(e) => setTestSmsMsg(e.target.value)}
                           placeholder="Test message"
@@ -1067,19 +1085,19 @@ export default function Settings() {
                     <div className="border-t border-border pt-4 space-y-3">
                       <p className="text-sm text-white/85">Send Test Email</p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <Input
+                        <Input aria-label="Test email recipient"
                           value={testEmailTo}
                           onChange={(e) => setTestEmailTo(e.target.value)}
                           placeholder="recipient@example.com"
                         />
-                        <Input
+                        <Input aria-label="Test email subject"
                           value={testEmailSubject}
                           onChange={(e) => setTestEmailSubject(e.target.value)}
                           placeholder="Subject"
                         />
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Input
+                        <Input aria-label="Test email message"
                           value={testEmailBody}
                           onChange={(e) => setTestEmailBody(e.target.value)}
                           placeholder="Email body"
@@ -1206,7 +1224,7 @@ export default function Settings() {
               </div>
               <div className="mt-5 space-y-3">
                 <div className="flex gap-2">
-                  <Input readOnly value={`${window.location.origin}/book`} className="h-9 font-mono text-sm" />
+                  <Input aria-label="Integration URL" readOnly value={`${window.location.origin}/book`} className="h-9 font-mono text-sm" />
                   <Button
                     variant="outline"
                     size="sm"

@@ -1,3 +1,4 @@
+import { missingBodyworkOptions } from "../shared/bodywork";
 import { getDb } from "./db";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -204,17 +205,7 @@ export async function seedBusinessEssentials() {
       sunday: { open: "14:30", close: "18:00", enabled: true },
     },
     services: [
-      // ── Pre/Post Event Assisted Stretching (3 options) ──
-      { name: "Pre/Post Event Assisted Stretching — 30 Min", durationMinutes: 30, price: 50, description: "Pre-event focuses on warming up the muscles, improving flexibility & by preparing the body for physical activity. Post-event aids in cooling down the body, reducing muscle tightness & promoting recovery." },
-      { name: "Pre/Post Event Assisted Stretching — 60 Min", durationMinutes: 60, price: 95, description: "Pre-event focuses on warming up the muscles, improving flexibility & by preparing the body for physical activity. Post-event aids in cooling down the body, reducing muscle tightness & promoting recovery." },
-      { name: "Pre/Post Event Assisted Stretching — 90 Min", durationMinutes: 90, price: 140, description: "Pre-event focuses on warming up the muscles, improving flexibility & by preparing the body for physical activity. Post-event aids in cooling down the body, reducing muscle tightness & promoting recovery." },
-      // ── Deep Tissue Massage (3 options) ──
-      { name: "Deep Tissue Massage — 60 Min", durationMinutes: 60, price: 115, description: "Intense massage technique targeting deep layers of muscles and connective tissue to relieve tension and chronic muscle pain for overall relaxation and improved mobility." },
-      { name: "Deep Tissue Massage — 90 Min", durationMinutes: 90, price: 170, description: "Intense massage technique targeting deep layers of muscles and connective tissue to relieve tension and chronic muscle pain for overall relaxation and improved mobility." },
-      { name: "Deep Tissue Massage — 120 Min", durationMinutes: 120, price: 230, description: "Intense massage technique targeting deep layers of muscles and connective tissue to relieve tension and chronic muscle pain for overall relaxation and improved mobility." },
-      // ── Sports Massage (2 options) ──
-      { name: "Sports Massage — 90 Min", durationMinutes: 90, price: 190, description: "Ideal for athletes & active individuals who are preparing or recovering from competitions. It utilizes techniques such as deep tissue work, stretching, joint mobilization, as well as cupping and scraping methods." },
-      { name: "Sports Massage — 120 Min", durationMinutes: 120, price: 250, description: "Ideal for athletes & active individuals who are preparing or recovering from competitions. It utilizes techniques such as deep tissue work, stretching, joint mobilization, as well as cupping and scraping methods." },
+      ...missingBodyworkOptions([]),
       // ── Single-option services ──
       { name: "Scraping/Cupping Therapy", durationMinutes: 60, price: 125, description: "Cupping and scraping are manual therapies that reduce pain, inflammation, and muscle tension by improving circulation and breaking down scar tissue—cupping uses suction, while scraping mobilizes soft tissues." },
       // ── Add-ons ──

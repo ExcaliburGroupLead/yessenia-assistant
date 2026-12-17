@@ -90,7 +90,7 @@ export default function Inbox() {
         <div className="mt-8 flex items-center gap-3">
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
+            <Input aria-label="Search clients or messages"
               placeholder="Search clients or messages..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -150,15 +150,15 @@ export default function Inbox() {
                 return (
                   <div
                     key={msg.id}
-                    onClick={() => setLocation(`/inbox/${msg.clientId}`)}
-                    className="rounded-2xl border border-border bg-card backdrop-blur-xl px-6 py-5 cursor-pointer transition-colors hover:border-primary"
+                    className="relative rounded-2xl border border-border bg-card backdrop-blur-xl px-6 py-5 cursor-pointer transition-colors hover:border-primary"
                   >
                     {/* Top row: name + status chip, channel · time */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="font-medium text-white truncate">
+                        <a href={`/inbox/${msg.clientId}`} className="font-medium text-white truncate after:absolute after:inset-0">
                           {msg.clientName ?? "Unknown"}
-                        </span>
+                          <span className="sr-only"> conversation</span>
+                        </a>
                         <Badge variant={chip.variant} className={chip.className}>
                           {chip.label}
                         </Badge>
@@ -190,7 +190,7 @@ export default function Inbox() {
 
                     {/* Actions */}
                     {isActionable ? (
-                      <div className="mt-4 flex items-center gap-5">
+                      <div className="relative mt-4 flex items-center gap-5">
                         <Button
                           size="sm"
                           disabled={sendReplyMutation.isPending}
@@ -224,7 +224,7 @@ export default function Inbox() {
                             e.stopPropagation();
                             setLocation(`/inbox/${msg.clientId}`);
                           }}
-                          className="mt-4 text-sm underline underline-offset-4 text-muted-foreground hover:text-white transition-colors"
+                          className="relative mt-4 text-sm underline underline-offset-4 text-muted-foreground hover:text-white transition-colors"
                         >
                           Write a Reply
                         </button>

@@ -102,14 +102,14 @@ export default function Insights() {
             </div>
             {range === "custom" && (
               <div className="flex items-center gap-2">
-                <input
+                <input aria-label="Start date"
                   type="date"
                   value={customFrom}
                   onChange={(e) => setCustomFrom(e.target.value)}
                   className="h-9 px-3 rounded-full text-[13px] border border-primary bg-transparent text-white/85 [color-scheme:dark]"
                 />
                 <span className="text-muted-foreground text-sm">to</span>
-                <input
+                <input aria-label="End date"
                   type="date"
                   value={customTo}
                   onChange={(e) => setCustomTo(e.target.value)}

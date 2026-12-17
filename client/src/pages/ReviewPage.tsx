@@ -168,7 +168,7 @@ export default function ReviewPage() {
           animate={{ opacity: 1, y: 0 }}
           className="max-w-md mx-auto"
         >
-          <Textarea
+          <Textarea aria-label="Feedback about your experience"
             placeholder="Tell us more about your experience (optional)..."
             value={comment}
             onChange={(e) => setComment(e.target.value)}

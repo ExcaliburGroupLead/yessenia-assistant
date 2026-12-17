@@ -515,19 +515,19 @@ export default function ClientDetail() {
                   {editing ? (
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Name</Label>
-                        <Input
+                        <Label htmlFor="clientdetail-name" className="text-xs">Name</Label>
+                        <Input id="clientdetail-name"
                           value={editData.name}
                           onChange={(e) => setEditData({ ...editData, name: e.target.value })}
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Status</Label>
+                        <Label htmlFor="clientdetail-status" className="text-xs">Status</Label>
                         <Select
                           value={editData.status}
                           onValueChange={(v) => setEditData({ ...editData, status: v })}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger id="clientdetail-status">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -538,31 +538,31 @@ export default function ClientDetail() {
                         </Select>
                       </div>
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Phone</Label>
-                        <Input
+                        <Label htmlFor="clientdetail-phone" className="text-xs">Phone</Label>
+                        <Input id="clientdetail-phone"
                           value={editData.phone}
                           onChange={(e) => setEditData({ ...editData, phone: e.target.value })}
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Email</Label>
-                        <Input
+                        <Label htmlFor="clientdetail-email" className="text-xs">Email</Label>
+                        <Input id="clientdetail-email"
                           value={editData.email}
                           onChange={(e) => setEditData({ ...editData, email: e.target.value })}
                           type="email"
                         />
                       </div>
                       <div className="col-span-2 space-y-1.5">
-                        <Label className="text-xs">Preferences</Label>
-                        <Textarea
+                        <Label htmlFor="clientdetail-preferences" className="text-xs">Preferences</Label>
+                        <Textarea id="clientdetail-preferences"
                           value={editData.preferences}
                           onChange={(e) => setEditData({ ...editData, preferences: e.target.value })}
                           className="resize-none min-h-[80px]"
                         />
                       </div>
                       <div className="col-span-2 space-y-1.5">
-                        <Label className="text-xs">Client Summary</Label>
-                        <Textarea
+                        <Label htmlFor="clientdetail-summary" className="text-xs">Client Summary</Label>
+                        <Textarea id="clientdetail-summary"
                           value={editData.summary}
                           onChange={(e) => setEditData({ ...editData, summary: e.target.value })}
                           className="resize-none min-h-[100px]"
@@ -649,7 +649,7 @@ export default function ClientDetail() {
                       ] as const).map((f) => (
                         <div key={f.key} className="space-y-1.5">
                           <Label className="text-xs">{f.label}</Label>
-                          <Textarea
+                          <Textarea aria-label={f.label}
                             value={editData[f.key] ?? ""}
                             onChange={(e) => setEditData({ ...editData, [f.key]: e.target.value })}
                             placeholder={f.ph}
@@ -737,7 +737,7 @@ export default function ClientDetail() {
               {/* Notes Tab */}
               <TabsContent value="notes" className="space-y-3">
                 <div className={`${CARD} p-5 space-y-3`}>
-                  <Textarea
+                  <Textarea aria-label="New client note"
                     placeholder="Add a note about this client..."
                     value={newNote}
                     onChange={(e) => setNewNote(e.target.value)}
@@ -910,9 +910,9 @@ export default function ClientDetail() {
                   />
                 </div>
                 <div>
-                  <Label>Reason</Label>
+                  <Label htmlFor="clientdetail-charge-reason">Reason</Label>
                   <Select value={chargeReason} onValueChange={(v) => setChargeReason(v as any)}>
-                    <SelectTrigger className="mt-1.5">
+                    <SelectTrigger id="clientdetail-charge-reason" className="mt-1.5">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

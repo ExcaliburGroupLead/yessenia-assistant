@@ -108,7 +108,7 @@ export default function Expenses() {
           </div>
           <div className="flex gap-2">
             {/* Receipt scan button */}
-            <input type="file" ref={fileRef} accept="image/*" capture="environment" className="hidden" onChange={handleFileUpload} />
+            <input aria-label="Receipt image" type="file" ref={fileRef} accept="image/*" capture="environment" className="hidden" onChange={handleFileUpload} />
             <Button variant="outline" size="sm" className="gap-1.5" disabled={scanMutation.isPending}
               onClick={() => fileRef.current?.click()}>
               <Camera className="h-3.5 w-3.5" />
@@ -120,18 +120,18 @@ export default function Expenses() {
                 <DialogHeader><DialogTitle>Add Expense</DialogTitle></DialogHeader>
                 <div className="space-y-4 pt-2">
                   <div className="grid grid-cols-2 gap-3">
-                    <div><Label className="text-sm">Date</Label><Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
-                    <div><Label className="text-sm">Amount</Label><Input type="number" step="0.01" placeholder="0.00" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div>
+                    <div><Label htmlFor="expenses-date" className="text-sm">Date</Label><Input id="expenses-date" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
+                    <div><Label htmlFor="expenses-amount" className="text-sm">Amount</Label><Input id="expenses-amount" type="number" step="0.01" placeholder="0.00" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></div>
                   </div>
-                  <div><Label className="text-sm">Category</Label>
+                  <div><Label htmlFor="expenses-category" className="text-sm">Category</Label>
                     <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="expenses-category"><SelectValue /></SelectTrigger>
                       <SelectContent>{CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
-                  <div><Label className="text-sm">Description</Label><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What was this expense for?" /></div>
-                  <div><Label className="text-sm">Vendor (optional)</Label><Input value={form.vendor} onChange={(e) => setForm({ ...form, vendor: e.target.value })} placeholder="Where did you purchase?" /></div>
-                  <div><Label className="text-sm">Notes (optional)</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
+                  <div><Label htmlFor="expenses-description" className="text-sm">Description</Label><Input id="expenses-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What was this expense for?" /></div>
+                  <div><Label htmlFor="expenses-vendor" className="text-sm">Vendor (optional)</Label><Input id="expenses-vendor" value={form.vendor} onChange={(e) => setForm({ ...form, vendor: e.target.value })} placeholder="Where did you purchase?" /></div>
+                  <div><Label htmlFor="expenses-notes" className="text-sm">Notes (optional)</Label><Textarea id="expenses-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} /></div>
                   <Button className="w-full" disabled={!form.description || !form.amount || createMutation.isPending}
                     onClick={() => createMutation.mutate({ ...form, date: new Date(form.date), amount: parseFloat(form.amount), vendor: form.vendor || undefined, notes: form.notes || undefined } as any)}>
                     {createMutation.isPending ? "Saving..." : "Add Expense"}
@@ -147,7 +147,7 @@ export default function Expenses() {
           <div className="flex gap-2">
             <div className="flex-1 relative">
               <MessageSquare className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
+              <Input aria-label="Expense description for AI"
                 placeholder='Tell AI: "Spent $45 on massage oil at Amazon" or "Rent $1200 paid today"'
                 value={aiInput}
                 onChange={(e) => setAiInput(e.target.value)}

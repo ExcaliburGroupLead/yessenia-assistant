@@ -172,7 +172,7 @@ export default function Forms() {
                 >
                   {/* Header row */}
                   <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-                    <Input
+                    <Input aria-label={"Form name " + (tIdx + 1)}
                       className="text-[17px] font-medium bg-transparent border-transparent hover:border-border focus-visible:border-primary px-2 -ml-2 max-w-sm"
                       value={tpl.name}
                       placeholder="Form name"
@@ -180,7 +180,7 @@ export default function Forms() {
                     />
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="flex items-center gap-2">
-                        <Switch
+                        <Switch aria-label={"Active form " + tpl.name}
                           checked={tpl.isActive}
                           onCheckedChange={(v) => patchDraft(tIdx, { isActive: v })}
                         />
@@ -254,7 +254,7 @@ export default function Forms() {
                         key={field.id}
                         className="flex items-center gap-2 rounded-xl border border-border bg-secondary pl-4 pr-2 py-2"
                       >
-                        <Input
+                        <Input aria-label={tpl.name + " field " + (fIdx + 1) + " label"}
                           className="flex-1 bg-transparent border-transparent hover:border-border focus-visible:border-primary h-8 px-1 text-[14px]"
                           value={field.label}
                           onChange={(e) => patchField(tIdx, fIdx, { label: e.target.value })}
@@ -263,7 +263,7 @@ export default function Forms() {
                           value={field.type}
                           onValueChange={(v) => patchField(tIdx, fIdx, { type: v as Field["type"] })}
                         >
-                          <SelectTrigger className="h-8 w-28 rounded-lg text-[12.5px] shrink-0">
+                          <SelectTrigger aria-label={tpl.name + " field " + (fIdx + 1) + " type"} className="h-8 w-28 rounded-lg text-[12.5px] shrink-0">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>

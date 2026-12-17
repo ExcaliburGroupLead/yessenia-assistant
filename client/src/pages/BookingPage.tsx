@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
+import { areaLimit, displayService, groupBodywork } from "@shared/bodywork";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -99,7 +100,10 @@ function durableBookingRequestId(packageId: number | undefined, startNew = false
 export default function BookingPage() {
   const dateLinkApplied = useRef(false);
   const [step, setStep] = useState<BookingStep>("service");
-  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.has("pkg") ? null : params.get("service");
+  });
   const [variantByGroup, setVariantByGroup] = useState<Record<string, number>>({});
   const [selectedEnhancements, setSelectedEnhancements] = useState<string[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>("");
@@ -392,54 +396,67 @@ export default function BookingPage() {
               together.
             </p>
 
-            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 mt-9">
-              {groups.map((group) => {
-                const active = selectedGroup === group.name;
-                const minutes = variantByGroup[group.name] ?? group.variants[0]?.minutes;
-                return (
-                  <div
-                    key={group.name}
-                    onClick={() => setSelectedGroup(group.name)}
-                    className={cn(
-                      "rounded-2xl border p-6 backdrop-blur-xl cursor-pointer transition-all flex flex-col",
-                      active
-                        ? "border-white bg-white/[0.08]"
-                        : "border-border bg-card hover:border-primary"
-                    )}
-                  >
-                    <p className="microlabel mb-3">{group.name}</p>
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-[17px] font-medium text-white leading-snug">{group.name}</h3>
-                      <span className="text-[17px] font-medium text-white whitespace-nowrap">
-                        ${group.variants.find((v) => v.minutes === minutes)?.price ?? group.variants[0]?.price}
-                      </span>
-                    </div>
-                    <p className="text-[13.5px] text-muted-foreground mt-2 leading-relaxed flex-1">
-                      {group.description}
-                    </p>
-                    <p className="microlabel mt-5 mb-2">Session length</p>
-                    <Select
-                      value={String(minutes)}
-                      onValueChange={(v) => {
-                        setVariantByGroup((prev) => ({ ...prev, [group.name]: Number(v) }));
-                        setSelectedGroup(group.name);
-                      }}
-                    >
-                      <SelectTrigger className="w-full rounded-xl bg-black/30 border-border h-11">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {group.variants.map((v) => (
-                          <SelectItem key={v.minutes} value={String(v.minutes)}>
-                            {v.minutes} Min — ${v.price}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                );
-              })}
-            </div>
+            {groupBodywork(groups).map(({ title, summary, items }) => (
+              <section key={title} className="mt-9 space-y-4">
+                <h2 className="bg-olive text-white px-4 py-3 rounded-lg uppercase tracking-[0.16em] text-base">{title}</h2>
+                {summary && <p className="text-sm text-muted-foreground">{summary}</p>}
+                <div className="grid gap-5 md:grid-cols-2">
+                  {items.map((group) => {
+                    const active = selectedGroup === group.name;
+                    const minutes = variantByGroup[group.name] ?? group.variants[0]?.minutes;
+                    return (
+                      <div
+                        key={group.name}
+                        className={cn(
+                          "relative rounded-2xl border p-6 transition-all flex flex-col",
+                          active
+                            ? "border-primary bg-secondary"
+                            : "border-border bg-card hover:border-primary"
+                        )}
+                      >
+                        <p aria-hidden="true" className="microlabel mb-3">{active ? "✓ Selected" : "Select service"}</p>
+                        <div className="flex items-baseline justify-between gap-3">
+                          <h3 className="text-[17px] font-medium text-white leading-snug">
+                            <button type="button" aria-pressed={active} onClick={() => setSelectedGroup(group.name)}
+                              className="text-left after:absolute after:inset-0 after:rounded-2xl">
+                              {displayService(group.name)}
+                            </button>
+                          </h3>
+                          <span className="text-[17px] font-medium text-white whitespace-nowrap">
+                            ${group.variants.find((v) => v.minutes === minutes)?.price ?? group.variants[0]?.price}
+                          </span>
+                        </div>
+                        <p className="text-[13.5px] text-muted-foreground mt-2 leading-relaxed flex-1">
+                          {group.description}
+                        </p>
+                        <p className="microlabel mt-5 mb-2">Session length</p>
+                        <Select
+                          value={String(minutes)}
+                          onValueChange={(v) => {
+                            setVariantByGroup((prev) => ({ ...prev, [group.name]: Number(v) }));
+                            setSelectedGroup(group.name);
+                          }}
+                        >
+                          <SelectTrigger aria-label={`Session length for ${displayService(group.name)}`} className="relative w-full rounded-xl bg-black/30 border-primary h-11">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {group.variants.map((v) => (
+                              <SelectItem key={v.minutes} value={String(v.minutes)}>
+                                {v.minutes} Min — ${v.price}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {areaLimit(group.name, minutes) && (
+                          <p className="mt-3 text-sm text-white">Up to {areaLimit(group.name, minutes)} areas in {minutes} minutes</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
 
             {/* Enhancements */}
             {enhancements.length > 0 && (
@@ -491,7 +508,7 @@ export default function BookingPage() {
               Pick a date &amp; time
             </h1>
             <p className="text-[15px] text-muted-foreground mt-3">
-              {selection.group.name} · {selection.totalMinutes} minutes · ${selection.totalPrice}
+              {displayService(selection.group.name)} · {selection.totalMinutes} minutes · ${selection.totalPrice}
             </p>
 
             <div className="mt-9 max-w-2xl">
@@ -699,9 +716,10 @@ export default function BookingPage() {
               <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 space-y-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-[16px] font-medium text-white">{selection.group.name}</p>
+                    <p className="text-[16px] font-medium text-white">{displayService(selection.group.name)}</p>
                     <p className="text-[13px] text-muted-foreground mt-1">
                       {selection.variant.minutes} minutes
+                      {areaLimit(selection.group.name, selection.variant.minutes) && ` · Up to ${areaLimit(selection.group.name, selection.variant.minutes)} areas`}
                       {selection.extras.length > 0 &&
                         ` · + ${selection.extras.map((e) => e.name).join(" + ")}`}
                     </p>
@@ -816,7 +834,7 @@ export default function BookingPage() {
             {selection && (
               <div className="max-w-xl mx-auto mt-9 rounded-2xl border border-border bg-card backdrop-blur-xl p-5 flex items-center justify-between gap-4 text-left">
                 <div>
-                  <p className="text-[15px] font-medium text-white">{selection.group.name}</p>
+                  <p className="text-[15px] font-medium text-white">{displayService(selection.group.name)}</p>
                   <p className="text-[13px] text-muted-foreground mt-0.5">
                     {selection.totalMinutes} minutes · {urlContext.clientPackageId ? "Covered by your package" : `$${selection.totalPrice}`}
                   </p>
@@ -943,7 +961,7 @@ export default function BookingPage() {
           <DialogHeader>
             <DialogTitle>Join the waitlist</DialogTitle>
             <DialogDescription>
-              {selection?.group.name}
+              {selection && displayService(selection.group.name)}
               {selectedDate &&
                 ` · ${new Date(selectedDate + "T12:00:00").toLocaleDateString("en-US", {
                   weekday: "long",

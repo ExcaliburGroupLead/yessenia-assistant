@@ -52,11 +52,10 @@ async function fixture(page:Page, now:string, appointment=original, offered=slot
   return calls;
 }
 async function assertNativeTimezoneConstruction(page:Page) {
-  const result=await page.evaluate(async()=>{
-    const path='/@fs/workspace/yessenia-cancellation/shared/businessTime.ts';
+  const result=await page.evaluate(async(path)=>{
     const helper=await import(/* @vite-ignore */ path);
     return {wall:helper.businessWallInput('2026-12-05T00:00:00Z'),instant:helper.parseBusinessDateTime('2026-07-04','18:00').toISOString(),nativeInstant:helper.businessDate('2026-12-05T00:00:00Z').getTime()===Date.parse('2026-12-05T00:00:00Z'),clockConsistent:new Date().getTime()===Date.now()};
-  });
+  }, "/@fs" + process.cwd() + "/shared/businessTime.ts");
   expect(result).toEqual({wall:{date:'2026-12-04',time:'18:00'},instant:'2026-07-04T23:00:00.000Z',nativeInstant:true,clockConsistent:true});
 }
 async function bookingDateStep(page:Page) {
