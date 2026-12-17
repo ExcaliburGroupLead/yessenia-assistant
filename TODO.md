@@ -1,6 +1,45 @@
 # Delivery baseline and development handoff
 
-## Practice workflow checklist — active
+## Practice workflow checklist — ready for owner review
+
+Start with the [seven checks](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
+on the existing draft branch. All 21 requests have a tested application path
+or a stated scope limit. The attached review deployment branch is unchanged.
+The mobile purchase result for the last card appeared 2,633 pixels above a
+390 × 844 viewport. The corrected card placed it at y=469–549. The browser
+now verifies both feedback and Contact are fully visible. TypeScript, build
+and the final service-sale browser case passed after that last change.
+
+Evidence across this work, counting each browser case once. The first
+combined run passed 51, had two ambiguous locators for matching package
+balances, skipped eight missing trigger fixtures and correctly refused the
+owner rehearsal on the wrong database name. All eleven passed with explicit
+ordered balance checks, generated trigger fixtures and the dedicated fresh
+owner database. Five more practice workflows and four built private review
+cases passed, for 71 distinct Chromium cases across targeted runs. This is
+not a single full suite run. The private launcher passed before the final
+mobile copy/layout change. Build still warns about large bundles.
+Other receipts below include 427 unit/API passes and five migration checks.
+
+Restart from draft #52 with Node 22 and pinned pnpm. For browser 37 use a
+new loopback yessenia_practice_* database, migrate and seed QA, then start
+the dev server and Playwright against that same database with NODE_ENV set
+to development, MESSAGING_MOCK=1, synthetic OWNER_PHONE=+17135550197 and
+no provider keys. Use only a synthetic JWT secret. Browser 34 needs its own
+new yessenia_owner_rehearsal_* database. Browser 33 intake uses the fixture
+from test:intake:triggers via TRIGGER_FIXTURE_PATH. For the separate built
+launcher follow [private review](docs/PRIVATE_REVIEW.md).
+
+Next obtain owner approval of package prices, offline receipt reconciliation,
+form and sharing choices, marketing permission language, forwarding destination
+and educational material. The current choice is manual forwarding of selected
+incoming texts, without voice routing. History remains capped at 20. Free
+learning includes no CE or certification. Verify authorized Google Calendar,
+auth/email, messaging, AI and optional card integrations separately. The
+24/48-hour policy decision and release, data and deployment approvals remain
+open. No live provider, payment, merge or deployment action was taken.
+
+### Session checkpoints in reverse order
 
 Draft #52, codex/yessenia-delivery-foundations, base d129eb2. Work locally on the
 new seven-area owner checklist. Verify invoice links, dates and groups, service

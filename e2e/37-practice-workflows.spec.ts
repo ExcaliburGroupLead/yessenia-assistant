@@ -86,11 +86,9 @@ test("Services sale, one receipt and credits, invoice links and cross-client gua
     .locator("..")
     .getByRole("button", { name: "Buy package" })
     .click();
-  await expect(
-    customer.getByText(
-      /arrange your package purchase|Online checkout is unavailable/
-    )
-  ).toBeVisible();
+  const feedback = title.locator("..").getByText(/arrange your package purchase by Zelle/);
+  await expect(feedback).toBeInViewport({ratio: 1});
+  await expect(title.locator("..").getByRole("link",{name:"Contact the practice"})).toBeInViewport({ratio:1});
   expect(
     await rows("SELECT id FROM client_packages WHERE clientId=?", [id])
   ).toHaveLength(0);

@@ -498,7 +498,7 @@ export default function Account() {
               ) : pkgData.packages.length === 0 && !pkgData.membership ? (
                 <>
                   <p className="text-sm text-white/55 flex-1">
-                    Multi-session blocks priced below single sessions — tracked automatically here.
+                    Compare multi-session packages. Your remaining credits will appear here.
                   </p>
                   <Button variant="outline" size="sm" className="w-full mt-4" asChild>
                     <a href="/packages">Browse Packages</a>

@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { NavLink, PublicFooter, PublicNav , AuthNavButton } from "@/components/PublicShell";
 import { trpc } from "@/lib/trpc";
 import { Check, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 function money(cents: number) {
   return cents % 100 === 0 ? `$${(cents / 100).toLocaleString()}` : `$${(cents / 100).toFixed(2)}`;
@@ -21,7 +21,7 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
     onSuccess(result) {
       if (result.success && result.url) { window.location.assign(result.url); return; }
       setPurchaseMessage(result.reason === "zelle"
-        ? "Contact the practice to arrange your package purchase and confirm payment instructions. No payment or package activation has occurred here."
+        ? "Contact the practice to arrange your package purchase by Zelle. No payment was taken and no credits have been added."
         : result.reason === "not_found" ? "This package is no longer available. Refresh to see the current options."
         : "Online checkout is unavailable. Please try again or contact the practice to arrange your purchase.");
     },
@@ -30,6 +30,16 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
 
   const { data: packages, isLoading, isError, refetch } = trpc.packages.list.useQuery();
 
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (purchaseMessage) feedbackRef.current?.scrollIntoView({ block: "nearest" });
+  }, [purchaseMessage]);
+  const purchaseFeedback = purchaseMessage && (
+    <div ref={feedbackRef} className="my-3 scroll-m-6 rounded-xl border border-white/20 p-4 text-sm text-white/80">
+      <p role="status">{purchaseMessage}</p>
+      <a href="/contact" className="inline-flex items-center min-h-11 text-white underline">Contact the practice</a>
+    </div>
+  );
   const addToCart = (packageId: number) => {
     try {
       const raw = localStorage.getItem("yessie-cart");
@@ -97,17 +107,11 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
               Commit to the block.
             </h1>
             <p className="text-[15px] text-white/55 mt-4 max-w-lg leading-relaxed">
-              Multi-session packages built around a goal and priced below single sessions —
-              tracked automatically in your account.
+              Compare sessions, price and expiry. Your account tracks each purchase and its remaining credits.
             </p>
           </div>
 
-          {purchaseMessage && (
-            <div className="mb-8 rounded-2xl border border-dashed border-white/20 p-4 text-center text-sm text-white/55">
-              <p role="status">{purchaseMessage}</p>
-              <a href="/contact" className="underline">Contact the practice</a>
-            </div>
-          )}
+          {!packages?.some(pkg => pkg.id === purchase.variables?.packageId) && purchaseFeedback}
 
           {/* Package cards */}
           {isError ? <div role="alert">Packages could not be loaded. <Button variant="outline" onClick={() => refetch()}>Try again</Button></div> : isLoading ? (
@@ -153,6 +157,7 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
                     <Button className="w-full mt-4" disabled={purchase.isPending} onClick={() => { setPurchaseMessage(null); purchase.mutate({ packageId: pkg.id }); }}>
                       {purchase.isPending && purchase.variables?.packageId === pkg.id ? "Opening purchase…" : "Buy package"}
                     </Button>
+                    {purchase.variables?.packageId === pkg.id && purchaseFeedback}
                     <Button
                       variant="outline"
                       className="w-full mt-6 hover:bg-white hover:text-black hover:border-white"
