@@ -1,0 +1,8 @@
+{
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-unused-vars": "warn",
+    "unicorn/no-await-in-promise-methods": "warn",
+    "no-control-regex": "warn"
+  }
+}

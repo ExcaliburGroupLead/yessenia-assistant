@@ -2,6 +2,24 @@
 
 ## Impeccable Foundations review — in progress
 
+HTTP updates add structured completion/interruption events without raw input,
+suppress credential-bearing auth diagnostics, and add response headers plus
+per-process throttling for sign-in and public RPCs, including batched calls.
+Built HTML has one same-origin script and no inline debug runtime. Review
+profile isolation stays separate. See SECURITY.md for proxy and privacy limits.
+
+Added lint, Dependabot configuration, scoped dependency updates and an override
+for old transitive lodash-es. Node 22.24.0 and pnpm 10.4.1 frozen install,
+check, build and 434 unit/API tests passed. Oxlint 0 errors, 61 warnings.
+Registry audit on the candidate went from 8 critical and 90 high to zero
+in both categories. Remaining 19 moderate and 3 low need review. These are
+dependency findings, not an assessment of exploitability or the installed CLI.
+Vite's development JSX location plugin declares an older peer range.
+16 timezone cases passed after correcting the path. Rehearsal 34 passed in
+a separate owner-only synthetic database. The trigger script produced real
+SQL/API projections and passed via node --import tsx. Combined rerun underway.
+Next verify workflow, preview, public metadata and the final checklist.
+
 The supplied menu separates Maintenance and Targeted Bodywork. Services and
 Book share the grouping, session-area limits and accessible selection. Empty
 installs get the twelve listed options. For an existing menu open Settings →

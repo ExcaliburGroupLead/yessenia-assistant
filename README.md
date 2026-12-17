@@ -47,14 +47,24 @@ capabilities; it is not a production acceptance checklist.
 
 ## Services & Pricing
 
+These are the new-install defaults. Saved studio settings govern bookings.
+Assisted Stretching and Deep Tissue are Maintenance Bodywork. Therapeutic
+and Sports Massage are Targeted Bodywork, covering up to two, three or four
+areas at 60, 90 or 120 minutes respectively. For an existing menu, review
+individual missing lengths in Settings → Services before saving.
+
 | Service | Duration | Price |
 |---------|----------|-------|
-| Pre/Post Event Assisted Stretching | 30 min | $50 |
-| Pre/Post Event Assisted Stretching | 60 min | $95 |
-| Pre/Post Event Assisted Stretching | 90 min | $140 |
+| Assisted Stretching | 30 min | $50 |
+| Assisted Stretching | 60 min | $95 |
+| Assisted Stretching | 90 min | $140 |
 | Deep Tissue Massage | 60 min | $115 |
 | Deep Tissue Massage | 90 min | $170 |
 | Deep Tissue Massage | 120 min | $230 |
+| Therapeutic Massage | 60 min | $125 |
+| Therapeutic Massage | 90 min | $190 |
+| Therapeutic Massage | 120 min | $250 |
+| Sports Massage | 60 min | $125 |
 | Sports Massage | 90 min | $190 |
 | Sports Massage | 120 min | $250 |
 | Scraping/Cupping Therapy | 60 min | $125 |
@@ -164,6 +174,13 @@ Add your Railway domain to Google OAuth redirect URIs:
 ```
 https://your-domain.up.railway.app/api/auth/google/callback
 ```
+
+## Checks
+
+Use the pinned runtime and package manager. Run `pnpm lint`, `pnpm check`,
+`pnpm test --maxWorkers=2`, `pnpm build` and `pnpm audit --audit-level high`.
+Keep provider credentials and customer data out of test environments.
+See [security reporting](SECURITY.md) and [the runbook](RUNBOOK.md).
 
 ## Project Structure
 

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { Sentry, sentryEnabled } from "./instrument";
 import { ENV } from "./env";
 import express from "express";
+import { installHttpDefaults, limitSignIn, publicBudget } from "./http";
 import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -57,6 +58,7 @@ async function pingHeartbeat(status: "success" | "fail"): Promise<void> {
 
 async function startServer() {
   const app = express();
+  installHttpDefaults(app, process.env.NODE_ENV === "production");
   const isolatedReview = process.env.REVIEW_PROFILE === "isolated-synthetic";
   if (isolatedReview) {
     const { installReviewGate, reviewConfig, assertReviewPrepared } = await import("../review/gate");
@@ -68,6 +70,8 @@ async function startServer() {
   // redirect URLs behind the HTTPS-terminating proxy).
   app.set("trust proxy", 1);
   const server = createServer(app);
+  app.post("/api/auth/magic/request", limitSignIn());
+  app.locals.publicBudget = publicBudget();
   // Stripe webhook needs the raw body for signature verification — mount raw
   // for that path before the JSON parser consumes the stream.
   app.use("/api/webhooks/stripe", express.raw({ type: "application/json" }));
@@ -79,7 +83,7 @@ async function startServer() {
     res.json({ status: "ok", time: new Date().toISOString() });
   });
   // Forced-error route to verify Sentry is wired (Phase 0 acceptance).
-  app.get("/api/debug/sentry", () => {
+  if (process.env.NODE_ENV === "development") app.get("/api/debug/sentry", () => {
     throw new Error("Sentry test error (intentional)");
   });
   // OAuth callback under /api/oauth/callback

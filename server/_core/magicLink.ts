@@ -35,8 +35,8 @@ async function sendLoginEmail(to: string, link: string): Promise<boolean> {
       });
       return result.success;
     }
-  } catch (err) {
-    console.error("[MagicLink] email send failed:", err);
+  } catch {
+    console.error("[MagicLink] email send failed");
   }
   return false;
 }
@@ -70,8 +70,8 @@ export function registerMagicLinkRoutes(app: Express) {
         res.status(503).json({ ok: false, error: "Sign-in emails aren't enabled yet — please use Google sign-in, or reach us through the contact page." });
         return;
       }
-    } catch (err) {
-      console.error("[MagicLink] request failed:", err);
+    } catch {
+      console.error("[MagicLink] request failed");
       res.status(500).json({ ok: false, error: "Something went wrong. Please try again." });
       return;
     }
@@ -100,8 +100,8 @@ export function registerMagicLinkRoutes(app: Express) {
       if (user) {
         try {
           await db.ensureUserClientLink(user);
-        } catch (err) {
-          console.warn("[MagicLink] user↔client link failed:", err);
+        } catch {
+          console.warn("[MagicLink] user↔client link failed");
         }
       }
 
@@ -115,10 +115,9 @@ export function registerMagicLinkRoutes(app: Express) {
         maxAge: ONE_YEAR_MS,
       });
       const role = user ? effectiveRole(user) : "user";
-      console.log(`[Auth] magic-link login: ${row.email} (${role})`);
       res.redirect(302, role === "admin" ? "/overview" : "/account");
-    } catch (err) {
-      console.error("[MagicLink] callback failed:", err);
+    } catch {
+      console.error("[MagicLink] callback failed");
       res.redirect("/login?error=auth_failed");
     }
   });

@@ -8,7 +8,17 @@ const t = initTRPC.context<TrpcContext>().create({
 });
 
 export const router = t.router;
-export const publicProcedure = t.procedure;
+export const publicProcedure = t.procedure.use(({ ctx, path, type, next }) => {
+  const wait = ctx.req.app?.locals.publicBudget?.(ctx.req, path, type);
+  if (wait) {
+    ctx.res.setHeader("Retry-After", String(wait));
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: "Too many requests. Please wait a minute before trying again.",
+    });
+  }
+  return next();
+});
 
 const requireUser = t.middleware(async opts => {
   const { ctx, next } = opts;

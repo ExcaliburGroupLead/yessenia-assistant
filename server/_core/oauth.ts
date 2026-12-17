@@ -98,8 +98,8 @@ export function registerOAuthRoutes(app: Express) {
         // so customers see their own appointments. Never blocks login.
         try {
           await db.ensureUserClientLink(user);
-        } catch (err) {
-          console.warn("[Auth] user↔client link failed:", err);
+        } catch {
+          console.warn("[Auth] user↔client link failed");
         }
       }
 
@@ -116,11 +116,10 @@ export function registerOAuthRoutes(app: Express) {
         maxAge: ONE_YEAR_MS,
       });
 
-      console.log(`[Auth] Google login successful: ${userInfo.email} (${role})`);
       // Role-based landing: owner/admin → admin inbox, customers → their account.
       res.redirect(302, role === "admin" ? "/overview" : "/account");
-    } catch (error) {
-      console.error("[Auth] Google OAuth callback failed:", error);
+    } catch {
+      console.error("[Auth] Google OAuth callback failed");
       res.redirect("/login?error=auth_failed");
     }
   });

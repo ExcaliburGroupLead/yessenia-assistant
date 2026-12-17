@@ -43,7 +43,6 @@ export async function verifySessionToken(
   token: string | undefined | null
 ): Promise<SessionPayload | null> {
   if (!token) {
-    console.warn("[Auth] Missing session cookie");
     return null;
   }
 
@@ -65,8 +64,8 @@ export async function verifySessionToken(
       name: (name as string) || "",
       email: (email as string) || "",
     };
-  } catch (error) {
-    console.warn("[Auth] Session verification failed", String(error));
+  } catch {
+    console.warn("[Auth] Session verification failed");
     return null;
   }
 }
