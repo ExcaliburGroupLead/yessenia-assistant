@@ -8,10 +8,14 @@ bodywork groups. The prior checklist includes forwarding individual inbound
 texts, but calls currently have no route. Prepare optional incoming voice
 forwarding with a separate private destination, an owner setup check and
 synthetic tests. No calls, sends, number purchases, provider changes or deploy.
-Review the independent public payment instructions with the owner before
-activation. Existing payment behavior is unchanged at this checkpoint.
-Additional pasted text could not be retrieved. Follow the visible conversation
-and the seven areas in RUNBOOK.md. Implementation and validation pending.
+The user supplied the complete follow-up inline and chose owner-only Zelle
+details at the visit. Remove the public asset, booking payload and message
+details, keep pay-at-visit, and provide a private presentation screen.
+Add manual payment dates separate from invoice dates. Verify package counts
+and reuse the existing locked redemption path in the owner calendar as well
+as client bookings. No retrospective balance edits. Voice is exploratory
+and must remain off. Keep free education separate from any CE decisions.
+Rehearse these updates with synthetic data. Implementation and checks pending.
 
 ## Foundations and bodywork — draft ready for owner review
 
