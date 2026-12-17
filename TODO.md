@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Impeccable Foundations review — in progress
+
+Review draft #52 on codex/yessenia-delivery-foundations at f6487bc against
+main dc42574. Check the tracked tree with the public Impeccable scanner and
+verify customer-visible findings locally. The hosted checklist is inaccessible
+from this workspace. Reconcile the export when available. Keep any private
+access links and reports out of Git. No hosting or provider changes.
+
 ## Practice workflow checklist — ready for owner review
 
 Start with the [seven checks](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
