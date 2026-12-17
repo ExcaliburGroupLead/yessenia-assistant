@@ -1,6 +1,18 @@
 # Delivery baseline and development handoff
 
-## Disposable local Stripe test harness — active
+## Practice workflow checklist — active
+
+Draft #52, codex/yessenia-delivery-foundations, base d129eb2. Work locally on the
+new seven-area owner checklist. Verify invoice links, dates and groups, service
+packages, linked client history, note privacy and messaging, intake frequency,
+SMS drafting and forwarding, Google Calendar and public learning materials.
+Existing functionality counts when verified. Use fresh local MySQL and synthetic
+browser accounts only, keep provider activation and payment behavior unchanged.
+No deployment, merges, real sends or changes to the separate review deployment.
+External provider access, owner-approved content and credited course decisions
+remain open. Implementation and validation pending.
+
+## Disposable local Stripe test harness — prior checkpoint
 
 Base4dff7e2b, draft52/local codex/owner-review. Prepare opt-in local test tooling
 for temporary rkcs_test_ credentials, verified sandbox/test-mode preflight, actual
