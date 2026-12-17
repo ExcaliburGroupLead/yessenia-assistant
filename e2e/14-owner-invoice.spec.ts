@@ -6,6 +6,9 @@ import { cleanupEmail, db, mintMagicLink } from "./helpers";
 test("owner records a synthetic visit invoice Paid and customers see only their own balance", async ({ page, browser }) => {
   const base = process.env.E2E_BASE_URL ?? "http://localhost:3000";
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(new URL(base).hostname);
+  const localOnly = (route: import("@playwright/test").Route) =>
+    new URL(route.request().url()).origin === base ? route.continue() : route.abort();
+  await page.context().route("**/*", localOnly);
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const email = `e2e.invoice.${suffix}@example.com`;
   const otherEmail = `e2e.invoice.other.${suffix}@example.com`;
@@ -58,7 +61,7 @@ test("owner records a synthetic visit invoice Paid and customers see only their 
     const sent = await page.request.post("/api/trpc/invoices.update", { data: { json: { id: otherInvoice.id, status: "sent" } } });
     expect(sent.ok()).toBeTruthy();
 
-    const customer = await browser.newContext({ baseURL: base }); customerContexts.push(customer);
+    const customer = await browser.newContext({ baseURL: base }); customerContexts.push(customer); await customer.route("**/*", localOnly);
     const customerPage = await customer.newPage();
     await customerPage.goto(await mintMagicLink(email));
     await expect.poll(async () => (await ownBalance(customer))?.invoiceId).toBe(draft.id);
@@ -75,6 +78,7 @@ test("owner records a synthetic visit invoice Paid and customers see only their 
     // Owner records already-received synthetic Zelle payment; no checkout endpoint is called.
     await card.getByRole("combobox").click();
     await page.getByRole("option", { name: "Paid", exact: true }).click();
+    await page.getByRole("button",{name:"Confirm received payment"}).click();
     await expect.poll(async () => (await invoice(clientIds[0]))?.status).toBe("paid");
     const paid = await invoice(clientIds[0]);
     expect(paid.paidAt).toBeInstanceOf(Date);
@@ -83,7 +87,7 @@ test("owner records a synthetic visit invoice Paid and customers see only their 
     expect(paid.stripePaymentIntentId).toBeNull();
     await expect.poll(() => ownBalance(customer)).toBeNull();
 
-    const otherCustomer = await browser.newContext({ baseURL: base }); customerContexts.push(otherCustomer);
+    const otherCustomer = await browser.newContext({ baseURL: base }); customerContexts.push(otherCustomer); await otherCustomer.route("**/*", localOnly);
     const otherPage = await otherCustomer.newPage();
     await otherPage.goto(await mintMagicLink(otherEmail));
     const otherBalance = await ownBalance(otherCustomer);

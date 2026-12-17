@@ -30,8 +30,16 @@ debits for invoice links. In e2e/40 a two-session sale went 2 → 1 via
 Calendar and 1 → 0 via Account. Repeating the owner POST left one appointment,
 one confirmation and a single deduction. Wrong-client and non-admin requests
 failed. 15 package SQL scenarios passed, including cancel/restore, conflicts
-and concurrent final credit. TypeScript clean. Next add backdated invoice
-receipts and optional screened call setup. No real provider activity.
+and concurrent final credit. TypeScript clean. No real provider activity.
+
+Manual invoice receipts now use a separate Central payment day. The Closed
+view totals dated payments by year. No transfers, historical edits or new
+credits. e2e/40 verified a 2024 invoice paid in 2025 on a Tokyo device,
+reload and refusal of invalid dates and conflicting receipt retries. The
+owner/customer isolation case in e2e/14 timed out at sixty seconds and
+passed in 11 seconds after blocking nonlocal browser requests. Five date
+tests passed. Recheck final all-time labels and cents with the release suite.
+Next verify optional screened calls and consolidate the review steps.
 
 ## Foundations and bodywork — draft ready for owner review
 

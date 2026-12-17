@@ -1,3 +1,4 @@
+import { recordPayment } from "./manualPayment";
 import { validateCheckinFields } from "./intakeCompletion";
 import { hasCompletedIntakeForAppointment, getIntakeTemplate, appointmentIntakeNeedsReview } from "./db";
 import { activeWaitlistEntries } from "./waitlistDisplay";
@@ -2502,13 +2503,18 @@ const invoicesRouter = router({
     .input(z.object({
       id: z.number(),
       status: z.enum(["draft", "sent", "paid", "overdue", "cancelled"]).optional(),
-      paidAt: z.date().optional(),
+      paymentDate: z.iso.date().optional(),
       sentAt: z.date().optional(),
       notes: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
-      const { id, ...data } = input;
-      await updateInvoice(id, data as any);
+      const { id, paymentDate, ...data } = input;
+      if (data.status === "paid") {
+        await recordPayment(id, paymentDate ?? businessWallInput(new Date()).date);
+      } else {
+        if (paymentDate) throw new Error("A payment date requires a paid invoice.");
+        await updateInvoice(id, data);
+      }
       return { success: true };
     }),
 });

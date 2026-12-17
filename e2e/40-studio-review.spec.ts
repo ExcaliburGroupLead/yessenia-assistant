@@ -247,3 +247,82 @@ test("two purchased sessions shared by Calendar and Account, with safe replay", 
   );
   expect(balances).toEqual([{ sessionsUsed: 2, status: "completed" }]);
 });
+
+test("invoice issue date and payment year stay distinct on a Tokyo device", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    baseURL: base,
+    timezoneId: "Asia/Tokyo",
+    viewport: { width: 820, height: 1024 },
+  });
+  try {
+    await page.route("**/*", r =>
+      new URL(r.request().url()).origin === base ? r.continue() : r.abort()
+    );
+    const name = "Receipt QA " + Date.now();
+    const [record]: any = await db().execute(
+      "INSERT INTO clients(name,channel) VALUES (?, 'email')",
+      [name]
+    );
+    const rows = async () =>
+      (
+        await db().query(
+          "SELECT id,invoiceDate,paidAt,status,stripePaymentIntentId FROM invoices WHERE clientId=?",
+          [record.insertId]
+        )
+      )[0] as any[];
+    await page.goto("/api/dev-login");
+    await page.goto("/invoices");
+    await page.getByRole("button", { name: "New Invoice" }).click();
+    const editor = page.getByRole("dialog");
+    await editor.getByRole("combobox").click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await editor.getByLabel("Invoice date").fill("2024-12-23");
+    await editor.getByLabel("Service / Description").fill("Earlier visit");
+    await editor.getByLabel("Amount").fill("94.25");
+    await editor
+      .getByRole("button", { name: "Create Invoice", exact: true })
+      .click();
+    const card = page.locator('[data-slot="card"]').filter({ hasText: name });
+    await expect(card).toContainText("2024-12-23");
+    const [draft] = await rows();
+    const update = (day: string, status = "paid") =>
+      page.request.post("/api/trpc/invoices.update", {
+        data: { json: { id: draft.id, status, paymentDate: day } },
+      });
+    for (const bad of ["2025-02-30", "2099-01-01"])
+      expect((await update(bad)).ok()).toBeFalsy();
+    expect((await update("2025-01-01", "sent")).ok()).toBeFalsy();
+    expect((await rows())[0].paidAt).toBeNull();
+    await card.getByRole("combobox").click();
+    await page.getByRole("option", { name: "Paid", exact: true }).click();
+    const input = editor.getByLabel(/Payment received on/);
+    await input.fill("2099-01-01");
+    const confirm = editor.getByRole("button", {
+      name: "Confirm received payment",
+    });
+    await expect(confirm).toBeDisabled();
+    await input.fill("2025-01-01");
+    await confirm.click();
+    await expect(card).toContainText("Paid 2025-01-01 CT");
+    expect((await update("2025-01-01")).ok()).toBe(true);
+    expect((await update("2024-12-31")).ok()).toBe(false);
+    const [paid] = await rows();
+    expect(paid.paidAt.toISOString()).toBe("2025-01-01T18:00:00.000Z");
+    expect(paid.stripePaymentIntentId).toBeNull();
+    await page.reload();
+    await page.getByRole("button", { name: /^Closed/ }).click();
+    await page.getByLabel(/Payment year/).selectOption("2025");
+    await expect(card).toContainText("2024-12-23");
+    await expect(card).toContainText("Paid 2025-01-01 CT");
+    const [totals]: any = await db().query(
+      "SELECT SUM(ROUND(total*100)) AS cents FROM invoices WHERE status='paid' AND paidAt>='2025-01-01 06:00:00' AND paidAt<'2026-01-01 06:00:00'"
+    );
+    await expect(page.getByText(/2025 · .*dated payment/)).toContainText(
+      "$" + (Number(totals[0].cents) / 100).toFixed(2)
+    );
+  } finally {
+    await page.close();
+  }
+});

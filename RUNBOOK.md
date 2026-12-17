@@ -23,6 +23,17 @@ that build. No hosted revision is implied. See
 | Calendar | Settings → Integrations → Google Calendar. Check the selected calendar, save once, reload, then clear to restore the default. A service account takes precedence over Google OAuth. With separately approved access, verify one synthetic event through creation, move, cancellation and busy-time checks on the intended calendar. A configured badge alone does not establish sync. |
 | Journal and courses | In the isolated local database, use the blog editor and check the article signed out. Follow Journal → Free courses and research reading. Try both short courses, feedback and external reading links. No registration, billing, certificate or continuing education credit. |
 
+**Backdated manual receipts.** In Invoices, create a draft with the issue
+date from the original document or use the existing open invoice. Choose
+Paid, set **Payment received on** to the actual Central day and confirm only
+after verifying receipt. Reload Closed and filter by payment year. A December
+invoice paid in January belongs to January’s payment year. Dated totals sum
+paid invoices by this field. Undated history remains in All closed invoices.
+Today uses the server time. Earlier dates are stored at Central noon as a
+day marker. This is manual bookkeeping, separate from appointment analytics
+and card processing. For historical payments do not use Record package sale
+to recreate old purchases. That action starts fresh credits today.
+
 **Zelle at the visit.** In Settings → Business or on a Calendar visit marked
 Zelle at visit, check for an existing receipt and choose **Show Zelle at visit**.
 Keep control of the tablet. Confirm the recipient in the banking app and hide
