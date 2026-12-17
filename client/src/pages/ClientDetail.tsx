@@ -42,7 +42,10 @@ import {
   User,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { businessDate } from "@shared/businessTime";
+import { packageRedemptionIssue } from "@shared/packageEligibility";
+import RecordPackageSale from "@/components/RecordPackageSale";
 import { useLocation, useParams } from "wouter";
 import { toast } from "sonner";
 import {
@@ -87,6 +90,33 @@ export default function ClientDetail() {
   const [editing, setEditing] = useState(false);
   const [editData, setEditData] = useState<any>({});
   const [newNote, setNewNote] = useState("");
+  const [shared, setShared] = useState(false);
+  const [editingNote, setEditingNote] = useState<{id:number;note:string;sharedWithClient:boolean}>();
+  const refreshNotes = () => {
+    void utils.clients.get.invalidate({id:clientId});
+    void utils.account.me.invalidate();
+    setEditingNote(undefined);
+  };
+  const editNote = trpc.clients.editNote.useMutation({
+    onSuccess: () => {refreshNotes();toast.success("Note updated");},
+    onError: e => toast.error(e.message),
+  });
+  const deleteNote = trpc.clients.deleteNote.useMutation({
+    onSuccess: () => {refreshNotes();toast.success("Note removed");},
+    onError: e => toast.error(e.message),
+  });
+  const forward = trpc.messages.forwardToOwner.useMutation({
+    onSuccess: () => toast.success("Forward accepted by the SMS provider."),
+    onError: e => toast.error(e.message),
+  });
+  useEffect(() => {
+    if (!data) return;
+    const target = document.getElementById(window.location.hash.slice(1));
+    target?.scrollIntoView({block:"center"});
+  },[data?.client.id]);
+  useEffect(() => {
+    setShared(false);setNewNote("");setEditingNote(undefined);
+  },[clientId]);
 
   // Charge card-on-file fee
   const [chargeOpen, setChargeOpen] = useState(false);
@@ -120,6 +150,8 @@ export default function ClientDetail() {
     onSuccess: () => {
       utils.clients.get.invalidate({ id: clientId });
       setNewNote("");
+      setShared(false);
+      void utils.account.me.invalidate();
       toast.success("Note added");
     },
     onError: () => toast.error("Failed to add note"),
@@ -293,11 +325,16 @@ export default function ClientDetail() {
                   )}
                 </div>
                 <p className="text-sm text-white/55 mt-1.5">{descriptor}</p>
+                {data && <p className="text-sm text-white/70 mt-2 break-words">
+                  {data.accounts?.length ? "Portal linked · " + data.accounts.map(a=>a.email).join(", ")
+                    : "Portal not linked. Ask the client to sign in with their booking email."}
+                </p>}
               </div>
               <div className="shrink-0 sm:text-right">
                 <p className="text-sm text-white/70">{client?.phone ?? "No phone"}</p>
                 <p className="text-sm text-white/45 mt-0.5">{client?.email ?? "No email"}</p>
-                <div className="flex sm:justify-end gap-2 mt-3">
+                <div className="flex flex-wrap sm:justify-end gap-2 mt-3">
+                  <Button size="sm" onClick={()=>setLocation(`/inbox/${clientId}`)}><MessageSquare className="w-4 h-4"/>Message client</Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -332,7 +369,7 @@ export default function ClientDetail() {
               </div>
             </div>
 
-            <Tabs defaultValue="profile">
+            <Tabs defaultValue={window.location.hash.startsWith("#visit-")?"appointments":"profile"}>
               <TabsList className="mb-6 max-w-full overflow-x-auto">
                 <TabsTrigger value="profile">Profile</TabsTrigger>
                 <TabsTrigger value="appointments">
@@ -371,6 +408,17 @@ export default function ClientDetail() {
 
               {/* Profile Tab */}
               <TabsContent value="profile" className="space-y-6">
+                {client && <section className={`${CARD} p-5 space-y-3`}>
+                  <h2 className="text-lg text-white">Purchased packages</h2>
+                  {data?.purchases?.length ? data.purchases.map(p=>{
+                    const available = packageRedemptionIssue(p) === null;
+                    return <div key={p.id} id={`purchase-${p.id}`} className="text-sm py-2 border-b border-white/10 target:ring-2 target:ring-primary">
+                      <p>#{p.id} · {p.name} · {format(businessDate(p.purchasedAt),"MMM d, yyyy")}</p>
+                      <p className="text-white/65">{available ? `${p.sessionsTotal-p.sessionsUsed} of ${p.sessionsTotal} sessions remaining` : "Unavailable for booking"}</p>
+                    </div>;
+                  }) : <p className="text-sm text-white/60">No purchases recorded.</p>}
+                  <RecordPackageSale key={clientId} clientId={clientId} clientName={client.name} />
+                </section>}
                 {/* Summary cards */}
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div className={`${CARD} p-5 flex flex-col`}>
@@ -661,13 +709,12 @@ export default function ClientDetail() {
                     const cfg = APPT_STATUS_CONFIG[appt.status] ?? APPT_STATUS_CONFIG.scheduled;
                     const StatusIcon = cfg.icon;
                     return (
-                      <div key={appt.id} className={`${CARD} p-5`}>
+                      <div key={appt.id} id={`visit-${appt.id}`} className={`${CARD} p-5 target:ring-2 target:ring-primary`}>
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <p className="font-medium text-sm text-white">{appt.serviceType}</p>
                             <p className="text-xs text-white/55 mt-0.5">
-                              {format(new Date(appt.startTime), "EEEE, MMMM d, yyyy")} at{" "}
-                              {format(new Date(appt.startTime), "h:mm a")}
+                              {format(businessDate(appt.startTime), "EEEE, MMMM d, yyyy h:mm a")} CT
                             </p>
                             <p className="text-xs text-white/45">
                               {appt.durationMinutes} min · {appt.price ? `$${appt.price}` : "No price set"}
@@ -696,10 +743,11 @@ export default function ClientDetail() {
                     onChange={(e) => setNewNote(e.target.value)}
                     className="resize-none min-h-[80px] text-sm"
                   />
+                  <label className="flex gap-2 text-sm"><input type="checkbox" checked={shared} onChange={e=>setShared(e.target.checked)}/>Share this note in the client portal</label>
                   <Button
                     size="sm"
                     className="gap-1.5"
-                    onClick={() => addNoteMutation.mutate({ clientId, note: newNote })}
+                    onClick={() => addNoteMutation.mutate({ clientId, note: newNote, sharedWithClient:shared })}
                     disabled={!newNote.trim() || addNoteMutation.isPending}
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -723,7 +771,21 @@ export default function ClientDetail() {
                           )}
                         </div>
                         <div className="flex-1">
-                          <p className="text-sm text-white/85 leading-relaxed">{note.note}</p>
+                          {editingNote?.id === note.id ? <div className="grid gap-3">
+                            <Textarea aria-label="Edit note text" value={editingNote.note} onChange={e=>setEditingNote({...editingNote,note:e.target.value})}/>
+                            <label className="flex gap-2 text-sm"><input type="checkbox" checked={editingNote.sharedWithClient} onChange={e=>setEditingNote({...editingNote,sharedWithClient:e.target.checked})}/>Visible in the client portal</label>
+                            <div className="flex gap-2">
+                              <Button size="sm" disabled={!editingNote.note.trim() || editNote.isPending} onClick={()=>editNote.mutate({clientId,...editingNote})}>Save note</Button>
+                              <Button size="sm" variant="outline" onClick={()=>setEditingNote(undefined)}>Cancel</Button>
+                            </div>
+                          </div> : <>
+                            <p className="text-sm text-white/85 leading-relaxed whitespace-pre-wrap break-words">{note.note}</p>
+                            <div className="flex flex-wrap gap-2 items-center mt-2">
+                              <span className="text-xs text-white/70 mr-auto">{note.sharedWithClient ? "Shared with client" : "Private"}</span>
+                              <Button size="sm" variant="outline" onClick={()=>setEditingNote({id:note.id,note:note.note,sharedWithClient:note.sharedWithClient})}>Edit note</Button>
+                              <Button size="sm" variant="outline" disabled={deleteNote.isPending} onClick={()=>{if(window.confirm("Remove this note from the profile and client portal?")) deleteNote.mutate({clientId,id:note.id});}}>Delete note</Button>
+                            </div>
+                          </>}
                           <p className="text-xs text-white/45 mt-1.5">
                             {note.createdBy === "ai" ? "AI" : "Yessenia"} ·{" "}
                             {formatDistanceToNow(new Date(note.createdAt), { addSuffix: true })}
@@ -737,6 +799,7 @@ export default function ClientDetail() {
 
               {/* Message History Tab */}
               <TabsContent value="history" className="space-y-2">
+                <Button onClick={()=>setLocation(`/inbox/${clientId}`)}>Write a message</Button>
                 {thread.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-40 gap-2 text-white/45">
                     <MessageSquare className="h-8 w-8 opacity-40" />
@@ -757,6 +820,8 @@ export default function ClientDetail() {
                             : "border border-white/12 bg-[rgb(21_38_29/0.66)] text-white/85"
                         }`}>
                           <p>{msg.body}</p>
+                          {msg.direction==="inbound" && msg.channel==="sms" && <Button size="sm" variant="outline" className="mt-2" disabled={forward.isPending}
+                            onClick={()=>{if(window.confirm("Forward this text, including its contents, to the configured owner phone? Only forward information appropriate for SMS.")) forward.mutate({clientId,messageId:msg.id});}}>Forward to owner</Button>}
                           <p className="text-xs opacity-60 mt-1">
                             {format(new Date(msg.createdAt), "MMM d, h:mm a")}
                             {msg.senderType === "ai" && " · AI"}

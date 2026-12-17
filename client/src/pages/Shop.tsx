@@ -189,10 +189,10 @@ export default function Shop() {
           </a>
           <div className="flex items-center gap-2 sm:gap-6">
             <a
-              href="/packages"
+              href="/services#packages"
               className="text-sm text-white/85 hover:text-white transition-colors hidden sm:block"
             >
-              Packages
+              Services
             </a>
             <a
               href="/book"
@@ -243,23 +243,6 @@ export default function Shop() {
               between sessions.
             </p>
           </div>
-
-          {/* Session packages cross-link */}
-          <a
-            href="/packages"
-            className="mb-10 flex items-center justify-between rounded-2xl border border-white/12 bg-white/[0.04] hover:bg-white/[0.07] transition-colors p-5 group"
-          >
-            <div>
-              <p className="microlabel mb-1.5">Session Packages</p>
-              <p className="text-[15px] text-white font-medium">
-                Bundle sessions and save — 3, 5, and 10-packs
-              </p>
-              <p className="text-sm text-white/50 mt-1">
-                Prepaid session blocks at a better rate, redeemable on any eligible service.
-              </p>
-            </div>
-            <span className="text-white/40 group-hover:text-white transition-colors text-xl">→</span>
-          </a>
 
           {/* Category filter pills */}
           {categories.length > 0 && (

@@ -11,12 +11,24 @@ function money(cents: number) {
   return cents % 100 === 0 ? `$${(cents / 100).toLocaleString()}` : `$${(cents / 100).toFixed(2)}`;
 }
 
-export default function Packages() {
-  const [banner, setBanner] = useState<"success" | "cancelled" | null>(null);
-  const [checkoutUnavailable, setCheckoutUnavailable] = useState(false);
+export default function Packages() { return <PackageCatalog />; }
 
-  const { data: info } = trpc.booking.info.useQuery();
-  const { data: packages, isLoading } = trpc.packages.list.useQuery();
+export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
+  const Content = embedded ? "section" : "main";
+  const [banner, setBanner] = useState<"success" | "cancelled" | null>(null);
+  const [purchaseMessage, setPurchaseMessage] = useState<string | null>(null);
+  const purchase = trpc.packages.purchase.useMutation({
+    onSuccess(result) {
+      if (result.success && result.url) { window.location.assign(result.url); return; }
+      setPurchaseMessage(result.reason === "zelle"
+        ? "Contact the practice to arrange your package purchase and confirm payment instructions. No payment or package activation has occurred here."
+        : result.reason === "not_found" ? "This package is no longer available. Refresh to see the current options."
+        : "Online checkout is unavailable. Please try again or contact the practice to arrange your purchase.");
+    },
+    onError() { setPurchaseMessage("Checkout could not be opened. Check your account or payment receipt before trying again, or contact the practice."); },
+  });
+
+  const { data: packages, isLoading, isError, refetch } = trpc.packages.list.useQuery();
 
   const addToCart = (packageId: number) => {
     try {
@@ -42,20 +54,20 @@ export default function Packages() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <PublicNav
+    <div id="packages" className={embedded ? "scroll-mt-24" : "min-h-screen flex flex-col"}>
+      {!embedded && <PublicNav
         right={
           <>
-            <NavLink href="/shop">Shop</NavLink>
+            <NavLink href="/services">Services</NavLink>
             <Button size="sm" asChild>
               <a href="/book">Book a Session</a>
             </Button>
             <AuthNavButton />
           </>
         }
-      />
+      />}
 
-      <main className="flex-1">
+      <Content className="flex-1">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-12 sm:pt-16 pb-16 w-full">
           {banner === "success" && (
             <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/15 bg-white/[0.06] backdrop-blur-xl p-4">
@@ -90,21 +102,22 @@ export default function Packages() {
             </p>
           </div>
 
-          {checkoutUnavailable && (
+          {purchaseMessage && (
             <div className="mb-8 rounded-2xl border border-dashed border-white/20 p-4 text-center text-sm text-white/55">
-              Online purchase isn't available just yet.
-              {" Reach us through the contact page to buy a package."}
+              <p role="status">{purchaseMessage}</p>
+              <a href="/contact" className="underline">Contact the practice</a>
             </div>
           )}
 
           {/* Package cards */}
-          {isLoading ? (
+          {isError ? <div role="alert">Packages could not be loaded. <Button variant="outline" onClick={() => refetch()}>Try again</Button></div> : isLoading ? (
             <div className="grid gap-5 md:grid-cols-2">
               <Skeleton className="h-80 rounded-2xl bg-white/[0.06]" />
               <Skeleton className="h-80 rounded-2xl bg-white/[0.06]" />
             </div>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
+              {!packages?.length && <p className="text-white/60">No packages are currently available. <a href="/contact" className="underline">Contact us</a> for options.</p>}
               {(packages ?? []).map((pkg) => {
                 const perSession = Math.round(pkg.priceCents / pkg.sessionsTotal / 100);
                 return (
@@ -136,6 +149,10 @@ export default function Packages() {
                         </p>
                       ))}
                     </div>
+                    <p className="mt-4 text-sm text-white/60">{pkg.sessionsTotal} sessions · {pkg.expiresMonths} months from purchase</p>
+                    <Button className="w-full mt-4" disabled={purchase.isPending} onClick={() => { setPurchaseMessage(null); purchase.mutate({ packageId: pkg.id }); }}>
+                      {purchase.isPending && purchase.variables?.packageId === pkg.id ? "Opening purchase…" : "Buy package"}
+                    </Button>
                     <Button
                       variant="outline"
                       className="w-full mt-6 hover:bg-white hover:text-black hover:border-white"
@@ -164,13 +181,13 @@ export default function Packages() {
           </div>
 
           <p className="text-xs text-white/40 mt-5">
-            Packages expire 6 months from purchase and are non-transferable. Enhancements can be
-            added to any package session.
+            Package credits become available after payment is confirmed. Sign in with your purchase email to see remaining sessions and expiry in Account.
+            <a className="underline ml-1" href="/account">View my credits</a>
           </p>
         </div>
-      </main>
+      </Content>
 
-      <PublicFooter />
+      {!embedded && <PublicFooter />}
     </div>
   );
 }

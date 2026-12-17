@@ -6,7 +6,9 @@ import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput }
 import { rescheduleCustomer } from "./customerRescheduling";
 import { queryOpenSlots } from "./availabilityService";
 import { COOKIE_NAME, ZELLE } from "@shared/const";
-import { businessDate } from "@shared/businessTime";
+import * as practice from "./practice";
+import { draftMarketingText } from "./marketingDraft";
+import { businessDate, businessWallInput } from "@shared/businessTime";
 import { randomUUID } from "crypto";
 import { normalizePhone } from "./phone";
 import { submitIntakeAtomically } from "./intakeSubmission";
@@ -77,7 +79,7 @@ import {
   getNextInvoiceNumber,
   listCampaigns,
   createCampaign,
-  updateCampaign,
+  editPendingCampaign,
   listProducts,
   getProductById,
   createProduct,
@@ -159,7 +161,11 @@ const clientsRouter = router({
     const notes = await getClientNotes(input.id);
     const thread = await getClientThread(input.id);
     const appts = await listAppointments({ clientId: input.id });
-    return { client, notes, thread, appointments: appts };
+    const accounts = await practice.linkedAccounts(input.id);
+    const { listClientPackages } = await import("./db");
+    const purchases = (await listClientPackages(input.id)).map(({id,name,sessionsTotal,sessionsUsed,status,purchasedAt,expiresAt}) =>
+      ({id,name,sessionsTotal,sessionsUsed,status,purchasedAt,expiresAt}));
+    return { client, notes, thread, appointments: appts, accounts, purchases };
   }),
 
   create: adminProcedure
@@ -217,16 +223,16 @@ const clientsRouter = router({
       return { success: true };
     }),
 
+  editNote: practice.editNote,
+  deleteNote: practice.deleteNote,
   addNote: adminProcedure
     .input(
-      z.object({
-        clientId: z.number(),
-        note: z.string().min(1),
+      practice.noteFields.extend({
         createdBy: z.enum(["yessenia", "ai"]).default("yessenia"),
       })
     )
     .mutation(async ({ input }) => {
-      await addClientNote(input.clientId, input.note, input.createdBy);
+      await addClientNote(input.clientId, input.note, input.createdBy, input.sharedWithClient);
       return { success: true };
     }),
 
@@ -307,6 +313,22 @@ const clientsRouter = router({
 
 // ─── Messages ─────────────────────────────────────────────────────────────────
 const messagesRouter = router({
+  forwardToOwner: adminProcedure
+    .input(z.object({clientId:z.number().int().positive(),messageId:z.number().int().positive()}).strict())
+    .mutation(async ({input})=>{
+      const message=await getMessageById(input.messageId);
+      if(!message || message.clientId!==input.clientId || message.channel!=="sms" || message.direction!=="inbound")
+        throw new Error("Select an incoming text in this client’s profile.");
+      const { isTwilioConfigured, getTwilioPhone, sendSms } = await import("./integrations/twilio");
+      const to=normalizePhone(process.env.OWNER_PHONE);
+      if(!isTwilioConfigured() || !/^\+[1-9]\d{7,14}$/.test(to) || to===normalizePhone(getTwilioPhone()))
+        throw new Error("Forwarding needs a separate owner phone and a configured SMS provider.");
+      const client=await getClientById(input.clientId);
+      if(!client || to===normalizePhone(client.phone)) throw new Error("Check the owner phone before forwarding.");
+      const result=await sendSms(to, `Forwarded client text #${message.id}\n${message.body}`);
+      if(!result.success) throw new Error("Forwarding could not be confirmed. Check with the owner before retrying.");
+      return { accepted:true };
+    }),
   inbox: adminProcedure
     .input(z.object({ status: z.string().optional() }).optional())
     .query(async ({ input }) => {
@@ -1108,7 +1130,7 @@ const settingsRouter = router({
           .optional(),
         cancellationPolicy: z.string().optional(),
         bookingBufferMinutes: z.number().optional(),
-        googleCalendarId: z.string().optional(),
+        googleCalendarId: z.string().trim().max(255).nullable().optional(),
         agentMode: z.enum(["auto", "handoff_all", "paused"]).optional(),
         requireDeposit: z.boolean().optional(),
         paymentMode: z.enum(["stripe", "zelle"]).optional(),
@@ -1155,7 +1177,7 @@ const integrationsRouter = router({
       calendar: {
         configured: isCalendarConfigured(settings?.googleRefreshToken),
         serviceAccount: isServiceAccountConfigured(),
-        calendarId: process.env.GOOGLE_CALENDAR_ID ?? settings?.googleCalendarId ?? null,
+        calendarId: settings?.googleCalendarId || process.env.GOOGLE_CALENDAR_ID || "primary",
       },
     };
   }),
@@ -2429,6 +2451,7 @@ Always return valid JSON, no markdown.`,
 
 // ─── Invoices ─────────────────────────────────────────────────────────────────
 const invoicesRouter = router({
+  links: practice.invoiceLinks,
   list: adminProcedure
     .input(z.object({ status: z.string().optional(), clientId: z.number().optional() }).optional())
     .query(async ({ input }) => {
@@ -2437,8 +2460,10 @@ const invoicesRouter = router({
 
   create: adminProcedure
     .input(z.object({
-      clientId: z.number(),
-      appointmentId: z.number().optional(),
+      clientId: z.number().int().positive(),
+      appointmentId: z.number().int().positive().optional(),
+      clientPackageId: z.number().int().positive().optional(),
+      invoiceDate: z.iso.date().optional(),
       lineItems: z.array(z.object({ description: z.string(), quantity: z.number(), unitPrice: z.number(), total: z.number() })),
       subtotal: z.number(),
       tax: z.number().default(0),
@@ -2449,7 +2474,7 @@ const invoicesRouter = router({
     }))
     .mutation(async ({ input }) => {
       const invoiceNumber = await getNextInvoiceNumber();
-      await createInvoice({ ...input, invoiceNumber, status: "draft" } as any);
+      await practice.insertLinkedInvoice({ ...input, invoiceDate: input.invoiceDate ?? businessWallInput(new Date()).date, invoiceNumber, status: "draft" });
       return { success: true, invoiceNumber };
     }),
 
@@ -2470,6 +2495,7 @@ const invoicesRouter = router({
 
 // ─── Marketing Campaigns ─────────────────────────────────────────────────────
 const campaignsRouter = router({
+  draftText: draftMarketingText,
   list: adminProcedure.query(async () => {
     return listCampaigns();
   }),
@@ -2503,7 +2529,7 @@ const campaignsRouter = router({
   update: adminProcedure
     .input(z.object({
       id: z.number(),
-      status: z.enum(["draft", "scheduled", "sending", "sent", "cancelled"]).optional(),
+      status: z.enum(["draft", "scheduled", "cancelled"]).optional(),
       name: z.string().optional(),
       body: z.string().optional(),
       subject: z.string().optional(),
@@ -2511,7 +2537,7 @@ const campaignsRouter = router({
     }))
     .mutation(async ({ input }) => {
       const { id, ...data } = input;
-      await updateCampaign(id, data as any);
+      await editPendingCampaign(id, data);
       return { success: true };
     }),
 
@@ -2725,6 +2751,10 @@ const shopRouter = router({
 
 // ─── Packages (multi-session blocks) ─────────────────────────────────────────
 const packagesRouter = router({
+  adminList: adminProcedure.query(() => listPackages(false)),
+  create: practice.createOffer,
+  update: practice.editOffer,
+  recordSale: practice.recordPackageSale,
   /** Public: active packages for the /packages page. */
   list: publicProcedure.query(async () => {
     const all = await listPackages(true);
@@ -2902,6 +2932,7 @@ const accountRouter = router({
     const clientId = await resolveOwnClientId(ctx.user);
     const client = clientId ? await getClientById(clientId) : undefined;
     return {
+      sharedNotes: client ? await practice.sharedNotes(client.id) : [],
       user: {
         id: ctx.user.id,
         name: ctx.user.name,
@@ -2914,7 +2945,9 @@ const accountRouter = router({
             name: client.name,
             phone: client.phone,
             email: client.email,
-            smsConsent: client.smsConsent,
+            smsConsent: client.smsConsent && !client.smsOptOutAt,
+            marketingTexts: Boolean(client.smsConsent && !client.smsOptOutAt && client.marketingSmsAt && client.marketingSmsPhone && client.marketingSmsPhone === normalizePhone(client.phone)),
+            marketingAvailable: client.status !== "blocked" && client.channel !== "email",
             cardBrand: client.cardBrand,
             cardLast4: client.cardLast4,
             hasCardOnFile: Boolean(client.stripePaymentMethodId),
@@ -2992,6 +3025,7 @@ const accountRouter = router({
         name: z.string().min(1).max(255).optional(),
         phone: z.string().min(7).max(32).optional(),
         smsConsent: z.boolean().optional(),
+        marketingTexts: z.boolean().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -3011,6 +3045,18 @@ const accountRouter = router({
           // Record an SMS opt-out for guarded SMS paths; email is unaffected.
           data.smsOptOutAt = new Date();
         }
+      }
+      if (input.marketingTexts === true) {
+        const client = await getClientById(clientId);
+        const phone = normalizePhone(input.phone ?? client?.phone);
+        if (!client || client.status === "blocked" || client.channel === "email" ||
+            !(input.smsConsent ?? (client.smsConsent && !client.smsOptOutAt)) || !/^\+[1-9]\d{7,14}$/.test(phone))
+          throw new Error("Check your phone and text preferences before opting in.");
+        data.marketingSmsAt = new Date();
+        data.marketingSmsPhone = phone;
+      } else if(input.marketingTexts === false || input.smsConsent === false) {
+        data.marketingSmsAt = null;
+        data.marketingSmsPhone = null;
       }
       if (Object.keys(data).length > 0) {
         await updateClient(clientId, data as any);

@@ -1,3 +1,4 @@
+import { PackageCatalog } from "./Packages";
 import { AuthNavButton, NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
@@ -118,6 +119,7 @@ export default function Services() {
             </div>
           </>
         )}
+        <PackageCatalog embedded />
       </main>
 
       <PublicFooter />

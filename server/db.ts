@@ -2,7 +2,7 @@ import { completionForAppointment, intakeNeedsOwnerReview } from "./intakeComple
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { businessDate, parseBusinessDateTime } from "../shared/businessTime";
 import { recordAppointmentEffects, appointmentLifecycleChanged } from "./appointmentEffects";
-import { and, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lt, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   Appointment,
@@ -162,10 +162,13 @@ export async function updateUserRole(userId: number, role: "user" | "admin") {
 export async function ensureUserClientLink(user: User): Promise<number | null> {
   if (user.clientId) return user.clientId;
   if (!user.email) return null;
-  const client = await findClientByEmailOrPhone(user.email);
-  if (!client) return null;
   const db = await getDb();
   if (!db) return null;
+  // Never pick a profile by row order when several records share an email.
+  const matches = await db.select({id:clients.id}).from(clients)
+    .where(eq(clients.email, user.email.trim())).limit(2);
+  if (matches.length !== 1) return null;
+  const [client] = matches;
   await db.update(users).set({ clientId: client.id }).where(eq(users.id, user.id));
   return client.id;
 }
@@ -199,6 +202,12 @@ export function canSendSmsTo(client: Pick<Client, "status" | "smsOptOutAt">): bo
 export async function updateClient(id: number, data: Partial<Client>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
+  // An opt-out always clears promotional consent. Never transfer it to another number.
+  if (data.smsOptOutAt || data.smsConsent === false || data.status === "blocked" ||
+      (data.phone !== undefined && data.marketingSmsAt === undefined &&
+       normalizePhone(data.phone) !== normalizePhone((await getClientById(id))?.phone))) {
+    data = {...data,marketingSmsAt:null,marketingSmsPhone:null};
+  }
   await db.update(clients).set(data).where(eq(clients.id, id));
 }
 
@@ -300,13 +309,14 @@ export async function getAppointmentsForDate(date: Date): Promise<Appointment[]>
 export async function getClientNotes(clientId: number): Promise<ClientNote[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(clientNotes).where(eq(clientNotes.clientId, clientId)).orderBy(desc(clientNotes.createdAt));
+  return db.select().from(clientNotes).where(and(eq(clientNotes.clientId, clientId), isNull(clientNotes.deletedAt))).orderBy(desc(clientNotes.createdAt), desc(clientNotes.id));
 }
 
-export async function addClientNote(clientId: number, note: string, createdBy: "yessenia" | "ai" = "yessenia") {
+export async function addClientNote(clientId: number, note: string, createdBy: "yessenia" | "ai" = "yessenia", sharedWithClient = false) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.insert(clientNotes).values({ clientId, note, createdBy });
+  if (!await getClientById(clientId)) throw new Error("Client not found.");
+  await db.insert(clientNotes).values({ clientId, note, createdBy, sharedWithClient });
 }
 
 // ─── Messages ─────────────────────────────────────────────────────────────────
@@ -1208,6 +1218,7 @@ export async function listInvoices(filter?: { status?: string; clientId?: number
   const rows = await db
     .select({
       id: invoices.id, clientId: invoices.clientId, appointmentId: invoices.appointmentId,
+      clientPackageId: invoices.clientPackageId, invoiceDate: invoices.invoiceDate,
       invoiceNumber: invoices.invoiceNumber, lineItems: invoices.lineItems, subtotal: invoices.subtotal,
       tax: invoices.tax, discount: invoices.discount, total: invoices.total, status: invoices.status,
       stripePaymentIntentId: invoices.stripePaymentIntentId, paidAt: invoices.paidAt, sentAt: invoices.sentAt,
@@ -1236,9 +1247,10 @@ export async function updateInvoice(id: number, data: Partial<Invoice>) {
 export async function getNextInvoiceNumber(): Promise<string> {
   const db = await getDb();
   if (!db) return "INV-0001";
-  const [last] = await db.select({ num: sql<string>`MAX(invoiceNumber)` }).from(invoices);
+  const [last] = await db.select({ num: sql<number>`MAX(CAST(SUBSTRING(invoiceNumber,5) AS UNSIGNED))` })
+    .from(invoices).where(sql`invoiceNumber REGEXP '^INV-[0-9]+$'`);
   if (!last?.num) return "INV-0001";
-  const n = parseInt(last.num.replace("INV-", ""), 10);
+  const n = Number(last.num);
   return `INV-${String(n + 1).padStart(4, "0")}`;
 }
 
@@ -1431,6 +1443,22 @@ export async function createCampaign(data: Partial<Campaign>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   return db.insert(campaigns).values(data as any);
+}
+
+export async function claimCampaign(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db.update(campaigns).set({status:"sending"})
+    .where(and(eq(campaigns.id,id),sql`${campaigns.status} IN ('draft','scheduled')`));
+  return result.affectedRows === 1;
+}
+
+export async function editPendingCampaign(id: number, changes: Partial<Campaign>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db.update(campaigns).set(changes)
+    .where(and(eq(campaigns.id,id),sql`${campaigns.status} IN ('draft','scheduled')`));
+  if (!result.affectedRows) throw new Error("Only pending campaigns can be edited.");
 }
 
 export async function updateCampaign(id: number, data: Partial<Campaign>) {

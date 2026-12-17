@@ -90,7 +90,7 @@ export default function Account() {
   const [, setLocation] = useLocation();
   const { user, loading, logout } = useAuth();
 
-  const { data: me, isLoading: meLoading } = trpc.account.me.useQuery(undefined, {
+  const { data: me, isLoading: meLoading, error: meError, refetch: reloadMe } = trpc.account.me.useQuery(undefined, {
     enabled: !!user,
   });
   const { data: appts, isLoading: apptsLoading, error: apptsError, refetch: reloadAppointments } = trpc.account.appointments.useQuery(undefined, {
@@ -113,7 +113,7 @@ export default function Account() {
   }, [loading, user, setLocation]);
 
   // ── Profile editing ─────────────────────────────────────────────
-  const [profile, setProfile] = useState({ name: "", phone: "", smsConsent: false });
+  const [profile, setProfile] = useState({ name: "", phone: "", smsConsent: false, marketingTexts: false });
   const [profileDirty, setProfileDirty] = useState(false);
   useEffect(() => {
     if (me?.client) {
@@ -121,6 +121,7 @@ export default function Account() {
         name: me.client.name ?? "",
         phone: me.client.phone ?? "",
         smsConsent: me.client.smsConsent ?? false,
+        marketingTexts: me.client.marketingTexts ?? false,
       });
       setProfileDirty(false);
     }
@@ -138,7 +139,9 @@ export default function Account() {
     updateProfileMutation.mutate({
       name: profile.name.trim() || undefined,
       phone: profile.phone.trim() || undefined,
-      smsConsent: profile.smsConsent,
+      smsConsent: profile.smsConsent !== me?.client?.smsConsent ? profile.smsConsent : undefined,
+      marketingTexts: profile.marketingTexts !== me?.client?.marketingTexts ||
+        profile.phone.trim() !== (me?.client?.phone ?? "") ? profile.marketingTexts : undefined,
     });
 
   // ── Cancel ──────────────────────────────────────────────────────
@@ -476,6 +479,18 @@ export default function Account() {
                   <Button variant="outline" size="sm" className="w-full mt-4" asChild>
                     <a href={`/book?pkg=${activePackage.id}`}>Use a Session</a>
                   </Button>
+                  {pkgData.packages.filter(p => p.id !== activePackage.id && packageRedemptionIssue(p) === null).map(p => (
+                    <div className="border-t border-white/10 mt-4 pt-4" key={p.id}>
+                      <h3 className="text-sm font-medium text-white">{p.name}</h3>
+                      <p className="text-sm text-white/65 mt-1">
+                        {p.sessionsUsed} of {p.sessionsTotal} used · {p.sessionsTotal - p.sessionsUsed} remaining
+                        {p.expiresAt && ` · Expires ${fmtShortDate(p.expiresAt)}`}
+                      </p>
+                      <Button variant="outline" size="sm" asChild className="mt-3 w-full">
+                        <a href={`/book?pkg=${p.id}`} aria-label={`Book with ${p.name} #${p.id}`}>Book with this package</a>
+                      </Button>
+                    </div>
+                  ))}
                 </>
               ) : pkgData.packages.length === 0 && !pkgData.membership ? (
                 <>
@@ -633,6 +648,25 @@ export default function Account() {
             </div>
           )}
 
+          {meError ? (
+            <div role="alert" className="mb-8 text-white/75">Couldn't load your profile or shared notes.{" "}
+              <button className="underline" onClick={() => void reloadMe()}>Retry profile</button>
+            </div>
+          ) : me && !me.client ? (
+            <p className="mb-8 text-white/75">No client profile linked. Sign in with your booking email or{" "}
+              <a className="underline" href="/contact">contact the practice</a> for help.</p>
+          ) : me?.client && (
+            <section aria-label="Notes shared with you" className="mb-12">
+              <h2 className="text-xl font-medium text-white mb-3">Notes shared with you</h2>
+              {me.sharedNotes?.length ? me.sharedNotes.map(note => (
+                <article key={note.id} className="py-4 border-t border-white/10">
+                  <p className="text-sm text-white/60">{fmtShortDate(note.createdAt)}</p>
+                  <p className="mt-2 text-white/90 whitespace-pre-wrap break-words">{note.note}</p>
+                </article>
+              )) : <p className="text-sm text-white/60">No shared notes yet.</p>}
+            </section>
+          )}
+
           {/* Homework from the latest session */}
           {latestHomework && (
             <div className="mb-12">
@@ -655,7 +689,9 @@ export default function Account() {
               <h2 className="text-xl font-medium text-white">Past Visits</h2>
               {past.length > 0 && <span className="text-[13px] text-white/40">{past.length} shown</span>}
             </div>
-            {past.length === 0 ? (
+            {apptsLoading ? <p>Loading visit history…</p> : apptsError ?
+              <p>Visit history unavailable. <button className="underline" onClick={() => void reloadAppointments()}>Retry visit history</button></p>
+              : past.length === 0 ? (
               <p className="text-sm text-white/45 py-6 border-t border-white/[0.08]">
                 Your visit history will appear here after your first session.
               </p>
@@ -710,7 +746,7 @@ export default function Account() {
           )}
 
           {/* Account settings */}
-          {me?.client && (
+          {!meError && me?.client && (
             <div className="rounded-2xl border border-white/12 bg-[rgb(28_26_23/0.5)] backdrop-blur-xl p-6 max-w-2xl">
               <p className="microlabel mb-5">Your details</p>
               <div className="grid sm:grid-cols-2 gap-4">
@@ -731,7 +767,7 @@ export default function Account() {
                     className="mt-1.5"
                     placeholder="(713) 555-0184"
                     value={profile.phone}
-                    onChange={(e) => { setProfile({ ...profile, phone: e.target.value }); setProfileDirty(true); }}
+                    onChange={(e) => { setProfile({ ...profile, phone: e.target.value, marketingTexts: false }); setProfileDirty(true); }}
                   />
                 </div>
               </div>
@@ -739,13 +775,28 @@ export default function Account() {
                 <div>
                   <p className="text-sm font-medium text-white">Appointment texts</p>
                   <p className="text-xs text-white/45 mt-0.5">
-                    Confirmations and reminders by SMS. Turning this off stops all texts to you.
+                    Confirmations and reminders by SMS. Turning this off also opts you out of marketing texts.
                   </p>
                 </div>
                 <Switch
+                  aria-label="Appointment texts"
                   checked={profile.smsConsent}
-                  onCheckedChange={(v) => { setProfile({ ...profile, smsConsent: v }); setProfileDirty(true); }}
+                  onCheckedChange={(v) => { setProfile({ ...profile, smsConsent: v, marketingTexts: v && profile.marketingTexts }); setProfileDirty(true); }}
                 />
+              </div>
+              <div className="flex items-start justify-between gap-4 mt-5">
+                <div>
+                  <p className="text-sm font-medium text-white">Marketing texts</p>
+                  <p className="text-xs text-white/60 mt-0.5">
+                    I agree to receive optional promotional texts from the practice at the number above.
+                    Consent is optional for booking. Frequency varies. Message and data rates may apply. Reply STOP to opt out.{" "}
+                    {!me.client.marketingAvailable ? "Contact the practice to check your text preferences." :
+                      !profile.smsConsent ? "Turn on appointment texts first." : ""}
+                  </p>
+                </div>
+                <Switch aria-label="Marketing texts" checked={profile.marketingTexts}
+                  disabled={!profile.marketingTexts && (!me.client.marketingAvailable || !profile.smsConsent || !profile.phone.trim())}
+                  onCheckedChange={v => { setProfile({ ...profile, marketingTexts: v }); setProfileDirty(true); }} />
               </div>
               {profileDirty && (
                 <div className="flex justify-end mt-4">

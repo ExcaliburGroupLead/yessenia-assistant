@@ -1,3 +1,4 @@
+import PackageManagement from "@/components/PackageManagement";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -157,11 +158,13 @@ export default function Settings() {
   const updateMutation = trpc.settings.update.useMutation({
     onSuccess: () => {
       utils.settings.get.invalidate();
+      utils.integrations.status.invalidate();
       toast.success("Settings saved");
     },
     onError: () => toast.error("Failed to save settings"),
   });
 
+  const [calendarDraft, setCalendarDraft] = useState<string | undefined>();
   const [businessName, setBusinessName] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [businessPhone, setBusinessPhone] = useState("");
@@ -396,7 +399,7 @@ export default function Settings() {
         <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">Services, hours &amp; products</h1>
         <p className="mt-2 text-sm text-white/55">What you change here drives the booking flow and the shop.</p>
 
-        <Tabs defaultValue="business" className="mt-8 gap-6">
+        <Tabs defaultValue={window.location.hash === "#packages" ? "packages" : "business"} className="mt-8 gap-6">
           <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="business" className="gap-2">
               <Building2 className="h-3.5 w-3.5" />
@@ -414,11 +417,14 @@ export default function Settings() {
               <DollarSign className="h-3.5 w-3.5" />
               Services
             </TabsTrigger>
+            <TabsTrigger value="packages">Packages</TabsTrigger>
             <TabsTrigger value="integrations" className="gap-2">
               <Zap className="h-3.5 w-3.5" />
               Integrations
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="packages"><PackageManagement /></TabsContent>
 
           {/* ── Business Tab ─────────────────────────────────────────────── */}
           <TabsContent value="business" className="space-y-6">
@@ -1151,38 +1157,35 @@ export default function Settings() {
                     <p className="text-xs text-white/50">Sync appointments to your calendar automatically</p>
                   </div>
                 </div>
-                {integrationStatus?.gmail.connected ? (
-                  <Badge variant="olive">Syncing</Badge>
+                {integrationStatus?.calendar?.configured ? (
+                  <Badge variant="olive">Configured</Badge>
                 ) : (
                   <Badge variant="secondary">Not connected</Badge>
                 )}
               </div>
               <div className="mt-5 space-y-4">
-                {integrationStatus?.gmail.connected ? (
-                  <>
-                    <p className="text-sm text-white/55">
-                      Appointments will automatically sync to your Google Calendar when created, updated, or cancelled.
-                    </p>
-                    <div className="space-y-2">
-                      <Label className="text-sm text-white/85">
-                        Calendar ID <span className="font-normal text-white/45">(optional — defaults to primary)</span>
-                      </Label>
-                      <Input
-                        placeholder="primary"
-                        value={settings?.googleCalendarId ?? ""}
-                        onChange={(e) => {
-                          updateMutation.mutate({ googleCalendarId: e.target.value || undefined });
-                        }}
-                        className="h-9 text-sm"
-                      />
-                    </div>
-                  </>
+                {integrationStatus?.calendar?.configured ? (
+                  <p className="text-sm text-white/70 break-words">
+                    {integrationStatus.calendar.serviceAccount ? "Service account" : "Connected Google account"} · Calendar in use: {integrationStatus.calendar.calendarId}.
+                    Verify access and appointment changes on that calendar before relying on sync.
+                  </p>
                 ) : (
-                  <p className="text-sm text-white/55">
-                    Connect your Gmail account above to enable Google Calendar sync. The same OAuth connection powers
-                    both email and calendar features.
+                  <p className="text-sm text-white/60">
+                    Connect Gmail above with Calendar access, or configure a Google service account
+                    and share the appointment calendar with it. Saving an ID alone does not connect Google.
                   </p>
                 )}
+                <div className="space-y-2">
+                  <Label htmlFor="appointment-calendar-id">Calendar ID</Label>
+                  <Input id="appointment-calendar-id" maxLength={255} placeholder="Use configured default"
+                    value={calendarDraft ?? settings?.googleCalendarId ?? ""}
+                    disabled={updateMutation.isPending}
+                    onChange={e => setCalendarDraft(e.target.value)} />
+                  <p className="text-xs text-white/55">Clear to use the server default or primary calendar. Changing the target does not move existing events.</p>
+                  <Button disabled={calendarDraft === undefined || updateMutation.isPending}
+                    onClick={() => updateMutation.mutate({ googleCalendarId: calendarDraft?.trim() || null },
+                      { onSuccess: () => setCalendarDraft(undefined) })}>Save Calendar ID</Button>
+                </div>
               </div>
             </section>
 

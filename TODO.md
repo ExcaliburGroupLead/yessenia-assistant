@@ -12,6 +12,16 @@ No deployment, merges, real sends or changes to the separate review deployment.
 External provider access, owner-approved content and credited course decisions
 remain open.
 
+Workflow checkpoint. TypeScript passed. The draft includes client-scoped invoice
+links, date and status groups, Settings → Packages, offers under Services,
+manual paid receipts with credits, linked sign-ins and selective portal sharing,
+message shortcuts and owner SMS forwarding, separate SMS promotion consent,
+owner-only AI suggestions and a Calendar target editor. Isolated review allows
+the local record operations, with provider and settings actions still blocked.
+Browser checks against fresh QA data are in progress. Confirm actual visibility,
+permissions, failure handling and duplicate receipt behavior before review.
+Do not treat this checkpoint as integration or release sign-off.
+
 Storage checkpoint. Migration 0027 adds optional links and issue dates for
 invoices, a unique manual receipt, private-by-default note sharing with soft
 deletion, and separate phone-bound marketing permission. All five disposable
