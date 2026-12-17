@@ -26,6 +26,7 @@ async function fixture(page: Page, clock: string, rows: ReturnType<typeof appoin
       switch(name) {
         case 'auth.me': data = {id:990016,name:'Synthetic Owner',role:'admin',email:'owner@example.test'}; break;
         case 'appointments.list': data = rows; break;
+        case 'packages.forAppointment': data = []; break;
         case 'clients.list': data = [{id:990016,name:'Synthetic Client'}]; break;
         case 'settings.get': data = {services:[{name:'Synthetic Massage',durationMinutes:60,price:115}]}; break;
         case 'appointments.readiness': data = rows.map(row=>({appointmentId:row.id,paymentLabel:'Zelle at visit',formsOnFile:1,activeForms:1,intakeComplete:true,intakeRequired:true})); break;

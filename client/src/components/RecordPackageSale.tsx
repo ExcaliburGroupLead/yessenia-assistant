@@ -28,6 +28,7 @@ export default function RecordPackageSale({
   const record = trpc.packages.recordSale.useMutation({
     onSuccess: () => {
       void utils.clients.get.invalidate({ id: clientId });
+      void utils.packages.forAppointment.invalidate({clientId});
       void utils.invoices.list.invalidate();
       void utils.invoices.links.invalidate({ clientId });
       setSelection(undefined);

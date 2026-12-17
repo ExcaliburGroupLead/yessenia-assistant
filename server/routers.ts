@@ -722,16 +722,30 @@ const appointmentsRouter = router({
         startTime: z.date(),
         endTime: z.date(),
         notes: z.string().optional(),
-      })
+        clientPackageId: z.number().int().positive().optional(),
+        bookingRequestId: z.string().uuid().optional(),
+      }).refine(v => Boolean(v.clientPackageId) === Boolean(v.bookingRequestId),
+        "A package and its booking request ID must be supplied together.")
     )
     .mutation(async ({ input }) => {
+      if (input.clientPackageId) {
+        // Match the client portal's package list, excluding memberships. The
+        // transaction below still checks ownership, balance, expiry and replay.
+        const { packages } = await clientSessionBalances(input.clientId);
+        if (!packages.some(pkg => pkg.id === input.clientPackageId))
+          throw new Error("Choose a package belonging to this client.");
+      }
       let apptId: number;
       try {
         const result = await createAppointmentChecked({
           clientId: input.clientId,
           serviceType: input.serviceType,
           durationMinutes: input.durationMinutes,
-          price: input.price ?? null,
+          price: input.clientPackageId ? 0 : input.price ?? null,
+          ...(input.clientPackageId ? {
+            clientPackageId: input.clientPackageId,
+            bookingRequestId: input.bookingRequestId,
+          } : {}),
           startTime: input.startTime,
           endTime: input.endTime,
           status: "scheduled",
@@ -741,6 +755,7 @@ const appointmentsRouter = router({
           confirmationSentAt: null,
         });
         apptId = result.insertId;
+        if (result.replayed) return { success: true, insertId: apptId };
       } catch (err) {
         if (err instanceof SlotTakenError) {
           throw new Error("That time overlaps an existing appointment. Please pick another slot.");
@@ -2750,7 +2765,30 @@ const shopRouter = router({
 });
 
 // ─── Packages (multi-session blocks) ─────────────────────────────────────────
+async function clientSessionBalances(clientId: number) {
+  const { listClientPackages } = await import("./db");
+  const rows = await listClientPackages(clientId);
+  const shaped = rows.map((p) => ({
+    id: p.id,
+    name: p.name,
+    sessionsTotal: p.sessionsTotal,
+    sessionsUsed: p.sessionsUsed,
+    status: p.status,
+    expiresAt: p.expiresAt,
+    purchasedAt: p.purchasedAt,
+  }));
+  const pkgIds = rows.map((r) => r.packageId);
+  const catalog = await listPackages(false);
+  const membershipIds = new Set(catalog.filter((c) => c.kind === "membership").map((c) => c.id));
+  return {
+    packages: shaped.filter((_, i) => !membershipIds.has(pkgIds[i])),
+    membership: shaped.find((_, i) => membershipIds.has(pkgIds[i]) && rows[i].status === "active") ?? null,
+  };
+}
+
 const packagesRouter = router({
+  forAppointment: adminProcedure.input(z.object({clientId: z.number().int().positive()}))
+    .query(async ({input}) => (await clientSessionBalances(input.clientId)).packages),
   adminList: adminProcedure.query(() => listPackages(false)),
   create: practice.createOffer,
   update: practice.editOffer,
@@ -3166,24 +3204,7 @@ const accountRouter = router({
   packages: protectedProcedure.query(async ({ ctx }) => {
     const clientId = await resolveOwnClientId(ctx.user);
     if (!clientId) return { packages: [], membership: null };
-    const { listClientPackages } = await import("./db");
-    const rows = await listClientPackages(clientId);
-    const shaped = rows.map((p) => ({
-      id: p.id,
-      name: p.name,
-      sessionsTotal: p.sessionsTotal,
-      sessionsUsed: p.sessionsUsed,
-      status: p.status,
-      expiresAt: p.expiresAt,
-      purchasedAt: p.purchasedAt,
-    }));
-    const pkgIds = rows.map((r) => r.packageId);
-    const catalog = await listPackages(false);
-    const membershipIds = new Set(catalog.filter((c) => c.kind === "membership").map((c) => c.id));
-    return {
-      packages: shaped.filter((_, i) => !membershipIds.has(pkgIds[i])),
-      membership: shaped.find((_, i) => membershipIds.has(pkgIds[i]) && rows[i].status === "active") ?? null,
-    };
+    return clientSessionBalances(clientId);
   }),
 
   /**

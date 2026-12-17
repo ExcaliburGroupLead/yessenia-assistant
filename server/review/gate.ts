@@ -145,6 +145,7 @@ const allowed = new Set([
   "invoices.update",
   "packages.list",
   "packages.adminList",
+  "packages.forAppointment",
   "packages.create",
   "packages.update",
   "packages.recordSale",

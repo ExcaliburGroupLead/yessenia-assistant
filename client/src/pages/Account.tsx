@@ -507,6 +507,9 @@ export default function Account() {
               ) : (
                 <p className="text-sm text-muted-foreground">No package is currently available to use.</p>
               )}
+              {packagesLoaded && !packagesError && pkgData?.packages.filter(p => p.sessionsTotal > 0 && p.sessionsUsed === p.sessionsTotal).map(p => (
+                <p key={p.id} className="text-sm text-muted-foreground mt-3">{p.name} · Purchase #{p.id} · 0 of {p.sessionsTotal} remaining</p>
+              ))}
             </section>
 
             {/* Membership */}

@@ -414,7 +414,7 @@ export default function ClientDetail() {
                     const available = packageRedemptionIssue(p) === null;
                     return <div key={p.id} id={`purchase-${p.id}`} className="text-sm py-2 border-b border-border target:ring-2 target:ring-primary">
                       <p>#{p.id} · {p.name} · {format(businessDate(p.purchasedAt),"MMM d, yyyy")}</p>
-                      <p className="text-white/65">{available ? `${p.sessionsTotal-p.sessionsUsed} of ${p.sessionsTotal} sessions remaining` : "Unavailable for booking"}</p>
+                      <p className="text-white/65">{available ? `${p.sessionsTotal-p.sessionsUsed} of ${p.sessionsTotal} sessions remaining` : p.sessionsUsed === p.sessionsTotal ? "0 sessions remaining" : "Unavailable for booking"}</p>
                     </div>;
                   }) : <p className="text-sm text-white/60">No purchases recorded.</p>}
                   <RecordPackageSale key={clientId} clientId={clientId} clientName={client.name} />
@@ -431,7 +431,7 @@ export default function ClientDetail() {
                   </div>
                   <div className={`${CARD} p-5 flex flex-col`}>
                     <p className="microlabel mb-3">Plan</p>
-                    <p className="text-lg font-medium text-white">Pays per session</p>
+                    <p className="text-lg font-medium text-white">{data?.purchases?.some(p => !packageRedemptionIssue(p)) ? "Session credits available" : "Pays per session"}</p>
                     <p className="text-[13px] text-muted-foreground mt-2 leading-relaxed">
                       {cadenceWeeks
                         ? `Books every ${cadenceWeeks} week${cadenceWeeks === 1 ? "" : "s"}`

@@ -59,7 +59,8 @@ export default function PackageManagement() {
         <p className="text-sm text-white/60 mt-2">
           Manage the offers shown under Services. Hiding an offer removes it
           from new purchases. Existing purchase records and credits are
-          retained.
+          retained. Choose the number of sessions when creating an offer.
+          Booking with that purchase uses one session automatically.
         </p>
       </div>
       <Button
@@ -137,7 +138,7 @@ export default function PackageManagement() {
             ))}
             {(
               [
-                ["sessionsTotal", "Session credits", 1],
+                ["sessionsTotal", "Number of sessions", 1],
                 ["expiresMonths", "Expires after (months)", 1],
                 ["sortOrder", "Display order", 0],
               ] as const

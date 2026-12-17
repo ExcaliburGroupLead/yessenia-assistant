@@ -23,7 +23,15 @@ a new synthetic local MySQL database. Owner, customer and anonymous roles
 tested with a dummy PNG. Build checked for absence of the old phone and
 public QR. All three landing images match f6487bc5 byte for byte and loaded
 with the six requested colors. First typecheck passed, final checks pending.
-Next address owner package use, payment dates and optional screened calls.
+Package checkpoint. The existing count input now says Number of sessions.
+Owner Calendar uses the same purchase balances and locked transaction as
+Account. Selection is explicit. No guessing between purchases or automatic
+debits for invoice links. In e2e/40 a two-session sale went 2 → 1 via
+Calendar and 1 → 0 via Account. Repeating the owner POST left one appointment,
+one confirmation and a single deduction. Wrong-client and non-admin requests
+failed. 15 package SQL scenarios passed, including cancel/restore, conflicts
+and concurrent final credit. TypeScript clean. Next add backdated invoice
+receipts and optional screened call setup. No real provider activity.
 
 ## Foundations and bodywork — draft ready for owner review
 

@@ -1,6 +1,6 @@
 /** Synthetic owner rehearsal. No provider access or image of a real payment code. */
 import { test, expect } from "@playwright/test";
-import { mintMagicLink, QA_CLIENT_EMAIL } from "./helpers";
+import { db, availableDate, mintMagicLink, QA_CLIENT_EMAIL } from "./helpers";
 
 const base = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 test.skip(
@@ -95,4 +95,155 @@ test("Zelle details require an owner and an explicit reveal, including after an 
   );
   await dialog.getByRole("button", { name: "Hide payment details" }).click();
   await expect(page.getByText("Synthetic Payment Only")).toHaveCount(0);
+});
+
+test("two purchased sessions shared by Calendar and Account, with safe replay", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(110_000);
+  const key = Date.now(),
+    name = "Series QA " + key,
+    email = "series" + key + "@example.test",
+    offer = "Duo " + key;
+  const [entry]: any = await db().execute(
+    "INSERT INTO clients(name,email,phone,channel) VALUES (?,?,?, 'email')",
+    [name, email, "+17135550189"]
+  );
+  const id = entry.insertId;
+  await page.goto("/api/dev-login");
+  await page.goto("/settings#packages");
+  await page.getByRole("button", { name: "Add package" }).click();
+  const form = page.locator("#package-management form");
+  await form.getByLabel("Name", { exact: true }).fill(offer);
+  await form.getByLabel("Number of sessions").fill("2");
+  await form.getByRole("button", { name: "Save package" }).click();
+  await expect(page.getByRole("heading", { name: offer })).toBeVisible();
+  await page.goto("/clients/" + id);
+  await page.getByRole("button", { name: "Record package sale" }).click();
+  const offers = page.getByLabel("Offer purchased");
+  const option = offers.getByRole("option").filter({ hasText: offer });
+  await expect(option).toHaveCount(1);
+  await offers.selectOption((await option.getAttribute("value")) as string);
+  await page.getByLabel(/I received/).check();
+  await page.getByRole("button", { name: "Save paid purchase" }).click();
+  await expect(page.getByText("2 of 2 sessions remaining")).toBeVisible();
+  const [purchases]: any = await db().query(
+    "SELECT id FROM client_packages WHERE clientId=?",
+    [id]
+  );
+  const purchaseId = purchases[0].id;
+  const date = await availableDate(request, 6);
+  await page.goto("/calendar");
+  await page
+    .getByRole("button", { name: "New Appointment", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").nth(0).click();
+  await page.getByRole("option", { name, exact: true }).click();
+  await dialog.getByRole("combobox").nth(1).click();
+  await page
+    .getByRole("option", { name: /Deep Tissue Massage.*60 Min/ })
+    .first()
+    .click();
+  await dialog.locator("input[type=date]").fill(date.key);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Chicago",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(date.slots[0].time));
+  await dialog.locator("input[type=time]").fill(parts);
+  await dialog
+    .getByLabel("Use a package session")
+    .selectOption(String(purchaseId));
+  await expect(dialog.getByLabel("Price ($)")).toHaveValue("0");
+  const save = page.waitForRequest(r =>
+    r.url().includes("/appointments.create")
+  );
+  await dialog
+    .getByRole("button", { name: "Schedule Appointment", exact: true })
+    .click();
+  const original = await save;
+  await expect(dialog).not.toBeVisible();
+  const data = original.postDataJSON();
+  const retry = await page.request.post(original.url(), { data });
+  expect(retry.ok()).toBe(true);
+  const input = data["0"]?.json ?? data.json;
+  const damaged = structuredClone(data);
+  (damaged["0"]?.json ?? damaged.json).clientId = id + 10000;
+  expect(
+    (await page.request.post(original.url(), { data: damaged })).ok()
+  ).toBeFalsy();
+  const appointments = async () =>
+    (
+      await db().query(
+        "SELECT id,price FROM appointments WHERE clientPackageId=?",
+        [purchaseId]
+      )
+    )[0] as Array<{ id: number; price: number }>;
+  const created = await appointments();
+  expect(created).toHaveLength(1);
+  expect(created[0].price).toBe(0);
+  expect(input.clientPackageId).toBe(purchaseId);
+  const [log]: any = await db().query(
+    "SELECT body FROM notification_log WHERE appointmentId=? AND type='confirmation'",
+    [created[0].id]
+  );
+  expect(log).toHaveLength(1);
+  expect(log[0].body).not.toContain("Zelle");
+  await page.goto("/clients/" + id);
+  await expect(page.getByText("1 of 2 sessions remaining")).toBeVisible();
+  await page.goto(await mintMagicLink(email));
+  await expect(
+    page.getByText("1 of 2 used · 1 remaining", { exact: false })
+  ).toBeVisible();
+  expect((await page.request.post(original.url(), { data })).status()).toBe(
+    403
+  );
+  await page.getByRole("link", { name: "Use a Session", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp("pkg=" + purchaseId + "(&|$)"));
+  await page
+    .getByRole("button", { name: "Deep Tissue Massage", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const target = await availableDate(request);
+  const now = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Chicago",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const month = (k: string) => Number(now.find(p => p.type === k)?.value);
+  for (
+    let i = 0;
+    i < (target.year - month("year")) * 12 + target.month - month("month");
+    i++
+  )
+    await page.getByRole("button", { name: "Next month" }).click();
+  await page
+    .getByRole("button", { name: String(target.day), exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^\d{1,2}:\d{2} (AM|PM)$/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Full Name").fill(name);
+  await page.getByLabel("Phone Number").fill("(713) 555-0189");
+  await page.getByLabel("Email Address").fill(email);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm Booking" }).click();
+  await expect(
+    page.getByText(/covered by your package. No separate session payment/i)
+  ).toBeVisible();
+  await page.goto("/account");
+  await expect(page.getByText(/0 of 2 remaining/)).toBeVisible();
+  await expect(page.locator('a[href*="pkg=' + purchaseId + '"]')).toHaveCount(
+    0
+  );
+  expect(await appointments()).toHaveLength(2);
+  const [balances]: any = await db().query(
+    "SELECT sessionsUsed,status FROM client_packages WHERE id=?",
+    [purchaseId]
+  );
+  expect(balances).toEqual([{ sessionsUsed: 2, status: "completed" }]);
 });

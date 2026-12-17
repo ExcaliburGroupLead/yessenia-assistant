@@ -1,3 +1,4 @@
+import { packageRedemptionIssue } from "@shared/packageEligibility";
 import VisitPayment from "@/components/VisitPayment";
 import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -74,6 +75,7 @@ export default function Calendar() {
   const [currentMonth, setCurrentMonth] = useState(businessDate());
   const [selectedDay, setSelectedDay] = useState<Date | null>(businessDate());
   const [addOpen, setAddOpen] = useState(false);
+  const [redemption, setRedemption] = useState<{clientPackageId: number; bookingRequestId: string} | null>(null);
   const [newAppt, setNewAppt] = useState({
     clientId: "",
     serviceType: "",
@@ -119,6 +121,13 @@ export default function Calendar() {
   );
 
   const { data: clients } = trpc.clients.list.useQuery();
+  const balances = trpc.packages.forAppointment.useQuery(
+    { clientId: Number(newAppt.clientId) },
+    { enabled: addOpen && !!newAppt.clientId }
+  );
+  const eligible = balances.data?.filter(p => !packageRedemptionIssue(p)) ?? [];
+  const staleSelection = !!redemption && (balances.isFetching || balances.isError ||
+    !eligible.some(p => p.id === redemption.clientPackageId));
   const { data: settings } = trpc.settings.get.useQuery();
   const { data: blocks } = trpc.timeBlocks.list.useQuery({
     from: calStart,
@@ -153,6 +162,10 @@ export default function Calendar() {
   const createMutation = trpc.appointments.create.useMutation({
     onSuccess: () => {
       utils.appointments.list.invalidate();
+      utils.packages.forAppointment.invalidate();
+      utils.clients.get.invalidate();
+      utils.appointments.readiness.invalidate();
+      setRedemption(null);
       setAddOpen(false);
       toast.success("Appointment created");
     },
@@ -164,6 +177,8 @@ export default function Calendar() {
       utils.appointments.list.invalidate();
       utils.appointments.readiness.invalidate();
       utils.clients.list.invalidate();
+      utils.packages.forAppointment.invalidate();
+      utils.clients.get.invalidate();
       toast.success("Appointment updated");
     },
     onError: (err) => toast.error(err.message || "Failed to update appointment"),
@@ -204,7 +219,7 @@ export default function Calendar() {
 
   const handleCreateAppt = () => {
     const client = clients?.find((c) => c.id === parseInt(newAppt.clientId));
-    if (!client || !newAppt.serviceType) return;
+    if (!client || !newAppt.serviceType || staleSelection || createMutation.isPending) return;
 
     let startTime: Date;
     try { startTime = parseBusinessDateTime(newAppt.startDate, newAppt.startTime); }
@@ -216,7 +231,8 @@ export default function Calendar() {
       clientId: parseInt(newAppt.clientId),
       serviceType: newAppt.serviceType,
       durationMinutes: duration,
-      price: newAppt.price ? parseFloat(newAppt.price) : undefined,
+      price: redemption ? 0 : newAppt.price ? parseFloat(newAppt.price) : undefined,
+      ...redemption,
       startTime,
       endTime,
       notes: newAppt.notes || undefined,
@@ -341,14 +357,18 @@ export default function Calendar() {
                 </div>
               </DialogContent>
             </Dialog>
-            <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <Dialog open={addOpen} onOpenChange={open => {
+              if (createMutation.isPending) return;
+              if (!open) setRedemption(null);
+              setAddOpen(open);
+            }}>
               <DialogTrigger asChild>
                 <Button size="sm" className="gap-2">
                   <Plus className="h-4 w-4" />
                   New Appointment
                 </Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-h-[92dvh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Schedule Appointment</DialogTitle>
                 </DialogHeader>
@@ -357,7 +377,7 @@ export default function Calendar() {
                     <Label htmlFor="calendar-visit-client">Client *</Label>
                     <Select
                       value={newAppt.clientId}
-                      onValueChange={(v) => setNewAppt({ ...newAppt, clientId: v })}
+                      onValueChange={(v) => { setRedemption(null); setNewAppt({ ...newAppt, clientId: v }); }}
                     >
                       <SelectTrigger id="calendar-visit-client">
                         <SelectValue placeholder="Select client" />
@@ -426,11 +446,30 @@ export default function Calendar() {
                       <Label htmlFor="calendar-price">Price ($)</Label>
                       <Input id="calendar-price"
                         type="number"
-                        value={newAppt.price}
+                        disabled={!!redemption}
+                        value={redemption ? "0" : newAppt.price}
                         onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
                       />
                     </div>
                   </div>
+                  {newAppt.clientId && <div className="space-y-1.5 text-sm">
+                    <Label htmlFor="calendar-package">Use a package session</Label>
+                    <select id="calendar-package" className="block w-full rounded-lg bg-background border p-2"
+                      value={redemption?.clientPackageId ?? ""}
+                      disabled={balances.isFetching || createMutation.isPending}
+                      onChange={event => setRedemption(event.target.value
+                        ? {clientPackageId: Number(event.target.value), bookingRequestId: crypto.randomUUID()}
+                        : null)}>
+                      <option value="">No package · use the visit price</option>
+                      {eligible.map(p => <option key={p.id} value={p.id}>#{p.id} · {p.name} · {p.sessionsTotal-p.sessionsUsed} of {p.sessionsTotal} left</option>)}
+                      {redemption && !eligible.some(p=>p.id===redemption.clientPackageId) && <option value={redemption.clientPackageId}>Package unavailable</option>}
+                    </select>
+                    {balances.isFetching ? <p role="status">Checking packages…</p> :
+                      balances.isError ? <p role="alert">Couldn’t check packages. <button className="underline" onClick={()=>void balances.refetch()}>Retry</button></p> :
+                      staleSelection ? <p role="alert">Select another package or explicitly choose no package.</p> :
+                      redemption ? <p>Scheduling uses one session. No separate payment is due.</p> :
+                      !eligible.length ? <p className="text-muted-foreground">No available package sessions.</p> : null}
+                  </div>}
                   <div className="space-y-1.5">
                     <Label htmlFor="calendar-notes">Notes</Label>
                     <Textarea id="calendar-notes"
@@ -443,7 +482,7 @@ export default function Calendar() {
                   <Button
                     className="w-full"
                     onClick={handleCreateAppt}
-                    disabled={!newAppt.clientId || !newAppt.serviceType || createMutation.isPending}
+                    disabled={!newAppt.clientId || !newAppt.serviceType || staleSelection || createMutation.isPending}
                   >
                     Schedule Appointment
                   </Button>
