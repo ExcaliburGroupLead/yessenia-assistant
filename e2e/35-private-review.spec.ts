@@ -41,6 +41,23 @@ for (const role of ["customer", "owner"])
         await expect(
           page.getByRole("heading", { name: "Intake forms & waivers" })
         ).toBeVisible();
+        await page.goto("/settings#packages");
+        await expect(
+          page.getByRole("heading", { name: "Package catalog" })
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Edit", exact: true }).first()
+        ).toBeVisible();
+        await page.goto("/invoices");
+        await page.getByRole("button", { name: "New Invoice" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("combobox").click();
+        await page
+          .getByRole("option", { name: "Synthetic Review Customer" })
+          .click();
+        await expect(
+          dialog.getByLabel("Purchased package (optional)")
+        ).toBeVisible();
       } else {
         await expect(
           page.getByRole("region", { name: "Forms and waivers" })
@@ -58,6 +75,9 @@ for (const role of ["customer", "owner"])
         "/api/dev-login",
         "/api/auth/magic/request",
         "/api/trpc/shop.checkout",
+        "/api/trpc/packages.purchase",
+        "/api/trpc/messages.forwardToOwner",
+        "/api/trpc/campaigns.send",
         "/api/trpc/settings.update",
         "/api/trpc/integrations.testEmail",
       ])

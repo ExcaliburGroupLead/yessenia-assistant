@@ -6,14 +6,33 @@ not establish a real Stripe connection.
 
 ## Short owner review sequence — client-requested release candidate
 
-The three requested areas are tracked together below. Use the six steps in this
-same sequence; the integration details are in docs/INTEGRATION_READINESS.md.
+Review the seven requested workflows below alongside the visit sequence.
+Use local development with mock adapters for the full checklist. A private
+review build intentionally blocks settings changes, provider actions,
+checkout and other unlisted APIs. Test that those actions stay blocked in
+that build. No hosted revision is implied. See
+[integration readiness](docs/INTEGRATION_READINESS.md) for activation decisions.
 
-| Requested area | Actual review entry points and pass condition | Remaining external gate |
-| --- | --- | --- |
-| Visit intake / one-time waiver | Forms → Calendar; Account → appointment forms → Contact if unavailable. Returning no needs only short check-in; yes needs that visit’s full intake. Waiver stays on file. Retirement cannot erase the saved trigger. | Owner approves actual form wording/roles and waiver revision policy. |
-| Payments / onboarding | Book with Zelle at visit → Account; owner Invoices records an independently received payment. Paid records never initiate a transfer. Optional card states/failed refunds are mocked, not live-certified. | Authorized Stripe sandbox/account verification and merchant/HSA/FSA eligibility if enabling cards; resolve 24h copy vs48h automatic refund policy. |
-| Education | Public footer → Education → Contact or Journal on phone/tablet/desktop. No enrollment, charge, certificate or CE-credit claim. | Provider recognition, eligible states/format/content and explicit course scope before credited/paid courses. |
+| Owner check | Pass condition |
+| --- | --- |
+| Invoices | Create a dated invoice, choose the client’s visit and purchased series, and follow both links. Draft, sent and overdue appear under Open. Paid and cancelled appear under Closed. Older records use their Central creation date if no issue date exists. Changing status never moves money. |
+| Packages | Settings → Packages → Add package. Check the offer under Services and the shared cart. With Zelle, arrange payment separately. For a synthetic external payment use Clients → Profile → Record package sale once. Expect one paid invoice, one purchase and the right remaining credits in Account. Hide the offer and verify existing credits survive. |
+| Client portal | Sign in with the unique booking email. Check the portal link on the owner profile, the most recent 20 history entries and separate purchase balances on Account. Add a private note, edit and explicitly share it, then remove it. Reload Account each time. Only the shared version should appear. Verify Message client opens that client’s thread. |
+| Intake | Use Forms → Completion frequency and the visit checks below. A prior waiver stays complete. A saved yes on new issues keeps the correct visit pending until its full intake is complete. |
+| Texts | In Account grant appointment texts first, then optional marketing texts. Create an SMS-only draft with Marketing → New Campaign. AI suggestions need deliberate acceptance. Verify one eligible synthetic recipient, then zero after withdrawal. Clients → Messages → Forward to owner requires confirmation and a separately configured owner number. No automatic forwarding or voice routing. |
+| Calendar | Settings → Integrations → Google Calendar. Check the selected calendar, save once, reload, then clear to restore the default. A service account takes precedence over Google OAuth. With separately approved access, verify one synthetic event through creation, move, cancellation and busy-time checks on the intended calendar. A configured badge alone does not establish sync. |
+| Journal and courses | In the isolated local database, use the blog editor and check the article signed out. Follow Journal → Free courses and research reading. Try both short courses, feedback and external reading links. No registration, billing, certificate or continuing education credit. |
+
+**Reconciliation.** For an uncertain manual package receipt check the client’s
+purchase history and closed invoices before starting another sale. Retrying
+the same selection in the open editor reuses its receipt. A fresh selection or
+reload can create a new sale. Never record a purchase already granted by
+online checkout. Changing offer name, price, credits or expiry creates a new
+offer ID and hides the old one so open checkouts can still resolve their terms.
+A paid invoice alone does not issue credits. Check the linked portal account
+before sharing a note. Clinical fields remain separate. Deletion removes the
+note from profile and portal while retaining a private database record.
+Resolve ambiguous login email matches manually before sharing.
 
 Use synthetic data and mocked providers. Record pass/fail and the exact revision.
 A pass here is review readiness, not permission to activate production. For future
@@ -670,7 +689,8 @@ These controls have different scopes; none is a universal email unsubscribe:
 | Control | What the application enforces |
 | --- | --- |
 | Incoming **STOP**, **STOPALL**, **UNSUBSCRIBE** or **QUIT** | When received by the app webhook, marks the client Blocked, records SMS opt-out and clears SMS consent. |
-| Customer **Account → Appointment texts** off | Records SMS opt-out and clears SMS consent. Does not block email or change client status. |
+| Customer **Account → Appointment texts** off | Records SMS opt-out and clears SMS and marketing consent. Email and client status stay unchanged. |
+| Customer **Account → Marketing texts** off | Clears phone-specific promotional permission only. Changing the number, switching to email only, blocking, or opting out of SMS also clears it. START does not restore marketing permission. |
 | Owner **Clients → Blocked** | Suppresses guarded SMS paths and campaign email. Does not suppress all email. |
 
 The shared SMS guard checks Blocked status and the recorded SMS opt-out. It is
@@ -678,7 +698,12 @@ used for manual conversation SMS, automatic conversation SMS, appointment
 confirmation/change/reminder SMS and linked-client waitlist SMS. Campaign and
 rebooking SMS additionally require affirmative SMS consent; the other guarded
 paths do not all require that separate consent flag. Selected contact channel
-is also checked for appointment and campaign messages.
+is also checked for appointment and campaign messages. Promotional campaign
+texts require a separate affirmative marketing choice for the current phone.
+Review campaign results as provider acceptance counts. A stopped or uncertain
+send needs reconciliation before a new campaign. Forwarding explicitly copies
+the selected incoming SMS to the configured owner phone. Confirm that recipient
+and content are appropriate before forwarding any text.
 
 **Known exceptions:** integration test-send tools bypass the client guard;
 waitlist SMS without a resolved linked client has no client guard. Manual

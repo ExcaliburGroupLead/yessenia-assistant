@@ -184,7 +184,11 @@ export default function Settings() {
   const [inactiveBases, setInactiveBases] = useState<Set<string>>(new Set());
 
   // Integrations
-  const { data: integrationStatus, refetch: refetchIntegrations } = trpc.integrations.status.useQuery();
+  // Keep provider reads out of unrelated settings requests, including the isolated review.
+  const [tab, setTab] = useState(window.location.hash === "#packages" ? "packages" : "business");
+  const { data: integrationStatus, refetch: refetchIntegrations } = trpc.integrations.status.useQuery(undefined, {
+    enabled: tab === "integrations",
+  });
   const [testSmsTo, setTestSmsTo] = useState("");
   const [testSmsMsg, setTestSmsMsg] = useState("Hello! This is a test message from Yessenia's assistant.");
   const [testEmailTo, setTestEmailTo] = useState("");
@@ -399,7 +403,7 @@ export default function Settings() {
         <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">Services, hours &amp; products</h1>
         <p className="mt-2 text-sm text-white/55">What you change here drives the booking flow and the shop.</p>
 
-        <Tabs defaultValue={window.location.hash === "#packages" ? "packages" : "business"} className="mt-8 gap-6">
+        <Tabs value={tab} onValueChange={setTab} className="mt-8 gap-6">
           <TabsList className="h-auto flex-wrap">
             <TabsTrigger value="business" className="gap-2">
               <Building2 className="h-3.5 w-3.5" />

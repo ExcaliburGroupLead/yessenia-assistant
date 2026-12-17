@@ -127,7 +127,7 @@ import { computeOpenSlots, centralDateString } from "./aiBooking";
 import { resolveSelection, type MenuService } from "./pricing";
 import { waitlistSelectionKey } from "./waitlistSelection";
 import { expandTimeBlocks } from "./timeBlocks";
-import { sendCampaignNow } from "./campaigns";
+import { campaignAudience, sendCampaignNow } from "./campaigns";
 import { centralWallClock, formatCentralDate, formatCentralTime } from "./_core/time";
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
@@ -2516,12 +2516,7 @@ const campaignsRouter = router({
       scheduledAt: z.date().optional(),
     }))
     .mutation(async ({ input }) => {
-      // Count matching audience
-      const allClients = await listClients();
-      let audience = allClients;
-      if (input.audienceFilter?.status?.length) {
-        audience = audience.filter((c) => input.audienceFilter!.status!.includes(c.status));
-      }
+      const audience = campaignAudience(await listClients(), input);
       await createCampaign({ ...input, audienceCount: audience.length, status: input.scheduledAt ? "scheduled" : "draft" } as any);
       return { success: true, audienceCount: audience.length };
     }),

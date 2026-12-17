@@ -394,6 +394,10 @@ test("Marketing texts need separate permission, concurrent send is claimed once 
     (await rows("SELECT marketingSmsPhone FROM clients WHERE id=?", [id]))[0]
       .marketingSmsPhone;
   const no = await campaign("No permission " + key);
+  const estimate = async (id: number) =>
+    (await rows("SELECT audienceCount FROM campaigns WHERE id=?", [id]))[0]
+      .audienceCount;
+  expect(await estimate(no.id)).toBe(0);
   const first = await post(page, "campaigns.send", no);
   expect((await first.json()).result.data.json.smsSent).toBe(0);
   await opt.click();
@@ -411,6 +415,7 @@ test("Marketing texts need separate permission, concurrent send is claimed once 
   await dialog.getByRole("button", { name: "Create Draft" }).click();
   await expect(dialog).not.toBeVisible();
   const [draft] = await rows("SELECT id FROM campaigns WHERE name=?", [key]);
+  expect(await estimate(draft.id)).toBe(1);
   const results = await Promise.all([
     post(page, "campaigns.send", draft),
     post(page, "campaigns.send", draft),
@@ -428,6 +433,7 @@ test("Marketing texts need separate permission, concurrent send is claimed once 
   await customer.getByRole("button", { name: "Save changes" }).click();
   await expect.poll(permission).toBeNull();
   const after = await campaign("Withdrawn " + key);
+  expect(await estimate(after.id)).toBe(0);
   expect(
     (await (await post(page, "campaigns.send", after)).json()).result.data.json
       .smsSent

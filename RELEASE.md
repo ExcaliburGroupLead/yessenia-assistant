@@ -19,8 +19,9 @@ check-in; an explicit report of new issues requires a full intake for that visit
 An initial full intake is still required and the liability waiver remains once per
 client. Historical/custom forms keep their current roles until explicitly configured
 by the owner. Visit readiness is separate from booking confirmation and payment.
-The Education page collects interest through the existing Contact route only;
-course enrollment, payments, certificates and CE-credit claims remain deferred.
+Education includes two free mini-courses with practice feedback, a research
+reading list and the existing Contact route. Enrollment, course payments,
+certificates and CE-credit claims remain deferred.
 Start the owner review at [the short sequence](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate).
 
 ## Must-have acceptance matrix
@@ -53,14 +54,16 @@ silently reinterpreted. A manual Confirm override is visibly an owner action.
 | Gmail ingestion / AI automation | Hardened but activation deferred | Approved mailbox and history scope, initial/full sync, authenticated push, watch setup/renewal and owner-approved AI mode; no automatic historical import |
 | Automatic postcommit recovery | Mock worker and held observations only | Deliberate migration away from inline calls, prepared per-channel payloads, consent, provider idempotency/fencing/reconciliation; never promote historical held records |
 | Shop and new package sales | Catalog/cart retained; Zelle selection explicitly requires contacting the practice before payment and does not create an order/reservation/entitlement | Owner approves fulfillment/payment reconciliation. Stripe-enabled sales require separate provider acceptance. Existing purchased-package redemption remains in v1 regression scope |
-| Marketing, blog, reviews, referrals, analytics and expenses | Existing screens retained, outside the finite practice-management v1 signoff | Separate owner acceptance before relying on outputs or sending campaigns; no new work promised by v1 |
+| Owner-requested workflow additions | Review dated invoices linked to visits and purchases, service packages, selective portal notes, messages, calendar target, marketing drafts, Journal and free courses in the [owner walkthrough](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate) | Confirm access, content, price and reconciliation procedures. Review SMS consent, AI and forwarding with the intended providers before activation. |
+| Reviews, referrals, analytics and expenses | Existing screens retained | Separate owner acceptance before relying on outputs |
 
 ## Recommended defaults and only material owner decisions
 
 1. **Payments and sales:** keep Zelle at the visit for sessions; treat shop/new-package
    selections as manual inquiries until fulfillment is approved. Consequence: no
-   untracked Zelle purchase or promised entitlement. Use existing invoices to record
-   money actually received; do not interpret appointment status as paid.
+   untracked Zelle purchase or promised entitlement. Use Record package sale for
+   an external package payment already received. It creates the paid invoice.
+   For visit payments mark the corresponding invoice paid only after receipt.
 2. **Cancellation and historic records:** retain the implemented 48-hour customer
    refund boundary and present package return rules pending approval; align the final
    policy text before activation. Some seeded/reference copy mentions 24 hours, so

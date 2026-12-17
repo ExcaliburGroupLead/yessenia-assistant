@@ -12,6 +12,16 @@ No deployment, merges, real sends or changes to the separate review deployment.
 External provider access, owner-approved content and credited course decisions
 remain open.
 
+Delivery checks. SMS estimates and sends use the same permission rules.
+A fresh permission check runs immediately before the SMS adapter. The
+mocked recipient count went 0 → 1 → 0 across opt-in and withdrawal. All 427
+unit/API tests passed, including nine new campaign checks. TypeScript, build,
+15 package SQL cases and four private launcher checks passed. Separated
+Calendar status loading from unrelated settings. Owner could open the package
+catalog and invoice links behind the gate. Anonymous access, checkout,
+forwarding and campaign sends stayed denied. See the consolidated seven-area
+walkthrough in RUNBOOK.md. Next check mobile purchase feedback in context.
+
 End-to-end checkpoint. All five new browser workflows in e2e/37 passed
 against a dedicated local MySQL database with simulated providers. The tests
 cover duplicate paid-sale requests, wrong-client and stale price rejection,
