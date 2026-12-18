@@ -9,7 +9,19 @@ Railway plan and backup metadata, rehearse restore and migration with
 disposable synthetic data, then document go/no-go checks and rollback.
 Hobby has no current verified original database backup. No permission
 to provision, copy live records, change database or site, enable providers
-or change billing. Rehearsal and decision record pending.
+or change billing. Runbook and decision record pending.
+
+Synthetic MySQL 9.7.4, original 0016 fixture → encrypted in-memory dump →
+fresh copy. Rejected tamper, truncation and wrong key. A deliberately
+conflicting final 0027 statement left earlier DDL in place on the failed
+copy. A new restore migrated 26 to 38 tables twice with matching journal
+hashes and unchanged old fields. Real intake, guest and package transaction
+helpers replayed safely on the recovered copy. Source unchanged. Run
+`node --import tsx scripts/test-recovery-cutover.mjs` only against the
+documented disposable local fixture after a fresh build. No production use.
+Existing SQL groups passed (5 migration, 3 restore, 15 package, 7 booking,
+9 intake). Build passed. Lint had 58 warnings and no errors. Formatting
+and refusal of a supplied database URL passed.
 
 ## Launch preparation · 2026-12-18 · draft #52
 
