@@ -2,13 +2,36 @@
 
 ## Private test site release · 2026-12-18
 
-This operational record is on `codex/yessenia-release-ops-20261218`. Keep
-deployment pinned to `19342f58b33c21e7c1e181fbf13bbf7aa6002aab`.
-The owner requested publication with a backup. Replace only the test web
-service for the one-week private review. Current status is pre-deploy.
-The older staged source must be superseded and the app-only diff verified.
-Check the HTTPS gate and synthetic roles after the new build. Do not merge,
-change the original database or activate external providers.
+The one-week private review was published December 18 at approximately
+11:16 a.m. Central. The [test URL](https://yessenia-assistant-production.up.railway.app)
+still requires Basic authentication. Use separate browser profiles for
+`owner` and `customer`. An authorized operator can retrieve the corresponding
+`REVIEW_OWNER_PASSWORD` or `REVIEW_CUSTOMER_PASSWORD` from Railway's app
+variables. Do not put passwords in links, Git or chat. Use synthetic data only.
+
+- Successful deployment `496a69cb-3f2a-498b-a641-14ae837bec49` is pinned to
+  [0932eee7](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/0932eee76ca9a3d70b40f38e6580230630315078).
+  Original deployment stopped (REMOVED). The private backup tag and original
+  main revision are unchanged. No merge. Earlier attempts 19342f58 and 2dc15983
+  failed health checks before activation. The corrected launcher completed the
+  private MySQL key exchange. Runtime logs confirmed review enabled, AI disabled
+  and port 8080. Only the review DB reference is used by this profile.
+- Railway verifier `06338c40-b65d-4ec3-a4d2-32937113233f` verified a signed-out
+  homepage returns 401. Verifier `b8323e27-39ea-4baa-ac89-fc15fac5a0b0`
+  verified empty public health, protected screens, asset and API, separate
+  authenticated roles, DB-backed appointment read and customer denial versus
+  owner access to the client list. Both roles were denied recipient information,
+  checkout, marketing, forwarding and test email. No provider activation.
+- The Cloud proxy denied the direct HTTPS connection. The hosted checks used
+  Railway's public HTTPS verifier. The seven browser journeys and writes,
+  including synthetic booking, package debit and backdated receipt, ran on
+  the local isolated image. No hosted write or physical-device test was performed.
+  The deployment branch records the 464 passing tests and MySQL reproduction.
+- A one-time private expiry check is scheduled for December 25 at 11:16 a.m.
+  Central. Access does not expire automatically. Review later instructions
+  before stopping the review. Revoke reviewer access and account for the
+  separate database's usage. Do not reactivate the old startup, providers or
+  scheduled jobs, or remove any database without separate authorization.
 
 ### Pre-change recovery record
 
