@@ -1,5 +1,22 @@
 # Delivery baseline and development handoff
 
+## Launch preparation · 2026-12-18 · draft #52
+
+Continue `codex/yessenia-delivery-foundations` at `3ca4ab71`. The goal is
+the working application with Google sign-in, the studio line above navigation,
+private payment and forwarding details, and automatic messages off. Keep the
+existing rollback point. Work on the normal application, independent of the
+temporary review launcher. Verify authentication, provider boundaries and
+booking through the real entry points with synthetic records, then document
+the cutover and remaining gates.
+
+Railway metadata confirms a separate review DB, a previous website backup,
+Google and owner setting names, and a matching business line via an in-place
+comparison. It does not prove Google sign-in or grant access to an owner's
+account. The only listed original DB backup expired December 14. No usable
+restore point verified. Keep the original DB intact. Implementation and checks
+pending. No review credentials, personal contacts or provider secrets in Git.
+
 ## Studio follow-up — ready for owner review on draft #52
 
 Start from `codex/yessenia-delivery-foundations`, not the deployment branch.
