@@ -19,8 +19,8 @@ const PANELS = [
   },
   {
     word: "Restore",
-    href: "/shop",
-    cta: "The Studio Shop",
+    href: "/services",
+    cta: "Explore Services",
     image: "/landing/restore.jpg",
     wash: "radial-gradient(ellipse 120% 80% at 50% 60%, var(--color-olive), transparent 70%)",
   },
@@ -42,9 +42,8 @@ export default function LandingPage() {
         right={
           <>
             <NavLink href="/services">Services</NavLink>
-            <NavLink href="/shop">Shop</NavLink>
-            <NavLink href="/blog">Journal</NavLink>
-            <NavLink href="/education">Education</NavLink>
+            <NavLink href="/contact">Contact</NavLink>
+            <NavLink href="/education">Journal &amp; Education</NavLink>
             <AuthNavButton />
             <Button size="sm" asChild>
               <a href="/book">Book Session</a>

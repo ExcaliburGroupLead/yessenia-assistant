@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { NavLink, PublicFooter, PublicNav , AuthNavButton } from "@/components/PublicShell";
-import { Star } from "lucide-react";
+
 
 /**
  * About page per the design brief ("Meet Yessie"). Photo slots pick up real
@@ -39,27 +39,6 @@ const HOW_I_WORK = [
   },
 ];
 
-const TESTIMONIALS = [
-  {
-    quote:
-      "Yessenia found the shoulder issue two other therapists missed. First pain-free training camp I've had in two years.",
-    name: "Danny M.",
-    role: "Amateur boxer",
-  },
-  {
-    quote:
-      "Deep tissue that actually goes deep. She works around my squat cycle instead of telling me to stop lifting.",
-    name: "Renee C.",
-    role: "Powerlifter",
-  },
-  {
-    quote:
-      "Booked a taper-week session before the Houston Half — legs felt brand new on race day.",
-    name: "Alicia G.",
-    role: "Distance runner",
-  },
-];
-
 export default function MeetYessie() {
   return (
     <div className="min-h-screen flex flex-col">
@@ -81,7 +60,7 @@ export default function MeetYessie() {
           {/* Hero */}
           <section className="grid gap-10 lg:grid-cols-2 lg:items-center">
             <PhotoSlot
-              src="/meet/portrait.jpg"
+              src="/landing/recover.jpg"
               className="aspect-[4/3] lg:order-1"
               wash="radial-gradient(ellipse 120% 90% at 40% 30%, var(--color-olive), var(--secondary) 75%)"
             />
@@ -144,7 +123,7 @@ export default function MeetYessie() {
               </div>
             </div>
             <PhotoSlot
-              src="/meet/training.jpg"
+              src="/landing/perform.jpg"
               className="aspect-[4/3] lg:mt-10"
               wash="radial-gradient(ellipse 110% 90% at 60% 55%, var(--color-olive), var(--secondary) 75%)"
             />
@@ -166,32 +145,10 @@ export default function MeetYessie() {
             </div>
           </section>
 
-          {/* Testimonials */}
-          <section>
-            <p className="eyebrow mb-6">From the Table</p>
-            <div className="grid gap-5 md:grid-cols-3">
-              {TESTIMONIALS.map((t) => (
-                <div
-                  key={t.name}
-                  className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 flex flex-col"
-                >
-                  <div className="flex gap-1 mb-4">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star key={i} className="h-3.5 w-3.5 fill-amber-500/90 text-amber-500/90" />
-                    ))}
-                  </div>
-                  <p className="text-[13.5px] text-white/75 leading-relaxed flex-1">"{t.quote}"</p>
-                  <p className="text-sm font-medium text-white mt-4">{t.name}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{t.role}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-
           {/* The studio */}
           <section className="grid gap-10 lg:grid-cols-2 lg:items-center">
             <PhotoSlot
-              src="/meet/studio.jpg"
+              src="/landing/restore.jpg"
               className="aspect-[16/10]"
               wash="radial-gradient(ellipse 120% 90% at 45% 45%, var(--color-olive), var(--secondary) 78%)"
             />

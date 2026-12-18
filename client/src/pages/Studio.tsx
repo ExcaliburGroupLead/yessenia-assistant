@@ -1,0 +1,248 @@
+import { useEffect, useState } from "react";
+import {
+  AuthNavButton,
+  NavLink,
+  PublicFooter,
+  PublicNav,
+  formatUsPhone,
+} from "@/components/PublicShell";
+import { trpc } from "@/lib/trpc";
+import { BUSINESS_TIMEZONE } from "@shared/const";
+
+function Navigation({ account = false }: { account?: boolean }) {
+  return (
+    <PublicNav
+      right={
+        <>
+          <NavLink href="/services">Services</NavLink>
+          <NavLink href="/education">Journal &amp; Education</NavLink>
+          {account ? (
+            <a href="/api/auth/logout">Sign out</a>
+          ) : (
+            <AuthNavButton />
+          )}
+        </>
+      }
+    />
+  );
+}
+
+export function StudioContact() {
+  const { data, isError, refetch } = trpc.booking.info.useQuery();
+  const line = data?.smsTextLine;
+  const path = location.pathname;
+  const booking = path === "/book";
+  const shop = path === "/shop";
+  const form = path.startsWith("/intake/");
+  const service = data?.groups.find(
+    item => item.name === new URLSearchParams(location.search).get("service")
+  );
+  return (
+    <div className="min-h-dvh flex flex-col">
+      <Navigation />
+      <main className="flex-1 mx-auto w-full max-w-4xl px-5 py-12 sm:py-20">
+        <p className="eyebrow mb-4">Yessie's Bodywork · Houston, TX</p>
+        <h1 className="text-4xl sm:text-5xl font-medium tracking-tight">
+          {booking
+            ? "Request a session"
+            : shop
+              ? "Studio shop"
+              : form
+                ? "Intake forms"
+                : "Contact the studio"}
+        </h1>
+        <div className="mt-8 rounded-2xl bg-card border border-border overflow-hidden">
+          {service && (
+            <section className="bg-deep-olive px-6 py-5">
+              <h2 className="text-xl">{service.name}</h2>
+              <ul className="flex flex-wrap gap-x-6 gap-y-2 mt-2 text-white/90">
+                {service.variants.map(v => (
+                  <li key={v.minutes}>
+                    {v.minutes} min · ${v.price}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <section className="p-6 sm:p-8">
+            <p className="max-w-xl text-lg leading-relaxed">
+              {booking
+                ? "Text the studio with your preferred service, session length and a few times that work for you. Your visit is booked once the studio confirms it."
+                : shop
+                  ? "Text the studio to check availability and arrange pickup before paying for a product."
+                  : form
+                    ? "Please contact the studio for help completing your forms before your visit."
+                    : "Text the studio about a visit, a package or a workshop. To change or cancel a visit, include the date and time and wait for confirmation."}
+            </p>
+            {line ? (
+              <a className="btn-pill-light py-3 px-5 mt-6" href={`sms:${line}`}>
+                Text {formatUsPhone(line)}
+              </a>
+            ) : isError ? (
+              <button className="underline mt-6" onClick={() => void refetch()}>
+                Reload the studio number
+              </button>
+            ) : (
+              <p role="status">Loading the studio number…</p>
+            )}
+            <p className="text-sm text-muted-foreground mt-4">
+              Use text for scheduling only. Keep health and payment details
+              private.
+            </p>
+          </section>
+        </div>
+        <div className="flex flex-wrap gap-6 mt-8 underline underline-offset-4">
+          <a href="/services">Services and prices</a>
+          <a href="/account">View my visits</a>
+          {booking && <a href="/contact">Change an existing visit</a>}
+        </div>
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}
+
+type Visit = {
+  serviceType: string;
+  startTime: string;
+  status: string;
+  client?: string;
+};
+type Details = {
+  owner: boolean;
+  linked?: boolean;
+  visits: Visit[];
+  past?: Visit[];
+  packages?: { name: string; sessionsTotal: number; sessionsUsed: number }[];
+  invoices?: { invoiceNumber: string; total: number; status: string }[];
+};
+const time = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: BUSINESS_TIMEZONE,
+});
+function Visits({ visits }: { visits: Visit[] }) {
+  return (
+    <ul className="divide-y divide-border">
+      {visits.map((v, i) => (
+        <li className="py-4 space-y-1" key={i}>
+          <p className="font-medium">
+            {v.client && v.client + " · "}
+            {v.serviceType}
+          </p>
+          <p className="text-white/80">
+            {time.format(new Date(v.startTime))} CT ·{" "}
+            {v.status === "scheduled"
+              ? "Pending confirmation"
+              : v.status.replaceAll("_", " ")}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+export function StudioAccount() {
+  const [info, setInfo] = useState<Details | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/studio/visits", {
+      signal: controller.signal,
+      cache: "no-store",
+    })
+      .then(async res => {
+        if (res.status === 401) {
+          location.replace("/login");
+          return;
+        }
+        if (!res.ok) throw Error();
+        setInfo(await res.json());
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, []);
+  return (
+    <div className="flex flex-col min-h-dvh">
+      <Navigation account />
+      <main className="flex-1 mx-auto w-full max-w-3xl px-5 py-12">
+        <p className="eyebrow">Yessie's Bodywork</p>
+        <h1 className="text-4xl font-medium mt-3 mb-6">
+          {info?.owner ? "Studio schedule" : "My visits"}
+        </h1>
+        {failed ? (
+          <p role="alert">
+            Unable to load your records.{" "}
+            <a className="underline" href={location.pathname}>
+              Try again
+            </a>{" "}
+            or contact the studio.
+          </p>
+        ) : !info ? (
+          <p role="status">Loading visits…</p>
+        ) : info.linked === false ? (
+          <p>
+            This Google account is not linked to a client profile. Contact the
+            studio to check your appointments or package balance.
+          </p>
+        ) : (
+          <>
+            <h2 className="text-xl">Upcoming visits</h2>
+            {info.visits.length ? (
+              <Visits visits={info.visits} />
+            ) : (
+              <p className="mt-4 text-white/80">No upcoming visits.</p>
+            )}
+            {info.owner && info.visits.length === 50 && (
+              <p>Showing the next 50 visits.</p>
+            )}
+            {info.packages && (
+              <section className="mt-8 rounded-xl bg-deep-olive p-5">
+                <h2 className="text-xl mb-3">Active packages</h2>
+                {info.packages.length ? (
+                  info.packages.map((p, i) => (
+                    <p key={i}>
+                      {p.name} · {p.sessionsTotal - p.sessionsUsed} of{" "}
+                      {p.sessionsTotal} sessions remaining
+                    </p>
+                  ))
+                ) : (
+                  <p>No active packages with sessions remaining.</p>
+                )}
+              </section>
+            )}
+            {!!info.past?.length && (
+              <>
+                <h2 className="text-xl mt-8">Recent visits</h2>
+                <Visits visits={info.past} />
+              </>
+            )}
+            {!!info.invoices?.length && (
+              <>
+                <h2 className="text-xl mt-8 mb-3">Recent invoices</h2>
+                {info.invoices.map(i => (
+                  <p key={i.invoiceNumber}>
+                    {i.invoiceNumber} · ${Number(i.total).toFixed(2)} ·{" "}
+                    {i.status}
+                  </p>
+                ))}
+              </>
+            )}
+          </>
+        )}
+        {info?.owner ? (
+          <p className="text-muted-foreground mt-6">
+            Schedule access is read-only. Continue managing visits through your
+            existing booking process.
+          </p>
+        ) : (
+          <a className="btn-pill-light mt-6 px-6 py-3" href="/contact">
+            Contact the studio about a visit
+          </a>
+        )}
+      </main>
+      <PublicFooter />
+    </div>
+  );
+}

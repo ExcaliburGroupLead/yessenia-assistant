@@ -8,9 +8,9 @@ export default function EducationPage() {
   const [response, setResponse] = useState<"ask" | "assume" | null>(null);
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
-      <PublicNav right={<><NavLink href="/blog">Journal</NavLink><NavLink href="/contact">Contact</NavLink></>} />
+      <PublicNav right={<><NavLink href="/services">Services</NavLink><NavLink href="/contact">Contact</NavLink></>} />
       <main className="flex-1 max-w-4xl mx-auto w-full px-5 sm:px-8 py-14 sm:py-20">
-        <p className="eyebrow mb-4">Education · Free learning resources</p>
+        <p className="eyebrow mb-4">Journal · Free learning resources</p>
         <h1 className="text-4xl sm:text-5xl font-medium text-white leading-tight">Learn with Yessie.</h1>
         <p className="mt-5 max-w-2xl text-base text-white/70 leading-relaxed">
           We're exploring workshops for massage therapists interested in stretching,
@@ -122,7 +122,7 @@ export default function EducationPage() {
         <div className="mt-10">
           <h2 className="text-xl font-medium text-white">Explore the Journal</h2>
           <p className="mt-3 text-white/70">Read notes on recovery, mobility, and bodywork while the education program takes shape.</p>
-          <a href="/blog" className="inline-flex items-center min-h-11 mt-3 text-white underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Read the Journal</a>
+          <a href="/services" className="inline-flex items-center min-h-11 mt-3 text-white underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">Explore services</a>
         </div>
       </main>
       <PublicFooter />

@@ -109,3 +109,9 @@ export function missingBodyworkOptions(services: Service[]): Service[] {
     });
   });
 }
+
+export function studioMenu() {
+  return menu.map(({name, description, prices}) => ({
+    name, description, variants: prices.map(([minutes, price]) => ({minutes, price})),
+  }));
+}

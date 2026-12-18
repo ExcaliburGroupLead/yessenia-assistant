@@ -104,7 +104,7 @@ export default function Privacy() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>5. Email</h2>
             <p>
-              We send transactional emails (confirmations, reminders, receipts, review
+              When enabled, we send transactional emails (confirmations, reminders, receipts, review
               requests) to the email address you provide. You can unsubscribe from
               non-essential emails by replying with "unsubscribe" or contacting us
               directly. Appointment-related emails are operational and necessary to

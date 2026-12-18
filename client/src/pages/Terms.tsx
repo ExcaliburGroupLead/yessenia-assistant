@@ -50,10 +50,9 @@ export default function Terms() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>3. Booking & payment</h2>
             <p>
-              Appointments may be booked online or by contacting us directly.
+              Contact the studio to arrange an appointment.
               Payment is due at the time of service unless otherwise arranged.
-              We accept major credit cards; payment processing is handled by
-              third-party providers governed by their own terms.
+              This website does not take payments.
             </p>
           </section>
 

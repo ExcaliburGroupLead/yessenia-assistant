@@ -8,7 +8,33 @@ menu, existing photos and verified studio text line. Preserve Google
 authentication, keep the existing database read-only, and enable no sends,
 payments, migrations or preview credentials. Confirm the actual HTTPS
 entry points and keep both earlier rollback references. No current original
-DB backup or PITR verified. Public build, validation and publication pending.
+DB backup or PITR verified. Deployment receipts belong on the release ops
+branch so the public source stays pinned.
+
+This is the public web release, separate from the full write-enabled app in
+draft #52. Use root Dockerfile, /railway.json, /bin/sh /app/studio.sh,
+no pre-deploy, and empty GET /api/health (120 seconds). Do not run the old
+start or migration commands. The launcher passes only the verified studio
+line, public origin, host port, commit, Google login, session and owner
+settings plus the existing records reference. Google login uses an isolated
+eight-hour session. The owner allowlist grants a schedule view. Existing
+linked customers can see their visits, issued invoice summaries and package
+balances. No new links are inferred. Texting opens the visitor's device.
+Online booking changes, intake submission, billing and background workers
+stay unavailable pending a current private backup and migration review.
+
+Local checks passed for the public build, typecheck, 473 unit/API tests and
+lint (58 warnings). For an isolated repeat, run a disposable mysql:9 container
+named studio-header-mysql with empty root password on 127.0.0.1:3307 and
+tmpfs storage only. Build the root image tagged yessenia-studio:public, then
+run `node scripts/test-public-studio.mjs --docker` on Linux with Chromium and
+full Git history. The script creates a new throwaway schema on that fixture.
+Both local Node and Docker passed phone and desktop navigation, photos,
+service selections, official SMS link, Google redirect and bad state,
+signed-out denial, fixture owner and linked-customer isolation, 3 of 5
+remaining credits and unchanged rows. Local Docker needed the workspace
+proxy CA only on dependency install steps. No real sign-in, client record,
+payment or message was used. Confirm the public hostname separately.
 
 ## Launch preparation · 2026-12-18 · draft #52
 

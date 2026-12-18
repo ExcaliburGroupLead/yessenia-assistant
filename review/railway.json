@@ -2,13 +2,13 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "DOCKERFILE",
-    "dockerfilePath": "review/Dockerfile",
+    "dockerfilePath": "Dockerfile",
     "buildCommand": null
   },
   "deploy": {
     "preDeployCommand": [],
-    "startCommand": "/bin/sh /app/review-entrypoint.sh",
-    "healthcheckPath": "/__review_health",
+    "startCommand": "/bin/sh /app/studio.sh",
+    "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 3

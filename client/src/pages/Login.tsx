@@ -1,8 +1,7 @@
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useLocation } from "wouter";
 
 function GoogleIcon({ className }: { className?: string }) {
@@ -17,10 +16,6 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 export default function Login() {
-  const [magicEmail, setMagicEmail] = useState("");
-  const [magicSent, setMagicSent] = useState(false);
-  const [magicSending, setMagicSending] = useState(false);
-  const [magicError, setMagicError] = useState<string | null>(null);
   const [, setLocation] = useLocation();
   const { user, loading } = useAuth();
 
@@ -52,7 +47,7 @@ export default function Login() {
             <p className="eyebrow mb-4">Yessie's Bodywork</p>
             <h1 className="text-3xl font-medium text-white">Welcome back</h1>
             <p className="text-sm text-muted-foreground mt-3 max-w-xs leading-relaxed">
-              Sign in to manage your appointments — or run the studio.
+              Use the Google account linked to your appointments to view your visits.
             </p>
           </div>
 
@@ -61,7 +56,7 @@ export default function Login() {
             {authError && (
               <div role="alert" className="mb-4 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive-foreground text-sm text-center">
                 {authError === "link_expired"
-                  ? "This sign-in link is invalid or has expired. Request a new link below, or contact the practice."
+                  ? "This link has expired. Use Google sign-in or contact the studio."
                   : authError === "google_unavailable"
                     ? "Google sign-in is unavailable. Please contact the practice for help."
                     : "Sign in failed. Please try again."}
@@ -81,82 +76,7 @@ export default function Login() {
               For studio access, choose your authorized Google account.
             </p>
 
-            {/* Passwordless email sign-in (kept from the original live site) */}
-            <div className="flex items-center gap-3 my-5">
-              <div className="h-px flex-1 bg-white/12" />
-              <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">or</span>
-              <div className="h-px flex-1 bg-white/12" />
-            </div>
-
-            {magicSent ? (
-              <p className="text-sm text-white/70 text-center leading-relaxed">
-                Check your inbox — we emailed a sign-in link to{" "}
-                <span className="text-white font-medium">{magicEmail}</span>. It expires in 15
-                minutes.
-              </p>
-            ) : (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!magicEmail.includes("@") || magicSending) return;
-                  setMagicSending(true);
-                  setMagicError(null);
-                  try {
-                    const res = await fetch("/api/auth/magic/request", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ email: magicEmail.trim() }),
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (res.ok && data.ok) setMagicSent(true);
-                    else setMagicError(data.error || "Couldn't send the link. Please try again.");
-                  } catch {
-                    setMagicError("Couldn't send the link. Please try again.");
-                  } finally {
-                    setMagicSending(false);
-                  }
-                }}
-                className="space-y-3"
-              >
-                <label htmlFor="sign-in-email" className="block text-sm text-white/70">Email address</label>
-                <p id="booking-email-hint" className="text-xs text-muted-foreground">Use the email address you used when booking.</p>
-                <Input
-                  id="sign-in-email"
-                  aria-describedby="booking-email-hint"
-                  type="email"
-                  required
-                  value={magicEmail}
-                  onChange={(e) => setMagicEmail(e.target.value)}
-                  placeholder="you@email.com"
-                  className="h-11 bg-white/[0.06] border-border text-white placeholder:text-muted-foreground"
-                />
-                {magicError && (
-                  <p role="alert" className="text-xs text-destructive-foreground text-center">{magicError}</p>
-                )}
-                <Button
-                  type="submit"
-                  variant="secondary"
-                  disabled={magicSending || !magicEmail.includes("@")}
-                  className="w-full h-11 text-sm font-medium"
-                >
-                  {magicSending ? "Sending…" : "Email me a sign-in link"}
-                </Button>
-              </form>
-            )}
           </div>
-
-          {/* Dev login hint */}
-          {window.location.hostname === "localhost" && (
-            <div className="mt-4 text-center">
-              <a
-                href="/api/dev-login"
-                className="text-xs text-muted-foreground hover:text-white/60 transition-colors"
-              >
-                Dev login (skip Google)
-              </a>
-            </div>
-          )}
-
           <div className="mt-5 text-center">
             <a href="/contact" className="inline-flex min-h-11 items-center text-sm text-white underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
               Contact the practice
@@ -171,7 +91,7 @@ export default function Login() {
                 href="/book"
                 className="text-white font-medium hover:underline underline-offset-4"
               >
-                Book online →
+                Request a visit →
               </a>
             </p>
           </div>
