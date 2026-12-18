@@ -1,5 +1,67 @@
 # Delivery baseline and development handoff
 
+## Private test site release · 2026-12-18
+
+This operational record is on `codex/yessenia-release-ops-20261218`. Keep
+deployment pinned to `19342f58b33c21e7c1e181fbf13bbf7aa6002aab`.
+The owner requested publication with a backup. Replace only the test web
+service for the one-week private review. Current status is pre-deploy.
+The older staged source must be superseded and the app-only diff verified.
+Check the HTTPS gate and synthetic roles after the new build. Do not merge,
+change the original database or activate external providers.
+
+### Pre-change recovery record
+
+- Verified the private Git tag `backup/yessenia-before-private-review-20261218`
+  resolves to `dc42574b2c5ff76698333f4db26924c1bcb4dd9f`.
+- Prior Railway deployment `6e461693-77d6-4ee4-8b89-b8fc6927cbfb`
+  had status SUCCESS, snapshot `0646e49b-89d5-4a72-a7b9-0f52f1df1bea`.
+  Retain its configuration as recorded below. There was no service volume,
+  custom config path or explicit PORT on the app. All original variable
+  references and credentials stay in Railway. No secrets in this record.
+- The host plan declined a new manual MySQL backup. The last listed one had
+  a December 14 expiry. Retain the original service and volume intact.
+  This backup covers the website source and settings, not a database export.
+  Only the separate synthetic review service may receive review writes.
+- The old startup can force schema changes and run scheduled sends. Do not
+  restart it blindly. Follow [stage-only rollback](docs/EXISTING_TEST_REVIEW.md#stage-only-rollback-preserving-the-old-db)
+  and confirm safe startup independently before reverting any traffic.
+
+Original dashboard configuration, recorded for reference only
+
+```json
+{
+  "source": {
+    "repo": "ExcaliburGroupLead/yessenia-assistant",
+    "branch": "main",
+    "checkSuites": false
+  },
+  "networking": {
+    "serviceDomains": {
+      "yessenia-assistant-production.up.railway.app": {
+        "port": 8080
+      }
+    }
+  },
+  "build": {
+    "builder": "RAILPACK",
+    "buildCommand": "pnpm install && pnpm build"
+  },
+  "deploy": {
+    "startCommand": "pnpm db:push && pnpm start",
+    "useLegacyStacker": false,
+    "ipv6EgressEnabled": false,
+    "runtime": "V2",
+    "multiRegionConfig": {
+      "us-west2": {
+        "numReplicas": 1
+      }
+    }
+  }
+}
+```
+
+
 ## Deployment-only private review candidate
 
 Branch `codex/yessenia-private-review-3ca4ab71` starts at PR #52 revision
