@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Test-site publication · 2026-12-18
+
+Publishing the isolated review only on `codex/yessenia-private-review-3ca4ab71`.
+[Original source and settings backup](https://github.com/ExcaliburGroupLead/yessenia-assistant/blob/dd6cb6f3352b4a6b035b055accc9dfd9162d1d87/TODO.md)
+was verified before the attempt. Railway accepted 19342f58 and built the image.
+Startup refused before migration output. The prior site remained active.
+Next add safe stage diagnostics to this branch only, check with local synthetic
+fixtures and publish the guarded review. Keep the same isolation rules, original
+DB, main, PR #52 and outbound settings untouched. Earlier notes below describe
+the pre-publication state.
+
 ## Deployment-only private review candidate
 
 Branch `codex/yessenia-private-review-3ca4ab71` starts at PR #52 revision
