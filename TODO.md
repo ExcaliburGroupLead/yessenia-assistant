@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Public release at the current studio URL · 2026-12-18
+
+Branch `codex/yessenia-public-launch-20261218` from the Google sign-in checkpoint
+on draft #52. Publish to the existing app service only. Use the approved
+menu, existing photos and verified studio text line. Preserve Google
+authentication, keep the existing database read-only, and enable no sends,
+payments, migrations or preview credentials. Confirm the actual HTTPS
+entry points and keep both earlier rollback references. No current original
+DB backup or PITR verified. Public build, validation and publication pending.
+
 ## Launch preparation · 2026-12-18 · draft #52
 
 Continue `codex/yessenia-delivery-foundations` at `3ca4ab71`. The goal is
