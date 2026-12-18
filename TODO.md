@@ -1,5 +1,17 @@
 # Delivery baseline and development handoff
 
+## Studio line · private review update · 2026-12-18
+
+On `codex/yessenia-private-review-3ca4ab71`, starting at `0932eee`.
+Restore the original studio line above the navigation, display only. Check
+the configured business line against the prior public header, keep private
+contacts out, and keep all provider and job restrictions. Verify the two
+review roles and mobile and desktop rendering before publishing this update
+to the existing test URL. Keep the one-week window and synthetic-only access.
+Google identity and owner authorization are separate from these test roles.
+Backup tag `backup/yessenia-before-studio-line-20261218` verified. Implementation,
+local checks and publication pending.
+
 ## Test-site publication · 2026-12-18
 
 Publishing the isolated review only on `codex/yessenia-private-review-3ca4ab71`.
