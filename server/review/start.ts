@@ -2,7 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import mysql from "mysql2/promise";
+import type mysql from "mysql2/promise";
+import { openReviewDatabase } from "./database";
 import { disableReviewHttp } from "./outbound";
 import { reviewConfig, markReviewPrepared, ReviewInputError } from "./gate";
 
@@ -24,6 +25,8 @@ const safeCodes = new Set([
   "ER_NOT_SUPPORTED_AUTH_MODE",
   "ER_SECURE_TRANSPORT_REQUIRED",
   "AUTH_SWITCH_PLUGIN_ERROR",
+  "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED",
+  "PROTOCOL_CONNECTION_LOST",
 ]);
 
 async function main() {
@@ -68,7 +71,11 @@ async function main() {
     DOTENV_CONFIG_PATH: "/dev/null",
   });
   phase = "connect";
-  const connection = await mysql.createConnection(config.database);
+  const { connection, runtimeUrl, exchanged } =
+    await openReviewDatabase(config);
+  process.env.DATABASE_URL = runtimeUrl;
+  if (exchanged)
+    console.log(JSON.stringify({ event: "review.private-auth.ready" }));
   try {
     phase = "inspect";
     const [tables] =

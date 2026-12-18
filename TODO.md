@@ -17,6 +17,33 @@ warnings, zero errors. Publish the updated launcher, confirm the deployed
 profile and repeat external checks. Keep the original DB, main, PR #52 and
 outbound settings untouched. Earlier notes below are pre-publication history.
 
+### Password-protected review DB follow-up
+
+Railway 2dc15983 refused at the connect step. The earlier localhost root
+fixture had no password. Reproduced the failure with a new password-protected,
+schema-limited MySQL 9 account. The driver reported
+`PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` before any table access. That specific
+driver code was not visible in the earlier hosted logs.
+
+The deployment launcher now restricts non-loopback connections to the exact
+review database endpoint. Only the above driver error can trigger one cold
+authentication exchange. That exchange relies on
+[Railway private DNS and WireGuard](https://docs.railway.com/networking/private-networking/how-it-works)
+within the verified project environment. The public key from that exchange
+is reused by the process for migration and runtime connections. A change of
+trust in the internal network would require separate key provisioning. Do not
+generalize to real databases. Keep external access disabled.
+
+Rehearsal used a local Docker bridge with the same internal DNS alias, a
+fresh database, a dedicated non-root user and the rebuilt launcher mounted
+in the isolated test image. Observed private authentication, migration and
+listening with review enabled and AI disabled. All seven browser checks
+passed (28.4s), including the persisted visit, redemption and invoice checks.
+464 unit/API tests passed, including four private-host and retry tests.
+Typecheck passed, lint had 57 warnings and zero errors. Next verify the
+published revision and private entry points. Record the result in the
+release operations branch to keep the selected deployment immutable.
+
 ## Deployment-only private review candidate
 
 Branch `codex/yessenia-private-review-3ca4ab71` starts at PR #52 revision
