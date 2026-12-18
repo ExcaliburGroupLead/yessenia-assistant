@@ -5,13 +5,80 @@ URL for one week. Coordinator alone operates Railway; this code checkpoint creat
 no resources or deployment and reads no existing secrets or records. Existing DB,
 service data and credentials must remain intact. Start with the
 [private review recipe](PRIVATE_REVIEW.md); the following overrides apply only to
-this authorized reuse, not arbitrary production services.
+this authorized test site.
+
+## Release operator checklist
+
+- Select only `codex/yessenia-private-review-3ca4ab71` in this private repo.
+  Check the full SHA from the handoff against
+  `git ls-remote origin refs/heads/codex/yessenia-private-review-3ca4ab71`.
+  Pin that verified commit. Source PR #52 is at
+  `3ca4ab71a569e1c372717a031d0dd35a3c986543`. The previous pending
+  patch `de5268ba-6bc2-4d99-a0b3-29ec67e5cd12` points to ef7572c.
+  Do not apply it or reuse its approval for this revision.
+- Confirm the existing app is still the sole intended change. The last
+  observed deployment was dc42574, tracking main. Preserve the original
+  service, domain, variables and database. Inventory source, config path,
+  pre-deploy, build, start, restart, overlap, health and routing settings
+  privately before changes. Keep automatic deployments on hold.
+- For the replacement, review the complete app-only diff before approval.
+  Explicitly verify effective builder Dockerfile, path `review/Dockerfile`,
+  config file `/review/railway.json`, repository root context, no build
+  command, no pre-deploy commands, no old volume, one replica, zero overlap
+  and drain. Start with `/bin/sh /app/review-entrypoint.sh`. Check
+  `PORT=8080` matches the existing domain target, probe GET
+  `/__review_health` with 120 seconds and restart on failure up to three
+  retries. Refuse a Railpack build, a database-push command or additional
+  staged resources. Check the effective builder even if the dashboard
+  already lists the Dockerfile path.
+- Use the eight review variables below. Verify that `REVIEW_DATABASE_URL`
+  resolves exclusively to the private `yessenia-review-db` MySQL service
+  (service `20aea23b-5c8d-45c5-b125-bd2bc75688c9`) with a dedicated
+  user, port 3306 and a fresh review schema. Reference its
+  `MYSQL_USER`, `MYSQL_PASSWORD`, `RAILWAY_PRIVATE_DOMAIN` and `MYSQL_DATABASE`
+  through secure configuration. No root credential or old database reference.
+  No credential values or remote database contents were inspected here.
+- Obtain approval on the exact candidate and diff. After activation,
+  confirm Railway reports that SHA and the prior deployment has stopped.
+  On the canonical HTTPS URL verify empty health 200, signed-out page,
+  asset and API 401, owner/customer isolation, and disabled external writes.
+  Rehearse the synthetic customer booking once, reload Account, then check
+  that visit in Calendar. Compare the Services menu, package count and
+  backdated invoice. A 421 response on the intended URL means check the
+  forwarded protocol and Host before giving out access. Use separate private
+  browser sessions and secure reviewer credential delivery. Record start
+  and stop dates and revoke access at one week. Do not reactivate the old
+  bootstrap or schedule real messages at expiry.
+
+### Owner review boundary
+
+Use the [owner walkthrough](../RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
+with synthetic entries only. Verify the menu and prices, intake roles,
+package balance after a booking, and invoice/payment dates. The review
+blocks recipient details even for the owner. The owner can demonstrate
+a manual receipt with fictional amounts. No transfer takes place.
+Payment credentials, public business line and forwarding costs, provider
+connections, cancellation wording at 24 hours versus the automatic card
+refund cutoff at 48 hours, and any course credit claims stay separate from
+the review approval. Do not direct customers to this site.
 
 ## Exact opt-in
 
-Add `REVIEW_EXISTING_TEST_SITE=hfc-test-one-week` alongside the seven `REVIEW_*`
-variables in the private review recipe. Keep the actual environment label. The
-launcher requires Railway-provided identities to match all of:
+Check all eight app inputs privately. Seeing their names on the old staged
+change does not verify their values or the database target.
+
+| Input | Expected source or value |
+| --- | --- |
+| `REVIEW_PROFILE` | `isolated-synthetic` |
+| `REVIEW_EXISTING_TEST_SITE` | `hfc-test-one-week` |
+| `REVIEW_DATABASE_ACK` | `isolated-synthetic-only` |
+| `REVIEW_DATABASE_URL` | Private MySQL reference to the dedicated review service above |
+| `REVIEW_PUBLIC_URL` | Exact HTTPS origin below, no trailing slash |
+| `REVIEW_OWNER_PASSWORD` | Independent random secret of at least 32 characters |
+| `REVIEW_CUSTOMER_PASSWORD` | Different random secret of at least 32 characters |
+| `REVIEW_JWT_SECRET` | Third random secret of at least 48 characters, stable across review restarts |
+
+Keep the actual environment label. The launcher requires these identities:
 
 | Railway variable | Required identity |
 | --- | --- |
@@ -48,8 +115,10 @@ and committed migrations. Runtime retains the installed dependencies because the
 current server imports Vite even in production mode; do not prune them independently.
 No host volume or old application/export directory may
 be mounted into `/app`. Review runtime is nonroot. Its fixed shell entrypoint allowlists variables before
-Node starts, excluding inherited NODE_OPTIONS/preloads as well as provider keys. Normal `pnpm build/start` and
-root `railway.json` remain unchanged.
+Node starts, excluding inherited NODE_OPTIONS/preloads as well as provider keys. This branch duplicates the
+Dockerfile, ignore rules and Railway config at root. Package build requires
+the Docker build marker. Normal start routes through the same isolated
+launcher. Development and standalone database scripts fail closed.
 
 Build includes Node22.24.0, npm-installed pnpm10.4.1, `pnpm install --frozen-lockfile
 --prod=false`, then `pnpm build`. No custom build args or secret mounts are needed
@@ -61,15 +130,14 @@ supply-chain attestation.
 For this grandfathered service, stage custom config path **`/review/railway.json`**
 (absolute repository path), not `/railway.json`. It selects DOCKERFILE builder,
 `review/Dockerfile`, no custom build command, **empty pre-deploy commands**,
-**`/bin/sh /app/review-entrypoint.sh`**, `/__review_health`, timeout120 and bounded restart retries.
+**`/bin/sh /app/review-entrypoint.sh`**, `/__review_health`, timeout 120 and bounded restart retries.
 The launcher itself performs only guarded synthetic-DB migrations. Do not run the
 old dashboard `pnpm db:push && pnpm start`, legacy force-push/reconcile command or
 an independent migration before it. Stage all source/config/review references before
 applying; prevent automatic main updates from deploying mixed settings.
 
-Verify the **effective deployment config and its source**, not only dashboard
-values. [Legacy files override dashboard settings](https://docs.railway.com/config-as-code)
-and are supported only for grandfathered services until January1,2027. Custom
+Verify the **effective deployment config and its source**. [Legacy files override dashboard settings](https://docs.railway.com/config-as-code)
+and are supported only for grandfathered services until January 1, 2027. Custom
 paths are documented there; [builder/path/pre-deploy settings](https://docs.railway.com/config-as-code/reference)
 are explicit. If this service is not eligible or config is ignored, stop and use
 supported service/IaC settings with the same effective values; never fall back to
@@ -78,11 +146,11 @@ root legacy startup. This task has not verified the live config-file selection.
 Keep the URL unchanged, one replica and zero old-deployment overlap. Verify the
 previous app process is no longer serving/running before asserting outbound is
 held: the new launcher cannot control an old deployment still executing jobs.
-Perform the private recipe's HTTPS tests, including signed-out pages/assets/API401,
-empty health200, role isolation, synthetic Zelle booking→Account reload→owner
+Perform the private recipe's HTTPS tests, including signed-out pages/assets/API 401,
+empty health 200, role isolation, synthetic Zelle booking→Account reload→owner
 Calendar, denied integrations and no external SMS/email. Do not access the actual
 host during local rehearsals; browser traffic stays on localhost TLS with all
-non-local requests blocked. The fixture projects only the Origin header to the
+non-local requests blocked. The fixture projects the expected HTTPS scheme, Host and Origin to the
 pinned deployment origin; it does not verify real Railway DNS/TLS.
 
 ## Stage-only rollback, preserving the old DB
@@ -113,16 +181,25 @@ jobs or delete either database. The coordinator owns that operational deadline.
 
 ## Local exact-target rehearsal
 
-Build `docker build -f review/Dockerfile -t yessenia-private-review:exact .`.
+Use `node scripts/test-review-deploy-defaults.mjs` to verify the two
+config paths and the seven off-image package refusals. Test migrations
+with `pnpm test:migrations` against a disposable MySQL on loopback only.
+The source deployment defaults and the old deployment branch are separate.
+The launcher refuses every other deployment identity, even a staging label.
+Signed-out application traffic must use the exact host and HTTPS before
+a credentials challenge. Only the empty [Railway probe](https://docs.railway.com/deployments/healthchecks)
+is exempt, including requests from the internal health hostname.
+
+Build `docker build -f review/Dockerfile -t yessenia-private-review:3ca4ab71 .`.
 Run `node scripts/check-review-image.mjs` to inspect only that local image. With
-the disposable local MySQL on127.0.0.1:3307, run
+the disposable local MySQL on 127.0.0.1:3307, run
 `node scripts/test-existing-review.mjs`; it generates independent temporary secrets,
 checks ten wrong/missing identity cases and an invalid artifact marker against a
 local connection counter, then boots the real image on a fresh synthetic DB.
 It also passes a deliberately invalid NODE_OPTIONS preload and fake provider keys;
 success proves the fixed entrypoint excluded them before Node initialization.
 
-The harness opens a self-signed local HTTPS proxy on127.0.0.1:3443. Run
+The harness opens a self-signed local HTTPS proxy on 127.0.0.1:3443. Run
 `pnpm exec playwright test -c e2e/existing-review.config.ts`. Chromium opens
 localhost, verifies the server address and blocks every non-local request. The local TLS
 proxy projects Origin to the configured canonical origin while all

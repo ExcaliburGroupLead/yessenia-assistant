@@ -160,6 +160,7 @@ export async function installReviewGate(
   app: Express,
   config: ReturnType<typeof reviewConfig>
 ) {
+  const expectedHost = new URL(config.origin).host;
   const tokens = Object.fromEntries(
     await Promise.all(
       Object.entries(reviewPeople).map(async ([role, person]) => [
@@ -181,6 +182,12 @@ export async function installReviewGate(
     // Sole unauthenticated exception: empty process-health response, no app/DB data.
     if (req.method === "GET" && req.originalUrl === "/__review_health") {
       res.status(200).end();
+      return;
+    }
+    // The readiness probe may have Railway's internal healthcheck Host.
+    // Do not challenge for credentials or serve the app on a host alias.
+    if (config.existingTarget && (req.headers.host !== expectedHost || !req.secure)) {
+      res.status(421).end();
       return;
     }
     const header = req.headers.authorization || "";

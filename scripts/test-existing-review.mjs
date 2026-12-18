@@ -1,12 +1,12 @@
 // Local-only exact-target rehearsal. Browser traffic stays on localhost TLS;
-// the proxy projects Origin only. No deployed Railway page is requested.
+// the proxy projects the expected scheme, Host and Origin. No deployed Railway page is requested.
 import mysql from "mysql2/promise";
 import { randomBytes } from "node:crypto";
-import { writeFileSync, readFileSync, openSync } from "node:fs";
+import { writeFileSync, openSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer as tcpServer } from "node:net";
 import assert from "node:assert/strict";
-const image = "yessenia-private-review:exact";
+const image = "yessenia-private-review:3ca4ab71";
 const target = "https://yessenia-assistant-production.up.railway.app";
 const credentials = {
   owner: randomBytes(32).toString("hex"),
@@ -35,6 +35,11 @@ const env = {
   STRIPE_SECRET_KEY: "synthetic-must-be-stripped",
   RESEND_API_KEY: "synthetic-must-be-stripped",
   OPENAI_API_KEY: "synthetic-must-be-stripped",
+  TWILIO_VOICE_ENABLED: "true",
+  TWILIO_FORWARD_TO: "+17135550133",
+  TWILIO_PHONE_NUMBER: "+17135550134",
+  ZELLE_RECIPIENT_PHONE: "+17135550135",
+  ZELLE_RECIPIENT_NAME: "Synthetic Must Be Stripped",
 };
 const envFile = "/tmp/yessenia-exact-review.env";
 const save = value =>

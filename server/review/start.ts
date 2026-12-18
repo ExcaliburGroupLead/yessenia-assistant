@@ -8,7 +8,10 @@ import { reviewConfig, markReviewPrepared } from "./gate";
 
 async function main() {
   const config = reviewConfig(process.env);
-  if (config.existingTarget) {
+  if (!config.existingTarget)
+    throw new Error("This image is only for the authorized test site.");
+  {
+    // Deployment branch: every launch requires the isolated Docker artifact.
     const artifact = JSON.parse(
       readFileSync(new URL("./review-build.json", import.meta.url), "utf8")
     );

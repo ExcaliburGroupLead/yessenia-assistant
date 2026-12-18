@@ -10,7 +10,10 @@ COPY server ./server
 COPY shared ./shared
 COPY drizzle ./drizzle
 COPY vite.config.ts tsconfig.json ./
-RUN pnpm build && node -e 'require("node:fs").writeFileSync("dist/review-build.json", JSON.stringify({profile:"isolated-docker-review-v1"}))'
+RUN touch /opt/isolated-review-build && pnpm build && node -e 'require("node:fs").writeFileSync("dist/review-build.json", JSON.stringify({profile:"isolated-docker-review-v1"}))'
+
+# The review bundle embeds the app; ordinary standalone entry points are unusable.
+RUN node -e 'for (const p of ["dist/index.js", "dist/reconcile.js"]) require("node:fs").writeFileSync(p, "throw new Error(\"Use isolated review launcher\");\n")'
 
 FROM node:22.24.0-bookworm-slim AS runtime
 WORKDIR /app

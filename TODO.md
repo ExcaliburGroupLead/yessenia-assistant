@@ -1,5 +1,66 @@
 # Delivery baseline and development handoff
 
+## Deployment-only private review candidate
+
+Branch `codex/yessenia-private-review-3ca4ab71` starts at PR #52 revision
+`3ca4ab71a569e1c372717a031d0dd35a3c986543`. Use the dedicated guarded image
+for the confirmed test URL only. Carry the deployment defaults from ef7572c
+without touching that branch. Check local image, synthetic MySQL, host and
+identity refusals, app access and current studio workflows before handoff.
+The existing Railway patch points at the older revision. Leave it and both
+hosted databases untouched. Coordination of the exact new deployment is
+separate. No deployment, merge, real payment, provider or customer activity.
+
+Operator handoff is in [the private test-site checklist](docs/EXISTING_TEST_REVIEW.md#release-operator-checklist).
+Use the exact remote deployment SHA. Root and review Dockerfile, context and
+Railway settings are paired. Build, dev, start and database script fallbacks
+refuse outside the guarded artifact. This branch requires the specified
+Railway identity, canonical HTTPS host and matching write origin. The public
+exception is the empty health response. PR #52 defaults are unchanged.
+
+The cloud proxy rejected npm TLS in the plain local Docker build. A temporary
+copy mounted the local CA for dependency installation only. After reclaiming
+disposable VFS build cache, the same source built and the runtime image and
+seven default-entry checks passed. No CA or environment files were committed
+or placed in the runtime. No remote Railway build was observed. The local
+wrong/missing identity and bad-marker matrix made zero database connections.
+MySQL 9.7.4 passed all five migration checks including fresh/repeated startup,
+legacy refusal and data preservation. All 460 unit/API tests, typecheck and
+lint (57 warnings, zero errors) passed. Source UI and migrations match PR #52.
+
+### Local operator receipt · December 18, 2026 UTC
+
+All seven [browser checks](e2e/36-existing-review.spec.ts) passed in 23.3s
+against the Docker image over loopback TLS with the expected proxy headers.
+The second run used a fresh synthetic schema and included redemption.
+There were 28 migration journal entries and one review marker.
+
+- Signed-out pages, assets and API returned 401. Only the exact GET health
+  probe was public with a zero-byte 200. A wrong host or protocol gave 421.
+  Wrong credentials returned 401. Missing and foreign write origins gave 403.
+  Separate owner and customer sessions saw their own roles. Customer access
+  to the client list and both roles' provider and private recipient requests
+  were denied. Normal startup jobs were excluded by the review profile.
+- At phone width the six colors and three existing photos loaded. Both
+  menu sections showed all four services. The Therapeutic Massage link
+  selected that service, with 90 minutes at $190 and up to three areas.
+  In-person instructions appeared with no recipient image. The old QR
+  asset returned 404 after authentication.
+- One Zelle booking survived Account reload and appeared in owner Calendar.
+  In a separate Tokyo browser the owner created and sold a two-session offer
+  manually. The customer followed its exact Account link and booked once.
+  Both views showed one remaining. SQL showed two total visits, one linked
+  to that purchase, one session used, zero paid deposits and zero rows in
+  messages or campaigns. The December 2024 manual invoice remained closed
+  under the January 2025 payment year after reload with no Stripe intent.
+
+Next, the Railway operator must verify the new app-only diff, private DB
+reference and exact deployment approval. After activation repeat these checks
+at the canonical URL, verify the old process stopped and record the one-week
+access deadline. The hosted build, remote access and provider behavior are
+unverified. Keep all real providers off. See the
+[owner review boundary](docs/EXISTING_TEST_REVIEW.md#owner-review-boundary).
+
 ## Studio follow-up — ready for owner review on draft #52
 
 Start from `codex/yessenia-delivery-foundations`, not the deployment branch.

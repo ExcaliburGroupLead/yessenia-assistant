@@ -11,6 +11,13 @@ export async function startLocalReviewTls() {
     },
     (req, res) => {
       const headers = { ...req.headers };
+      // Simulate only the intended loopback proxy, preserving wrong-host probes.
+      if (
+        headers.host === "localhost:3443" ||
+        headers.host === "127.0.0.1:3443"
+      )
+        headers.host = "yessenia-assistant-production.up.railway.app";
+      headers["x-forwarded-proto"] = "https";
       if (headers.origin === "https://localhost:3443")
         headers.origin = "https://yessenia-assistant-production.up.railway.app";
       const upstream = request(

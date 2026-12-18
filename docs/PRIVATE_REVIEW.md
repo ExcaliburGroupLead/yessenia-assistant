@@ -1,4 +1,11 @@
-# Opt-in private synthetic review
+# Private review deployment
+
+**Deployment branch only.** Use the [exact test-site checklist](EXISTING_TEST_REVIEW.md)
+for this branch. It requires the guarded Docker artifact and the named test
+site. The following general staging and local Railpack instructions describe
+the source PR only. They cannot start this deployment branch.
+
+## General staging profile on the source PR
 
 This is a deployable **review profile**, not production activation. `pnpm start`
 remains unchanged. Do not run the review launcher against an existing practice DB.
