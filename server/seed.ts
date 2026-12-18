@@ -2,7 +2,6 @@ import { missingBodyworkOptions } from "../shared/bodywork";
 import { getDb } from "./db";
 import { eq, sql } from "drizzle-orm";
 import {
-  auditLog,
   appointments,
   businessSettings,
   campaigns,
@@ -131,33 +130,7 @@ async function normalizeLegacyLiveData() {
     if (fixed > 0) console.log(`[Bootstrap] Normalized ${fixed} client phone number(s).`);
   }
 
-  // One-time: move the AI from launch-safe review-everything to confidence-
-  // gated auto-replies (owner request). Guarded by an audit_log marker so a
-  // deliberate later switch back to handoff_all is never overridden.
-  {
-    const MARKER = "agent_mode_auto_migration";
-    const [settingsRow] = await db.select().from(businessSettings).limit(1);
-    if (settingsRow?.agentMode === "handoff_all") {
-      const marked = await db
-        .select()
-        .from(auditLog)
-        .where(eq(auditLog.intent, MARKER))
-        .limit(1);
-      if (marked.length === 0) {
-        await db
-          .update(businessSettings)
-          .set({ agentMode: "auto" })
-          .where(eq(businessSettings.id, settingsRow.id));
-        await db.insert(auditLog).values({
-          agentMode: "auto",
-          input: "boot migration",
-          intent: MARKER,
-          reasoning: "One-time default change: handoff_all → auto (confidence-gated).",
-        } as any);
-        console.log("[Bootstrap] Agent mode switched to auto (confidence-gated replies).");
-      }
-    }
-  }
+  // Never change the owner’s selected messaging mode on boot.
 
   const catalog = await db.select().from(products);
   const balm = catalog.find((pr) => pr.name === "Hemp Muscle Balm");
@@ -343,7 +316,9 @@ export async function seedBusinessEssentials() {
     console.log("[Bootstrap] Shop products created.");
   }
 
-  await normalizeLegacyLiveData();
+  // Production startup must never merge or delete clients. Legacy cleanup
+  // belongs in a separately reviewed migration on a restored copy.
+  if (process.env.NODE_ENV !== "production") await normalizeLegacyLiveData();
 }
 
 /**
@@ -357,6 +332,7 @@ export async function seedDatabase() {
 
 
 export async function resetAndReseed() {
+  if (process.env.NODE_ENV === "production") throw new Error("Reset is disabled in production");
   const db = await getDb();
   if (!db) {
     console.warn("[Seed] DB unavailable");

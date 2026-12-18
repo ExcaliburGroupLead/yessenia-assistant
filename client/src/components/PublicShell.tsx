@@ -10,7 +10,6 @@ import { trpc } from "@/lib/trpc";
  * footer ("© · Licensed & Insured · Houston, TX").
  */
 
-/** "(832) 479-1171" from "+18324791171"; anything unrecognized passes through. */
 function formatUsPhone(e164: string): string {
   const digits = e164.replace(/\D/g, "");
   const ten = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
@@ -18,12 +17,8 @@ function formatUsPhone(e164: string): string {
   return `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}`;
 }
 
-/**
- * Thin strip above the nav advertising the text-to-book line. The number
- * comes from the server (the Twilio line the AI answers on) — when texting
- * isn't configured, the banner simply doesn't render.
- */
-function TextToBookBanner() {
+/** Opening the visitor's SMS app never sends anything on their behalf. */
+function StudioLine() {
   const { data: info } = trpc.booking.info.useQuery(undefined, {
     staleTime: 5 * 60 * 1000,
   });
@@ -32,11 +27,9 @@ function TextToBookBanner() {
   return (
     <a
       href={`sms:${line}`}
-      className="block bg-primary/15 border-b border-primary/20 text-center px-4 py-2 text-[13px] text-white/90 hover:bg-primary/25 transition-colors"
+      className="block bg-deep-olive border-b border-muted-olive/60 text-center px-4 py-2 text-sm text-white hover:bg-olive focus-visible:outline focus-visible:outline-2 focus-visible:outline-muted-olive"
     >
-      <span aria-hidden="true">💬 </span>
-      Text <span className="font-semibold text-white whitespace-nowrap">{formatUsPhone(line)}</span> to
-      book — our assistant replies in seconds
+      Text the studio <span className="ml-1 font-semibold whitespace-nowrap tabular-nums">{formatUsPhone(line)}</span>
     </a>
   );
 }
@@ -52,7 +45,7 @@ export function PublicNav({
     .filter(child => isValidElement(child) && child.type === NavLink);
   return (
     <header className={cn("frost border-b border-border sticky top-0 z-40", className)}>
-      <TextToBookBanner />
+      <StudioLine />
       <div className="max-w-[1400px] mx-auto px-4 sm:px-8 min-h-16 py-3 flex flex-wrap gap-y-2 gap-x-3 items-center justify-between">
         <a href="/" className="text-[15px] sm:text-[17px] font-medium tracking-[0.01em] text-white whitespace-nowrap">
           Yessie's Bodywork

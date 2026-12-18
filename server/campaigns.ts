@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "./automation";
 /**
  * Marketing campaign delivery: mass SMS (with optional MMS flyer) and email.
  *
@@ -195,6 +196,7 @@ export async function sendCampaignNow(
 
 /** Hourly scheduler hook: deliver campaigns whose scheduled time has arrived. */
 export async function sendDueCampaigns(): Promise<void> {
+  if (!automaticMessagesEnabled()) return;
   const due = await listDueCampaigns();
   for (const c of due) {
     try {

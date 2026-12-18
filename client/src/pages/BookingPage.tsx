@@ -224,7 +224,7 @@ export default function BookingPage() {
     onSuccess: () => {
       setShowWaitlist(false);
       setWaitlistJoined(true);
-      toast.success("You're on the waitlist — we'll text or email you if a spot opens.");
+      toast.success("You're on the waitlist. This does not reserve a time.");
     },
     onError: () => toast.error("Couldn't join the waitlist. Please try again."),
   });
@@ -613,7 +613,7 @@ export default function BookingPage() {
                           onClick={() => setShowWaitlist(true)}
                           className="mt-2 text-sm font-medium text-white hover:underline underline-offset-4"
                         >
-                          Join the waitlist — we'll text you if a spot opens →
+                          Join the waitlist →
                         </button>
                       ) : (
                         <p className="mt-2 text-sm text-white font-medium">
@@ -652,7 +652,7 @@ export default function BookingPage() {
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Your information
             </h1>
-            <p className="text-[15px] text-muted-foreground mt-3">We'll send your confirmation here.</p>
+            <p className="text-[15px] text-muted-foreground mt-3">Use the same email to find this visit in your account.</p>
 
             <div className="space-y-6 max-w-xl mt-9">
               <div>
@@ -849,7 +849,9 @@ export default function BookingPage() {
               <p className="eyebrow mb-4">What happens next</p>
               <div className="space-y-2.5 text-[14.5px] text-white/70">
                 <p>Check your account for your appointment status and any remaining forms.</p>
-                <p>Your account remains available even if an email or text has not arrived.</p>
+                {info.automaticMessages === false
+                  ? <p>Automatic confirmations and reminders are off. Please save your visit details.</p>
+                  : <p>Your account remains available even if an email or text has not arrived.</p>}
                 <p>Please arrive 5 minutes early.</p>
               </div>
             </div>
@@ -936,8 +938,7 @@ export default function BookingPage() {
                   month: "long",
                   day: "numeric",
                 })}`}
-              . If a spot opens that day, we'll text and email you a booking link — first come,
-              first served.
+              . The studio can contact you if a spot opens. Your request does not reserve a time.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 pt-1">

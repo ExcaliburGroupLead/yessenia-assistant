@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "../automation";
 /**
  * Google Calendar Integration
  * ───────────────────────────
@@ -138,7 +139,7 @@ export async function createCalendarEvent(
     // the client as an attendee on the OAuth path; on the service-account path
     // the event still lands on the owner's calendar (the client gets their own
     // SMS/email confirmation separately).
-    const canInvite = !isServiceAccountConfigured();
+    const canInvite = automaticMessagesEnabled() && !isServiceAccountConfigured();
     const attendees: calendar_v3.Schema$EventAttendee[] = [];
     if (event.attendeeEmail && canInvite) {
       attendees.push({
@@ -232,7 +233,7 @@ export async function updateCalendarEvent(
       calendarId: targetCalendar,
       eventId,
       // Service accounts can't notify attendees; avoid the 403 on reschedules.
-      sendUpdates: isServiceAccountConfigured() ? "none" : "all",
+      sendUpdates: automaticMessagesEnabled() && !isServiceAccountConfigured() ? "all" : "none",
       requestBody,
     });
 
@@ -270,7 +271,7 @@ export async function cancelCalendarEvent(
     await calendar.events.delete({
       calendarId: targetCalendar,
       eventId,
-      sendUpdates: isServiceAccountConfigured() ? "none" : "all",
+      sendUpdates: automaticMessagesEnabled() && !isServiceAccountConfigured() ? "all" : "none",
     });
 
     console.log(`[Calendar] Event cancelled: ${eventId}`);

@@ -834,7 +834,7 @@ export default function Calendar() {
                 Move Appointment
               </Button>
               <p className="text-xs text-muted-foreground">
-                The client is texted the new time automatically. Overlapping times are rejected.
+                Overlapping times are rejected. Confirm the new time with the client.
               </p>
             </div>
           </DialogContent>

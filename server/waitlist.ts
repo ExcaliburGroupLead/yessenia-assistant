@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "./automation";
 /**
  * Waitlist auto-fill. When an appointment is cancelled, the freed slot's date
  * is offered to waiting entries for that Central date (or any date) whose total
@@ -29,6 +30,7 @@ const MAX_OUTREACH_ATTEMPTS = 15; // eligible people attempted, not rows inspect
 export async function notifyWaitlistForFreedSlot(appt: {
   startTime: Date;
 }): Promise<number> {
+  if (!automaticMessagesEnabled()) return 0;
   if (!Number.isFinite(appt.startTime.getTime())) return 0;
   return notifyWaitlist({ date: centralDateKey(appt.startTime), startTime: appt.startTime });
 }

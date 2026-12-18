@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "./automation";
 import { recordPayment } from "./manualPayment";
 import { validateCheckinFields } from "./intakeCompletion";
 import { hasCompletedIntakeForAppointment, getIntakeTemplate, appointmentIntakeNeedsReview } from "./db";
@@ -7,7 +8,7 @@ import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput }
 import { rescheduleCustomer } from "./customerRescheduling";
 import { queryOpenSlots } from "./availabilityService";
 import { voiceStatus } from "./voice";
-import { ownerZelleDetails, publicLine } from "./visitPayment";
+import { ownerZelleDetails, studioTextLine } from "./visitPayment";
 import { COOKIE_NAME } from "@shared/const";
 import * as practice from "./practice";
 import { draftMarketingText } from "./marketingDraft";
@@ -1128,7 +1129,7 @@ const settingsRouter = router({
   }),
   get: adminProcedure.query(async () => {
     const settings = await getBusinessSettings();
-    return settings ?? null;
+    return settings ? { ...settings, automaticMessages: automaticMessagesEnabled() } : null;
   }),
 
   update: adminProcedure
@@ -1573,9 +1574,10 @@ const bookingRouter = router({
     return {
       businessName: settings.businessName,
       ownerName: settings.ownerName,
-      phone: voiceStatus().line ?? publicLine(settings.phone),
-      /** The Twilio text line the AI answers on — for the "text us" banner. */
-      smsTextLine: publicLine(getTwilioPhone()),
+      // Legacy business settings may contain a private payment number.
+      phone: voiceStatus().line,
+      smsTextLine: studioTextLine(getTwilioPhone()),
+      automaticMessages: automaticMessagesEnabled(),
       paymentMode,
       email: settings.email,
       services: settings.services ?? [],

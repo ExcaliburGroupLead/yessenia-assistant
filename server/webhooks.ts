@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "./automation";
 import { registerGmailRoutes } from "./gmailRoutes";
 /**
  * Webhook Routes
@@ -60,7 +61,7 @@ import {
 import { isResendConfigured, sendResendEmail } from "./integrations/resend";
 import { isQuietHours } from "./_core/time";
 import { registerVoice } from "./voice";
-import { publicLine } from "./visitPayment";
+import { voiceStatus } from "./voice";
 import { processMessage, getEffectiveAgentMode, resolveAction, buildClientSummary } from "./aiAgent";
 import { notifyOwner } from "./_core/notification";
 import { clients } from "../drizzle/schema";
@@ -519,6 +520,7 @@ export async function alertOwnerSms(
   content: string,
   opts?: { clientId?: number | null; messageId?: number | null },
 ): Promise<void> {
+  if (!automaticMessagesEnabled()) return;
   try {
     if (!isTwilioConfigured()) return;
     const ownerPhone = process.env.OWNER_PHONE || (await getBusinessSettings())?.phone || null;
@@ -1084,6 +1086,7 @@ function getPublicBaseUrl(): string | null {
 }
 
 export async function sendAppointmentConfirmation(appointmentId: number): Promise<void> {
+  if (!automaticMessagesEnabled()) return;
   const { getAppointmentById } = await import("./db");
   const appt = await getAppointmentById(appointmentId);
   if (!appt || !["scheduled", "confirmed"].includes(appt.status)) return;
@@ -1094,7 +1097,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
 
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
-  const businessPhone = publicLine(settings?.phone);
+  const businessPhone = voiceStatus().line;
   const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
 
   // If the client still has consent/intake forms to sign, include a signing
@@ -1276,6 +1279,7 @@ export async function sendAppointmentChangeNotice(
   kind: "cancelled" | "rescheduled",
   opts?: { previousStart?: Date },
 ): Promise<void> {
+  if (!automaticMessagesEnabled()) return;
   const { formatCentralDate, formatCentralTime } = await import("./_core/time");
   const appt = await getAppointmentById(appointmentId);
   if (!appt) return;
@@ -1354,6 +1358,7 @@ export async function sendAppointmentChangeNotice(
  * Call this from a scheduled job or on server startup.
  */
 export async function sendPendingReminders(): Promise<void> {
+  if (!automaticMessagesEnabled()) return;
   const now = new Date();
 
   // Quiet hours: don't send scheduled reminders outside 8am–9pm Central. The
@@ -1376,7 +1381,7 @@ export async function sendPendingReminders(): Promise<void> {
 
   const settings = await getBusinessSettings();
   const businessName = settings?.businessName ?? "Your massage therapist";
-  const businessPhone = publicLine(settings?.phone);
+  const businessPhone = voiceStatus().line;
   const cancellationPolicy = settings?.cancellationPolicy ?? undefined;
 
   const zelleActive = (settings?.paymentMode ?? "zelle") === "zelle";
@@ -1480,6 +1485,7 @@ async function updateAppointment(id: number, data: Record<string, unknown>) {
  * lookback make it fire exactly once per day, surviving restarts.
  */
 export async function maybeSendDailyDigest(now: Date = new Date()): Promise<boolean> {
+  if (!automaticMessagesEnabled()) return false;
   try {
     const { centralHour, centralDateKey, centralWallClock, formatCentralTime } =
       await import("./_core/time");
@@ -1571,6 +1577,7 @@ const REBOOK_MAX_PER_DAY = 10;
  * 60-day cooldown keep it duplicate-free across restarts.
  */
 export async function sendRebookReminders(now: Date = new Date()): Promise<number> {
+  if (!automaticMessagesEnabled()) return 0;
   try {
     const settings = await getBusinessSettings();
     if (!settings?.rebookRemindersEnabled) return 0;

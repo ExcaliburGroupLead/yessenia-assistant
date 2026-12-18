@@ -63,3 +63,34 @@ it("does not substitute the owner contact or display a malformed code", async ()
     qr: null,
   });
 });
+
+it("shows only the studio SMS line even when old settings contain an unlabelled private phone", async () => {
+  vi.stubEnv("TWILIO_PHONE_NUMBER", "(202) 555-0123");
+  vi.stubEnv("AUTOMATED_MESSAGING_ENABLED", "false");
+  const info = await as().booking.info();
+  expect(info).toMatchObject({
+    phone: null,
+    smsTextLine: "+12025550123",
+    automaticMessages: false,
+  });
+  expect(JSON.stringify(info)).not.toMatch(/555-0149|5550149/);
+  for (const raw of [
+    "",
+    "123",
+    "+12025550123 ext 1",
+    "+12025550123?body=message",
+  ]) {
+    vi.stubEnv("TWILIO_PHONE_NUMBER", raw);
+    expect((await as().booking.info())?.smsTextLine).toBeNull();
+  }
+  vi.stubEnv("TWILIO_PHONE_NUMBER", "+12025550123");
+  for (const key of [
+    "TWILIO_FORWARD_TO",
+    "OWNER_PHONE",
+    "ZELLE_RECIPIENT_PHONE",
+  ]) {
+    vi.stubEnv(key, "202.555.0123");
+    expect((await as().booking.info())?.smsTextLine).toBeNull();
+    vi.stubEnv(key, "");
+  }
+});

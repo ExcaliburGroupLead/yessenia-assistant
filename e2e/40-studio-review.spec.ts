@@ -197,8 +197,12 @@ test("two purchased sessions shared by Calendar and Account, with safe replay", 
     "SELECT body FROM notification_log WHERE appointmentId=? AND type='confirmation'",
     [created[0].id]
   );
-  expect(log).toHaveLength(1);
-  expect(log[0].body).not.toContain("Zelle");
+  if (process.env.AUTOMATED_MESSAGING_ENABLED === "false") {
+    expect(log).toHaveLength(0);
+  } else {
+    expect(log).toHaveLength(1);
+    expect(log[0].body).not.toContain("Zelle");
+  }
   await page.goto("/clients/" + id);
   await expect(page.getByText("1 of 2 sessions remaining")).toBeVisible();
   await page.goto(await mintMagicLink(email));

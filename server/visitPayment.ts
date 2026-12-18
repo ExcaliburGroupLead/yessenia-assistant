@@ -1,4 +1,4 @@
-import { samePhone } from "./phone";
+import { normalizePhone, samePhone } from "./phone";
 
 // Presentation only. Never import payment identity or images into shared/client
 // modules, static assets, ordinary settings payloads or notification templates.
@@ -27,4 +27,10 @@ export function publicLine(value?: string | null) {
   ].some(privateLine => samePhone(value, privateLine))
     ? null
     : value;
+}
+
+/** Only the configured US studio texting line belongs on the public site. */
+export function studioTextLine(raw: string | null) {
+  const line = normalizePhone(publicLine(raw));
+  return /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(line) ? line : null;
 }

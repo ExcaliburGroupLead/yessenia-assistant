@@ -402,6 +402,12 @@ export default function Settings() {
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
         {/* Header */}
         <p className="eyebrow">Settings</p>
+        {settings?.automaticMessages === false && (
+          <p role="status" className="mt-4 rounded-xl border border-muted-olive bg-deep-olive p-4 text-sm text-white">
+            Automatic messages are off. Check the inbox and contact clients manually.
+            Saved automation preferences will stay inactive until messaging is enabled on the server.
+          </p>
+        )}
         <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">Services, hours &amp; products</h1>
         <p className="mt-2 text-sm text-muted-foreground">What you change here drives the booking flow and the shop.</p>
 
@@ -453,13 +459,13 @@ export default function Settings() {
                   <Input id="settings-owner" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Your name" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="settings-phone" className="text-xs text-white/60">Public studio phone</Label>
+                  <Label htmlFor="settings-phone" className="text-xs text-white/60">Internal studio phone</Label>
                   <Input id="settings-phone" aria-describedby="phone-help"
                     value={businessPhone}
                     onChange={(e) => setBusinessPhone(e.target.value)}
                     placeholder="+1 (555) 000-0000"
                   />
-                  <p id="phone-help" className="text-xs text-muted-foreground">Appears on Contact and in client messages. Leave blank to keep your personal line private.</p>
+                  <p id="phone-help" className="text-xs text-muted-foreground">Keep personal numbers private. Only the configured studio lines appear on the website.</p>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="settings-email" className="text-xs text-white/60">Business Email</Label>
@@ -537,8 +543,7 @@ export default function Settings() {
                   <div>
                     <p className="text-sm text-white/85">Require signed consent &amp; intake forms</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      The appointment isn't confirmed until the client signs their forms (link is sent with the
-                      confirmation).
+                      Clients can sign after booking or in Account. Confirmation requires all required forms.
                     </p>
                   </div>
                   <Switch aria-label="Require signed consent and intake forms" checked={requireIntakeSigned} onCheckedChange={setRequireIntakeSigned} />
@@ -553,7 +558,7 @@ export default function Settings() {
                   A gentle "ready for another session?" text to lapsed clients who gave SMS consent. Off by default —
                   this is promotional, so turn it on only when you want it.
                 </p>
-                <Switch aria-label="Rebooking reminders" checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
+                <Switch aria-label="Rebooking reminders" disabled={settings?.automaticMessages === false} checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
               </div>
               {rebookRemindersEnabled && (
                 <div className="mt-4 flex items-center gap-3 border-t border-white/[0.07] pt-4">
@@ -612,6 +617,7 @@ export default function Settings() {
                     <button
                       key={opt.value}
                       type="button"
+                      disabled={settings?.automaticMessages === false}
                       onClick={() => setAgentMode(opt.value)}
                       className={cn(
                         "w-full text-left rounded-xl border p-4 transition-colors",
@@ -1290,18 +1296,14 @@ export default function Settings() {
               <div className="mt-4 space-y-2 text-sm text-muted-foreground">
                 <p>
                   <strong className="font-medium text-white/80">Inbound SMS:</strong> When a client texts your Twilio
-                  number, Twilio forwards the message to your webhook. The AI agent processes it and either auto-replies
-                  or flags it for your review.
+                  number, Twilio forwards the message to your webhook. Review incoming messages in the inbox.
                 </p>
                 <p>
                   <strong className="font-medium text-white/80">Inbound Email:</strong> Gmail push notifications (via
-                  Google Cloud Pub/Sub) alert your server when a new email arrives. The AI processes it the same way as
-                  SMS.
+                  Google Cloud Pub/Sub) alert your server when a new email arrives. Review new mail in the inbox when connected.
                 </p>
                 <p>
-                  <strong className="font-medium text-white/80">Outbound:</strong> When the AI auto-replies or you send
-                  a manual reply, it goes out via the client's preferred channel (SMS or email). Appointment
-                  confirmations and 24-hour reminders are sent automatically.
+                  <strong className="font-medium text-white/80">Outbound:</strong> Manual replies use the selected channel. Automatic confirmations and reminders require server activation.
                 </p>
               </div>
             </section>

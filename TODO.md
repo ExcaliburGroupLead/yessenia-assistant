@@ -14,8 +14,23 @@ Railway metadata confirms a separate review DB, a previous website backup,
 Google and owner setting names, and a matching business line via an in-place
 comparison. It does not prove Google sign-in or grant access to an owner's
 account. The only listed original DB backup expired December 14. No usable
-restore point verified. Keep the original DB intact. Implementation and checks
-pending. No review credentials, personal contacts or provider secrets in Git.
+restore point verified. Keep the original DB intact. No review credentials, personal contacts or provider secrets in Git.
+
+The release header uses the configured business SMS line. No legacy phone
+fallback or instant-reply promise. Production holds automatic replies, alerts,
+confirmations, reminders, cancellation offers, scheduled campaigns and Google
+invitation requests by default. Owner actions and requested login links are
+separate. Startup no longer promotes AI mode, merges legacy clients or permits
+a production reset. Rehearse any legacy menu conversion before cutover.
+
+Local MySQL 9 passed five migration groups and a 38-table synthetic dump,
+restore, repeat migration and linkage check. Typecheck and 467 unit/API tests
+passed. After using the pinned local dev launcher to resolve a nested pnpm
+startup issue, Playwright 37, 39–41 passed 17/17 with automatic messaging off
+and mocked providers, including mobile/desktop header, owner-only Zelle,
+manual workflows and zero package confirmations. Railway verified the
+configured origin and owner-list syntax only. Next verify Google authentication
+and role isolation in the normal app and review database rollback readiness.
 
 ## Studio follow-up — ready for owner review on draft #52
 
