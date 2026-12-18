@@ -4,6 +4,10 @@ For the independent, opt-in disposable Stripe payment rehearsal, see
 [local sandbox testing](docs/STRIPE_LOCAL_SANDBOX_TEST.md). Synthetic evidence does
 not establish a real Stripe connection.
 
+The public release is read-only. For the current backup decision, rehearsal
+and rollback, start with [private MySQL recovery](docs/PRIVATE_RECOVERY.md).
+The application procedures below refer to the write-enabled candidate.
+
 ## Short owner review sequence — client-requested release candidate
 
 Review the studio menu and requested workflows alongside the visit sequence.
@@ -564,12 +568,12 @@ No payment, counter or policy rule is changed in this documentation checkpoint.
 ## Local backup/restore rehearsal
 
 `pnpm test:restore` creates two new synthetic databases on the loopback-only MySQL
-container (default yessenia-pmo-mysql on127.0.0.1:3307). It uses actual MySQL8.4
+container (default yessenia-pmo-mysql on 127.0.0.1:3307). It uses that container’s
 mysqldump with a single-transaction snapshot, routines/triggers/events, then restores
 only into its newly created empty target. It compares every table's rows and journal,
 reruns migrations without changes, and checks package balance and intake links.
 No existing database is dropped or restored over. The private SQL artifact is retained
-under /tmp with mode0600 and a reported SHA256; it contains synthetic fixtures only
+under /tmp with mode 0600 and a reported SHA-256; it contains synthetic fixtures only
 and is never committed. Run with Node22 and the pinned pnpm runtime.
 
 This verifies the mechanics on the candidate schema, not production data fidelity.
@@ -670,6 +674,11 @@ automatic replies in that mode. Use **Paused** for the emergency stop.
 
 ## 2. Restart the app
 
+Check the pinned source and startup command first. The public release
+`83fee0d` returns an empty 200 on health and never runs migrations. The
+following describes the full application only. Do not restart an older
+launcher to attempt recovery.
+
 1. Railway → the app service → **Deployments** tab.
 2. Open the ⋮ menu on the latest deployment → **Restart**.
 3. Wait about a minute, then visit `https://<your-domain>/api/health` and
@@ -699,21 +708,11 @@ stop and inspect an isolated restored copy; do not force schema changes.
 
 ## 5. Restore the database from a backup
 
-Do this only when data is actually lost or corrupted — it is a destructive
-action if done wrong, so slow down and double check the target.
-
-1. Railway → the MySQL database service → **Backups** (or **Data** →
-   **Backups**, depending on the current Railway UI).
-2. Pick the backup dated just before the problem occurred.
-3. Restore to a **new** database service first if Railway offers that option,
-   not directly over the live one — that way you can check it before
-   switching the app over to it.
-4. Point `DATABASE_URL` (Variables tab) at the restored database, then
-   restart the app (§2) and confirm `/api/health` is OK and a few real
-   clients/appointments show up correctly.
-5. **Do one practice restore before you ever need this for real**, and write
-   down here exactly what you clicked — Railway's backup UI changes over
-   time and these steps may drift.
+Follow [the private recovery runbook](docs/PRIVATE_RECOVERY.md). A recovery
+test must leave the source untouched. Restore to a new isolated target
+only after authorization. Verify the journal, row preservation and ownership
+before any cutover. A green health check cannot validate restored balances.
+If the replacement has accepted writes, freeze and reconcile before rollback.
 
 ## 6. Common situations
 

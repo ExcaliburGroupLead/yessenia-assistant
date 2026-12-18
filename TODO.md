@@ -9,7 +9,14 @@ Railway plan and backup metadata, rehearse restore and migration with
 disposable synthetic data, then document go/no-go checks and rollback.
 Hobby has no current verified original database backup. No permission
 to provision, copy live records, change database or site, enable providers
-or change billing. Runbook and decision record pending.
+or change billing. See [private recovery](docs/PRIVATE_RECOVERY.md) for the
+decision and rehearsal. Prefer Pro with a private restore to a new service
+after approval for billing and data handling. A separate encrypted logical
+archive is possible with approved private storage and key custody. Existing
+TCP proxy untouched. Do not use it. Record the operator, spend ceiling,
+retention and backup choice before any private operation. Live migration and
+write activation require a separate verified plan. Continue from this branch
+without changing the pinned public website.
 
 Synthetic MySQL 9.7.4, original 0016 fixture → encrypted in-memory dump →
 fresh copy. Rejected tamper, truncation and wrong key. A deliberately
