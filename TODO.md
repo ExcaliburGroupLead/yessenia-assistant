@@ -1,10 +1,73 @@
 # Delivery baseline and development handoff
 
-## Private test site release · 2026-12-18
+## Public website · December 18, 2026 · 12:46 p.m. Central
+
+[Studio](https://yessenia-assistant-production.up.railway.app) is public.
+The private review ended. No shared login or synthetic review records.
+The earlier one-week review expiry task is superseded and must not take
+down this site. The review database remains separate and may incur usage.
+
+- App only in HFC-Recovery. Railway deployment `4f891855-f992-44a6-902a-0f82974ca8e5`
+  succeeded with snapshot `0e4038cb-de2e-42ff-8ccc-20ff8a8acf0d` and
+  [public source](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/83fee0d9e5c4d15e11031c06489bac583d6095d7)
+  pinned on `codex/yessenia-public-launch-20261218`.
+  Root Dockerfile and /railway.json, no pre-deploy command, /bin/sh /app/studio.sh,
+  port 8080, empty /api/health, timeout 120 seconds. No staged changes remain.
+  No variable, domain, billing, database or provider configuration changes.
+  Main unchanged. Resume the full app on draft #52 at 905a6f1, not from this
+  deployment branch. Keep the application and database release gates separate.
+- Hosted Chromium verifier `63dbc40f-68b1-4b7c-b242-a281478f57a6` passed.
+  In a fresh browser open Home, see the studio text link and three photos,
+  open Services, check Maintenance and Targeted, $250 and up to four areas,
+  select Sports Massage and confirm that a request needs studio confirmation.
+  Account must lead to Sign in with Google.
+- Hosted HTTPS verifier `4c4218d6-e2ca-478b-9bdb-de49628fb5ac` passed.
+  Approved business line matched by digest. All 12 service/duration prices,
+  no personal payment field, no deposit or automated message flag, correct
+  Google origin, callback path and state, eight protected page redirects,
+  401 for visits and 403 for private APIs, login bypass and provider routes.
+  Hosted verifier `38713fee-f47c-4f0e-a28a-40c300a6f71a` matched JS, CSS and
+  three photo hashes to local Docker and found no old QR, debug collector,
+  landing README or review health endpoint. Local release assets scanned
+  for former private recipient. No real account, message or charge tested.
+- 473 unit/API tests, typecheck, build and lint (58 warnings). Local Node
+  and Docker passed 375 and 1366 px Chromium with unlinked, linked and
+  owner fixtures. Five credits less two used shows three remaining. Data
+  unchanged. Full-app package creation and automatic session debit ran
+  separately on synthetic MySQL. No package sales or deductions on this URL.
+- Railway startup logged the intended commit, automation off, linked visit
+  columns present and migration required. No live records sampled. Owner
+  must use a verified Google account on the allowlist. Confirm owner access
+  and the monitored studio inbox before relying on text inquiries. No inbound
+  Twilio handler, automated messages, forwarding or payments in this build.
+  Linked accounts can read visits, balances and issued invoice summaries.
+  New account links, online scheduling, intake, billing and full admin tools
+  need the write-enabled release. No change to the 24h/48h policy decision.
+
+### Rollback and release blockers
+
+Both remote tags were verified. The immediately prior app is retained at
+`backup/yessenia-before-studio-line-20261218` (0932eee7), Railway snapshot
+`047d6708-63f2-4242-ab97-3a8c22216806`. Railway reports rollback available.
+Previous service source codex/yessenia-private-review-3ca4ab71 pinned at
+0932eee76ca9a3d70b40f38e6580230630315078 used review/Dockerfile,
+/review/railway.json, /bin/sh /app/review-entrypoint.sh, no pre-deploy and
+/__review_health with 120s timeout. Reverting to it restores the **private**
+gate. Do so only if specifically requested, after checking review isolation,
+then verify denial and health. Do not run the historical main launcher.
+
+These are app recovery points only. The original MySQL backup listing still
+shows only an expired December 14 point and no schedule. No verified PITR.
+Before enabling writes obtain an approved current private database backup,
+prove restore on an isolated target and review the exact migration delta.
+The isolated 38-table synthetic restore rehearsal is independent evidence.
+Do not run db:push or copy customer data outside the approved environment.
+
+## Historical private test site release · superseded December 18, 2026
 
 The one-week private review was published December 18 at approximately
 11:16 a.m. Central. The [test URL](https://yessenia-assistant-production.up.railway.app)
-still requires Basic authentication. Use separate browser profiles for
+required Basic authentication. The prior review used separate browser profiles for
 `owner` and `customer`. An authorized operator can retrieve the corresponding
 `REVIEW_OWNER_PASSWORD` or `REVIEW_CUSTOMER_PASSWORD` from Railway's app
 variables. Do not put passwords in links, Git or chat. Use synthetic data only.
