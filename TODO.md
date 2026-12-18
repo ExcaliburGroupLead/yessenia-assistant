@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Recovery planning · 2026-12-18 · draft #52
+
+Resume `codex/yessenia-delivery-foundations` at `905a6f1`. Leave the
+public website pinned to `83fee0d`. Assess the least risky private
+recovery path for booking, intake and package writes. Verify current
+Railway plan and backup metadata, rehearse restore and migration with
+disposable synthetic data, then document go/no-go checks and rollback.
+Hobby has no current verified original database backup. No permission
+to provision, copy live records, change database or site, enable providers
+or change billing. Rehearsal and decision record pending.
+
 ## Launch preparation · 2026-12-18 · draft #52
 
 Continue `codex/yessenia-delivery-foundations` at `3ca4ab71`. The goal is
