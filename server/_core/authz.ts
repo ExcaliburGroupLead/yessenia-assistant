@@ -25,17 +25,23 @@ export function ownerAllowlistConfigured(): boolean {
 
 /** True when this identity is on the owner allowlist. */
 export function isOwnerIdentity(user: { openId: string; email: string | null }): boolean {
+  // Owner access on the normal site requires a Google identity. A customer
+  // email-link session cannot become the operator by matching OWNER_EMAIL.
+  if (ENV.isProduction && !user.openId.startsWith("google_")) {
+    return process.env.REVIEW_PROFILE === "isolated-synthetic" &&
+      user.openId === "review_owner" && ENV.ownerOpenId === user.openId;
+  }
   if (ENV.ownerOpenId && user.openId === ENV.ownerOpenId) return true;
   return Boolean(user.email && ownerEmails().includes(user.email.toLowerCase()));
 }
 
 /**
  * The role every gate should trust. Returns the stored role untouched when no
- * allowlist is configured; otherwise admin for allowlisted identities and
+ * allowlist is configured in development. Otherwise admin for allowlisted identities and
  * user for everyone else — stored grants included.
  */
 export function effectiveRole(user: Pick<User, "openId" | "email" | "role">): User["role"] {
-  if (!ownerAllowlistConfigured()) return user.role;
+  if (!ownerAllowlistConfigured()) return ENV.isProduction ? "user" : user.role;
   return isOwnerIdentity(user) ? "admin" : "user";
 }
 

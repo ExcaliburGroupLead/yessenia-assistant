@@ -1,3 +1,4 @@
+import { trustedOrigin } from "./origin";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import crypto from "crypto";
 import type { Express, Request, Response } from "express";
@@ -7,12 +8,6 @@ import { getSessionCookieOptions } from "./cookies";
 import { createSessionToken } from "./session";
 
 const TOKEN_TTL_MS = 15 * 60 * 1000; // links expire after 15 minutes
-
-function getBaseUrl(req: Request): string {
-  const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
-  const host = req.headers.host || "localhost:3000";
-  return `${proto}://${host}`;
-}
 
 /** Send via Resend when configured, otherwise the Gmail integration. */
 async function sendLoginEmail(to: string, link: string): Promise<boolean> {
@@ -65,7 +60,7 @@ export function registerMagicLinkRoutes(app: Express) {
         expiresAt: new Date(Date.now() + TOKEN_TTL_MS),
         ipAddress: req.ip ?? null,
       });
-      const sent = await sendLoginEmail(email, `${getBaseUrl(req)}/api/auth/magic/callback?token=${token}`);
+      const sent = await sendLoginEmail(email, `${trustedOrigin()}/api/auth/magic/callback?token=${token}`);
       if (!sent) {
         res.status(503).json({ ok: false, error: "Sign-in emails aren't enabled yet — please use Google sign-in, or reach us through the contact page." });
         return;

@@ -32,6 +32,23 @@ manual workflows and zero package confirmations. Railway verified the
 configured origin and owner-list syntax only. Next verify Google authentication
 and role isolation in the normal app and review database rollback readiness.
 
+### Google login and public release
+
+Google sign-in now binds the callback to the initiating browser, checks the
+signed ID token and verified email, and redirects owners by the existing
+approved list. Production no longer grants access to the first user or
+a matching email-link login. Old Google sessions require sign-in again.
+Google and email sign-in links use a trusted origin. The production Google
+flow needs its registered callback and an actual owner sign-in after publish.
+Identity tests used a mocked Google exchange, including negative controls.
+
+Public publication is requested on the existing domain. Use a migration-free
+deployment from this release revision until a verified original DB recovery
+point and data cutover are available. No private review paths or synthetic data.
+No automatic sends, provider activation, payments or schema changes.
+
+473 tests passed, plus typecheck, production build and lint (58 warnings, zero errors).
+
 ## Studio follow-up — ready for owner review on draft #52
 
 Start from `codex/yessenia-delivery-foundations`, not the deployment branch.

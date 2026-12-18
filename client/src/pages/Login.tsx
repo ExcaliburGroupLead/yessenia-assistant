@@ -62,7 +62,9 @@ export default function Login() {
               <div role="alert" className="mb-4 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive-foreground text-sm text-center">
                 {authError === "link_expired"
                   ? "This sign-in link is invalid or has expired. Request a new link below, or contact the practice."
-                  : "Sign in failed. Please try again."}
+                  : authError === "google_unavailable"
+                    ? "Google sign-in is unavailable. Please contact the practice for help."
+                    : "Sign in failed. Please try again."}
               </div>
             )}
 
@@ -76,7 +78,7 @@ export default function Login() {
             </Button>
 
             <p className="text-xs text-muted-foreground text-center mt-4 leading-relaxed">
-              Secure sign-in via Google. Your data is encrypted and protected.
+              For studio access, choose your authorized Google account.
             </p>
 
             {/* Passwordless email sign-in (kept from the original live site) */}

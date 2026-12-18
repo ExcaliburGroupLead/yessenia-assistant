@@ -1,3 +1,4 @@
+import { trustedOrigin as gmailTrustedOrigin } from "./_core/origin";
 /** Gmail trust boundaries. Provider access occurs only after authorization checks. */
 import type { Express, Request, Response } from "express";
 import { parse } from "cookie";
@@ -13,33 +14,6 @@ import {
   isGoogleConfigured,
 } from "./integrations/gmail";
 
-export function gmailTrustedOrigin() {
-  const configured =
-    process.env.PUBLIC_BASE_URL ??
-    (process.env.RAILWAY_PUBLIC_DOMAIN
-      ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
-      : undefined);
-  if (!configured && process.env.NODE_ENV === "production")
-    throw new Error("GMAIL_ORIGIN_REQUIRED");
-  const origin = new URL(
-    configured ?? `http://localhost:${process.env.PORT ?? 3000}`
-  );
-  if (
-    origin.username ||
-    origin.password ||
-    origin.search ||
-    origin.hash ||
-    origin.pathname !== "/" ||
-    (origin.protocol !== "https:" &&
-      !(
-        process.env.NODE_ENV !== "production" &&
-        origin.protocol === "http:" &&
-        ["localhost", "127.0.0.1"].includes(origin.hostname)
-      ))
-  )
-    throw new Error("INVALID_GMAIL_ORIGIN");
-  return origin.origin;
-}
 const defaults = {
   ...store,
   configured: isGoogleConfigured,
