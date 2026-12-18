@@ -1,3 +1,4 @@
+import { queryOpenSlots } from "./availabilityService";
 /**
  * Real availability + booking powers for the SMS/email AI agent.
  *
@@ -8,16 +9,7 @@
  * Google Calendar busy blocks) and create the appointment when the model
  * confirms a slot that is genuinely open.
  */
-import { generateDaySlots, type DayHours } from "./_core/availability";
-import { centralWallClock } from "./_core/time";
-import {
-  createAppointmentChecked,
-  getBusinessSettings,
-  listAppointments,
-  listTimeBlocksForRange,
-} from "./db";
-import { getCalendarBusyTimes, isCalendarConfigured } from "./integrations/googleCalendar";
-import { expandTimeBlocks } from "./timeBlocks";
+import { createAppointmentChecked } from "./db";
 
 export type MenuEntry = { name: string; durationMinutes: number; price: number };
 
@@ -47,45 +39,7 @@ export async function computeOpenSlots(
   dateStr: string,
   durationMinutes: number,
 ): Promise<Array<{ time: string; display: string }>> {
-  const settings = await getBusinessSettings();
-  if (!settings) return [];
-  const bufferMinutes = settings.bookingBufferMinutes ?? 15;
-  const businessHours = settings.businessHours as Record<string, DayHours> | null;
-  const [y, mo, d] = dateStr.split("-").map(Number);
-  if (!y || !mo || !d) return [];
-  const dayStart = centralWallClock(y, mo, d, 0, 0);
-  const dayEnd = centralWallClock(y, mo, d, 23, 59, 59, 999);
-  let busy: { startTime: Date | string; endTime: Date | string }[] = (
-    await listAppointments({ from: dayStart, to: dayEnd })
-  ).filter((a) => a.status !== "cancelled");
-  // Owner's personal block-outs hide availability from the AI too.
-  const blocks = await listTimeBlocksForRange(dayStart, dayEnd);
-  busy = busy.concat(
-    expandTimeBlocks(blocks, dayStart, dayEnd).map((b) => ({
-      startTime: b.startTime,
-      endTime: b.endTime,
-    })),
-  );
-  if (isCalendarConfigured(settings.googleRefreshToken)) {
-    try {
-      const gbusy = await getCalendarBusyTimes(
-        settings.googleRefreshToken ?? null,
-        settings.googleCalendarId ?? null,
-        dayStart,
-        dayEnd,
-      );
-      busy = busy.concat(gbusy.map((b) => ({ startTime: b.start, endTime: b.end })));
-    } catch (err) {
-      console.error("[aiBooking] calendar busy fetch failed:", err);
-    }
-  }
-  return generateDaySlots({
-    dateStr,
-    durationMinutes,
-    bufferMinutes,
-    businessHours,
-    busy,
-  });
+  return queryOpenSlots({ date: dateStr, durationMinutes });
 }
 
 /** Central-time YYYY-MM-DD for an instant. */

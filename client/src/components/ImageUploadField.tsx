@@ -73,7 +73,7 @@ export default function ImageUploadField({
 
   return (
     <div className="flex items-center gap-3">
-      <input
+      <input aria-label="Upload image"
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/gif"

@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "./automation";
 import { ENV } from "./_core/env";
 import { invokeLLM } from "./_core/llm";
 import { BusinessSettings, Client } from "../drizzle/schema";
@@ -10,6 +11,7 @@ export type AgentMode = "auto" | "handoff_all" | "paused";
  * Defaults to the launch posture, handoff_all.
  */
 export function getEffectiveAgentMode(settingsMode: AgentMode | null | undefined): AgentMode {
+  if (!automaticMessagesEnabled()) return "paused";
   const override = process.env.AGENT_MODE_OVERRIDE;
   if (override === "paused" || override === "handoff_all" || override === "auto") return override;
   return settingsMode ?? "handoff_all";

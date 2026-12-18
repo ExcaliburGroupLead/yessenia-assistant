@@ -37,9 +37,13 @@ export default function Blog() {
         <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight max-w-2xl">
           Notes from the table.
         </h1>
-        <p className="text-[15px] text-white/55 mt-4 max-w-xl leading-relaxed">
+        <p className="text-[15px] text-muted-foreground mt-4 max-w-xl leading-relaxed">
           Recovery, mobility, and bodywork — written by Yessenia, for the people she works on.
         </p>
+
+        <a href="/education" className="inline-flex min-h-11 items-center underline underline-offset-4 text-white">
+          Free courses and research reading
+        </a>
 
         {isLoading ? (
           <div className="mt-12 grid sm:grid-cols-2 gap-5">
@@ -48,9 +52,9 @@ export default function Blog() {
             ))}
           </div>
         ) : !posts?.length ? (
-          <div className="mt-12 rounded-2xl border border-white/12 bg-white/[0.04] p-10 text-center">
+          <div className="mt-12 rounded-2xl border border-border bg-card p-10 text-center">
             <p className="text-white/70">First posts are on the way.</p>
-            <p className="text-sm text-white/45 mt-2">
+            <p className="text-sm text-muted-foreground mt-2">
               In the meantime, you can{" "}
               <a href="/book" className="text-primary hover:underline underline-offset-4">
                 book a session
@@ -68,7 +72,7 @@ export default function Blog() {
               <a
                 key={p.slug}
                 href={`/blog/${p.slug}`}
-                className="group rounded-2xl border border-white/12 bg-white/[0.04] backdrop-blur-xl overflow-hidden hover:border-white/25 transition-colors"
+                className="group rounded-2xl border border-border bg-card backdrop-blur-xl overflow-hidden hover:border-primary transition-colors"
               >
                 {p.coverImageUrl && (
                   <img
@@ -78,12 +82,12 @@ export default function Blog() {
                   />
                 )}
                 <div className="p-6">
-                  <p className="text-[12px] text-white/40">{fmtDate(p.publishedAt)}</p>
+                  <p className="text-[12px] text-muted-foreground">{fmtDate(p.publishedAt)}</p>
                   <h2 className="text-[19px] font-medium text-white mt-2 leading-snug group-hover:text-primary transition-colors">
                     {p.title}
                   </h2>
                   {p.excerpt && (
-                    <p className="text-sm text-white/55 mt-2.5 leading-relaxed line-clamp-3">{p.excerpt}</p>
+                    <p className="text-sm text-muted-foreground mt-2.5 leading-relaxed line-clamp-3">{p.excerpt}</p>
                   )}
                   <p className="text-sm text-primary mt-4">Read →</p>
                 </div>

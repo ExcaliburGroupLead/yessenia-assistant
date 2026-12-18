@@ -6,6 +6,7 @@ export type SessionPayload = {
   openId: string;
   name: string;
   email: string;
+  googleVerified?: boolean;
 };
 
 function getSessionSecret() {
@@ -30,6 +31,7 @@ export async function createSessionToken(
     openId: payload.openId,
     name: payload.name,
     email: payload.email,
+    googleVerified: payload.googleVerified === true,
   })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setExpirationTime(expirationSeconds)
@@ -43,7 +45,6 @@ export async function verifySessionToken(
   token: string | undefined | null
 ): Promise<SessionPayload | null> {
   if (!token) {
-    console.warn("[Auth] Missing session cookie");
     return null;
   }
 
@@ -60,13 +61,15 @@ export async function verifySessionToken(
       return null;
     }
 
+    // Older Google sessions predate verified-email and browser-state checks.
+    if (ENV.isProduction && openId.startsWith("google_") && payload.googleVerified !== true) return null;
     return {
       openId,
       name: (name as string) || "",
       email: (email as string) || "",
     };
-  } catch (error) {
-    console.warn("[Auth] Session verification failed", String(error));
+  } catch {
+    console.warn("[Auth] Session verification failed");
     return null;
   }
 }

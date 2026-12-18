@@ -81,7 +81,7 @@ export default function Inbox() {
         {/* Header */}
         <p className="eyebrow mb-3">Inbox</p>
         <h1 className="text-3xl sm:text-[36px] font-medium text-white">All messages</h1>
-        <p className="mt-3 max-w-2xl text-white/55">
+        <p className="mt-3 max-w-2xl text-muted-foreground">
           Every client message in one place. Where a reply is needed, one is drafted for you —
           nothing sends without your approval.
         </p>
@@ -89,12 +89,12 @@ export default function Inbox() {
         {/* Search + refresh */}
         <div className="mt-8 flex items-center gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-white/40" />
-            <Input
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input aria-label="Search clients or messages"
               placeholder="Search clients or messages..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 rounded-full bg-white/[0.06] border-white/12 text-white placeholder:text-white/40"
+              className="pl-9 rounded-full bg-white/[0.06] border-border text-white placeholder:text-muted-foreground"
             />
           </div>
           <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-2 shrink-0">
@@ -112,12 +112,12 @@ export default function Inbox() {
               className={`px-3.5 py-1.5 rounded-full text-xs tracking-wide transition-colors border ${
                 filter === s
                   ? "bg-white text-black border-white"
-                  : "bg-transparent border-white/[0.18] text-white/80 hover:border-white/40 hover:text-white"
+                  : "bg-transparent border-primary text-white/80 hover:border-primary hover:text-white"
               }`}
             >
               {FILTER_LABELS[s]}
               {counts[s] > 0 && (
-                <span className={`ml-1.5 ${filter === s ? "text-black/60" : "text-white/45"}`}>
+                <span className={`ml-1.5 ${filter === s ? "text-black/60" : "text-muted-foreground"}`}>
                   {counts[s]}
                 </span>
               )}
@@ -134,9 +134,9 @@ export default function Inbox() {
               ))}
             </div>
           ) : filtered?.length === 0 ? (
-            <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl flex flex-col items-center justify-center gap-3 py-16">
-              <InboxIcon className="h-9 w-9 text-white/25" />
-              <p className="text-sm text-white/55">No messages found</p>
+            <div className="rounded-2xl border border-border bg-card backdrop-blur-xl flex flex-col items-center justify-center gap-3 py-16">
+              <InboxIcon className="h-9 w-9 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">No messages found</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -150,20 +150,20 @@ export default function Inbox() {
                 return (
                   <div
                     key={msg.id}
-                    onClick={() => setLocation(`/inbox/${msg.clientId}`)}
-                    className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl px-6 py-5 cursor-pointer transition-colors hover:border-white/20"
+                    className="relative rounded-2xl border border-border bg-card backdrop-blur-xl px-6 py-5 cursor-pointer transition-colors hover:border-primary"
                   >
                     {/* Top row: name + status chip, channel · time */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="font-medium text-white truncate">
+                        <a href={`/inbox/${msg.clientId}`} className="font-medium text-white truncate after:absolute after:inset-0">
                           {msg.clientName ?? "Unknown"}
-                        </span>
+                          <span className="sr-only"> conversation</span>
+                        </a>
                         <Badge variant={chip.variant} className={chip.className}>
                           {chip.label}
                         </Badge>
                       </div>
-                      <span className="text-xs text-white/45 shrink-0 mt-1">
+                      <span className="text-xs text-muted-foreground shrink-0 mt-1">
                         {channelLabel} · {formatDistanceToNow(new Date(msg.createdAt), { addSuffix: true })}
                       </span>
                     </div>
@@ -175,7 +175,7 @@ export default function Inbox() {
 
                     {/* Draft / sent reply block */}
                     {hasDraft && (
-                      <div className="mt-4 border-l-2 border-white/15 pl-4">
+                      <div className="mt-4 border-l-2 border-border pl-4">
                         <p className="microlabel">
                           {isActionable
                             ? "Drafted reply"
@@ -190,7 +190,7 @@ export default function Inbox() {
 
                     {/* Actions */}
                     {isActionable ? (
-                      <div className="mt-4 flex items-center gap-5">
+                      <div className="relative mt-4 flex items-center gap-5">
                         <Button
                           size="sm"
                           disabled={sendReplyMutation.isPending}
@@ -212,7 +212,7 @@ export default function Inbox() {
                             e.stopPropagation();
                             setLocation(`/inbox/${msg.clientId}`);
                           }}
-                          className="text-sm underline underline-offset-4 text-white/50 hover:text-white transition-colors"
+                          className="text-sm underline underline-offset-4 text-muted-foreground hover:text-white transition-colors"
                         >
                           Edit First
                         </button>
@@ -224,7 +224,7 @@ export default function Inbox() {
                             e.stopPropagation();
                             setLocation(`/inbox/${msg.clientId}`);
                           }}
-                          className="mt-4 text-sm underline underline-offset-4 text-white/50 hover:text-white transition-colors"
+                          className="relative mt-4 text-sm underline underline-offset-4 text-muted-foreground hover:text-white transition-colors"
                         >
                           Write a Reply
                         </button>

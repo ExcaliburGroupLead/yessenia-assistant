@@ -1,3 +1,6 @@
+import { packageRedemptionIssue } from "@shared/packageEligibility";
+import VisitPayment from "@/components/VisitPayment";
+import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,7 +33,7 @@ import {
   format,
   isSameDay,
   isSameMonth,
-  isToday,
+  startOfDay,
   startOfMonth,
   startOfWeek,
   subMonths,
@@ -69,28 +72,31 @@ const STATUS_ICONS = {
 };
 
 export default function Calendar() {
-  const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectedDay, setSelectedDay] = useState<Date | null>(new Date());
+  const [currentMonth, setCurrentMonth] = useState(businessDate());
+  const [selectedDay, setSelectedDay] = useState<Date | null>(businessDate());
   const [addOpen, setAddOpen] = useState(false);
+  const [redemption, setRedemption] = useState<{clientPackageId: number; bookingRequestId: string} | null>(null);
   const [newAppt, setNewAppt] = useState({
     clientId: "",
     serviceType: "",
     durationMinutes: "60",
     price: "",
-    startDate: format(new Date(), "yyyy-MM-dd"),
+    startDate: businessWallInput(new Date()).date,
     startTime: "10:00",
     notes: "",
   });
   const [resched, setResched] = useState<{
     id: number;
     durationMinutes: number;
+    originalStart: Date;
+    originalEnd: Date;
     date: string;
     time: string;
   } | null>(null);
   const [blockOpen, setBlockOpen] = useState(false);
   const [blockForm, setBlockForm] = useState({
     title: "",
-    date: format(new Date(), "yyyy-MM-dd"),
+    date: businessWallInput(new Date()).date,
     start: "12:00",
     end: "13:00",
     weekly: false,
@@ -106,19 +112,26 @@ export default function Calendar() {
   const calEnd = endOfWeek(monthEnd);
   const calDays = eachDayOfInterval({ start: calStart, end: calEnd });
 
-  const [from] = useState(() => new Date(2020, 0, 1));
-  const [to] = useState(() => new Date(2030, 11, 31));
+  const [from] = useState(() => parseBusinessDateTime("2020-01-01", "00:00"));
+  const [to] = useState(() => parseBusinessDateTime("2030-12-31", "00:00"));
 
-  const { data: appointments, isLoading } = trpc.appointments.list.useQuery(
+  const { data: appointments, isLoading, error: appointmentsError, refetch: retryAppointments } = trpc.appointments.list.useQuery(
     { from, to },
     { refetchInterval: 30000 }
   );
 
   const { data: clients } = trpc.clients.list.useQuery();
+  const balances = trpc.packages.forAppointment.useQuery(
+    { clientId: Number(newAppt.clientId) },
+    { enabled: addOpen && !!newAppt.clientId }
+  );
+  const eligible = balances.data?.filter(p => !packageRedemptionIssue(p)) ?? [];
+  const staleSelection = !!redemption && (balances.isFetching || balances.isError ||
+    !eligible.some(p => p.id === redemption.clientPackageId));
   const { data: settings } = trpc.settings.get.useQuery();
   const { data: blocks } = trpc.timeBlocks.list.useQuery({
     from: calStart,
-    to: addDays(calEnd, 1),
+    to: addDays(startOfDay(calEnd), 1),
   });
 
   const createBlockMutation = trpc.timeBlocks.create.useMutation({
@@ -149,6 +162,10 @@ export default function Calendar() {
   const createMutation = trpc.appointments.create.useMutation({
     onSuccess: () => {
       utils.appointments.list.invalidate();
+      utils.packages.forAppointment.invalidate();
+      utils.clients.get.invalidate();
+      utils.appointments.readiness.invalidate();
+      setRedemption(null);
       setAddOpen(false);
       toast.success("Appointment created");
     },
@@ -158,6 +175,10 @@ export default function Calendar() {
   const updateMutation = trpc.appointments.update.useMutation({
     onSuccess: () => {
       utils.appointments.list.invalidate();
+      utils.appointments.readiness.invalidate();
+      utils.clients.list.invalidate();
+      utils.packages.forAppointment.invalidate();
+      utils.clients.get.invalidate();
       toast.success("Appointment updated");
     },
     onError: (err) => toast.error(err.message || "Failed to update appointment"),
@@ -166,7 +187,7 @@ export default function Calendar() {
   const apptsByDay = useMemo(() => {
     const map = new Map<string, typeof appointments>();
     appointments?.forEach((a) => {
-      const key = format(new Date(a.startTime), "yyyy-MM-dd");
+      const key = format(businessDate(a.startTime), "yyyy-MM-dd");
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(a);
     });
@@ -175,13 +196,14 @@ export default function Calendar() {
 
   const blocksByDay = useMemo(() => {
     const map = new Map<string, NonNullable<typeof blocks>>();
-    blocks?.forEach((b) => {
-      const key = format(new Date(b.startTime), "yyyy-MM-dd");
-      if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(b);
-    });
+    // A block crossing Central midnight belongs to every overlapping day.
+    for (const day of calDays) {
+      const next = addDays(day, 1);
+      const overlapping = blocks?.filter(b => new Date(b.startTime) < next && new Date(b.endTime) > day) ?? [];
+      if (overlapping.length) map.set(format(day, "yyyy-MM-dd"), overlapping);
+    }
     return map;
-  }, [blocks]);
+  }, [blocks, calStart.getTime(), calEnd.getTime()]);
 
   const selectedDayAppts = selectedDay
     ? apptsByDay.get(format(selectedDay, "yyyy-MM-dd")) ?? []
@@ -190,11 +212,18 @@ export default function Calendar() {
     ? blocksByDay.get(format(selectedDay, "yyyy-MM-dd")) ?? []
     : [];
 
+  const readinessQuery = trpc.appointments.readiness.useQuery(
+    { appointmentIds: selectedDayAppts.map(appointment => appointment.id) },
+    { enabled: selectedDayAppts.length > 0, refetchInterval: 30000 },
+  );
+
   const handleCreateAppt = () => {
     const client = clients?.find((c) => c.id === parseInt(newAppt.clientId));
-    if (!client || !newAppt.serviceType) return;
+    if (!client || !newAppt.serviceType || staleSelection || createMutation.isPending) return;
 
-    const startTime = new Date(`${newAppt.startDate}T${newAppt.startTime}`);
+    let startTime: Date;
+    try { startTime = parseBusinessDateTime(newAppt.startDate, newAppt.startTime); }
+    catch (error) { toast.error((error as Error).message); return; }
     const duration = parseInt(newAppt.durationMinutes);
     const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
@@ -202,7 +231,8 @@ export default function Calendar() {
       clientId: parseInt(newAppt.clientId),
       serviceType: newAppt.serviceType,
       durationMinutes: duration,
-      price: newAppt.price ? parseFloat(newAppt.price) : undefined,
+      price: redemption ? 0 : newAppt.price ? parseFloat(newAppt.price) : undefined,
+      ...redemption,
       startTime,
       endTime,
       notes: newAppt.notes || undefined,
@@ -243,8 +273,8 @@ export default function Calendar() {
                 </DialogHeader>
                 <div className="space-y-4 pt-2">
                   <div className="space-y-1.5">
-                    <Label>What for? (only you see this)</Label>
-                    <Input
+                    <Label htmlFor="calendar-block-title">What for? (only you see this)</Label>
+                    <Input id="calendar-block-title"
                       placeholder="Lunch, gym, appointment…"
                       value={blockForm.title}
                       onChange={(e) => setBlockForm({ ...blockForm, title: e.target.value })}
@@ -252,24 +282,24 @@ export default function Calendar() {
                   </div>
                   <div className="grid grid-cols-3 gap-3">
                     <div className="space-y-1.5">
-                      <Label>Date</Label>
-                      <Input
+                      <Label htmlFor="calendar-block-date">Date</Label>
+                      <Input id="calendar-block-date"
                         type="date"
                         value={blockForm.date}
                         onChange={(e) => setBlockForm({ ...blockForm, date: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>From</Label>
-                      <Input
+                      <Label htmlFor="calendar-block-start">From</Label>
+                      <Input id="calendar-block-start"
                         type="time"
                         value={blockForm.start}
                         onChange={(e) => setBlockForm({ ...blockForm, start: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>To</Label>
-                      <Input
+                      <Label htmlFor="calendar-block-end">To</Label>
+                      <Input id="calendar-block-end"
                         type="time"
                         value={blockForm.end}
                         onChange={(e) => setBlockForm({ ...blockForm, end: e.target.value })}
@@ -287,8 +317,8 @@ export default function Calendar() {
                   </label>
                   {blockForm.weekly && (
                     <div className="space-y-1.5">
-                      <Label>Until (optional — leave empty to repeat indefinitely)</Label>
-                      <Input
+                      <Label htmlFor="calendar-block-until">Until (optional — leave empty to repeat indefinitely)</Label>
+                      <Input id="calendar-block-until"
                         type="date"
                         value={blockForm.until}
                         onChange={(e) => setBlockForm({ ...blockForm, until: e.target.value })}
@@ -299,19 +329,27 @@ export default function Calendar() {
                     className="w-full"
                     disabled={!blockForm.date || !blockForm.start || !blockForm.end || createBlockMutation.isPending}
                     onClick={() => {
-                      const startTime = new Date(`${blockForm.date}T${blockForm.start}`);
-                      const endTime = new Date(`${blockForm.date}T${blockForm.end}`);
+                      let startTime: Date, endTime: Date, until: Date | undefined;
+                      try {
+                        startTime = parseBusinessDateTime(blockForm.date, blockForm.start);
+                        endTime = parseBusinessDateTime(blockForm.date, blockForm.end);
+                        until = blockForm.weekly && blockForm.until ? parseBusinessDateTime(blockForm.until, "23:59") : undefined;
+                        if (endTime <= startTime) throw new Error("End time must be after start time.");
+                      } catch (error) { toast.error((error as Error).message); return; }
                       createBlockMutation.mutate({
                         title: blockForm.title || undefined,
                         startTime,
                         endTime,
                         weekly: blockForm.weekly,
-                        until: blockForm.weekly && blockForm.until ? new Date(`${blockForm.until}T23:59:00`) : undefined,
+                        until,
                       });
                     }}
                   >
                     {createBlockMutation.isPending ? "Blocking..." : "Block This Time"}
                   </Button>
+                  {blockForm.weekly && <p className="text-xs text-muted-foreground">
+                    Weekly repeats keep Central start time and elapsed duration. At daylight-saving changes, a skipped start time moves forward and a repeated start time uses its first occurrence. The saved first block keeps its exact time.
+                  </p>}
                   <p className="text-xs text-muted-foreground">
                     Clients can't book over it, and it's added to your Google Calendar. The booking
                     page just shows the time as unavailable — no details.
@@ -319,25 +357,29 @@ export default function Calendar() {
                 </div>
               </DialogContent>
             </Dialog>
-            <Dialog open={addOpen} onOpenChange={setAddOpen}>
+            <Dialog open={addOpen} onOpenChange={open => {
+              if (createMutation.isPending) return;
+              if (!open) setRedemption(null);
+              setAddOpen(open);
+            }}>
               <DialogTrigger asChild>
                 <Button size="sm" className="gap-2">
                   <Plus className="h-4 w-4" />
                   New Appointment
                 </Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-h-[92dvh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Schedule Appointment</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-4 pt-2">
                   <div className="space-y-1.5">
-                    <Label>Client *</Label>
+                    <Label htmlFor="calendar-visit-client">Client *</Label>
                     <Select
                       value={newAppt.clientId}
-                      onValueChange={(v) => setNewAppt({ ...newAppt, clientId: v })}
+                      onValueChange={(v) => { setRedemption(null); setNewAppt({ ...newAppt, clientId: v }); }}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="calendar-visit-client">
                         <SelectValue placeholder="Select client" />
                       </SelectTrigger>
                       <SelectContent>
@@ -350,7 +392,7 @@ export default function Calendar() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Service *</Label>
+                    <Label htmlFor="calendar-visit-service">Service *</Label>
                     <Select
                       value={newAppt.serviceType}
                       onValueChange={(v) => {
@@ -363,7 +405,7 @@ export default function Calendar() {
                         });
                       }}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="calendar-visit-service">
                         <SelectValue placeholder="Select service" />
                       </SelectTrigger>
                       <SelectContent>
@@ -377,41 +419,60 @@ export default function Calendar() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <Label>Date *</Label>
-                      <Input
+                      <Label htmlFor="calendar-visit-date">Date *</Label>
+                      <Input id="calendar-visit-date"
                         type="date"
                         value={newAppt.startDate}
                         onChange={(e) => setNewAppt({ ...newAppt, startDate: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Time *</Label>
-                      <Input
+                      <Label htmlFor="calendar-visit-time">Time *</Label>
+                      <Input id="calendar-visit-time"
                         type="time"
                         value={newAppt.startTime}
                         onChange={(e) => setNewAppt({ ...newAppt, startTime: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Duration (min)</Label>
-                      <Input
+                      <Label htmlFor="calendar-duration">Duration (min)</Label>
+                      <Input id="calendar-duration"
                         type="number"
                         value={newAppt.durationMinutes}
                         onChange={(e) => setNewAppt({ ...newAppt, durationMinutes: e.target.value })}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label>Price ($)</Label>
-                      <Input
+                      <Label htmlFor="calendar-price">Price ($)</Label>
+                      <Input id="calendar-price"
                         type="number"
-                        value={newAppt.price}
+                        disabled={!!redemption}
+                        value={redemption ? "0" : newAppt.price}
                         onChange={(e) => setNewAppt({ ...newAppt, price: e.target.value })}
                       />
                     </div>
                   </div>
+                  {newAppt.clientId && <div className="space-y-1.5 text-sm">
+                    <Label htmlFor="calendar-package">Use a package session</Label>
+                    <select id="calendar-package" className="block w-full rounded-lg bg-background border p-2"
+                      value={redemption?.clientPackageId ?? ""}
+                      disabled={balances.isFetching || createMutation.isPending}
+                      onChange={event => setRedemption(event.target.value
+                        ? {clientPackageId: Number(event.target.value), bookingRequestId: crypto.randomUUID()}
+                        : null)}>
+                      <option value="">No package · use the visit price</option>
+                      {eligible.map(p => <option key={p.id} value={p.id}>#{p.id} · {p.name} · {p.sessionsTotal-p.sessionsUsed} of {p.sessionsTotal} left</option>)}
+                      {redemption && !eligible.some(p=>p.id===redemption.clientPackageId) && <option value={redemption.clientPackageId}>Package unavailable</option>}
+                    </select>
+                    {balances.isFetching ? <p role="status">Checking packages…</p> :
+                      balances.isError ? <p role="alert">Couldn’t check packages. <button className="underline" onClick={()=>void balances.refetch()}>Retry</button></p> :
+                      staleSelection ? <p role="alert">Select another package or explicitly choose no package.</p> :
+                      redemption ? <p>Scheduling uses one session. No separate payment is due.</p> :
+                      !eligible.length ? <p className="text-muted-foreground">No available package sessions.</p> : null}
+                  </div>}
                   <div className="space-y-1.5">
-                    <Label>Notes</Label>
-                    <Textarea
+                    <Label htmlFor="calendar-notes">Notes</Label>
+                    <Textarea id="calendar-notes"
                       value={newAppt.notes}
                       onChange={(e) => setNewAppt({ ...newAppt, notes: e.target.value })}
                       className="resize-none min-h-[60px]"
@@ -421,7 +482,7 @@ export default function Calendar() {
                   <Button
                     className="w-full"
                     onClick={handleCreateAppt}
-                    disabled={!newAppt.clientId || !newAppt.serviceType || createMutation.isPending}
+                    disabled={!newAppt.clientId || !newAppt.serviceType || staleSelection || createMutation.isPending}
                   >
                     Schedule Appointment
                   </Button>
@@ -435,9 +496,10 @@ export default function Calendar() {
         <div className="flex flex-1 overflow-hidden">
           {/* Calendar Grid */}
           <div className="flex-1 overflow-y-auto p-6">
+            <p className="text-xs text-muted-foreground mb-2">All dates and times: America/Chicago (Central)</p>
             {/* Month navigation */}
             <div className="flex items-center justify-between mb-4">
-              <Button variant="ghost" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
+              <Button aria-label="Previous month" variant="ghost" size="icon" onClick={() => setCurrentMonth(businessDate(subMonths(currentMonth, 1)))}>
                 <ChevronLeft className="h-4 w-4" />
               </Button>
               <h2
@@ -446,7 +508,7 @@ export default function Calendar() {
               >
                 {format(currentMonth, "MMMM yyyy")}
               </h2>
-              <Button variant="ghost" size="icon" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
+              <Button aria-label="Next month" variant="ghost" size="icon" onClick={() => setCurrentMonth(businessDate(addMonths(currentMonth, 1)))}>
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
@@ -468,11 +530,12 @@ export default function Calendar() {
                 const dayBlocks = blocksByDay.get(key) ?? [];
                 const isSelected = selectedDay && isSameDay(day, selectedDay);
                 const isCurrentMonth = isSameMonth(day, currentMonth);
-                const today = isToday(day);
+                const today = isSameDay(day, businessDate());
 
                 return (
                   <button
                     key={key}
+                    aria-label={key}
                     onClick={() => setSelectedDay(day)}
                     className={`min-h-[80px] p-1.5 rounded-lg border text-left transition-all ${
                       isSelected
@@ -480,7 +543,7 @@ export default function Calendar() {
                         : today
                         ? "border-primary/30 bg-primary/5"
                         : "border-transparent hover:border-border hover:bg-muted/30"
-                    } ${!isCurrentMonth ? "opacity-40" : ""}`}
+                    } ${!isCurrentMonth ? "text-muted-foreground" : ""}`}
                   >
                     <div
                       className={`text-xs font-medium mb-1 h-5 w-5 flex items-center justify-center rounded-full ${
@@ -497,7 +560,7 @@ export default function Calendar() {
                             STATUS_COLORS[a.status] ?? STATUS_COLORS.scheduled
                           }`}
                         >
-                          {format(new Date(a.startTime), "h:mm")}
+                          {format(businessDate(a.startTime), "h:mm")}
                         </div>
                       ))}
                       {dayAppts.length > 2 && (
@@ -507,7 +570,7 @@ export default function Calendar() {
                       )}
                       {dayBlocks.length > 0 && dayAppts.length <= 2 && (
                         <div className="text-xs px-1 py-0.5 rounded truncate border border-dashed border-slate-300 bg-slate-50 text-slate-500">
-                          {format(new Date(dayBlocks[0].startTime), "h:mm")} blocked
+                          {format(businessDate(dayBlocks[0].startTime), "h:mm")} blocked
                           {dayBlocks.length > 1 ? ` +${dayBlocks.length - 1}` : ""}
                         </div>
                       )}
@@ -538,7 +601,7 @@ export default function Calendar() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-600 truncate">{b.title}</p>
                       <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                        {format(new Date(b.startTime), "h:mm a")} — {format(new Date(b.endTime), "h:mm a")}
+                        {format(businessDate(b.startTime), "h:mm a")} — {format(businessDate(b.endTime), "h:mm a")}
                         {b.recurring && (
                           <span className="inline-flex items-center gap-0.5">
                             <Repeat className="h-3 w-3" /> weekly
@@ -596,8 +659,11 @@ export default function Calendar() {
                   .map((appt) => {
                     const StatusIcon = STATUS_ICONS[appt.status] ?? Clock;
                     const client = clients?.find((c) => c.id === appt.clientId);
+                    const readiness = readinessQuery.isError ? undefined : readinessQuery.data?.find(row => row.appointmentId === appt.id);
+                    const receipts = readiness?.paidInvoices ?? [];
+                    const collectAtVisit = readiness?.paymentLabel === "Zelle at visit" && !receipts.length;
                     return (
-                      <Card key={appt.id} className="overflow-hidden">
+                      <Card key={appt.id} className="overflow-hidden" data-testid={`owner-appointment-${appt.id}`}>
                         <div className={`h-1 ${
                           appt.status === "confirmed" ? "bg-emerald-500" :
                           appt.status === "completed" ? "bg-slate-400" :
@@ -610,10 +676,10 @@ export default function Calendar() {
                             <div>
                               <p className="font-medium text-sm">{appt.serviceType}</p>
                               <p className="text-xs text-muted-foreground">
-                                {format(new Date(appt.startTime), "h:mm a")} — {format(new Date(appt.endTime), "h:mm a")}
+                                {format(businessDate(appt.startTime), "h:mm a")} — {format(businessDate(appt.endTime), "h:mm a")}
                               </p>
                               {client && (
-                                <p className="text-xs text-primary mt-0.5">{client.name}</p>
+                                <a href={`/clients/${client.id}`} className="text-xs text-primary mt-0.5 underline">{client.name} · Client record &amp; forms</a>
                               )}
                             </div>
                             <Badge variant="outline" className={`text-xs px-1.5 py-0 h-5 ${STATUS_COLORS[appt.status]}`}>
@@ -621,9 +687,27 @@ export default function Calendar() {
                               {appt.status.replace("_", " ")}
                             </Badge>
                           </div>
-                          {appt.price && (
+                          {appt.price != null && !appt.clientPackageId && (
                             <p className="text-xs text-muted-foreground">${appt.price} · {appt.durationMinutes}min</p>
                           )}
+                          <div className="text-xs space-y-1" aria-label="Booking requirements">
+                            {readiness ? <>
+                              {(!receipts.length || readiness.paymentLabel !== "Zelle at visit") && <p>{readiness.paymentLabel}</p>}
+                              {receipts.map(receipt => (
+                                <a className="block underline" key={receipt.id} href={`/invoices#receipt-${receipt.id}`}>
+                                  Paid invoice {receipt.invoiceNumber}
+                                </a>
+                              ))}
+                              {receipts.length > 0 && <p>Check any remaining balance before collecting another payment.</p>}
+                              {collectAtVisit && !["cancelled", "no_show"].includes(appt.status) && <VisitPayment />}
+                              {collectAtVisit && <p className="text-muted-foreground">
+                                <a href="/invoices" className="underline">Record visit payment in Invoices</a>. Choose this client and mark the visit invoice Paid after receiving payment. Invoice payments are tracked separately from this booking.
+                              </p>}
+                              <p>{readiness.activeForms === 0 ? "No active intake forms" : `${readiness.perAppointmentForms ? "Forms for this visit" : "Forms on file"}: ${readiness.formsOnFile}/${readiness.activeForms}${readiness.intakeRequired ? "" : " (optional)"}`}</p>
+                              {readiness.intakeReviewRequired && <p className="text-amber-700">Saved check-in requires full intake; form unavailable. Owner review needed before this visit.</p>}
+                              {!readiness.intakeComplete && readiness.intakeRequired && <p className="text-amber-700">Intake forms still needed</p>}
+                            </> : <p>{readinessQuery.isError ? "Booking requirements unavailable" : "Loading booking requirements…"}</p>}
+                          </div>
                           {appt.notes && (
                             <p className="text-xs text-muted-foreground italic">{appt.notes}</p>
                           )}
@@ -633,35 +717,37 @@ export default function Calendar() {
                                 size="sm"
                                 variant="outline"
                                 className="flex-1 h-7 text-xs"
+                                disabled={updateMutation.isPending}
                                 onClick={() => updateMutation.mutate({ id: appt.id, status: "confirmed" })}
                               >
-                                Confirm
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs text-destructive hover:text-destructive"
-                                onClick={() => updateMutation.mutate({ id: appt.id, status: "cancelled" })}
-                              >
-                                Cancel
+                                Confirm manually
                               </Button>
                             </div>
                           )}
+                          {appt.status === "scheduled" && <p className="text-xs text-muted-foreground">Manual confirmation does not complete forms or record payment.</p>}
                           {appt.status === "confirmed" && (
                             <Button
                               size="sm"
                               variant="outline"
                               className="w-full h-7 text-xs"
+                              disabled={updateMutation.isPending}
                               onClick={() => updateMutation.mutate({ id: appt.id, status: "completed" })}
                             >
                               Mark Complete
                             </Button>
                           )}
+                          {(appt.status === "scheduled" || appt.status === "confirmed") && <div className="flex gap-1.5">
+                            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={updateMutation.isPending}
+                              onClick={() => { if (window.confirm("Cancel this appointment?")) updateMutation.mutate({ id: appt.id, status: "cancelled" }); }}>Cancel</Button>
+                            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={updateMutation.isPending}
+                              onClick={() => { if (window.confirm("Mark this appointment as a no-show?")) updateMutation.mutate({ id: appt.id, status: "no_show" }); }}>Mark No-show</Button>
+                          </div>}
                           {(appt.status === "scheduled" || appt.status === "confirmed") && (
                             <Button
                               size="sm"
                               variant="outline"
                               className="w-full h-7 text-xs"
+                              disabled={updateMutation.isPending}
                               onClick={() => {
                                 const st = new Date(appt.startTime);
                                 const mins =
@@ -670,8 +756,9 @@ export default function Calendar() {
                                 setResched({
                                   id: appt.id,
                                   durationMinutes: mins,
-                                  date: format(st, "yyyy-MM-dd"),
-                                  time: format(st, "HH:mm"),
+                                  originalStart: st,
+                                  originalEnd: new Date(appt.endTime),
+                                  ...businessWallInput(st),
                                 });
                               }}
                             >
@@ -698,6 +785,10 @@ export default function Calendar() {
           </div>
         </div>
 
+        {appointmentsError && <div role="alert" className="text-sm text-red-700">Could not load appointments. <Button variant="outline" onClick={() => retryAppointments()}>Retry schedule</Button></div>}
+        {readinessQuery.isError && <div role="alert" className="text-sm text-red-700">Could not load booking requirements. <Button variant="outline" onClick={() => readinessQuery.refetch()}>Retry requirements</Button></div>}
+        {updateMutation.error && <p role="alert" className="text-sm text-red-700">{updateMutation.error.message || "The appointment was not updated. Please try again."}</p>}
+
         {/* Reschedule dialog */}
         <Dialog open={!!resched} onOpenChange={(o) => !o && setResched(null)}>
           <DialogContent>
@@ -707,16 +798,16 @@ export default function Calendar() {
             <div className="space-y-4 pt-2">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label>New date</Label>
-                  <Input
+                  <Label htmlFor="calendar-move-date">New date</Label>
+                  <Input id="calendar-move-date"
                     type="date"
                     value={resched?.date ?? ""}
                     onChange={(e) => setResched((r) => (r ? { ...r, date: e.target.value } : r))}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>New time</Label>
-                  <Input
+                  <Label htmlFor="calendar-move-time">New time</Label>
+                  <Input id="calendar-move-time"
                     type="time"
                     value={resched?.time ?? ""}
                     onChange={(e) => setResched((r) => (r ? { ...r, time: e.target.value } : r))}
@@ -728,8 +819,12 @@ export default function Calendar() {
                 disabled={!resched?.date || !resched?.time || updateMutation.isPending}
                 onClick={() => {
                   if (!resched) return;
-                  const startTime = new Date(`${resched.date}T${resched.time}`);
-                  const endTime = new Date(startTime.getTime() + resched.durationMinutes * 60 * 1000);
+                  let startTime: Date;
+                  try { startTime = parseBusinessDateTime(resched.date, resched.time, resched.originalStart); }
+                  catch (error) { toast.error((error as Error).message); return; }
+                  const endTime = startTime.getTime() === resched.originalStart.getTime()
+                    ? new Date(resched.originalEnd)
+                    : new Date(startTime.getTime() + resched.durationMinutes * 60 * 1000);
                   updateMutation.mutate(
                     { id: resched.id, startTime, endTime },
                     { onSuccess: () => setResched(null) }
@@ -739,7 +834,7 @@ export default function Calendar() {
                 Move Appointment
               </Button>
               <p className="text-xs text-muted-foreground">
-                The client is texted the new time automatically. Overlapping times are rejected.
+                Overlapping times are rejected. Confirm the new time with the client.
               </p>
             </div>
           </DialogContent>
@@ -752,7 +847,7 @@ export default function Calendar() {
               <DialogTitle>Session Homework</DialogTitle>
             </DialogHeader>
             <div className="space-y-4 pt-2">
-              <Textarea
+              <Textarea aria-label="Homework"
                 value={homework?.text ?? ""}
                 onChange={(e) => setHomework((h) => (h ? { ...h, text: e.target.value } : h))}
                 rows={7}

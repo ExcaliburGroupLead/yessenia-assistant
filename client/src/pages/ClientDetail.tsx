@@ -42,7 +42,10 @@ import {
   User,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { businessDate } from "@shared/businessTime";
+import { packageRedemptionIssue } from "@shared/packageEligibility";
+import RecordPackageSale from "@/components/RecordPackageSale";
 import { useLocation, useParams } from "wouter";
 import { toast } from "sonner";
 import {
@@ -59,13 +62,13 @@ import {
 const APPT_STATUS_CONFIG = {
   scheduled: { label: "Scheduled", icon: Clock, className: "text-blue-300" },
   confirmed: { label: "Confirmed", icon: CheckCircle2, className: "text-emerald-300" },
-  completed: { label: "Completed", icon: CheckCircle2, className: "text-white/55" },
+  completed: { label: "Completed", icon: CheckCircle2, className: "text-muted-foreground" },
   cancelled: { label: "Cancelled", icon: XCircle, className: "text-red-300" },
   no_show: { label: "No Show", icon: AlertTriangle, className: "text-amber-300" },
 };
 
 /** Design-language card shell. */
-const CARD = "rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl";
+const CARD = "rounded-2xl border border-border bg-card backdrop-blur-xl";
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>();
@@ -87,6 +90,33 @@ export default function ClientDetail() {
   const [editing, setEditing] = useState(false);
   const [editData, setEditData] = useState<any>({});
   const [newNote, setNewNote] = useState("");
+  const [shared, setShared] = useState(false);
+  const [editingNote, setEditingNote] = useState<{id:number;note:string;sharedWithClient:boolean}>();
+  const refreshNotes = () => {
+    void utils.clients.get.invalidate({id:clientId});
+    void utils.account.me.invalidate();
+    setEditingNote(undefined);
+  };
+  const editNote = trpc.clients.editNote.useMutation({
+    onSuccess: () => {refreshNotes();toast.success("Note updated");},
+    onError: e => toast.error(e.message),
+  });
+  const deleteNote = trpc.clients.deleteNote.useMutation({
+    onSuccess: () => {refreshNotes();toast.success("Note removed");},
+    onError: e => toast.error(e.message),
+  });
+  const forward = trpc.messages.forwardToOwner.useMutation({
+    onSuccess: () => toast.success("Forward accepted by the SMS provider."),
+    onError: e => toast.error(e.message),
+  });
+  useEffect(() => {
+    if (!data) return;
+    const target = document.getElementById(window.location.hash.slice(1));
+    target?.scrollIntoView({block:"center"});
+  },[data?.client.id]);
+  useEffect(() => {
+    setShared(false);setNewNote("");setEditingNote(undefined);
+  },[clientId]);
 
   // Charge card-on-file fee
   const [chargeOpen, setChargeOpen] = useState(false);
@@ -120,6 +150,8 @@ export default function ClientDetail() {
     onSuccess: () => {
       utils.clients.get.invalidate({ id: clientId });
       setNewNote("");
+      setShared(false);
+      void utils.account.me.invalidate();
       toast.success("Note added");
     },
     onError: () => toast.error("Failed to add note"),
@@ -219,14 +251,14 @@ export default function ClientDetail() {
         <div className="flex items-center justify-between mb-8">
           <button
             onClick={() => setLocation("/clients")}
-            className="inline-flex items-center gap-1.5 text-sm text-white/55 hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-white transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
             All Clients
           </button>
           <button
             onClick={() => setConfirmDelete(true)}
-            className="text-xs text-white/35 hover:text-destructive transition-colors underline underline-offset-4"
+            className="text-xs text-muted-foreground hover:text-danger transition-colors underline underline-offset-4"
           >
             Delete client
           </button>
@@ -271,7 +303,7 @@ export default function ClientDetail() {
           <>
             {/* Header row */}
             <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5 mb-8">
-              <div className="h-14 w-14 rounded-full border border-white/15 bg-white/[0.06] flex items-center justify-center shrink-0">
+              <div className="h-14 w-14 rounded-full border border-border bg-white/[0.06] flex items-center justify-center shrink-0">
                 <span className="text-lg text-white/85 tracking-wide">{initials}</span>
               </div>
               <div className="flex-1 min-w-0">
@@ -292,12 +324,17 @@ export default function ClientDetail() {
                     </Badge>
                   )}
                 </div>
-                <p className="text-sm text-white/55 mt-1.5">{descriptor}</p>
+                <p className="text-sm text-muted-foreground mt-1.5">{descriptor}</p>
+                {data && <p className="text-sm text-white/70 mt-2 break-words">
+                  {data.accounts?.length ? "Portal linked · " + data.accounts.map(a=>a.email).join(", ")
+                    : "Portal not linked. Ask the client to sign in with their booking email."}
+                </p>}
               </div>
               <div className="shrink-0 sm:text-right">
                 <p className="text-sm text-white/70">{client?.phone ?? "No phone"}</p>
-                <p className="text-sm text-white/45 mt-0.5">{client?.email ?? "No email"}</p>
-                <div className="flex sm:justify-end gap-2 mt-3">
+                <p className="text-sm text-muted-foreground mt-0.5">{client?.email ?? "No email"}</p>
+                <div className="flex flex-wrap sm:justify-end gap-2 mt-3">
+                  <Button size="sm" onClick={()=>setLocation(`/inbox/${clientId}`)}><MessageSquare className="w-4 h-4"/>Message client</Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -332,7 +369,7 @@ export default function ClientDetail() {
               </div>
             </div>
 
-            <Tabs defaultValue="profile">
+            <Tabs defaultValue={window.location.hash.startsWith("#visit-")?"appointments":"profile"}>
               <TabsList className="mb-6 max-w-full overflow-x-auto">
                 <TabsTrigger value="profile">Profile</TabsTrigger>
                 <TabsTrigger value="appointments">
@@ -371,20 +408,31 @@ export default function ClientDetail() {
 
               {/* Profile Tab */}
               <TabsContent value="profile" className="space-y-6">
+                {client && <section className={`${CARD} p-5 space-y-3`}>
+                  <h2 className="text-lg text-white">Purchased packages</h2>
+                  {data?.purchases?.length ? data.purchases.map(p=>{
+                    const available = packageRedemptionIssue(p) === null;
+                    return <div key={p.id} id={`purchase-${p.id}`} className="text-sm py-2 border-b border-border target:ring-2 target:ring-primary">
+                      <p>#{p.id} · {p.name} · {format(businessDate(p.purchasedAt),"MMM d, yyyy")}</p>
+                      <p className="text-white/65">{available ? `${p.sessionsTotal-p.sessionsUsed} of ${p.sessionsTotal} sessions remaining` : p.sessionsUsed === p.sessionsTotal ? "0 sessions remaining" : "Unavailable for booking"}</p>
+                    </div>;
+                  }) : <p className="text-sm text-white/60">No purchases recorded.</p>}
+                  <RecordPackageSale key={clientId} clientId={clientId} clientName={client.name} />
+                </section>}
                 {/* Summary cards */}
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div className={`${CARD} p-5 flex flex-col`}>
                     <p className="microlabel mb-3">Revenue</p>
                     <p className="text-2xl font-medium text-white">${totalRevenue.toFixed(0)}</p>
-                    <p className="text-[13px] text-white/45 mt-2 leading-relaxed">
+                    <p className="text-[13px] text-muted-foreground mt-2 leading-relaxed">
                       {completedAppts.length} completed · {client?.noShowCount ?? 0} no-show
                       {(client?.noShowCount ?? 0) === 1 ? "" : "s"}
                     </p>
                   </div>
                   <div className={`${CARD} p-5 flex flex-col`}>
                     <p className="microlabel mb-3">Plan</p>
-                    <p className="text-lg font-medium text-white">Pays per session</p>
-                    <p className="text-[13px] text-white/45 mt-2 leading-relaxed">
+                    <p className="text-lg font-medium text-white">{data?.purchases?.some(p => !packageRedemptionIssue(p)) ? "Session credits available" : "Pays per session"}</p>
+                    <p className="text-[13px] text-muted-foreground mt-2 leading-relaxed">
                       {cadenceWeeks
                         ? `Books every ${cadenceWeeks} week${cadenceWeeks === 1 ? "" : "s"}`
                         : `${appointments.length} appointment${appointments.length === 1 ? "" : "s"} total`}
@@ -395,7 +443,7 @@ export default function ClientDetail() {
                     {signedWaiver ? (
                       <>
                         <Badge variant="olive">Signed</Badge>
-                        <p className="text-[13px] text-white/45 mt-3 leading-relaxed">
+                        <p className="text-[13px] text-muted-foreground mt-3 leading-relaxed">
                           {signedWaiver.templateName}
                           {signedWaiver.signedAt &&
                             ` · signed ${format(new Date(signedWaiver.signedAt), "MMM d, yyyy")}`}
@@ -404,7 +452,7 @@ export default function ClientDetail() {
                     ) : (
                       <>
                         <Badge variant="amber">Signature needed</Badge>
-                        <p className="text-[13px] text-white/45 mt-3 leading-relaxed">
+                        <p className="text-[13px] text-muted-foreground mt-3 leading-relaxed">
                           {sortedSubs.length > 0
                             ? `${sortedSubs.length} form${sortedSubs.length === 1 ? "" : "s"} on file · no signed waiver`
                             : "No forms on file — send an intake link from the Forms tab"}
@@ -428,7 +476,7 @@ export default function ClientDetail() {
                 <div>
                   <h2 className="text-xl font-medium text-white mb-2">Visit History</h2>
                   {sortedAppointments.length === 0 ? (
-                    <p className="text-sm text-white/45 py-4 border-b border-white/[0.06]">
+                    <p className="text-sm text-muted-foreground py-4 border-b border-border">
                       No visits yet.
                     </p>
                   ) : (
@@ -441,16 +489,16 @@ export default function ClientDetail() {
                       return (
                         <div
                           key={appt.id}
-                          className="flex items-baseline gap-4 py-4 border-b border-white/[0.06]"
+                          className="flex items-baseline gap-4 py-4 border-b border-border"
                         >
-                          <span className="w-24 sm:w-28 shrink-0 text-sm text-white/45">
+                          <span className="w-24 sm:w-28 shrink-0 text-sm text-muted-foreground">
                             {format(new Date(appt.startTime), "MMM d, yyyy")}
                           </span>
                           <div className="flex-1 min-w-0">
                             <p className="text-[15px] text-white font-medium">
                               {appt.serviceType.includes(" — ") ? appt.serviceType : `${appt.serviceType} — ${appt.durationMinutes} min`}
                             </p>
-                            <p className="text-sm text-white/55 mt-0.5 truncate">{meta}</p>
+                            <p className="text-sm text-muted-foreground mt-0.5 truncate">{meta}</p>
                           </div>
                           <span className="shrink-0 text-sm font-medium text-white">
                             {appt.price != null ? `$${appt.price}` : "—"}
@@ -467,19 +515,19 @@ export default function ClientDetail() {
                   {editing ? (
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Name</Label>
-                        <Input
+                        <Label htmlFor="clientdetail-name" className="text-xs">Name</Label>
+                        <Input id="clientdetail-name"
                           value={editData.name}
                           onChange={(e) => setEditData({ ...editData, name: e.target.value })}
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Status</Label>
+                        <Label htmlFor="clientdetail-status" className="text-xs">Status</Label>
                         <Select
                           value={editData.status}
                           onValueChange={(v) => setEditData({ ...editData, status: v })}
                         >
-                          <SelectTrigger>
+                          <SelectTrigger id="clientdetail-status">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -490,31 +538,31 @@ export default function ClientDetail() {
                         </Select>
                       </div>
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Phone</Label>
-                        <Input
+                        <Label htmlFor="clientdetail-phone" className="text-xs">Phone</Label>
+                        <Input id="clientdetail-phone"
                           value={editData.phone}
                           onChange={(e) => setEditData({ ...editData, phone: e.target.value })}
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label className="text-xs">Email</Label>
-                        <Input
+                        <Label htmlFor="clientdetail-email" className="text-xs">Email</Label>
+                        <Input id="clientdetail-email"
                           value={editData.email}
                           onChange={(e) => setEditData({ ...editData, email: e.target.value })}
                           type="email"
                         />
                       </div>
                       <div className="col-span-2 space-y-1.5">
-                        <Label className="text-xs">Preferences</Label>
-                        <Textarea
+                        <Label htmlFor="clientdetail-preferences" className="text-xs">Preferences</Label>
+                        <Textarea id="clientdetail-preferences"
                           value={editData.preferences}
                           onChange={(e) => setEditData({ ...editData, preferences: e.target.value })}
                           className="resize-none min-h-[80px]"
                         />
                       </div>
                       <div className="col-span-2 space-y-1.5">
-                        <Label className="text-xs">Client Summary</Label>
-                        <Textarea
+                        <Label htmlFor="clientdetail-summary" className="text-xs">Client Summary</Label>
+                        <Textarea id="clientdetail-summary"
                           value={editData.summary}
                           onChange={(e) => setEditData({ ...editData, summary: e.target.value })}
                           className="resize-none min-h-[100px]"
@@ -525,25 +573,25 @@ export default function ClientDetail() {
                     <div className="space-y-4">
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
-                          <p className="text-xs text-white/45 mb-0.5">Phone</p>
+                          <p className="text-xs text-muted-foreground mb-0.5">Phone</p>
                           <p className="flex items-center gap-1.5 text-white/85">
-                            <MessageSquare className="h-3.5 w-3.5 text-white/45" />
+                            <MessageSquare className="h-3.5 w-3.5 text-muted-foreground" />
                             {client?.phone ?? "—"}
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-white/45 mb-0.5">Email</p>
+                          <p className="text-xs text-muted-foreground mb-0.5">Email</p>
                           <p className="flex items-center gap-1.5 text-white/85">
-                            <Mail className="h-3.5 w-3.5 text-white/45" />
+                            <Mail className="h-3.5 w-3.5 text-muted-foreground" />
                             {client?.email ?? "—"}
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-white/45 mb-0.5">Channel</p>
+                          <p className="text-xs text-muted-foreground mb-0.5">Channel</p>
                           <p className="capitalize text-white/85">{client?.channel}</p>
                         </div>
                         <div>
-                          <p className="text-xs text-white/45 mb-0.5">Client Since</p>
+                          <p className="text-xs text-muted-foreground mb-0.5">Client Since</p>
                           <p className="text-white/85">
                             {client?.createdAt ? format(new Date(client.createdAt), "MMM d, yyyy") : "—"}
                           </p>
@@ -553,8 +601,8 @@ export default function ClientDetail() {
                         <>
                           <Separator className="bg-white/[0.06]" />
                           <div>
-                            <p className="text-xs text-white/45 mb-1.5">Preferences</p>
-                            <p className="text-sm text-white/85 bg-white/[0.04] border border-white/[0.06] rounded-xl p-3">
+                            <p className="text-xs text-muted-foreground mb-1.5">Preferences</p>
+                            <p className="text-sm text-white/85 bg-card border border-border rounded-xl p-3">
                               {client.preferences}
                             </p>
                           </div>
@@ -564,7 +612,7 @@ export default function ClientDetail() {
                         <>
                           <Separator className="bg-white/[0.06]" />
                           <div>
-                            <p className="text-xs text-white/45 mb-1.5">Client Summary</p>
+                            <p className="text-xs text-muted-foreground mb-1.5">Client Summary</p>
                             <p className="text-sm text-white/70 leading-relaxed">{client.summary}</p>
                           </div>
                         </>
@@ -601,7 +649,7 @@ export default function ClientDetail() {
                       ] as const).map((f) => (
                         <div key={f.key} className="space-y-1.5">
                           <Label className="text-xs">{f.label}</Label>
-                          <Textarea
+                          <Textarea aria-label={f.label}
                             value={editData[f.key] ?? ""}
                             onChange={(e) => setEditData({ ...editData, [f.key]: e.target.value })}
                             placeholder={f.ph}
@@ -632,7 +680,7 @@ export default function ClientDetail() {
                       )}
                     </div>
                   ) : (
-                    <p className="text-sm text-white/55">
+                    <p className="text-sm text-muted-foreground">
                       Nothing recorded. Use Edit to add contraindications, injuries, or other clinical notes —
                       these are kept permanently (never purged with old messages) and the AI factors them into
                       booking suggestions.
@@ -652,7 +700,7 @@ export default function ClientDetail() {
               {/* Appointments Tab */}
               <TabsContent value="appointments" className="space-y-3">
                 {appointments.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-40 gap-2 text-white/45">
+                  <div className="flex flex-col items-center justify-center h-40 gap-2 text-muted-foreground">
                     <Calendar className="h-8 w-8 opacity-40" />
                     <p className="text-sm">No appointments yet</p>
                   </div>
@@ -661,19 +709,18 @@ export default function ClientDetail() {
                     const cfg = APPT_STATUS_CONFIG[appt.status] ?? APPT_STATUS_CONFIG.scheduled;
                     const StatusIcon = cfg.icon;
                     return (
-                      <div key={appt.id} className={`${CARD} p-5`}>
+                      <div key={appt.id} id={`visit-${appt.id}`} className={`${CARD} p-5 target:ring-2 target:ring-primary`}>
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <p className="font-medium text-sm text-white">{appt.serviceType}</p>
-                            <p className="text-xs text-white/55 mt-0.5">
-                              {format(new Date(appt.startTime), "EEEE, MMMM d, yyyy")} at{" "}
-                              {format(new Date(appt.startTime), "h:mm a")}
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {format(businessDate(appt.startTime), "EEEE, MMMM d, yyyy h:mm a")} CT
                             </p>
-                            <p className="text-xs text-white/45">
+                            <p className="text-xs text-muted-foreground">
                               {appt.durationMinutes} min · {appt.price ? `$${appt.price}` : "No price set"}
                             </p>
                             {appt.notes && (
-                              <p className="text-xs text-white/55 mt-1 italic">{appt.notes}</p>
+                              <p className="text-xs text-muted-foreground mt-1 italic">{appt.notes}</p>
                             )}
                           </div>
                           <div className={`flex items-center gap-1 text-xs font-medium ${cfg.className}`}>
@@ -690,16 +737,17 @@ export default function ClientDetail() {
               {/* Notes Tab */}
               <TabsContent value="notes" className="space-y-3">
                 <div className={`${CARD} p-5 space-y-3`}>
-                  <Textarea
+                  <Textarea aria-label="New client note"
                     placeholder="Add a note about this client..."
                     value={newNote}
                     onChange={(e) => setNewNote(e.target.value)}
                     className="resize-none min-h-[80px] text-sm"
                   />
+                  <label className="flex gap-2 text-sm"><input type="checkbox" checked={shared} onChange={e=>setShared(e.target.checked)}/>Share this note in the client portal</label>
                   <Button
                     size="sm"
                     className="gap-1.5"
-                    onClick={() => addNoteMutation.mutate({ clientId, note: newNote })}
+                    onClick={() => addNoteMutation.mutate({ clientId, note: newNote, sharedWithClient:shared })}
                     disabled={!newNote.trim() || addNoteMutation.isPending}
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -708,14 +756,14 @@ export default function ClientDetail() {
                 </div>
 
                 {notes.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-32 gap-2 text-white/45">
+                  <div className="flex flex-col items-center justify-center h-32 gap-2 text-muted-foreground">
                     <p className="text-sm">No notes yet</p>
                   </div>
                 ) : (
                   notes.map((note) => (
                     <div key={note.id} className={`${CARD} p-5`}>
                       <div className="flex items-start gap-3">
-                        <div className="h-6 w-6 rounded-full border border-white/15 bg-white/[0.06] flex items-center justify-center shrink-0 mt-0.5">
+                        <div className="h-6 w-6 rounded-full border border-border bg-white/[0.06] flex items-center justify-center shrink-0 mt-0.5">
                           {note.createdBy === "ai" ? (
                             <Bot className="h-3 w-3 text-white/70" />
                           ) : (
@@ -723,8 +771,22 @@ export default function ClientDetail() {
                           )}
                         </div>
                         <div className="flex-1">
-                          <p className="text-sm text-white/85 leading-relaxed">{note.note}</p>
-                          <p className="text-xs text-white/45 mt-1.5">
+                          {editingNote?.id === note.id ? <div className="grid gap-3">
+                            <Textarea aria-label="Edit note text" value={editingNote.note} onChange={e=>setEditingNote({...editingNote,note:e.target.value})}/>
+                            <label className="flex gap-2 text-sm"><input type="checkbox" checked={editingNote.sharedWithClient} onChange={e=>setEditingNote({...editingNote,sharedWithClient:e.target.checked})}/>Visible in the client portal</label>
+                            <div className="flex gap-2">
+                              <Button size="sm" disabled={!editingNote.note.trim() || editNote.isPending} onClick={()=>editNote.mutate({clientId,...editingNote})}>Save note</Button>
+                              <Button size="sm" variant="outline" onClick={()=>setEditingNote(undefined)}>Cancel</Button>
+                            </div>
+                          </div> : <>
+                            <p className="text-sm text-white/85 leading-relaxed whitespace-pre-wrap break-words">{note.note}</p>
+                            <div className="flex flex-wrap gap-2 items-center mt-2">
+                              <span className="text-xs text-white/70 mr-auto">{note.sharedWithClient ? "Shared with client" : "Private"}</span>
+                              <Button size="sm" variant="outline" onClick={()=>setEditingNote({id:note.id,note:note.note,sharedWithClient:note.sharedWithClient})}>Edit note</Button>
+                              <Button size="sm" variant="outline" disabled={deleteNote.isPending} onClick={()=>{if(window.confirm("Remove this note from the profile and client portal?")) deleteNote.mutate({clientId,id:note.id});}}>Delete note</Button>
+                            </div>
+                          </>}
+                          <p className="text-xs text-muted-foreground mt-1.5">
                             {note.createdBy === "ai" ? "AI" : "Yessenia"} ·{" "}
                             {formatDistanceToNow(new Date(note.createdAt), { addSuffix: true })}
                           </p>
@@ -737,8 +799,9 @@ export default function ClientDetail() {
 
               {/* Message History Tab */}
               <TabsContent value="history" className="space-y-2">
+                <Button onClick={()=>setLocation(`/inbox/${clientId}`)}>Write a message</Button>
                 {thread.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-40 gap-2 text-white/45">
+                  <div className="flex flex-col items-center justify-center h-40 gap-2 text-muted-foreground">
                     <MessageSquare className="h-8 w-8 opacity-40" />
                     <p className="text-sm">No messages yet</p>
                   </div>
@@ -752,11 +815,13 @@ export default function ClientDetail() {
                         <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
                           msg.direction === "outbound"
                             ? msg.senderType === "ai"
-                              ? "border border-[#4a4d2e]/60 bg-[#33351f]/60 text-[#c6cf9d]"
-                              : "border border-white/15 bg-white/10 text-white"
-                            : "border border-white/12 bg-[rgb(21_38_29/0.66)] text-white/85"
+                              ? "border border-primary bg-secondary text-primary"
+                              : "border border-border bg-white/10 text-white"
+                            : "border border-border bg-card text-white/85"
                         }`}>
                           <p>{msg.body}</p>
+                          {msg.direction==="inbound" && msg.channel==="sms" && <Button size="sm" variant="outline" className="mt-2" disabled={forward.isPending}
+                            onClick={()=>{if(window.confirm("Forward this text, including its contents, to the configured owner phone? Only forward information appropriate for SMS.")) forward.mutate({clientId,messageId:msg.id});}}>Forward to owner</Button>}
                           <p className="text-xs opacity-60 mt-1">
                             {format(new Date(msg.createdAt), "MMM d, h:mm a")}
                             {msg.senderType === "ai" && " · AI"}
@@ -772,7 +837,7 @@ export default function ClientDetail() {
               <TabsContent value="forms" className="space-y-4">
                 {/* Generate link button */}
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-white/55">
+                  <p className="text-sm text-muted-foreground">
                     {submissions?.length
                       ? `${submissions.length} form${submissions.length === 1 ? "" : "s"} submitted`
                       : "No forms submitted yet"}
@@ -796,10 +861,10 @@ export default function ClientDetail() {
                     ))}
                   </div>
                 ) : !submissions?.length ? (
-                  <div className="rounded-2xl border border-dashed border-white/15 bg-[rgb(28_26_23/0.4)] backdrop-blur-xl flex flex-col items-center justify-center py-10 text-center px-6">
-                    <FileText className="h-8 w-8 text-white/25 mb-3" />
-                    <p className="text-sm text-white/55 mb-1">No intake forms completed</p>
-                    <p className="text-xs text-white/45">
+                  <div className="rounded-2xl border border-dashed border-border bg-card backdrop-blur-xl flex flex-col items-center justify-center py-10 text-center px-6">
+                    <FileText className="h-8 w-8 text-muted-foreground mb-3" />
+                    <p className="text-sm text-muted-foreground mb-1">No intake forms completed</p>
+                    <p className="text-xs text-muted-foreground">
                       Generate and send an intake link for this client to fill out before their visit.
                     </p>
                   </div>
@@ -845,9 +910,9 @@ export default function ClientDetail() {
                   />
                 </div>
                 <div>
-                  <Label>Reason</Label>
+                  <Label htmlFor="clientdetail-charge-reason">Reason</Label>
                   <Select value={chargeReason} onValueChange={(v) => setChargeReason(v as any)}>
-                    <SelectTrigger className="mt-1.5">
+                    <SelectTrigger id="clientdetail-charge-reason" className="mt-1.5">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -924,29 +989,29 @@ function FormSubmissionCard({ submission }: { submission: any }) {
         onClick={() => setExpanded(!expanded)}
         className="w-full text-left flex items-center gap-3"
       >
-        <div className="h-9 w-9 rounded-lg border border-white/10 bg-white/[0.06] flex items-center justify-center shrink-0">
-          <FileText className="h-4 w-4 text-white/55" />
+        <div className="h-9 w-9 rounded-lg border border-border bg-white/[0.06] flex items-center justify-center shrink-0">
+          <FileText className="h-4 w-4 text-muted-foreground" />
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p className="font-medium text-sm text-white truncate">{submission.templateName}</p>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full border uppercase tracking-[0.1em] ${CATEGORY_COLORS[submission.templateCategory] ?? "border-white/15 bg-white/[0.06] text-white/60"}`}>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full border uppercase tracking-[0.1em] ${CATEGORY_COLORS[submission.templateCategory] ?? "border-border bg-white/[0.06] text-white/60"}`}>
               {CATEGORY_LABELS[submission.templateCategory] ?? submission.templateCategory}
             </span>
           </div>
-          <p className="text-xs text-white/45 mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             Submitted {format(new Date(submission.createdAt), "MMM d, yyyy 'at' h:mm a")}
             {submission.signedAt && " · Signed"}
           </p>
         </div>
-        <span className="text-white/45 text-xs shrink-0">{expanded ? "▲" : "▼"}</span>
+        <span className="text-muted-foreground text-xs shrink-0">{expanded ? "▲" : "▼"}</span>
       </button>
 
       {expanded && (
-        <div className="mt-4 pt-3 border-t border-white/[0.06] space-y-2.5">
+        <div className="mt-4 pt-3 border-t border-border space-y-2.5">
           {entries.map(([key, value]) => (
             <div key={key} className="flex gap-3 text-sm">
-              <span className="text-white/45 font-medium min-w-0 shrink-0 text-xs uppercase tracking-wide pt-0.5" style={{ maxWidth: 120 }}>
+              <span className="text-muted-foreground font-medium min-w-0 shrink-0 text-xs uppercase tracking-wide pt-0.5" style={{ maxWidth: 120 }}>
                 {key}
               </span>
               <span className="text-white/85 text-sm">

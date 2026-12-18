@@ -33,20 +33,26 @@ export default function Marketing() {
   const { data: list, isLoading } = trpc.campaigns.list.useQuery();
   const utils = trpc.useUtils();
   const [open, setOpen] = useState(false);
+  const [draftGoal, setDraftGoal] = useState<"booking_invitation" | "service_introduction" | "seasonal_greeting">("booking_invitation");
+  const [draftTone, setDraftTone] = useState<"warm" | "concise" | "professional">("warm");
+  const [suggestion, setSuggestion] = useState("");
+  const draftMutation = trpc.campaigns.draftText.useMutation({
+    onSuccess: (result) => setSuggestion(result.text),
+  });
   const [form, setForm] = useState({ name: "", channel: "both" as string, subject: "", body: "", imageUrl: null as string | null });
 
   const createMutation = trpc.campaigns.create.useMutation({
-    onSuccess: (res) => { utils.campaigns.list.invalidate(); setOpen(false); toast.success(`Campaign created · ${res.audienceCount} recipients`); },
-  });
-
-  const updateMutation = trpc.campaigns.update.useMutation({
-    onSuccess: () => { utils.campaigns.list.invalidate(); toast.success("Updated"); },
+    onSuccess: (res) => { utils.campaigns.list.invalidate(); setOpen(false); toast.success(`Campaign created · estimated audience ${res.audienceCount}`); },
   });
 
   const sendMutation = trpc.campaigns.send.useMutation({
     onSuccess: (res) => {
       utils.campaigns.list.invalidate();
-      toast.success(`Sent — ${res.smsSent} text${res.smsSent === 1 ? "" : "s"}, ${res.emailSent} email${res.emailSent === 1 ? "" : "s"}${res.skipped ? ` (${res.skipped} skipped without consent/contact info)` : ""}`);
+      if (!res.smsSent && !res.emailSent) {
+        toast.warning("No messages accepted. Check permissions and provider configuration.");
+        return;
+      }
+      toast.success(`Provider accepted — ${res.smsSent} text${res.smsSent === 1 ? "" : "s"}, ${res.emailSent} email${res.emailSent === 1 ? "" : "s"}${res.skipped ? ` (${res.skipped} not accepted or skipped)` : ""}`);
     },
     onError: (err) => toast.error(err.message || "Send failed"),
   });
@@ -63,13 +69,13 @@ export default function Marketing() {
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild><Button size="sm" className="gap-1.5"><Plus className="h-3.5 w-3.5" /> New Campaign</Button></DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Create Campaign</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
-                <div><Label className="text-sm">Campaign Name</Label><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g., Spring Special Offer" /></div>
-                <div><Label className="text-sm">Channel</Label>
+                <div><Label htmlFor="marketing-name" className="text-sm">Campaign Name</Label><Input id="marketing-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g., Spring Special Offer" /></div>
+                <div><Label htmlFor="marketing-channel" className="text-sm">Channel</Label>
                   <Select value={form.channel} onValueChange={(v) => setForm({ ...form, channel: v })}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="marketing-channel"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="sms">SMS Only</SelectItem>
                       <SelectItem value="email">Email Only</SelectItem>
@@ -78,9 +84,36 @@ export default function Marketing() {
                   </Select>
                 </div>
                 {(form.channel === "email" || form.channel === "both") && (
-                  <div><Label className="text-sm">Email Subject</Label><Input value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Subject line" /></div>
+                  <div><Label htmlFor="marketing-subject" className="text-sm">Email Subject</Label><Input id="marketing-subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Subject line" /></div>
                 )}
-                <div><Label className="text-sm">Message</Label><Textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={4} placeholder="Write your message..." /></div>
+                <div><Label htmlFor="campaign-message" className="text-sm">Message</Label><Textarea id="campaign-message" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={4} placeholder="Write your message..." /></div>
+                <section aria-label="AI writing assistant" className="space-y-3 rounded-lg border p-3">
+                  <p className="text-sm font-medium">AI writing assistant</p>
+                  <p className="text-xs text-muted-foreground">Draft a short promotional text. Only the goal and tone below go to AI; customer records and your message are not included. Check every claim before using it. SMS sending adds the business signature and STOP instruction.</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div><Label htmlFor="draft-goal">Goal</Label>
+                      <select id="draft-goal" className="w-full rounded border p-2 text-sm" value={draftGoal} onChange={e => setDraftGoal(e.target.value as typeof draftGoal)}>
+                        <option value="booking_invitation">Invite bookings</option><option value="service_introduction">Introduce the practice</option><option value="seasonal_greeting">Seasonal greeting</option>
+                      </select>
+                    </div>
+                    <div><Label htmlFor="draft-tone">Tone</Label>
+                      <select id="draft-tone" className="w-full rounded border p-2 text-sm" value={draftTone} onChange={e => setDraftTone(e.target.value as typeof draftTone)}>
+                        <option value="warm">Warm</option><option value="concise">Concise</option><option value="professional">Professional</option>
+                      </select>
+                    </div>
+                  </div>
+                  <Button type="button" variant="outline" disabled={draftMutation.isPending} onClick={() => { setSuggestion(""); draftMutation.mutate({ goal: draftGoal, tone: draftTone }); }}>
+                    {draftMutation.isPending ? "Drafting…" : "Suggest promotional text"}
+                  </Button>
+                  {draftMutation.error && <p role="alert" className="text-sm text-danger">{draftMutation.error.message}</p>}
+                  {suggestion && <div className="space-y-2">
+                    <Label htmlFor="ai-suggestion">Editable suggestion</Label>
+                    <Textarea id="ai-suggestion" value={suggestion} maxLength={480} rows={4} onChange={e => setSuggestion(e.target.value)} />
+                    <p className="text-xs text-muted-foreground">This replaces the Message field only. Nothing is saved or sent.</p>
+                    <Button type="button" variant="outline" onClick={() => { setForm(current => ({ ...current, body: suggestion })); setSuggestion(""); }}>Use this text</Button>
+                    <Button type="button" variant="ghost" onClick={() => setSuggestion("")}>Discard suggestion</Button>
+                  </div>}
+                </section>
                 <div>
                   <Label className="text-sm">Flyer or photo (optional)</Label>
                   <div className="mt-1.5">
@@ -88,7 +121,7 @@ export default function Marketing() {
                   </div>
                   <p className="text-xs text-muted-foreground mt-1.5">Sent as a picture message on SMS and shown at the top of the email.</p>
                 </div>
-                <p className="text-xs text-muted-foreground">Campaign will be saved as a draft. You can send it from the list.</p>
+                <p className="text-xs text-muted-foreground">Campaign will be saved as a draft. SMS marketing requires separate marketing opt-in and SMS consent. Audience counts are estimates; eligibility is checked when sending. You can send from the list.</p>
                 <Button className="w-full" disabled={!form.name || !form.body || createMutation.isPending}
                   onClick={() => createMutation.mutate({ name: form.name, channel: form.channel as any, subject: form.subject || undefined, body: form.body, imageUrl: form.imageUrl ?? undefined })}>
                   {createMutation.isPending ? "Creating..." : "Create Draft"}
@@ -126,7 +159,7 @@ export default function Marketing() {
                           <span className="text-xs text-muted-foreground capitalize">{campaign.channel}</span>
                           <span className="text-xs text-muted-foreground">·</span>
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Users className="h-3 w-3" /> {campaign.audienceCount} recipients
+                            <Users className="h-3 w-3" /> {campaign.audienceCount} estimated recipients
                           </span>
                           <span className="text-xs text-muted-foreground">·</span>
                           <span className="text-xs text-muted-foreground">{format(new Date(campaign.createdAt), "MMM d")}</span>
@@ -134,13 +167,13 @@ export default function Marketing() {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className={`text-xs font-medium px-2 py-0.5 rounded capitalize ${STATUS_COLORS[campaign.status] ?? ""}`}>
-                          {campaign.status}
+                          {campaign.status === "sent" ? (campaign.sentCount ? `${campaign.sentCount} accepted` : "None accepted") : campaign.status}
                         </span>
                         {(campaign.status === "draft" || campaign.status === "scheduled") && (
                           <Button variant="outline" size="sm" className="h-7 gap-1 text-xs"
                             disabled={sendMutation.isPending}
                             onClick={() => {
-                              if (window.confirm(`Send "${campaign.name}" to ${campaign.audienceCount} recipients now?`)) {
+                              if (window.confirm(`Send "${campaign.name}" to ${campaign.audienceCount} estimated recipients now?`)) {
                                 sendMutation.mutate({ id: campaign.id });
                               }
                             }}>

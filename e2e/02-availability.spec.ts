@@ -3,7 +3,7 @@
  * (plus the booking buffer) disappears from the offered slots.
  */
 import { expect, test } from "@playwright/test";
-import { QA_CLIENT_EMAIL, db } from "./helpers";
+import { QA_CLIENT_EMAIL, db, availableDate } from "./helpers";
 
 /** Central-timezone calendar date N days from now, as { key, day, month, year }. */
 function centralDatePlus(days: number) {
@@ -31,8 +31,8 @@ async function fetchSlots(request: import("@playwright/test").APIRequestContext,
   return body.result.data.json.slots as Array<{ time: string; display: string }>;
 }
 
-test("booking wizard shows open slots for a future business day", async ({ page }) => {
-  const target = centralDatePlus(5);
+test("booking wizard shows open slots for a future business day", async ({ page, request }) => {
+  const target = await availableDate(request, 3);
   const today = centralDatePlus(0);
 
   await page.goto("/book");
@@ -51,7 +51,7 @@ test("booking wizard shows open slots for a future business day", async ({ page 
 });
 
 test("a booked slot (and its buffer) is removed from availability", async ({ request }) => {
-  const target = centralDatePlus(5);
+  const target = await availableDate(request, 3);
   const before = await fetchSlots(request, target.key);
   expect(before.length, `expected open slots on ${target.key}`).toBeGreaterThan(2);
 

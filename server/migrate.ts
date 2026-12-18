@@ -16,39 +16,29 @@ import mysql from "mysql2/promise";
 import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 
-// MySQL error codes that mean "the schema is already ahead of the journal"
-// and are safe to ignore when re-running migrations on an already-migrated DB.
-const IDEMPOTENT_ERROR_CODES = new Set([
-  "ER_TABLE_EXISTS_ERROR", // 1050 — CREATE TABLE on an existing table
-  "ER_DUP_FIELDNAME",      // 1060 — ADD COLUMN that already exists
-  "ER_DUP_KEYNAME",        // 1061 — CREATE INDEX that already exists
-  "ER_FK_DUP_NAME",        // 1826 — duplicate foreign key constraint
-]);
-
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required to run migrations");
 
   console.log("[migrate] connecting to database…");
   const connection = await mysql.createConnection(url);
-  const db = drizzle(connection);
-
-  console.log("[migrate] applying migrations from ./drizzle …");
   try {
-    await migrate(db, { migrationsFolder: "./drizzle" });
-  } catch (err: any) {
-    const code = err?.code ?? err?.cause?.code;
-    if (code && IDEMPOTENT_ERROR_CODES.has(code)) {
-      console.warn(
-        `[migrate] schema already ahead of journal (${code}); ` +
-          "treating as already-migrated and continuing.",
-      );
-    } else {
-      throw err;
+    const [legacy] = await connection.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'client_packages'
+       AND COLUMN_NAME = 'packageName'`,
+    );
+    if (legacy.length) {
+      throw new Error("Legacy client_packages detected. Stop and rehearse an explicit cutover on a restored copy; no tables were renamed.");
     }
+    // MySQL DDL can commit before a later statement fails. A duplicate is
+    // schema drift or a partial migration, NOT proof the entire run succeeded.
+    // Preserve the journal and fail closed for operator reconciliation.
+    console.log("[migrate] applying migrations from ./drizzle …");
+    await migrate(drizzle(connection), { migrationsFolder: "./drizzle" });
+  } finally {
+    await connection.end();
   }
-
-  await connection.end();
   console.log("[migrate] done");
 }
 

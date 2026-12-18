@@ -58,7 +58,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="flex flex-col items-center gap-4">
             <p className="eyebrow">Yessie's Bodywork</p>
             <h1 className="text-3xl font-medium text-white">Yessenia AI Assistant</h1>
-            <p className="text-sm text-white/55 max-w-sm">
+            <p className="text-sm text-muted-foreground max-w-sm">
               Your intelligent executive assistant for managing client relationships,
               appointments, and communications.
             </p>
@@ -103,8 +103,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
               className={cn(
                 "w-full flex items-center justify-between rounded-xl px-4 py-2.5 text-[14px] transition-colors text-left",
                 active
-                  ? "bg-white/[0.08] text-white border border-white/10"
-                  : "text-white/60 hover:text-white hover:bg-white/[0.04] border border-transparent"
+                  ? "bg-white/[0.08] text-white border border-border"
+                  : "text-white/60 hover:text-white hover:bg-card border border-transparent"
               )}
             >
               {item.label}
@@ -130,7 +130,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
               }}
               className={cn(
                 "w-full rounded-lg px-4 py-1.5 text-[13px] transition-colors text-left",
-                active ? "text-white bg-white/[0.06]" : "text-white/45 hover:text-white/80"
+                active ? "text-white bg-white/[0.06]" : "text-muted-foreground hover:text-white/80"
               )}
             >
               {item.label}
@@ -144,7 +144,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top bar */}
-      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
+      <header className="frost border-b border-border sticky top-0 z-40">
         <div className="px-4 sm:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
@@ -168,12 +168,12 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             >
               View as Client
             </a>
-            <span className="h-8 w-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-xs text-white">
+            <span className="h-8 w-8 rounded-full bg-white/10 border border-border flex items-center justify-center text-xs text-white">
               {initial}
             </span>
             <button
               onClick={() => logout()}
-              className="text-sm text-white/55 hover:text-white transition-colors"
+              className="text-sm text-muted-foreground hover:text-white transition-colors"
             >
               Sign Out
             </button>
@@ -183,11 +183,11 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex-1 flex min-h-0">
         {/* Sidebar */}
-        <aside className="hidden lg:block w-60 shrink-0 border-r border-white/[0.06] px-4 py-8">
+        <aside className="hidden lg:block w-60 shrink-0 border-r border-border px-4 py-8">
           {NavItems}
         </aside>
         {mobileOpen && (
-          <div className="lg:hidden fixed inset-x-0 top-16 bottom-0 z-30 frost border-t border-white/10 px-4 py-6 overflow-y-auto">
+          <div className="lg:hidden fixed inset-x-0 top-16 bottom-0 z-30 frost border-t border-border px-4 py-6 overflow-y-auto">
             {NavItems}
           </div>
         )}
@@ -197,8 +197,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Footer */}
-      <footer className="border-t border-white/[0.06]">
-        <div className="px-4 sm:px-8 py-4 flex items-center justify-between text-xs text-white/35">
+      <footer className="border-t border-border">
+        <div className="px-4 sm:px-8 py-4 flex items-center justify-between text-xs text-muted-foreground">
           <p>© {new Date().getFullYear()} Yessie's Bodywork — Admin</p>
           <p>Houston, TX</p>
         </div>

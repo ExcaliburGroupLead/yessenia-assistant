@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "../automation";
 /**
  * Google Calendar Integration
  * ───────────────────────────
@@ -10,6 +11,7 @@
  */
 
 import { google, calendar_v3 } from "googleapis";
+import { TZDate } from "@date-fns/tz";
 import { createOAuth2Client, isGoogleConfigured } from "./gmail";
 import { BUSINESS_TIMEZONE } from "@shared/const";
 
@@ -137,7 +139,7 @@ export async function createCalendarEvent(
     // the client as an attendee on the OAuth path; on the service-account path
     // the event still lands on the owner's calendar (the client gets their own
     // SMS/email confirmation separately).
-    const canInvite = !isServiceAccountConfigured();
+    const canInvite = automaticMessagesEnabled() && !isServiceAccountConfigured();
     const attendees: calendar_v3.Schema$EventAttendee[] = [];
     if (event.attendeeEmail && canInvite) {
       attendees.push({
@@ -231,7 +233,7 @@ export async function updateCalendarEvent(
       calendarId: targetCalendar,
       eventId,
       // Service accounts can't notify attendees; avoid the 403 on reschedules.
-      sendUpdates: isServiceAccountConfigured() ? "none" : "all",
+      sendUpdates: automaticMessagesEnabled() && !isServiceAccountConfigured() ? "all" : "none",
       requestBody,
     });
 
@@ -269,7 +271,7 @@ export async function cancelCalendarEvent(
     await calendar.events.delete({
       calendarId: targetCalendar,
       eventId,
-      sendUpdates: isServiceAccountConfigured() ? "none" : "all",
+      sendUpdates: automaticMessagesEnabled() && !isServiceAccountConfigured() ? "all" : "none",
     });
 
     console.log(`[Calendar] Event cancelled: ${eventId}`);
@@ -332,33 +334,86 @@ export interface BusySlot {
  * Returns busy time ranges from Google Calendar for a given date range.
  * Useful for cross-referencing availability with external calendars.
  */
+function eventBoundary(value: calendar_v3.Schema$EventDateTime | undefined, calendarZone?: string | null): string {
+  if (value?.dateTime) {
+    // RFC3339 offsets make the instant unambiguous. Reject offsetless provider
+    // data rather than accidentally interpreting it in the server timezone.
+    if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(value.dateTime)) throw new Error("Invalid event timestamp");
+    const date = new Date(value.dateTime);
+    if (!Number.isFinite(date.getTime())) throw new Error("Invalid event timestamp");
+    return date.toISOString();
+  }
+  if (!value?.date || !/^\d{4}-\d{2}-\d{2}$/.test(value.date) || !calendarZone) {
+    throw new Error("Missing event boundary or calendar timezone");
+  }
+  new Intl.DateTimeFormat("en", { timeZone: calendarZone });
+  const [year, month, day] = value.date.split("-").map(Number);
+  const date = new TZDate(year, month - 1, day, 0, 0, 0, 0, calendarZone);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    throw new Error("Invalid all-day date");
+  }
+  return new Date(date.getTime()).toISOString();
+}
+
+function validateBusySlot(start: unknown, end: unknown): BusySlot {
+  if (typeof start !== "string" || typeof end !== "string" ||
+      !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end)) ||
+      Date.parse(end) <= Date.parse(start)) throw new Error("Invalid busy interval");
+  return { start, end };
+}
+
 export async function getCalendarBusyTimes(
   refreshToken: string | null,
   calendarId: string | null,
   timeMin: Date,
-  timeMax: Date
+  timeMax: Date,
+  options: { excludeEventId?: string; strict?: boolean } = {},
 ): Promise<BusySlot[]> {
-  const calendar = getCalendarClient(refreshToken);
-  if (!calendar) return [];
-
   try {
+    const calendar = getCalendarClient(refreshToken);
+    if (!calendar) {
+      if (options.strict) throw new Error("Calendar not configured");
+      return [];
+    }
     const targetCalendar = resolveCalendarId(calendarId);
-
+    if (options.excludeEventId) {
+      // Free/busy merges overlapping ranges and cannot identify our event.
+      // Expand recurring instances and exclude only the exact owned event ID.
+      const slots: BusySlot[] = [];
+      const seenPages = new Set<string>();
+      let pageToken: string | undefined;
+      do {
+        const res = await calendar.events.list({
+          calendarId: targetCalendar, timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString(),
+          singleEvents: true, showDeleted: false, maxResults: 2500, pageToken,
+        });
+        if (!res.data || (res.data.items != null && !Array.isArray(res.data.items))) throw new Error("Invalid calendar response");
+        for (const event of res.data.items ?? []) {
+          if (!event || typeof event.id !== "string" || !event.id) throw new Error("Missing event identity");
+          if (event.id === options.excludeEventId || event.status === "cancelled" || event.transparency === "transparent") continue;
+          slots.push(validateBusySlot(eventBoundary(event.start, res.data.timeZone), eventBoundary(event.end, res.data.timeZone)));
+        }
+        const next = res.data.nextPageToken;
+        if (next != null && (typeof next !== "string" || !next || seenPages.has(next))) throw new Error("Invalid calendar pagination");
+        pageToken = next ?? undefined;
+        if (pageToken) seenPages.add(pageToken);
+      } while (pageToken);
+      return slots;
+    }
     const res = await calendar.freebusy.query({
-      requestBody: {
-        timeMin: timeMin.toISOString(),
-        timeMax: timeMax.toISOString(),
-        items: [{ id: targetCalendar }],
-      },
+      requestBody: { timeMin: timeMin.toISOString(), timeMax: timeMax.toISOString(), items: [{ id: targetCalendar }] },
     });
-
-    const busySlots = res.data.calendars?.[targetCalendar]?.busy ?? [];
-    return busySlots
-      .filter((slot): slot is { start: string; end: string } =>
-        typeof slot.start === "string" && typeof slot.end === "string"
-      );
-  } catch (err: unknown) {
-    console.error("[Calendar] Failed to get busy times:", err);
+    const result = res.data.calendars?.[targetCalendar];
+    if (options.strict) {
+      if (!result || result.errors?.length || !Array.isArray(result.busy)) throw new Error("Calendar busy data unavailable");
+      return result.busy.map(slot => validateBusySlot(slot.start, slot.end));
+    }
+    return (result?.busy ?? []).filter((slot): slot is { start: string; end: string } =>
+      typeof slot.start === "string" && typeof slot.end === "string");
+  } catch {
+    // Do not expose provider errors (which can contain private event data).
+    console.warn("[Calendar] Failed to verify busy times");
+    if (options.strict) throw new Error("Calendar availability could not be verified. Please try again.");
     return [];
   }
 }

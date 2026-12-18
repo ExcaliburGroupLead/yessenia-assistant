@@ -1,11 +1,8 @@
-/**
- * Known defects, pinned with test.fail(): each test asserts the CORRECT
- * behaviour and is expected to fail until the underlying bug is fixed.
- * When a fix lands, the marker must be removed (Playwright then reports
- * "expected to fail but passed").
- */
+import { randomUUID } from "node:crypto";
+/** Regression coverage for previously fixed calendar and booking validation bugs. */
 import { expect, test } from "@playwright/test";
 import { cleanupEmail } from "./helpers";
+import { centralWallClock } from "../server/_core/time";
 
 function datePlus(days: number, timeZone: string) {
   const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
@@ -24,13 +21,11 @@ function datePlus(days: number, timeZone: string) {
   };
 }
 
-test.describe("BUG: date off-by-one for visitors in UTC+ timezones", () => {
-  // BookingPage.tsx formatDate() converts local midnight to an ISO string,
-  // which lands on the PREVIOUS day for any browser east of UTC.
+test.describe("calendar date regression for visitors in UTC+ timezones", () => {
+  // Calendar selections must retain their local date east of UTC.
   test.use({ timezoneId: "Europe/Berlin" });
 
   test("clicking a calendar day queries availability for that same day", async ({ page }) => {
-    test.fail(true, "BookingPage.tsx:65-67 formatDate uses toISOString on local midnight");
 
     const target = datePlus(5, "Europe/Berlin");
     const today = datePlus(0, "Europe/Berlin");
@@ -52,14 +47,12 @@ test.describe("BUG: date off-by-one for visitors in UTC+ timezones", () => {
       queried?.json?.date ?? queried?.["0"]?.json?.date ?? "(missing)";
 
     // Correct behaviour: the query targets the very day the visitor clicked.
-    // With the bug, a UTC+ browser sends the PREVIOUS calendar day.
     expect(queriedDate).toBe(target.key);
   });
 });
 
-test.describe("BUG: booking.create accepts out-of-hours and past times", () => {
-  // The server's only time check is the overlap guard — no business-hours or
-  // future-time validation, so a direct API call books 3 AM or last week.
+test.describe("booking API rejects unavailable times", () => {
+  // Direct API callers must receive the same availability restrictions as the UI.
   const email = `e2e.apiprobe.${Date.now()}@example.com`;
 
   test.afterAll(async () => {
@@ -70,6 +63,7 @@ test.describe("BUG: booking.create accepts out-of-hours and past times", () => {
     return request.post("/api/trpc/booking.create", {
       data: {
         json: {
+          bookingRequestId: randomUUID(),
           name: "API Probe",
           phone: "(713) 555-0777",
           email,
@@ -84,17 +78,16 @@ test.describe("BUG: booking.create accepts out-of-hours and past times", () => {
   }
 
   test("a 3 AM (outside business hours) booking is rejected", async ({ request }) => {
-    test.fail(true, "server/routers.ts booking.create validates only overlap");
-    const tomorrow = datePlus(1, "UTC").key;
-    const res = await tryBook(request, `${tomorrow}T08:00:00.000Z`); // 3:00 AM Central (CDT)
+    const tomorrow = datePlus(1, "America/Chicago");
+    const start = centralWallClock(tomorrow.year, tomorrow.month, tomorrow.day, 3);
+    const res = await tryBook(request, start.toISOString());
     const body = await res.json();
-    expect(body?.result?.data?.json?.success, "3 AM booking should be refused").toBeFalsy();
+    expect(body?.error?.json?.message).toContain("That time isn't available");
   });
 
   test("a booking in the past is rejected", async ({ request }) => {
-    test.fail(true, "server/routers.ts booking.create validates only overlap");
     const res = await tryBook(request, new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString());
     const body = await res.json();
-    expect(body?.result?.data?.json?.success, "past booking should be refused").toBeFalsy();
+    expect(body?.error?.json?.message).toContain("That time isn't available");
   });
 });

@@ -201,7 +201,7 @@ export default function Reviews() {
 
                       {/* Owner response */}
                       {review.response && (
-                        <div className="bg-secondary/50 rounded-lg p-3 mb-3 border-l-2 border-primary/30">
+                        <div className="bg-secondary/50 rounded-lg p-3 mb-3 border border-border">
                           <p className="text-xs font-medium text-muted-foreground mb-1">Your response</p>
                           <p className="text-sm">{review.response}</p>
                         </div>
@@ -210,7 +210,7 @@ export default function Reviews() {
                       {/* Response input */}
                       {respondingTo === review.id && (
                         <div className="space-y-2 mb-3">
-                          <Textarea
+                          <Textarea aria-label="Response to review"
                             placeholder="Write your response..."
                             value={responseText}
                             onChange={(e) => setResponseText(e.target.value)}

@@ -41,7 +41,7 @@ export default function BlogPostPage() {
             <Skeleton className="h-64 rounded-2xl" />
           </div>
         ) : !post ? (
-          <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-10 text-center mt-8">
+          <div className="rounded-2xl border border-border bg-card p-10 text-center mt-8">
             <p className="text-white/70">That post isn't here anymore.</p>
             <a href="/blog" className="text-primary hover:underline underline-offset-4 text-sm mt-3 inline-block">
               ← Back to the journal
@@ -49,7 +49,7 @@ export default function BlogPostPage() {
           </div>
         ) : (
           <article>
-            <a href="/blog" className="text-sm text-white/45 hover:text-white transition-colors">
+            <a href="/blog" className="text-sm text-muted-foreground hover:text-white transition-colors">
               ← The Journal
             </a>
             <p className="eyebrow mt-8 mb-3">{fmtDate(post.publishedAt)}</p>
@@ -71,10 +71,10 @@ export default function BlogPostPage() {
                   </p>
                 ))}
             </div>
-            <div className="mt-14 rounded-2xl border border-white/12 bg-white/[0.04] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="mt-14 rounded-2xl border border-border bg-card p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div>
                 <p className="text-[15px] font-medium text-white">Feel like your body needs this?</p>
-                <p className="text-sm text-white/50 mt-1">Sessions are one-on-one and tailored on the table.</p>
+                <p className="text-sm text-muted-foreground mt-1">Sessions are one-on-one and tailored on the table.</p>
               </div>
               <a href="/book" className="btn-pill-light text-[14px] px-6 py-2.5 shrink-0">
                 Book a session

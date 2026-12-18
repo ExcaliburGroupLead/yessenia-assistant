@@ -43,87 +43,53 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-/*
- * Yessie's Bodywork — warm charcoal studio theme.
- * Source of truth: design/yessies-shop-design-guide.html
- * Base #0e1b14, frosted panels, white pill CTAs, warm sienna/olive ambient glows.
- * The app is dark-only: :root and .dark carry the same palette.
- */
-:root {
-  color-scheme: dark;
-  --radius: 1rem;
-  --background: rgb(14 27 20);
-  --foreground: rgb(238 246 241);
-  --card: rgb(21 38 29 / 0.66);
-  --card-foreground: rgb(238 246 241);
-  --popover: rgb(24 42 32);
-  --popover-foreground: rgb(238 246 241);
-  /* Primary action: white pill, near-black text */
-  --primary: rgb(74 222 168);
-  --primary-foreground: rgb(7 20 13);
-  --secondary: rgb(255 255 255 / 0.08);
-  --secondary-foreground: rgb(255 255 255 / 0.85);
-  --muted: rgb(255 255 255 / 0.06);
-  --muted-foreground: rgb(255 255 255 / 0.55);
-  /* Accent doubles as the subtle hover surface (shadcn convention) */
-  --accent: rgb(255 255 255 / 0.08);
-  --accent-foreground: rgb(255 255 255 / 0.9);
-  --destructive: rgb(202 82 60);
-  --destructive-foreground: rgb(255 245 242);
-  --border: rgb(255 255 255 / 0.12);
-  --input: rgb(255 255 255 / 0.16);
-  --ring: rgb(74 222 168 / 0.45);
-  /* Warm earth family for charts */
-  --chart-1: rgb(74 222 168);
-  --chart-2: rgb(140 196 128);
-  --chart-3: rgb(103 178 148);
-  --chart-4: rgb(196 214 150);
-  --chart-5: rgb(122 156 139);
-  /* Sidebar: slightly deeper than the page */
-  --sidebar: rgb(10 21 15 / 0.85);
-  --sidebar-foreground: rgb(238 246 241);
-  --sidebar-primary: rgb(74 222 168);
-  --sidebar-primary-foreground: rgb(7 20 13);
-  --sidebar-accent: rgb(255 255 255 / 0.08);
-  --sidebar-accent-foreground: rgb(255 255 255 / 0.9);
-  --sidebar-border: rgb(255 255 255 / 0.1);
-  --sidebar-ring: rgb(255 255 255 / 0.35);
+/* Yessie's Bodywork. The studio palette applies in either device theme. */
+@theme {
+  --color-danger: #ff9c90;
+  --color-white: #f5f5f5;
+  --color-black: #080808;
+  --color-olive: #343d20;
+  --color-deep-olive: #242b18;
+  --color-muted-olive: #a3aa65;
+  --color-charcoal: #292929;
 }
 
-.dark {
+:root, .dark {
   color-scheme: dark;
-  --background: rgb(14 27 20);
-  --foreground: rgb(238 246 241);
-  --card: rgb(21 38 29 / 0.66);
-  --card-foreground: rgb(238 246 241);
-  --popover: rgb(24 42 32);
-  --popover-foreground: rgb(238 246 241);
-  --primary: rgb(74 222 168);
-  --primary-foreground: rgb(7 20 13);
-  --secondary: rgb(255 255 255 / 0.08);
-  --secondary-foreground: rgb(255 255 255 / 0.85);
-  --muted: rgb(255 255 255 / 0.06);
-  --muted-foreground: rgb(255 255 255 / 0.55);
-  --accent: rgb(255 255 255 / 0.08);
-  --accent-foreground: rgb(255 255 255 / 0.9);
-  --destructive: rgb(202 82 60);
-  --destructive-foreground: rgb(255 245 242);
-  --border: rgb(255 255 255 / 0.12);
-  --input: rgb(255 255 255 / 0.16);
-  --ring: rgb(74 222 168 / 0.45);
-  --chart-1: rgb(74 222 168);
-  --chart-2: rgb(140 196 128);
-  --chart-3: rgb(103 178 148);
-  --chart-4: rgb(196 214 150);
-  --chart-5: rgb(122 156 139);
-  --sidebar: rgb(10 21 15 / 0.85);
-  --sidebar-foreground: rgb(238 246 241);
-  --sidebar-primary: rgb(74 222 168);
-  --sidebar-primary-foreground: rgb(7 20 13);
-  --sidebar-accent: rgb(255 255 255 / 0.08);
-  --sidebar-accent-foreground: rgb(255 255 255 / 0.9);
-  --sidebar-border: rgb(255 255 255 / 0.1);
-  --sidebar-ring: rgb(255 255 255 / 0.35);
+  --radius: 1rem;
+  --background: var(--color-black);
+  --foreground: var(--color-white);
+  --card: var(--color-charcoal);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  /* The accent is readable as text on the dark surfaces. Buttons have their own fill. */
+  --primary: var(--color-muted-olive);
+  --primary-foreground: var(--background);
+  --secondary: var(--color-deep-olive);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--color-charcoal);
+  --muted-foreground: color-mix(in srgb, var(--foreground) 75%, transparent);
+  --accent: var(--color-olive);
+  --accent-foreground: var(--foreground);
+  --destructive: #ae392b;
+  --destructive-foreground: var(--foreground);
+  --border: color-mix(in srgb, var(--primary) 42%, transparent);
+  --input: var(--primary);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --chart-2: #b5c98c;
+  --chart-3: #8da68f;
+  --chart-4: #d7c79b;
+  --chart-5: #adaba0;
+  --sidebar: var(--secondary);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 @layer base {
@@ -131,26 +97,18 @@
     @apply border-border outline-ring/50;
   }
   html {
-    background-color: rgb(14 27 20);
+    background-color: var(--background);
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
-  /* Ambient studio glow — fixed warm radial washes behind every page */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      radial-gradient(ellipse 90% 60% at 15% 35%, rgb(120 78 44 / 0.22), transparent 60%),
-      radial-gradient(ellipse 70% 55% at 85% 75%, rgb(96 84 52 / 0.16), transparent 60%),
-      radial-gradient(circle at 70% 15%, rgb(150 94 54 / 0.10), transparent 55%),
-      radial-gradient(at 50% 28%, transparent 55%, rgb(10 9 8 / 0.55) 100%);
-  }
   ::selection {
-    background: rgb(196 129 79 / 0.4);
+    background: var(--primary);
+    color: var(--background);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -197,17 +155,20 @@
     font-size: 11px;
     letter-spacing: 0.35em;
     text-transform: uppercase;
-    color: rgb(255 255 255 / 0.45);
+    color: var(--primary);
   }
   .microlabel {
     font-size: 10px;
     letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: rgb(255 255 255 / 0.4);
+    color: var(--muted-foreground);
+  }
+  .btn-pill-light {
+    @apply inline-flex items-center justify-center rounded-full border border-primary bg-olive text-white whitespace-nowrap transition-colors hover:bg-primary hover:text-black;
   }
   /* Frosted panel — nav bars, drawers, floating surfaces */
   .frost {
-    background: rgb(22 21 19 / 0.6);
+    background: var(--secondary);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
   }
@@ -236,5 +197,14 @@
   .h-screen-dynamic {
     height: 100vh;
     height: 100dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

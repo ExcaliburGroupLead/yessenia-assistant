@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "../automation";
 import { ENV } from "./env";
 
 export type NotificationPayload = {
@@ -6,6 +7,7 @@ export type NotificationPayload = {
 };
 
 export async function notifyOwner(payload: NotificationPayload): Promise<boolean> {
+  if (!automaticMessagesEnabled()) return false;
   if (!ENV.forgeApiUrl || !ENV.forgeApiKey) {
     console.log("[Notification] Skipping - not configured");
     return false;

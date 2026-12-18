@@ -4,6 +4,11 @@ A full-stack practice management platform built for **Yessie's Bodywork | Perfor
 
 Built to replace GlossGenius with a fully custom, AI-powered solution that handles client communications, appointment scheduling, and business operations from a single dashboard.
 
+Current delivery status, tested behavior, open defects and restart instructions
+are tracked in [TODO.md](TODO.md). The finite finished-product v1 scope and
+activation gates are in [RELEASE.md](RELEASE.md). The feature list below describes implemented
+capabilities; it is not a production acceptance checklist.
+
 ## Features
 
 ### Public-Facing
@@ -42,14 +47,24 @@ Built to replace GlossGenius with a fully custom, AI-powered solution that handl
 
 ## Services & Pricing
 
+These are the new-install defaults. Saved studio settings govern bookings.
+Assisted Stretching and Deep Tissue are Maintenance Bodywork. Therapeutic
+and Sports Massage are Targeted Bodywork, covering up to two, three or four
+areas at 60, 90 or 120 minutes respectively. For an existing menu, review
+individual missing lengths in Settings → Services before saving.
+
 | Service | Duration | Price |
 |---------|----------|-------|
-| Pre/Post Event Assisted Stretching | 30 min | $50 |
-| Pre/Post Event Assisted Stretching | 60 min | $95 |
-| Pre/Post Event Assisted Stretching | 90 min | $140 |
+| Assisted Stretching | 30 min | $50 |
+| Assisted Stretching | 60 min | $95 |
+| Assisted Stretching | 90 min | $140 |
 | Deep Tissue Massage | 60 min | $115 |
 | Deep Tissue Massage | 90 min | $170 |
 | Deep Tissue Massage | 120 min | $230 |
+| Therapeutic Massage | 60 min | $125 |
+| Therapeutic Massage | 90 min | $190 |
+| Therapeutic Massage | 120 min | $250 |
+| Sports Massage | 60 min | $125 |
 | Sports Massage | 90 min | $190 |
 | Sports Massage | 120 min | $250 |
 | Scraping/Cupping Therapy | 60 min | $125 |
@@ -60,8 +75,8 @@ Built to replace GlossGenius with a fully custom, AI-powered solution that handl
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20+
-- pnpm
+- Node.js 22.x
+- pnpm 10.4.1 (see packageManager in package.json)
 - MySQL 8+
 
 ### Local Development
@@ -71,11 +86,8 @@ Built to replace GlossGenius with a fully custom, AI-powered solution that handl
 git clone https://github.com/ExcaliburGroupLead/yessenia-assistant.git
 cd yessenia-assistant
 
-# Remove wouter patch (not needed locally)
-npx json -I -f package.json -e 'delete this.pnpm'
-
 # Install dependencies
-pnpm install
+pnpm install --frozen-lockfile
 
 # Configure environment
 cat > .env << 'EOF'
@@ -87,7 +99,7 @@ EOF
 
 # Set up database
 mysql -u root -e "CREATE DATABASE IF NOT EXISTS yessenia;"
-pnpm db:push
+pnpm db:migrate
 
 # Seed with real business data
 DATABASE_URL=mysql://root@localhost:3306/yessenia npx tsx -e "import { seedDatabase } from './server/seed.ts'; seedDatabase().then(() => { console.log('Seeded!'); process.exit(0); });"
@@ -116,7 +128,8 @@ This is idempotent and local-only (it refuses non-local databases and
   the server console instead of being sent
 - **Appointments** — one completed, two upcoming inside business hours, so the
   dashboard has history and the booked slots vanish from public availability
-- `requireDeposit` is switched off so public booking completes without Stripe
+- Zelle is the default payment mode; Stripe is optional. QA also switches
+  `requireDeposit` off for local testing
 
 In development, all outbound messaging (Twilio SMS, Resend/Gmail email) is
 **mocked by default**: sends are printed to the console with a `[MOCK …]`
@@ -138,6 +151,10 @@ For local testing without Google OAuth, visit `http://localhost:3000/api/dev-log
 
 ### Production Deployment (Railway)
 
+Read the migration/cutover gate in [RUNBOOK.md](RUNBOOK.md) and the current
+[delivery checklist](TODO.md) first. These build commands do not establish launch
+readiness or authorize changes to an existing live database.
+
 ```bash
 # Build
 pnpm build
@@ -157,6 +174,13 @@ Add your Railway domain to Google OAuth redirect URIs:
 ```
 https://your-domain.up.railway.app/api/auth/google/callback
 ```
+
+## Checks
+
+Use the pinned runtime and package manager. Run `pnpm lint`, `pnpm check`,
+`pnpm test --maxWorkers=2`, `pnpm build` and `pnpm audit --audit-level high`.
+Keep provider credentials and customer data out of test environments.
+See [security reporting](SECURITY.md) and [the runbook](RUNBOOK.md).
 
 ## Project Structure
 

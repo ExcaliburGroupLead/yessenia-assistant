@@ -38,7 +38,7 @@ export default function Login() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="h-8 w-8 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+        <div className="h-8 w-8 border-2 border-primary border-t-white rounded-full animate-spin" />
       </div>
     );
   }
@@ -51,16 +51,20 @@ export default function Login() {
           <div className="flex flex-col items-center mb-10 text-center">
             <p className="eyebrow mb-4">Yessie's Bodywork</p>
             <h1 className="text-3xl font-medium text-white">Welcome back</h1>
-            <p className="text-sm text-white/55 mt-3 max-w-xs leading-relaxed">
+            <p className="text-sm text-muted-foreground mt-3 max-w-xs leading-relaxed">
               Sign in to manage your appointments — or run the studio.
             </p>
           </div>
 
           {/* Login Card */}
-          <div className="bg-[rgb(21_38_29/0.66)] backdrop-blur-xl rounded-2xl border border-white/12 p-6">
+          <div className="bg-card backdrop-blur-xl rounded-2xl border border-border p-6">
             {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive-foreground text-sm text-center">
-                Sign in failed. Please try again.
+              <div role="alert" className="mb-4 p-3 rounded-xl bg-destructive/15 border border-destructive/30 text-destructive-foreground text-sm text-center">
+                {authError === "link_expired"
+                  ? "This sign-in link is invalid or has expired. Request a new link below, or contact the practice."
+                  : authError === "google_unavailable"
+                    ? "Google sign-in is unavailable. Please contact the practice for help."
+                    : "Sign in failed. Please try again."}
               </div>
             )}
 
@@ -73,14 +77,14 @@ export default function Login() {
               Sign in with Google
             </Button>
 
-            <p className="text-xs text-white/45 text-center mt-4 leading-relaxed">
-              Secure sign-in via Google. Your data is encrypted and protected.
+            <p className="text-xs text-muted-foreground text-center mt-4 leading-relaxed">
+              For studio access, choose your authorized Google account.
             </p>
 
             {/* Passwordless email sign-in (kept from the original live site) */}
             <div className="flex items-center gap-3 my-5">
               <div className="h-px flex-1 bg-white/12" />
-              <span className="text-[11px] uppercase tracking-[0.18em] text-white/40">or</span>
+              <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">or</span>
               <div className="h-px flex-1 bg-white/12" />
             </div>
 
@@ -114,16 +118,20 @@ export default function Login() {
                 }}
                 className="space-y-3"
               >
+                <label htmlFor="sign-in-email" className="block text-sm text-white/70">Email address</label>
+                <p id="booking-email-hint" className="text-xs text-muted-foreground">Use the email address you used when booking.</p>
                 <Input
+                  id="sign-in-email"
+                  aria-describedby="booking-email-hint"
                   type="email"
                   required
                   value={magicEmail}
                   onChange={(e) => setMagicEmail(e.target.value)}
                   placeholder="you@email.com"
-                  className="h-11 bg-white/[0.06] border-white/15 text-white placeholder:text-white/35"
+                  className="h-11 bg-white/[0.06] border-border text-white placeholder:text-muted-foreground"
                 />
                 {magicError && (
-                  <p className="text-xs text-destructive-foreground text-center">{magicError}</p>
+                  <p role="alert" className="text-xs text-destructive-foreground text-center">{magicError}</p>
                 )}
                 <Button
                   type="submit"
@@ -142,16 +150,22 @@ export default function Login() {
             <div className="mt-4 text-center">
               <a
                 href="/api/dev-login"
-                className="text-xs text-white/30 hover:text-white/60 transition-colors"
+                className="text-xs text-muted-foreground hover:text-white/60 transition-colors"
               >
                 Dev login (skip Google)
               </a>
             </div>
           )}
 
+          <div className="mt-5 text-center">
+            <a href="/contact" className="inline-flex min-h-11 items-center text-sm text-white underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">
+              Contact the practice
+            </a>
+          </div>
+
           {/* Booking link */}
           <div className="mt-6 text-center">
-            <p className="text-sm text-white/55">
+            <p className="text-sm text-muted-foreground">
               Looking to book an appointment?{" "}
               <a
                 href="/book"
@@ -165,8 +179,8 @@ export default function Login() {
       </div>
 
       {/* Footer */}
-      <footer className="border-t border-white/[0.08] py-6">
-        <p className="text-center text-xs text-white/40">
+      <footer className="border-t border-border py-6">
+        <p className="text-center text-xs text-muted-foreground">
           © {new Date().getFullYear()} Yessie's Bodywork
         </p>
       </footer>
