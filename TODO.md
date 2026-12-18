@@ -6,10 +6,16 @@ Publishing the isolated review only on `codex/yessenia-private-review-3ca4ab71`.
 [Original source and settings backup](https://github.com/ExcaliburGroupLead/yessenia-assistant/blob/dd6cb6f3352b4a6b035b055accc9dfd9162d1d87/TODO.md)
 was verified before the attempt. Railway accepted 19342f58 and built the image.
 Startup refused before migration output. The prior site remained active.
-Next add safe stage diagnostics to this branch only, check with local synthetic
-fixtures and publish the guarded review. Keep the same isolation rules, original
-DB, main, PR #52 and outbound settings untouched. Earlier notes below describe
-the pre-publication state.
+The first health check failed. This follow-up reports only fixed stage labels
+and recognized driver codes, suppresses raw migration error output and refuses
+malformed database references or URL options. No identifiers or credentials are
+logged. The same isolated image with the new Node 22 launcher mounted read-only
+passed 16 local refusals (zero DB contacts), fresh synthetic MySQL 9 startup
+and all seven local HTTPS checks including customer and owner roles. Typecheck,
+460 unit/API tests and seven package command guards passed. Lint reported 57
+warnings, zero errors. Publish the updated launcher, confirm the deployed
+profile and repeat external checks. Keep the original DB, main, PR #52 and
+outbound settings untouched. Earlier notes below are pre-publication history.
 
 ## Deployment-only private review candidate
 

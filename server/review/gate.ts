@@ -26,41 +26,57 @@ export const reviewPeople = {
   },
 };
 
+// Operators see only a fixed label. Never log the rejected value or URL.
+export class ReviewInputError extends Error {
+  constructor(readonly field: string) {
+    super("Invalid private review configuration");
+  }
+}
+
 export function reviewConfig(env: NodeJS.ProcessEnv) {
   if (env.REVIEW_PROFILE !== "isolated-synthetic")
-    throw new Error("Explicit isolated review profile required");
+    throw new ReviewInputError("profile");
   const existingTarget = env.REVIEW_EXISTING_TEST_SITE !== undefined;
   if (existingTarget) {
+    if (env.REVIEW_EXISTING_TEST_SITE !== "hfc-test-one-week")
+      throw new ReviewInputError("target");
+    if (env.RAILWAY_PROJECT_ID !== "4298b741-8b04-4e97-8b05-3a68b034d90c")
+      throw new ReviewInputError("project");
+    if (env.RAILWAY_ENVIRONMENT_ID !== "b8a68353-02e6-4cc8-a671-f33b6bead1e3")
+      throw new ReviewInputError("environment");
+    if (env.RAILWAY_SERVICE_ID !== "40cfcf09-3f3a-4357-978d-b384ff709f4c")
+      throw new ReviewInputError("service");
     if (
-      env.REVIEW_EXISTING_TEST_SITE !== "hfc-test-one-week" ||
-      env.RAILWAY_PROJECT_ID !== "4298b741-8b04-4e97-8b05-3a68b034d90c" ||
-      env.RAILWAY_ENVIRONMENT_ID !== "b8a68353-02e6-4cc8-a671-f33b6bead1e3" ||
-      env.RAILWAY_SERVICE_ID !== "40cfcf09-3f3a-4357-978d-b384ff709f4c" ||
       env.REVIEW_PUBLIC_URL !==
-        "https://yessenia-assistant-production.up.railway.app"
-    ) {
-      throw new Error("Existing test-site review target mismatch");
-    }
+      "https://yessenia-assistant-production.up.railway.app"
+    )
+      throw new ReviewInputError("origin");
   } else if (env.RAILWAY_ENVIRONMENT_NAME?.toLowerCase() === "production") {
-    throw new Error("Review cannot run in production environment");
+    throw new ReviewInputError("opt-in");
   }
-  const database = new URL(env.REVIEW_DATABASE_URL || "");
+  if (env.REVIEW_DATABASE_ACK !== "isolated-synthetic-only")
+    throw new ReviewInputError("database-ack");
+  const raw = env.REVIEW_DATABASE_URL;
+  if (!raw || raw.includes("${{") || !URL.canParse(raw))
+    throw new ReviewInputError("database-reference");
+  const database = new URL(raw);
   if (
     database.protocol !== "mysql:" ||
-    !/^\/yessenia_review_[a-z0-9_]+$/.test(database.pathname) ||
-    env.REVIEW_DATABASE_ACK !== "isolated-synthetic-only"
+    !database.hostname ||
+    database.search ||
+    database.hash
   )
-    throw new Error("Explicit isolated synthetic MySQL target required");
+    throw new ReviewInputError("database-address");
+  if (!/^\/yessenia_review_[a-z0-9_]+$/.test(database.pathname))
+    throw new ReviewInputError("database-schema");
   const owner = env.REVIEW_OWNER_PASSWORD || "";
   const customer = env.REVIEW_CUSTOMER_PASSWORD || "";
   const secret = env.REVIEW_JWT_SECRET || "";
-  if (
-    owner.length < 32 ||
-    customer.length < 32 ||
-    secret.length < 48 ||
-    new Set([owner, customer, secret]).size !== 3
-  )
-    throw new Error("Independent strong review secrets required");
+  if (owner.length < 32) throw new ReviewInputError("owner-access");
+  if (customer.length < 32) throw new ReviewInputError("customer-access");
+  if (secret.length < 48) throw new ReviewInputError("review-signing");
+  if (new Set([owner, customer, secret]).size !== 3)
+    throw new ReviewInputError("distinct-secrets");
   const origin = new URL(env.REVIEW_PUBLIC_URL || "");
   if (
     origin.protocol !== "https:" &&
@@ -186,7 +202,10 @@ export async function installReviewGate(
     }
     // The readiness probe may have Railway's internal healthcheck Host.
     // Do not challenge for credentials or serve the app on a host alias.
-    if (config.existingTarget && (req.headers.host !== expectedHost || !req.secure)) {
+    if (
+      config.existingTarget &&
+      (req.headers.host !== expectedHost || !req.secure)
+    ) {
       res.status(421).end();
       return;
     }
