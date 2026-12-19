@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Google Calendar rehearsal · draft #52
+
+Start from `31a513f` on `codex/yessenia-delivery-foundations`. Check event
+content independently of invite settings. Rehearse changing the destination
+calendar between creation and later edits or cancellation, including failed
+provider calls. Document the privacy and event ownership gates in the owner
+walkthrough. Mocked Google and synthetic records only. Verification pending.
+Leave application behavior, the public deployment and recovery hold untouched.
+
 ## Recovery planning · 2026-12-18 · draft #52
 
 Resume `codex/yessenia-delivery-foundations` at `905a6f1`. Leave the
