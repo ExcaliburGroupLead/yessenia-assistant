@@ -1252,6 +1252,31 @@ behavior is established. Existing malformed historical count comparisons remain
 unchanged rather than inventing validation/backfill policy. See TODO.md for restart
 commands. No live records/messages/payments, merge or deployment.
 
+### Owner walkthrough: one-month, two-session package
+
+Use a synthetic January 31, 2027 sale with one month of validity. The current
+date calculation lands on March 3 instead of a February date, and the
+redemption check uses the booking instant, not the appointment time.
+
+Before activating package sales, confirm with the practice owner:
+
+- **Last valid date:** Recommend an explicit America/Chicago date, clamped to
+  the target month's last day when the anniversary does not exist. Under that
+  proposed rule the example shows February 28 as the last valid day.
+- **Book by or attend by:** Compare a booking made February 27 for a March 2
+  visit. Show whether the client may use one of their two sessions, including
+  what happens if they move an existing visit across the cutoff.
+
+Once agreed, verify the same displayed expiry and instant for manual sales and
+mocked card direct/cart receipts, with ordinary dates, February month-end,
+leap year and both sides of Central midnight as controls. Check the owner's
+receipt and customer Account. Reschedule across the cutoff and cancel in the
+synthetic fixture; an accepted reservation uses only one credit, and a rejected
+action changes none. Verify any return of credit follows the confirmed policy
+without reactivating an expired package. Preserve recorded expiry for legacy
+packages; route discrepancies to owner review. No expiry policy, payment
+activation or legacy data change is approved here.
+
 ## Account forms lookup and signing-list navigation (2026-11-30)
 
 At baseline 64d01ad, a delayed or failed account.intakeForms query hid the entire
