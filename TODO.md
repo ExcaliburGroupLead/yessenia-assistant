@@ -12,8 +12,15 @@ walkthrough. Mocked Google and synthetic records only.
 in event bodies and summaries in logs with invites disabled. A changed calendar
 can leave a stale visit, two blocks, or a lost link despite local success.
 Keep Calendar off. The 11 characterization cases passed in a 39-test focused
-run. Lint passed with 58 warnings. Full suite and owner walkthrough pending.
-Leave application behavior, the public deployment and recovery hold untouched.
+run. Lint passed with 58 warnings. All 484 tests passed across 48 files.
+Formatting, rendered section, owner checklist link and five source links
+passed. [Owner walkthrough](RUNBOOK.md#google-calendar-launch-checks) now
+requires private busy-only events, destination ownership, failure visibility
+and a check of both calendars. No real Google, browser or database exercise
+in this checkpoint. The observed failures remain open. Next, before any
+authorized Calendar pilot, implement and verify the two gates and replace
+the corresponding defect assertions. No runtime or deployment changes.
+The separate recovery hold remains.
 
 ## Recovery planning · 2026-12-18 · draft #52
 

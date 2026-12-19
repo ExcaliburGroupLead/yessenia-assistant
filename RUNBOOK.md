@@ -25,7 +25,7 @@ that build. No hosted revision is implied. See
 | Client portal | Sign in with the unique booking email. Check the portal link on the owner profile, the most recent 20 history entries and separate purchase balances on Account. Add a private note, edit and explicitly share it, then remove it. Reload Account each time. Only the shared version should appear. Verify Message client opens that client’s thread. |
 | Intake | Use Forms → Completion frequency and the visit checks below. A prior waiver stays complete. A saved yes on new issues keeps the correct visit pending until its full intake is complete. |
 | Texts | In Account grant appointment texts first, then optional marketing texts. Create an SMS-only draft with Marketing → New Campaign. AI suggestions need deliberate acceptance. Verify one eligible synthetic recipient, then zero after withdrawal. Clients → Messages → Forward to owner requires confirmation and a separately configured owner number. No automatic text forwarding. In Settings → Integrations check that Call forwarding shows Off until separately approved. |
-| Calendar | Settings → Integrations → Google Calendar. Check the selected calendar, save once, reload, then clear to restore the default. A service account takes precedence over Google OAuth. With separately approved access, verify one synthetic event through creation, move, cancellation and busy-time checks on the intended calendar. A configured badge alone does not establish sync. |
+| Calendar | Keep Google Calendar sync off pending [both Calendar launch checks](#google-calendar-launch-checks). Use mocks only. In Settings → Integrations → Google Calendar verify the destination after reload. Clearing the ID selects a fallback. Do not switch or clear a connected calendar to test this. |
 | Journal and courses | In the isolated local database, use the blog editor and check the article signed out. Follow Journal → Free courses and research reading. Try both short courses, feedback and external reading links. No registration, billing, certificate or continuing education credit. |
 
 **Backdated manual receipts.** In Invoices, create a draft with the issue
@@ -274,8 +274,8 @@ requires the mailbox/history scope, initial sync and watch prerequisites below.
    and fulfillment before payment; the public selection dialog itself creates no order.
 7. For a customer self-service move, verify the refreshed Account shows the new
    Central date/time, then reload and check the old slot is no longer current.
-   Account visibility is separate from an optional Calendar invite/update (only
-   when that integration is configured), a later reminder (subject to its normal
+   Check Account visibility separately from an event on the studio calendar,
+   an optional attendee invite, a later reminder (subject to its normal
    window/channel/opt-out gates), and an immediate customer receipt. The current
    self-service route does not send immediate customer SMS/email. Whether to add
    that separate receipt is an owner decision; no notifications are enabled here.
@@ -284,6 +284,70 @@ A customer query error is not an empty schedule or zero amount owed. Invoice bal
 covers invoices only; payment at the visit can still be due. A return URL is not proof
 of payment. Historical intake/entitlement changes require explicit owner decisions.
 See RELEASE.md for final policy/provider/cutover gates and optional-feature boundaries.
+
+## Google Calendar launch checks
+
+**Hold Calendar activation.** Google sign-in and the appointment book can
+operate separately from Calendar sync. A configured badge or a successful
+appointment save cannot establish that Google received the correct change.
+
+### 1. Private content and invites
+
+Use synthetic names, services and multiline notes in public booking and
+owner Calendar → New Appointment. Inspect the mocked insert, update and
+replacement requests and captured logs with automated messages off.
+
+- **Pilot acceptance.** Require a dedicated private studio calendar with
+  reviewed sharing, a generic `Busy` title, correct start and end times in
+  America/Chicago and no attendees or invitations. No client name, service,
+  notes, email or other client information in event fields, provider errors
+  or logs. Check calendar popups and private block titles too. Named events
+  require a separate owner decision. No permission to publish notes or
+  invite clients is implied.
+- **Current mock result — blocked.** Both paths sent the service and name
+  in the summary, plus the raw notes in the description. Creation logged
+  the identifying summary. Inserts omitted attendees and requested
+  `sendUpdates: none`. An Account move also copied notes into the replacement.
+  Turning off automatic messages alone cannot meet the privacy check.
+
+### 2. Destination change and failure visibility
+
+Use independent synthetic visits for each action. Create on A, verify one
+event and its busy interval, then use Settings → Integrations → Google
+Calendar → Save Calendar ID to select B in the fixture. Keep an unrelated
+busy block on B. Try moving and cancelling from owner Calendar and again
+from customer Account. Inspect the appointment and both calendars after
+each action. Repeat with a rejected insert, a missing event and a timeout.
+
+| Operation | Observed with the mock provider |
+| --- | --- |
+| Unchanged destination | An owner move updated the original event. A customer cancellation then removed it. |
+| Owner move after switching | The patch used A’s event ID on B. The visit moved locally, A stayed busy, and reconciliation later logged the missing event and service. |
+| Owner or customer cancellation after switching | Deletion on B missed A’s event. Both routes reported success. Reconciliation skipped the cancelled appointment. |
+| Customer move after switching | Deletion on B failed, then insertion on B succeeded. Both blocks remained. Reconciliation looked only at B. A failed replacement instead cleared the stored ID and left A busy. |
+| Provider failure | A rejected initial insert returned local success without an event ID. A timed-out patch left stale time. A subsequent lookup timeout logged a warning and skipped comparison. |
+
+**Pass before enabling.** Require a safe refusal to switch while links are
+unresolved or a verified association between each original calendar and
+event ID. Preserve a single correct block after a move, none after cancellation
+and every unrelated block. Verify the actual busy intervals and reload both
+views. An uncertain result must surface to the owner separately from local
+appointment status. Check both destinations before retrying. Never recreate,
+delete by title, or replay a booking, charge, credit or notification to fix
+calendar drift. The practice appointment remains authoritative.
+
+**Evidence boundary.** [Eleven tests](server/calendarLaunch.test.ts) call the
+draft routers, Calendar adapter and reconciliation with fake persistence,
+availability, Google clients and committed transaction outcomes. They
+characterize current hazards. Run `pnpm exec vitest run server/calendarLaunch.test.ts`.
+Browser reload, actual busy intervals on both calendars, real access and
+provider delivery remain unverified. [Schema](drizzle/schema.ts) and
+[route inspection](server/routers.ts) show an appointment stores the event
+ID alone. [The adapter](server/integrations/googleCalendar.ts) prefers a
+service account, otherwise OAuth, and uses the current saved ID, server
+default or primary. [Reconciliation](server/webhooks.ts) checks scheduled
+and confirmed visits in the next seven days. With automation off, push and
+SMS alerts are suppressed. A log entry does not establish owner awareness.
 
 ## Owner calendar timezone walkthrough
 
