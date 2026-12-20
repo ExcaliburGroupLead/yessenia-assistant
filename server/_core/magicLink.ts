@@ -1,3 +1,4 @@
+import { signedInHome } from "@shared/pages";
 import { trustedOrigin } from "./origin";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import crypto from "crypto";
@@ -110,7 +111,7 @@ export function registerMagicLinkRoutes(app: Express) {
         maxAge: ONE_YEAR_MS,
       });
       const role = user ? effectiveRole(user) : "user";
-      res.redirect(302, role === "admin" ? "/overview" : "/account");
+      res.redirect(302, signedInHome(role));
     } catch {
       console.error("[MagicLink] callback failed");
       res.redirect("/login?error=auth_failed");

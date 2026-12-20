@@ -1,3 +1,4 @@
+import { signedInHome } from "@shared/pages";
 import { Router } from "express";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -34,8 +35,7 @@ devRouter.get("/api/dev-login", async (req, res) => {
     const cookieOptions = getSessionCookieOptions(req);
     res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: ONE_YEAR_MS });
 
-    console.log("[Dev] Dev login successful — redirecting to /overview");
-    res.redirect("/overview");
+    res.redirect(signedInHome("admin"));
   } catch (error) {
     console.error("[Dev] Dev login failed:", error);
     res.status(500).json({ error: "Dev login failed" });

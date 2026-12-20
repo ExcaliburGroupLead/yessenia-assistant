@@ -1,3 +1,4 @@
+import { signedInHome } from "@shared/pages";
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -154,7 +155,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             >
               {mobileOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
             </button>
-            <a href="/overview" className="text-[17px] font-medium tracking-[0.01em] text-white">
+            <a href={signedInHome("admin")} className="text-[17px] font-medium tracking-[0.01em] text-white">
               Yessie's Bodywork
             </a>
             <span className="rounded-full border border-[#5a4326]/70 bg-[#3d2f1a]/60 text-[#d9b98a] text-[10.5px] uppercase tracking-[0.12em] px-2.5 py-0.5">

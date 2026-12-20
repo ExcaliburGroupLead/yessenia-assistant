@@ -1,3 +1,4 @@
+import { signedInHome } from "@shared/pages";
 import { Children, isValidElement } from "react";
 import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -111,7 +112,7 @@ export function PublicFooter({
  *  public nav next to the booking action. */
 export function AuthNavButton() {
   const { user } = useAuth();
-  const href = user ? (user.role === "admin" ? "/overview" : "/account") : "/login";
+  const href = user ? signedInHome(user.role) : "/login";
   const label = user ? (user.role === "admin" ? "Studio Console" : "My Account") : "Sign In";
   return (
     <a

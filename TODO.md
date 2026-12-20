@@ -4,7 +4,9 @@
 
 On `codex/yessenia-delivery-foundations` from `4c52787`, route approved admins to Settings → Business on sign-in and from Studio Console. Keep customer Account routing and existing access rules. Check Calendar access against an explicit studio destination using synthetic tests. Configuration names alone cannot verify the calendar. Keep activation separate from verification.
 
-Pending tests and owner identification of the destination. The hosted site remains the read-only release. A current private backup, isolated restore, migration checks and an approved cutover are still required. No live changes in this work.
+The mocked Google callback and Chromium owner login both reproduced the old Overview redirect before the fix. The shared destination now takes admins to Settings and customers to Account. Overview is still a separate navigation item. Session and role rules did not change.
+
+Node 22.24.0, pnpm 10.4.1. Typecheck and 14 focused login and role tests passed. With disposable MySQL 9, mocked messaging and no provider credentials, five Chromium auth checks and four launch checks passed. The owner edited the synthetic business name, reloaded and restored it. A customer following the direct Settings link went to Account. Google itself and the hosted dashboard remain untested. Next, verify the Calendar destination and permissions independently of sign-in. The hosted site remains the read-only release. A current private backup, isolated restore, migration checks and an approved cutover are still required. No live changes in this work.
 
 ## Google Calendar rehearsal · draft #52
 

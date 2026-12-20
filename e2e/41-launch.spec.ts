@@ -53,3 +53,23 @@ test("owner sees the automation hold without changing saved preferences", async 
   await expect(page.getByText(/Automatic messages are off/)).toBeVisible();
   await expect(page.getByLabel("Rebooking reminders")).toBeDisabled();
 });
+
+test("the owner's landing page saves business settings across reloads", async ({ page }) => {
+  await page.goto("/api/dev-login");
+  await expect(page).toHaveURL(/\/settings$/);
+  const name = page.getByLabel("Business Name");
+  await expect(name).toHaveValue(/\S/);
+  const original = await name.inputValue();
+  const save = async (value: string) => {
+    await name.fill(value);
+    await page.getByRole("button", { name: "Save Changes" }).click();
+    await expect(page.getByText("Settings saved", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(name).toHaveValue(value);
+  };
+  try {
+    await save("Synthetic settings round trip");
+  } finally {
+    await save(original);
+  }
+});

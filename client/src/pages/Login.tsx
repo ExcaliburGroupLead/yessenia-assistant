@@ -1,3 +1,4 @@
+import { signedInHome } from "@shared/pages";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
@@ -24,10 +25,9 @@ export default function Login() {
   const [, setLocation] = useLocation();
   const { user, loading } = useAuth();
 
-  // If already logged in, land by role: admin → dashboard, customer → account
   useEffect(() => {
     if (!loading && user) {
-      setLocation(user.role === "admin" ? "/overview" : "/account");
+      setLocation(signedInHome(user.role));
     }
   }, [loading, user, setLocation]);
 

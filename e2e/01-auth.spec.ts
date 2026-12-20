@@ -14,6 +14,14 @@ import {
   mintMagicLink,
 } from "./helpers";
 
+test.beforeEach(async ({ page }) => {
+  await page.context().route("**/*", route =>
+    ["localhost", "127.0.0.1"].includes(new URL(route.request().url()).hostname)
+      ? route.continue()
+      : route.abort()
+  );
+});
+
 test.describe("sign up (new visitor via magic link)", () => {
   const email = `e2e.signup.${Date.now()}@example.com`;
 
@@ -53,8 +61,27 @@ test.describe("log in (seeded client)", () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test("owner dev-login is separate and lands on the admin overview", async ({ page }) => {
+  test("a client cannot enter Settings through a direct link", async ({ page }) => {
+    await page.goto(await mintMagicLink(QA_CLIENT_EMAIL));
+    await expect(page).toHaveURL(/\/account$/);
+    await page.goto("/settings");
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(page.getByLabel("Business Name")).toHaveCount(0);
+  });
+
+  test("owner sign-in and Studio Console open Business settings", async ({ page }) => {
     await page.goto("/api/dev-login");
-    await expect(page).toHaveURL(/\/overview/);
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("tab", { name: "Business", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByLabel("Business Name")).toBeEditable();
+    await page.goto("/login");
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.goto("/services");
+    await page.getByRole("link", { name: "Studio Console" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(page).toHaveURL(/\/overview$/);
+    await page.getByRole("link", { name: "Yessie's Bodywork", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings$/);
   });
 });

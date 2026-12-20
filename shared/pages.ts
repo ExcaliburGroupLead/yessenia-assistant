@@ -38,3 +38,8 @@ export const pages = {
   analytics: "/analytics",
   settings: "/settings",
 } as const;
+
+// Route only after the server has resolved access. This never grants a role.
+export function signedInHome(role: string) {
+  return role === "admin" ? pages.settings : pages.account;
+}

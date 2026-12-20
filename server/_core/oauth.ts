@@ -1,3 +1,4 @@
+import { signedInHome } from "@shared/pages";
 import { randomBytes } from "node:crypto";
 import { parse } from "cookie";
 import { trustedOrigin } from "./origin";
@@ -124,8 +125,7 @@ export function registerOAuthRoutes(app: Express) {
         maxAge: ONE_YEAR_MS,
       });
 
-      // Role-based landing: owner/admin → admin inbox, customers → their account.
-      res.redirect(302, role === "admin" ? "/overview" : "/account");
+      res.redirect(302, signedInHome(role));
     } catch {
       console.error("[Auth] Google OAuth callback failed");
       res.redirect("/login?error=auth_failed");

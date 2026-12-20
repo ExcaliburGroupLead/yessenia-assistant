@@ -107,7 +107,7 @@ it("validates the Google ID token, normalizes the verified owner email and sets 
     idToken: "synthetic-id",
     audience: "test-id",
   });
-  expect(response.headers.get("location")).toBe("/overview");
+  expect(response.headers.get("location")).toBe("/settings");
   const cookies = response.headers.getSetCookie();
   expect(cookies[0]).toContain("Expires=Thu, 01 Jan 1970");
   const token = cookies
