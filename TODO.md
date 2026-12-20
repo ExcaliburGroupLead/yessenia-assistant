@@ -1,5 +1,11 @@
 # Delivery baseline and development handoff
 
+## Admin sign-in and Google Calendar verification · draft #52
+
+On `codex/yessenia-delivery-foundations` from `4c52787`, route approved admins to Settings → Business on sign-in and from Studio Console. Keep customer Account routing and existing access rules. Check Calendar access against an explicit studio destination using synthetic tests. Configuration names alone cannot verify the calendar. Keep activation separate from verification.
+
+Pending tests and owner identification of the destination. The hosted site remains the read-only release. A current private backup, isolated restore, migration checks and an approved cutover are still required. No live changes in this work.
+
 ## Google Calendar rehearsal · draft #52
 
 Start from `31a513f` on `codex/yessenia-delivery-foundations`. Check event
