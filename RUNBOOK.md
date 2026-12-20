@@ -607,6 +607,24 @@ policy approval or real money movement:
 - Package return/counters remain handled by the existing cancellation transaction;
   these copy changes do not alter credits, cutoff calculations or payment actions.
 
+### Calendar correction: accidental no-show (open acceptance)
+
+Use a frozen clock, a disposable appointment and mocked providers. The current
+draft can mark a future appointment as a no-show. In a predicate replay,
+marking it, correcting its status, and marking it again counted the same
+appointment twice. No browser, database, or live-client incident was verified.
+
+- Before the visit starts, verify both Calendar and the update path reject
+  marking the appointment as a no-show. After start, record one no-show;
+  retrying the same action must not add another count.
+- Correct that appointment to Completed with an auditable status change.
+  Reverse only that appointment's contribution; a later valid no-show counts
+  once. Test a subsequent late cancellation against the reconciled count.
+  Preserve unrelated history and do not blindly clear a manual review flag.
+- Repeat with a package-linked visit. Check that the correction doesn't
+  deduct or return an extra session or cause a charge, refund, or notification.
+  This is a correction check, not a change to cancellation policy.
+
 ### Conditional Stripe walkthrough: late or repeated completion
 
 Run before enabling card checkout, using synthetic events, a disposable database
