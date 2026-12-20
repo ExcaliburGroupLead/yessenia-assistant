@@ -8,6 +8,30 @@ The public release is read-only. For the current backup decision, rehearsal
 and rollback, start with [private MySQL recovery](docs/PRIVATE_RECOVERY.md).
 The application procedures below refer to the write-enabled candidate.
 
+## Public website maintenance and rollback
+
+For the next authorized **website-only** release, pin the active Railway
+deployment that runs [the last verified public commit](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/83fee0d9e5c4d15e11031c06489bac583d6095d7).
+Record its exact deployment ID in private release notes and confirm it is
+available to restore before replacing it. The preceding rollback entry was a
+private review build, not the public restore target. Never roll back by position.
+
+Check the site's effective Railway service settings independently of
+`railway.json`: Dockerfile builder and `Dockerfile`, start command
+`/bin/sh /app/studio.sh`, no predeploy step, `/api/health` with a 120-second
+timeout, and one replica. [Railway stops reading legacy config on new deployments
+on January 1, 2027](https://docs.railway.com/infrastructure-as-code#iac-vs-config-as-code);
+this does not itself stop the running site. If adopting IaC, review a named
+partial for this website only. Stop if the plan touches a database, a volume,
+variables, the source branch, or another service. Do not apply a whole-project
+plan for this release.
+
+After release or authorized rollback, check health, public Home and Services
+without a password, the studio Text to book link opening a draft without
+sending, and signed-out Account routing to Google sign-in. These are website
+checks, not provider or database restore tests. Do not turn on online writes,
+payments or messaging as part of this release.
+
 ## Short owner review sequence — client-requested release candidate
 
 Review the studio menu and requested workflows alongside the visit sequence.
