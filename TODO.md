@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Website contact correction · draft only
+
+Branch `codex/yessenia-public-contact` starts at the public release `83fee0d`.
+Change only the two public policy contact lines and the recipient of the
+account deletion draft. Preserve the subject. Verify signed-out navigation
+and the draft link locally without opening mail. No deployment, provider,
+authentication or database changes. Tests pending.
+
 ## Public release at the current studio URL · 2026-12-18
 
 Branch `codex/yessenia-public-launch-20261218` from the Google sign-in checkpoint
