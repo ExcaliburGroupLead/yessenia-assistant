@@ -73,7 +73,7 @@ export function isServiceAccountConfigured(): boolean {
   return Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_KEY);
 }
 
-/** True if the calendar can be reached via service account or stored OAuth token. */
+/** Credentials present. This does not prove access to the selected calendar. */
 export function isCalendarConfigured(refreshToken?: string | null): boolean {
   if (isServiceAccountConfigured()) return true;
   return Boolean(isGoogleConfigured() && refreshToken);
@@ -91,8 +91,55 @@ function getCalendarClient(refreshToken?: string | null): calendar_v3.Calendar |
   return null;
 }
 
-function resolveCalendarId(calendarId: string | null): string {
+export function resolveCalendarId(calendarId: string | null): string {
   return calendarId || process.env.GOOGLE_CALENDAR_ID || "primary";
+}
+
+/**
+ * Read metadata only, with the same destination and credentials as appointment
+ * sync. Never accept an arbitrary calendar selected by the caller for a probe.
+ * A role is permission evidence only, not evidence that an event was saved.
+ */
+export async function checkCalendarAccess(
+  refreshToken: string | null,
+  calendarId: string | null,
+  expectedId: string
+) {
+  const target = resolveCalendarId(calendarId);
+  if (target !== expectedId) return "changed" as const;
+  if (!target.trim() || target.toLowerCase() === "primary")
+    return "explicit_id_required" as const;
+  try {
+    // Do not silently verify a different OAuth identity if a service key is invalid.
+    const calendar = getCalendarClient(isServiceAccountConfigured() ? null : refreshToken);
+    if (!calendar) return "unavailable" as const;
+    const options = { timeout: 8000, retry: false };
+    const metadata = await calendar.calendars.get(
+      { calendarId: target, fields: "id" },
+      options
+    );
+    if (metadata.data.id !== target) return "mismatch" as const;
+    // A shared calendar need not have been added to the service account's
+    // CalendarList. The partial response omits items and all event content.
+    const access = await calendar.events.list(
+      { calendarId: target, fields: "accessRole", maxResults: 1 },
+      options
+    );
+    switch (access.data.accessRole) {
+      case "owner":
+      case "writer":
+      case "writerWithoutPrivateAccess":
+        return "write_access" as const;
+      case "reader":
+      case "freeBusyReader":
+        return "read_only" as const;
+      default:
+        return "unavailable" as const;
+    }
+  } catch {
+    // Provider errors can include credentials, emails and calendar identifiers.
+    return "unavailable" as const;
+  }
 }
 
 // ─── Types ──────────────────────────────────────────────────────────────────

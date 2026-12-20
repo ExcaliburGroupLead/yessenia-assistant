@@ -152,6 +152,35 @@ function CommitNumberInput({
   );
 }
 
+function CalendarAccessCheck({ calendarId }: { calendarId: string }) {
+  const check = trpc.integrations.checkCalendar.useMutation({ retry: false });
+  const messages = {
+    write_access: "Google matched this ID and reports permission to edit events. No event was created.",
+    read_only: "Google matched this ID but did not grant permission to edit events.",
+    unavailable: "Could not verify access. Check the calendar sharing settings and the Google connection.",
+    mismatch: "Google returned a different calendar ID. Confirm the exact studio calendar before syncing.",
+    changed: "The saved destination changed. Reload Settings before checking again.",
+    explicit_id_required: "Use the exact studio Calendar ID to verify access.",
+  };
+  if (calendarId.toLowerCase() === "primary") {
+    return <p className="text-sm text-white/80">{messages.explicit_id_required}</p>;
+  }
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-white/70">
+        Compare this ID with the studio calendar in Google Calendar under Settings and sharing → Integrate calendar.
+      </p>
+      <Button type="button" variant="outline" disabled={check.isPending}
+        onClick={() => check.mutate({ expectedId: calendarId })}>
+        {check.isPending ? "Checking access…" : "Check Calendar access"}
+      </Button>
+      <p role="status" className="text-sm text-white/90">
+        {check.isError ? messages.unavailable : check.data && messages[check.data]}
+      </p>
+    </div>
+  );
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function Settings() {
   const utils = trpc.useUtils();
@@ -187,7 +216,7 @@ export default function Settings() {
   // Integrations
   // Keep provider reads out of unrelated settings requests, including the isolated review.
   const [tab, setTab] = useState(window.location.hash === "#packages" ? "packages" : "business");
-  const { data: integrationStatus, refetch: refetchIntegrations } = trpc.integrations.status.useQuery(undefined, {
+  const { data: integrationStatus, refetch: refetchIntegrations, isFetching: checkingIntegrations, isError: integrationsFailed } = trpc.integrations.status.useQuery(undefined, {
     enabled: tab === "integrations",
   });
   const [testSmsTo, setTestSmsTo] = useState("");
@@ -1216,21 +1245,31 @@ export default function Settings() {
                   </div>
                   <div>
                     <p className="text-[15px] font-medium text-white">Google Calendar</p>
-                    <p className="text-xs text-muted-foreground">Sync appointments to your calendar automatically</p>
+                    <p className="text-xs text-muted-foreground">Check the appointment calendar and its permissions</p>
                   </div>
                 </div>
-                {integrationStatus?.calendar?.configured ? (
+                {checkingIntegrations || integrationsFailed ? (
+                  <Badge variant="secondary">Unverified</Badge>
+                ) : integrationStatus?.calendar?.configured ? (
                   <Badge variant="olive">Configured</Badge>
                 ) : (
                   <Badge variant="secondary">Not connected</Badge>
                 )}
               </div>
               <div className="mt-5 space-y-4">
-                {integrationStatus?.calendar?.configured ? (
-                  <p className="text-sm text-white/70 break-words">
-                    {integrationStatus.calendar.serviceAccount ? "Service account" : "Connected Google account"} · Calendar in use: {integrationStatus.calendar.calendarId}.
-                    Verify access and appointment changes on that calendar before relying on sync.
-                  </p>
+                {checkingIntegrations ? (
+                  <p role="status">Loading Calendar settings…</p>
+                ) : integrationsFailed ? (
+                  <Button variant="outline" onClick={() => void refetchIntegrations()}>Retry loading Calendar settings</Button>
+                ) : integrationStatus?.calendar?.configured ? (
+                  <>
+                    <p className="text-sm text-white/70 break-words">
+                      {integrationStatus.calendar.serviceAccount ? "Service account" : "Google account"} · Selected calendar: {integrationStatus.calendar.calendarId}
+                    </p>
+                    {calendarDraft === undefined && !updateMutation.isPending && (
+                      <CalendarAccessCheck key={integrationStatus.calendar.calendarId} calendarId={integrationStatus.calendar.calendarId} />
+                    )}
+                  </>
                 ) : (
                   <p className="text-sm text-white/60">
                     Connect Gmail above with Calendar access, or configure a Google service account

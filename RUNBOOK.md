@@ -334,6 +334,12 @@ See RELEASE.md for final policy/provider/cutover gates and optional-feature boun
 operate separately from Calendar sync. A configured badge or a successful
 appointment save cannot establish that Google received the correct change.
 
+### Confirm the exact destination before any event test
+
+1. Have the owner identify the intended calendar in Google Calendar → Settings and sharing → Integrate calendar. Compare its exact Calendar ID with Settings → Integrations → Google Calendar → Selected calendar. Do not infer it from a business contact address or the account used for site login. Stop on a mismatch or an ambiguous `primary`. Do not save another ID just to test it.
+2. An administrator can choose **Check Calendar access** on the saved destination. This explicitly requests the [calendar ID](https://developers.google.com/workspace/calendar/api/v3/reference/calendars/get) and the [access role](https://developers.google.com/workspace/calendar/api/v3/reference/events/list) only. The [partial response](https://developers.google.com/workspace/calendar/api/guides/performance) excludes event content. It makes no appointment, settings or Google changes.
+3. Require an exact match and edit access. If the check fails or returns read-only, verify the intended calendar sharing and the configured service identity with the owner. Do not enter credentials or private calendar links into the ID field. Reload and recheck after any configuration change. A successful check establishes the app's reported permissions at that moment. It does not establish the human owner's identity, event delivery or invitation behavior.
+
 ### 1. Private content and invites
 
 Use synthetic names, services and multiline notes in public booking and

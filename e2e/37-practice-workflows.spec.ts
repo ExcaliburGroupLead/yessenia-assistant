@@ -504,13 +504,35 @@ test("Calendar target persists only on explicit save, service-account support is
   await page.getByRole("tab", { name: "Integrations" }).click();
   await expect(field).toHaveValue("team@example.test");
   await expect(
-    page.getByText(/Service account · Calendar in use: team@example.test/)
+    page.getByText(/Service account · Selected calendar: team@example.test/)
   ).toBeVisible();
+  let probes = 0;
+  await page.route("**/api/trpc/*integrations.checkCalendar*", async route => {
+    const request = route.request();
+    expect(request.method()).toBe("POST");
+    expect(request.postDataJSON()["0"].json).toEqual({ expectedId: "team@example.test" });
+    probes++;
+    await route.fulfill({
+      json: [{ result: { data: { json: probes === 1 ? "write_access" : "read_only" } } }],
+    });
+  });
+  const check = page.getByRole("button", { name: "Check Calendar access" });
+  expect(probes).toBe(0);
+  await check.click();
+  await expect(page.getByText(/Google matched this ID and reports permission/)).toBeVisible();
+  await check.click();
+  await expect(page.getByText(/did not grant permission/)).toBeVisible();
+  expect(probes).toBe(2);
+  expect(writes).toBe(1);
   await field.clear();
+  await expect(check).toHaveCount(0);
+  await expect(page.getByText(/did not grant permission/)).toHaveCount(0);
   await page.getByRole("button", { name: "Save Calendar ID" }).click();
   await expect(
-    page.getByText(/Service account · Calendar in use: primary/)
+    page.getByText(/Service account · Selected calendar: primary/)
   ).toBeVisible();
+  await expect(check).toHaveCount(0);
+  await expect(page.getByText(/Use the exact studio Calendar ID/)).toBeVisible();
   expect(writes).toEqual(2);
 });
 

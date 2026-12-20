@@ -1129,7 +1129,9 @@ const settingsRouter = router({
   }),
   get: adminProcedure.query(async () => {
     const settings = await getBusinessSettings();
-    return settings ? { ...settings, automaticMessages: automaticMessagesEnabled() } : null;
+    if (!settings) return null;
+    const { googleRefreshToken: _serverOnly, ...editable } = settings;
+    return { ...editable, automaticMessages: automaticMessagesEnabled() };
   }),
 
   update: adminProcedure
@@ -1171,13 +1173,23 @@ const settingsRouter = router({
 
 // ─── Integrations ────────────────────────────────────────────────────────────
 const integrationsRouter = router({
+  // Explicit POST keeps the ID out of URLs and prevents automatic polling.
+  checkCalendar: adminProcedure
+    .input(z.object({ expectedId: z.string().trim().min(1).max(256) }))
+    .mutation(async ({ input, ctx }) => {
+      ctx.res.setHeader("Cache-Control", "private, no-store");
+      const settings = await getBusinessSettings();
+      if (!settings) return "unavailable" as const;
+      const { checkCalendarAccess } = await import("./integrations/googleCalendar");
+      return checkCalendarAccess(settings.googleRefreshToken, settings.googleCalendarId, input.expectedId);
+    }),
   status: adminProcedure.query(async () => {
     const { isTwilioConfigured, getTwilioPhone } = await import("./integrations/twilio");
     const { isGoogleConfigured } = await import("./integrations/gmail");
     const { getGmailSyncStatus } = await import("./gmailState");
     const gmailState = await getGmailSyncStatus();
     const { isResendConfigured, getResendFrom } = await import("./integrations/resend");
-    const { isServiceAccountConfigured, isCalendarConfigured } = await import("./integrations/googleCalendar");
+    const { isServiceAccountConfigured, isCalendarConfigured, resolveCalendarId } = await import("./integrations/googleCalendar");
     const settings = await getBusinessSettings();
     return {
       voice: voiceStatus(),
@@ -1202,7 +1214,7 @@ const integrationsRouter = router({
       calendar: {
         configured: isCalendarConfigured(settings?.googleRefreshToken),
         serviceAccount: isServiceAccountConfigured(),
-        calendarId: settings?.googleCalendarId || process.env.GOOGLE_CALENDAR_ID || "primary",
+        calendarId: resolveCalendarId(settings?.googleCalendarId ?? null),
       },
     };
   }),
