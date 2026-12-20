@@ -146,7 +146,7 @@ export default function Privacy() {
               licensing). To make a request, email us using the address at the bottom
               of this page.
             </p>
-            <a className="btn-pill-light mt-3 px-4 py-2" href="mailto:hello@yesseniasbodywork.com?subject=Account%20deletion%20request">
+            <a className="btn-pill-light mt-3 px-4 py-2" href="mailto:yessiesbodywork@gmail.com?subject=Account%20deletion%20request">
               Draft an account deletion request
             </a>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -181,7 +181,7 @@ export default function Privacy() {
               <br />
               Phone / SMS: (832) 479-1171
               <br />
-              Email: hello@yesseniasbodywork.com
+              Email: yessiesbodywork@gmail.com
               <br />
               Houston, Texas
             </p>
