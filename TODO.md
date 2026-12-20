@@ -6,7 +6,19 @@ Branch `codex/yessenia-public-contact` starts at the public release `83fee0d`.
 Change only the two public policy contact lines and the recipient of the
 account deletion draft. Preserve the subject. Verify signed-out navigation
 and the draft link locally without opening mail. No deployment, provider,
-authentication or database changes. Tests pending.
+authentication or database changes.
+
+The public contact lines and unsent deletion draft now use the supplied
+business inbox. The new signed-out assertion failed on the original build.
+After the change, `pnpm build` and `node scripts/test-public-studio.mjs`
+passed with a disposable local MySQL fixture. Chromium followed the footer
+links at 375 and 1366 px, checked both addresses and verified the exact
+draft recipient and unchanged subject without invoking mail. The studio
+banner, access boundaries, fixture roles and unchanged data checks passed.
+Typecheck, lint (58 warnings) and all 473 tests passed. The built bundle
+contains the three substitutions and no old address. No email was sent.
+Review only against the public branch. Hosted verification and release
+remain pending separate approval. No change to dashboard draft #52.
 
 ## Public release at the current studio URL · 2026-12-18
 

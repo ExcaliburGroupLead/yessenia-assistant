@@ -298,6 +298,33 @@ try {
         await page.getByText(/Your visit is booked once/).waitFor();
       }
     }
+    const inbox = "yessiesbodywork@gmail.com";
+    for (const [link, heading] of [
+      ["Privacy", "Privacy Policy"],
+      ["Terms", "Terms of Service"],
+    ]) {
+      await page
+        .locator("footer")
+        .getByRole("link", { name: link, exact: true })
+        .click();
+      await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, "/" + link.toLowerCase());
+      const main = page.locator("main");
+      assert.ok((await main.innerText()).includes("Email: " + inbox));
+      if (link === "Privacy") {
+        // Inspect the unsent draft without invoking a mail application.
+        const draft = main.getByRole("link", {
+          name: "Draft an account deletion request",
+          exact: true,
+        });
+        await draft.waitFor();
+        assert.equal(
+          await draft.getAttribute("href"),
+          "mailto:" + inbox + "?subject=Account%20deletion%20request"
+        );
+      }
+    }
+    console.log("PASS signed-out policy contacts and unsent draft at", width);
     await page.goto(host + "/account");
     await page.getByRole("button", { name: "Sign in with Google" }).waitFor();
     for (const [token, path, check] of [
