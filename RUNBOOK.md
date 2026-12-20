@@ -68,6 +68,25 @@ day marker. This is manual bookkeeping, separate from appointment analytics
 and card processing. For historical payments do not use Record package sale
 to recreate old purchases. That action starts fresh credits today.
 
+**Before entering a year of payment history.** Run this short walkthrough in
+a disposable database, not the live studio. Use a December-issued invoice
+paid January 1 ($50), a payment received December 31 Central ($94.25), an
+undated paid invoice ($25), and a cancelled invoice ($30). In Closed →
+Payment year, expect $94.25 for the earlier year and $50 for the later one.
+All closed includes the undated paid invoice; Collected · all time is $169.25.
+The cancelled invoice contributes nothing. These are receipt totals, not net
+bank deposits or the session-price totals shown in Insights.
+
+Open a disposable receipt and verify that the confirmation date defaults to
+today. Change it to the original received day before confirming. Then try to
+correct an intentionally wrong date on another disposable receipt: the normal
+payment action rejects replacing a confirmed date. Before any real backfill,
+agree on a correction path and reconcile a few original records first. Track
+source reference, issue date, received day in Central time, amount, matched
+invoice, optional visit/package reference, and exceptions. Leave missing dates
+undated and flag potential duplicates. Do not reopen or recreate paid invoices,
+record a new package sale, or move money to correct history.
+
 **Zelle at the visit.** In Settings → Business or on a Calendar visit marked
 Zelle at visit, check for an existing receipt and choose **Show Zelle at visit**.
 Keep control of the tablet. Confirm the recipient in the banking app and hide
