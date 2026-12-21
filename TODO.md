@@ -1,26 +1,19 @@
 # Delivery baseline and development handoff
 
-## Dashboard release stopped before migration
+## Historical dashboard rehearsal · draft #52
 
-The public website is still running `83fee0d`. Two new hosted checks
-verified the public menu and all 12 prices, three original photos, approved
-studio line, sign-in prompt and signed-out denial for visits and protected
-admin paths. No hosted signed-in dashboard or editable settings are live.
-The service's saved source/config now point at the failed `31c49ed`
-candidate. Its pre-deploy step stopped in the read-only comparison.
-Do not casually redeploy or accept the staged `f87d8e3` diagnostic change.
-Automatic approval rejected a repeat deployment against the same mismatch.
+Start from `e6c37f0` on `codex/yessenia-delivery-foundations`. The newer
+operator-provided pre-deploy check stopped before migration. The reported
+schema matches through 0017 apart from definition order in appointments
+and business settings. Both journal comparisons returned 0000, an
+unrecognized entry, then 0001–0014. All precede 0018. The earlier
+16-row assumption and request for another schema report are superseded.
 
-Next, obtain [the read-only schema report](docs/STUDIO_DASHBOARD.md#read-only-history-report)
-inside the authorized Railway service. The separate verifier request did
-not return a result. No new schema verifier appeared on read-back.
-No authenticated CLI or registered SSH identity was available here. The
-standalone comparison passed on synthetic MySQL including order-only and
-changed-default controls. The generated probe refused other hosts and
-review databases. Keep the source, schema and journal intact. Rehearse a
-specific additive migration path on a synthetic reconstruction before any
-new release. Keep the same customer isolation, provider holds and package
-tests. Do not infer that 16 entries means the first 16 repo migrations ran.
+Reconstruct this evidence with disposable local MySQL, check the data
+effects of 0015–0017 and exercise only the later additive changes with
+preservation checks. No release exception, hosted action, ledger repair,
+provider contact or retry. The last verified public app was `83fee0d`.
+The dashboard is held. Synthetic results pending.
 
 ## Deployable studio profile on draft #52
 
