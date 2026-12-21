@@ -21,7 +21,16 @@ DDL and review markers stopped. Both builds passed. The normal server
 and migrator exited with status 1 under the dashboard mode, as required.
 The dashboard server bundle digest matches the earlier tested image. The
 offline container rejected missing opt-in and wrong service configuration.
-Running the HTTPS rehearsal again. Hosted checks pending.
+HTTPS rehearsal and CI passed. Railway built the exact `31c49ed` app.
+Pre-deploy rejected the original schema before DDL. Of 16 journal rows,
+only the first forms an exact ordered prefix. Three tables differ from
+the 17-row baseline and there are three additional tables. The prior
+public deployment stayed successful. No data changes or traffic switch.
+The extended diagnostic compares against 0017 per definition and
+reports only known schema differences, journal fingerprint and matching
+migration indices. In synthetic MySQL an order-only difference with the
+wrong history was identified and stayed blocked. Confirm actual definitions
+before mapping any forward work. Do not mark past steps as applied.
 
 ## Public site with editable administration · draft #52
 

@@ -16,7 +16,24 @@ const check = (ok, message) => {
 };
 export class GateError extends Error {}
 
-export async function shape(db) {
+// MySQL emits one definition per line. Compare column/index definitions
+// independently of ordering, preserving each key's component order.
+export function describeTable(ddl) {
+  const lines = ddl.split("\n");
+  const fields = {};
+  fields.table = sha(lines[0] + lines.at(-1));
+  for (const line of lines.slice(1, -1)) {
+    const content = line.trim().replace(/,$/, "");
+    const name =
+      content.match(/^(?:(?:UNIQUE )?KEY )?`(\w+)`/)?.[1] ??
+      (content.startsWith("PRIMARY KEY") ? "PRIMARY" : null);
+    check(name && !Object.hasOwn(fields, name), "unknown table definition");
+    fields[name] = sha(content);
+  }
+  return fields;
+}
+
+export async function shape(db, details = {}) {
   const tables = await rows(
     db,
     "SELECT TABLE_NAME AS t, ENGINE AS engine FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME"
@@ -44,9 +61,22 @@ export async function shape(db) {
   const result = {};
   for (const { t } of tables) {
     const [definition] = await rows(db, "SHOW CREATE TABLE " + db.escapeId(t));
-    result[t] = sha(
-      definition["Create Table"].replace(/ AUTO_INCREMENT=\d+\b/g, "")
+    const ddl = definition["Create Table"].replace(
+      / AUTO_INCREMENT=\d+\b/g,
+      ""
     );
+    result[t] = sha(ddl);
+    if (
+      [
+        "appointments",
+        "business_settings",
+        "campaigns",
+        "media_uploads",
+        "blog_posts",
+        "time_blocks",
+      ].includes(t)
+    )
+      details[t] = describeTable(ddl);
   }
   return result;
 }
@@ -64,7 +94,8 @@ export async function inspect(db, manifest, report) {
   );
   await db.query("START TRANSACTION READ ONLY");
   try {
-    const current = await shape(db);
+    const details = {};
+    const current = await shape(db, details);
     const entries = current.__drizzle_migrations
       ? await rows(
           db,
@@ -98,6 +129,40 @@ export async function inspect(db, manifest, report) {
       shape: [...Array(12)].map((_, i) => i + 17).find(match) ?? null,
       ...comparison,
     });
+    if (n === 16 && prefix === 1) {
+      const expected = at(manifest, 18);
+      const normalized = [];
+      for (const t of Object.keys(expected)) {
+        if (current[t] === expected[t]) continue;
+        const ref = manifest.legacyFields[t];
+        if (!ref || !details[t]) {
+          normalized.push({ t, unrecognized: true });
+          continue;
+        }
+        const changed = Object.keys(ref).filter(k => ref[k] !== details[t][k]);
+        const extra = Object.keys(details[t]).filter(
+          k => !Object.hasOwn(ref, k)
+        ).length;
+        normalized.push({ t, changed, extra });
+      }
+      report({
+        assessment: "historical-0017",
+        normalized,
+        unexpected: diff(18).extra,
+        ledger: sha(
+          JSON.stringify(entries.map(e => [Number(e.created_at), e.hash]))
+        ),
+        sqlMatches: entries.map(e =>
+          migrations.findIndex(m => m.hash === e.hash)
+        ),
+        timeMatches: entries.map(e =>
+          migrations.findIndex(m => m.folderMillis === Number(e.created_at))
+        ),
+        beforeSuffix: entries.every(
+          e => Number(e.created_at) < migrations[18].folderMillis
+        ),
+      });
+    }
     check(n >= 17 && prefix === n, "history diverges");
     check(match(n), "schema diverges");
     check(

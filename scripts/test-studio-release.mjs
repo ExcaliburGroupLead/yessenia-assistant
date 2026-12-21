@@ -64,7 +64,9 @@ try {
   let previous = {};
   for (let n = 17; n <= 28; n++) {
     await apply(n);
-    const current = await shape(db);
+    const details = {};
+    const current = await shape(db, details);
+    if (n === 18) manifest.legacyFields = details;
     manifest.steps[n] = Object.fromEntries(
       Object.entries(current).filter(([t, h]) => previous[t] !== h)
     );
@@ -97,6 +99,29 @@ try {
     );
     console.log("PASS verified prefix", n, "to 28, preservation and rerun");
   }
+  await create();
+  await apply(18);
+  await db.query("DELETE FROM __drizzle_migrations WHERE id>16");
+  await db.query(
+    "UPDATE __drizzle_migrations SET created_at=created_at+1 WHERE id>1"
+  );
+  await db.query("ALTER TABLE appointments MODIFY homework text FIRST");
+  const diagnostics = [];
+  await assert.rejects(
+    prepare(db, manifest, s => diagnostics.push(s)),
+    /history diverges/
+  );
+  assert.equal(diagnostics[0].prefix, 1);
+  assert.deepEqual(diagnostics[1].normalized, [
+    { t: "appointments", changed: [], extra: 0 },
+  ]);
+  assert.equal(
+    (await db.query("SELECT count(*) AS n FROM __drizzle_migrations"))[0][0].n,
+    16
+  );
+  console.log(
+    "PASS legacy diagnostic reports order-only difference without accepting history"
+  );
   for (const [change, expected] of [
     ["ALTER TABLE appointments ADD homework text", /schema diverges/],
     [
