@@ -52,14 +52,80 @@ review and unrestricted migration entry points. The test preloads stubs only int
 The separate package accounting exercise runs after the restricted server
 has stopped. Never expose its sale or redemption procedures in this release.
 
+## Historical database hold
+
+The later operator report from `e6c37f0` supersedes the early 17-entry
+comparison. The original database matches the **definitions through 0017**
+(18 files). Only appointments and business settings have different ordering.
+Campaigns matches the later shape, including the image column. Blog posts,
+media uploads and time blocks account for all three extra tables compared
+with 0016. Both hash and timestamp comparisons gave 0000, one unknown row,
+then 0001–0014. All 16 timestamps precede 0018. **The dashboard remains
+blocked.** Neither the release check nor web startup accepts this history.
+
+### What the missing entries would have done
+
+| Pinned SQL | Effect on an existing populated 0014 control |
+| --- | --- |
+| [0015](../drizzle/0015_packages.sql) | Creates empty packages and purchases, plus two indexes. Existing visits get a null package link. No credit deduction or transfer. |
+| [0016](../drizzle/0016_burly_carlie_cooper.sql) | Adds nullable add-ons and creates empty login token, session, service package and legacy purchase tables. No user linking or balance conversion. |
+| [0017](../drizzle/0017_complete_application_schema.sql) | Adds blog, media, time blocks and a time index. Homework and campaign image start null. Existing settings acquire the Zelle default when the payment column is first added. |
+
+All 17 statements in those files are additive DDL. None explicitly backfills
+rows. Never reset an existing payment choice to reproduce the default.
+Legacy deployments also had a separate package table rename and startup
+logic. The presence of both tables cannot prove how or whether balances
+were moved. The unknown entry has no match by timestamp in the 26 local
+journal revisions reviewed. No inference about its contents is warranted.
+
+### Disposable proof only
+
+Run [the local harness](../scripts/test-studio-release.mjs) as described
+below. The [fixture](../scripts/studio-history-fixture.mjs) copies table
+definitions from a clean disposable control and initializes a new synthetic
+history once. The unknown pair and the two column positions are examples.
+Different unknown hashes produce identical match indices and distinct
+ledger fingerprints. The experiment refuses that substitution, a changed
+default, partial DDL and an incomplete second journal.
+
+In the disposable reconstruction, the experiment applies the ten pinned files 0018–0027
+using a separate journal for those files. It compares the resulting schema
+with a clean 28-file control, checks all original values and counts in 29
+tables including the original journal, and repeats without changes. Only
+the schedule and outbox mutexes and inactive Gmail state get initial rows
+outside the journals. No provider work is enqueued. Stored authorizations,
+payment preferences, scheduled campaigns, package links and two distinct
+credit models stay intact. [Account reads](../scripts/test-studio-identities.mjs)
+use actual app code with outbound access blocked before and after. A linked
+customer sees only their visits, invoices and current credits. Stored admin
+status cannot override the allowlist. The normal admission checks still fail.
+The browser exercise above uses a different, canonical test DB.
+
+### Evidence required before activation
+
+1. Retain the **exact** private `ledger` digest from the existing
+   `studio.cutover` historical report. The index vectors alone cannot pin
+   the second row. Keep the digest out of Git. No customer export or new
+   deployment is needed to use the retained diagnostic.
+2. Review the unidentified step against any available historical source.
+   If it cannot be identified, explicitly review the observed state as a
+   baseline with unknown provenance. An authorized read-only comparison
+   inside the database boundary should check one settings row, current
+   payment choice, identity links, visit ownership, both credit models
+   and counts. Investigate exceptions, never auto-repair them. Compare
+   the same invariants before and after any approved forward work.
+3. A future proposal must validate that exact baseline and complete
+   independent suffix in **both** pre-deploy and startup, under the
+   existing target and provider restrictions. Review partial-DDL recovery,
+   concurrent changes and approval before activation. The test helper
+   is excluded from the dashboard image. Do not run the ordinary migrator,
+   rename tables, edit the historical journal, retry a stopped deployment
+   or treat this experiment as a live release procedure.
+
 ## Read-only history report
 
-The hosted pre-deploy comparison saw 16 journal rows with one matching
-prefix entry. Against the 17-entry reference there were three additional
-tables and different definitions for appointments, business settings and
-campaigns. This overlaps the scope of 0017 but does not prove equivalence.
-Do not replay 0016 or 0017, accept the staged diagnostic deployment, edit
-the ledger, force synchronization or infer the remaining migration range.
+The comparison above is already available. The following describes the
+source of equivalent metadata if a new check is separately authorized.
 
 Run from the pinned checkout with dependencies installed and a previously
 authorized [Railway SSH](https://docs.railway.com/cli/ssh) session for
@@ -88,7 +154,7 @@ sequence, with -1 for an unknown value. Empty changed-field lists with
 zero extras indicate differences in ordering only for the compared fields.
 A matching schema alone does not validate the migration sequence.
 
-## Before switching traffic
+## Before switching traffic on a canonical history
 
 - Confirm the exact service, attached database and existing operational
   approval. Record the known public rollback deployment privately. Stop

@@ -19,9 +19,17 @@ the populated 0014 control, the reported history reconstruction and
 negative controls. The scratch-only independent journal applied 0018–0027
 once and preserved all existing fields and counts in 29 tables. The real
 startup and release checks still rejected the reconstructed history.
-Lint passed with existing warnings. Browser control and runbook pending.
-Next pin the exact private ledger fingerprint from the existing diagnostic
-before considering any baseline approval. Never pin the placeholder.
+Lint passed with existing warnings. The dashboard build and separate
+canonical HTTPS browser control passed, including mocked Google sign-in,
+owner Settings save, two-session package, 16 dashboard routes, customer
+isolation, offline credits and no provider or scheduler activity.
+
+Next follow the [historical hold](docs/STUDIO_DASHBOARD.md#historical-database-hold).
+Pin the private ledger digest from the existing operator diagnostic, review
+the unknown provenance and in-boundary data invariants, then review a
+separate proposal for both gates before any activation. The supplied
+indices do not include the digest. No hosted action was taken, no
+placeholder belongs in a release and no historical SQL should be replayed.
 
 ## Deployable studio profile on draft #52
 
@@ -52,8 +60,8 @@ public deployment stayed successful. No data changes or traffic switch.
 The extended diagnostic compares against 0017 per definition and
 reports only known schema differences, journal fingerprint and matching
 migration indices. In synthetic MySQL an order-only difference with the
-wrong history was identified and stayed blocked. Confirm actual definitions
-before mapping any forward work. Do not mark past steps as applied.
+wrong history was identified and stayed blocked. The later comparison
+above supersedes that initial result. Do not mark past steps as applied.
 
 ## Public site with editable administration · draft #52
 
