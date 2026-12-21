@@ -1,5 +1,27 @@
 # Delivery baseline and development handoff
 
+## Dashboard release stopped before migration
+
+The public website is still running `83fee0d`. Two new hosted checks
+verified the public menu and all 12 prices, three original photos, approved
+studio line, sign-in prompt and signed-out denial for visits and protected
+admin paths. No hosted signed-in dashboard or editable settings are live.
+The service's saved source/config now point at the failed `31c49ed`
+candidate. Its pre-deploy step stopped in the read-only comparison.
+Do not casually redeploy or accept the staged `f87d8e3` diagnostic change.
+Automatic approval rejected a repeat deployment against the same mismatch.
+
+Next, obtain [the read-only schema report](docs/STUDIO_DASHBOARD.md#read-only-history-report)
+inside the authorized Railway service. The separate verifier request did
+not return a result. No new schema verifier appeared on read-back.
+No authenticated CLI or registered SSH identity was available here. The
+standalone comparison passed on synthetic MySQL including order-only and
+changed-default controls. The generated probe refused other hosts and
+review databases. Keep the source, schema and journal intact. Rehearse a
+specific additive migration path on a synthetic reconstruction before any
+new release. Keep the same customer isolation, provider holds and package
+tests. Do not infer that 16 entries means the first 16 repo migrations ran.
+
 ## Deployable studio profile on draft #52
 
 Operator confirmed the original website MySQL including imports is test

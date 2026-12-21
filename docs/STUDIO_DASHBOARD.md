@@ -52,6 +52,42 @@ review and unrestricted migration entry points. The test preloads stubs only int
 The separate package accounting exercise runs after the restricted server
 has stopped. Never expose its sale or redemption procedures in this release.
 
+## Read-only history report
+
+The hosted pre-deploy comparison saw 16 journal rows with one matching
+prefix entry. Against the 17-entry reference there were three additional
+tables and different definitions for appointments, business settings and
+campaigns. This overlaps the scope of 0017 but does not prove equivalence.
+Do not replay 0016 or 0017, accept the staged diagnostic deployment, edit
+the ledger, force synchronization or infer the remaining migration range.
+
+Run from the pinned checkout with dependencies installed and a previously
+authorized [Railway SSH](https://docs.railway.com/cli/ssh) session for
+the existing website service. First verify the exact project, environment,
+service, current successful revision and private original DB reference.
+Use the original web service only. The separate review DB is out of scope.
+The [generator](../scripts/studio-schema-report.mjs) runs locally without
+credentials. Its output is a standalone Node module. Run that module on
+the existing app server in /app, where mysql2 is already installed. The
+following uses a shell accepting stdin and operator-verified IDs.
+
+```sh
+node scripts/studio-schema-report.mjs | railway ssh \
+  --project "$PROJECT_ID" --environment "$ENVIRONMENT_ID" \
+  --service "$APP_SERVICE_ID" -- node --input-type=module
+```
+
+If that session cannot forward stdin, use its authorized shell to run
+the generated module with Node in /app. Never bring the connection URL
+into the local terminal. No deploy, dependency installation on the server,
+credential change, application queries or provider access is required.
+Only the journal and schema metadata are inspected inside a read-only
+transaction with rollback. Retain only the non-content comparison.
+`sqlMatches` and `timeMatches` are indices into the committed migration
+sequence, with -1 for an unknown value. Empty changed-field lists with
+zero extras indicate differences in ordering only for the compared fields.
+A matching schema alone does not validate the migration sequence.
+
 ## Before switching traffic
 
 - Confirm the exact service, attached database and existing operational

@@ -1,4 +1,5 @@
 // Only a newly created local, disposable MySQL 9 container is allowed.
+import { moduleSource } from "./studio-schema-report.mjs";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -118,6 +119,49 @@ try {
   assert.equal(
     (await db.query("SELECT count(*) AS n FROM __drizzle_migrations"))[0][0].n,
     16
+  );
+  const source = moduleSource();
+  assert.doesNotMatch(
+    source,
+    /\b(ALTER|DELETE|INSERT|DROP|TRUNCATE|UPDATE|CREATE DATABASE)\s/i
+  );
+  const probe = source.replace(
+    "await run();",
+    "export const dryRun=db=>report(db,expected,known,versions);"
+  );
+  const { dryRun } = await import(
+    "data:text/javascript;base64," + Buffer.from(probe).toString("base64")
+  );
+  const queries = [];
+  const observed = await dryRun({
+    escapeId: mysql.escapeId,
+    query(sql) {
+      assert.match(
+        sql,
+        /^(START TRANSACTION READ ONLY$|ROLLBACK$|SELECT [^;]+ FROM (?:information_schema\.|__drizzle_migrations )|SHOW CREATE TABLE `\w+`$)/
+      );
+      queries.push(sql);
+      return db.query(sql);
+    },
+  });
+  assert.equal(queries[0], "START TRANSACTION READ ONLY");
+  assert.equal(queries.at(-1), "ROLLBACK");
+  assert.equal(observed.entries, 16);
+  assert.equal(observed.ledger, diagnostics[1].ledger);
+  assert.deepEqual(observed.changes, diagnostics[1].normalized);
+  assert.equal(observed.extraTables, 0);
+  assert(!JSON.stringify(observed).includes("Synthetic"));
+  await db.query(
+    "ALTER TABLE business_settings MODIFY paymentMode enum('stripe','zelle') DEFAULT 'stripe' NOT NULL"
+  );
+  const drift = await dryRun(db);
+  assert(
+    drift.changes.some(
+      c => c.t === "business_settings" && c.changed.includes("paymentMode")
+    )
+  );
+  console.log(
+    "PASS standalone read-only schema report, preserved history and detected default drift"
   );
   console.log(
     "PASS legacy diagnostic reports order-only difference without accepting history"
