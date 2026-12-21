@@ -1,5 +1,17 @@
 # Delivery baseline and development handoff
 
+## Studio dashboard deployment · 342f270 from draft #52
+
+The operator confirmed the original website MySQL including prior imports
+is the intended test database. Backup and plan change deferred. Use the
+release branch `codex/yessenia-studio-dashboard-release` to package the
+tested dashboard unchanged, pin its launcher and rehearse a separate
+pre-deploy schema check with narrowly bounded forward migrations. Compare
+the journal and actual schema first. Stop on unexplained drift. Keep
+`83fee0d` as the public rollback. No seeding, automatic integrations,
+real calendar changes, payment or appointment writes, or review database
+access. Hosted release and verification pending.
+
 ## Public site with editable administration · draft #52
 
 Start from `00cb3f1` on `codex/yessenia-delivery-foundations`. Prepare a
