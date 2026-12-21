@@ -1492,3 +1492,30 @@ Invalid alternatives issue no mutation. Restart commands are in TODO.md.
 Tests use actual Account components and normal batching,
 synthetic APIs/receipt deduplication and blocked external traffic. They do not prove
 live database/provider behavior or cross-device receipt recovery.
+
+## Separate Calendar checks
+
+Run `node scripts/test-calendar-isolation.mjs` locally. It uses synthetic
+data only. Neither check is a web endpoint or startup job.
+
+- **Existing studio calendar, read only.** Run [calendar-busy.mjs](scripts/calendar-busy.mjs)
+  inside the authorized original web service with its already configured
+  `GOOGLE_CALENDAR_ID` and `GOOGLE_SERVICE_ACCOUNT_KEY`. For an older image
+  without the script, run the reviewed file as stdin to
+  `node --input-type=module` in the service working directory. Never print or
+  copy the environment. [Free/busy](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query)
+  requests only availability on that explicit ID for seven Central calendar
+  days starting now. Busy time cannot identify a booking. Treat any error as
+  unknown.
+- **Separate synthetic event test.** Obtain the exact ID of a designated
+  empty private secondary calendar from Settings and sharing → Integrate
+  calendar. Use a dedicated service identity with Make changes to events
+  access only to that calendar and no access to the studio calendar. Verify
+  the grants and identity privately. Use the
+  [events scope](https://developers.google.com/workspace/calendar/api/auth)
+  on that restricted identity. Never use the existing business key or a
+  primary calendar. Supply the restricted client, test ID, independently
+  confirmed ID, fresh random 32-character lowercase hex event ID and clock
+  to [exercisePilot](scripts/calendar-pilot.mjs). Keep its event ID private
+  for cleanup. Stop on any uncertain result and inspect only that test
+  event before proceeding. No real credentials are wired to this helper.

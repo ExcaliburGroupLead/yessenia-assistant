@@ -9,6 +9,12 @@ booking, payments or provider integrations. Verify with synthetic MySQL and
 mocked OAuth. Preserve existing launchers. Target dataset provenance is
 unconfirmed. No schema, billing or hosting actions. Test results pending.
 
+The standalone [calendar checks](RUNBOOK.md#separate-calendar-checks) passed
+with a mock only. Busy, empty and unavailable stayed distinct across DST.
+Repeating create, move and cancel produced one write per action and no
+attendees. No authorized app shell or dedicated test calendar was available.
+Dashboard work continues separately.
+
 ## Restored database startup rehearsal · draft #52
 
 Start `codex/yessenia-delivery-foundations` at `4587ba2`. Prepare an explicit
