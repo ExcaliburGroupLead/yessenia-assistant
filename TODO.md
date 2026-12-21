@@ -21,6 +21,15 @@ No hosted read of MySQL or Railway verifier execution. The next step
 needs one scoped approval or an authorized operator session. No launch
 gate or app code changed. A matching digest alone cannot identify the SQL.
 
+The first check on `f017ab3` passed all 500 tests, lint, typecheck and
+build but failed the high-severity audit on GHSA-wp8c-jm64-5g84. The
+lockfile-only follow-up updates both compatible HTML parser paths under
+Streamdown to parse5 8.1.1. Frozen installation, identical bundled rendering
+of sample Markdown, inline HTML and link handling, and the high-severity
+audit passed locally. 19 moderate and 3 low advisories remain. Check the
+latest PR verification separately. No direct dependency or runtime settings
+changed.
+
 ## Historical dashboard rehearsal · draft #52
 
 Start from `e6c37f0` on `codex/yessenia-delivery-foundations`. The newer
