@@ -2,26 +2,26 @@
 
 ## Studio read-only verification · draft #52
 
-From `3c54e28` on `codex/yessenia-delivery-foundations`, the authorized
-Railway script check on the existing public deployment stopped during
-driver initialization, before opening the connection. No integrity result.
-Test a self-contained copy of the same diagnostic with the locked mysql2
-library included offline, no remote installation, and the same private
-target guard, read-only transaction and aggregate-only output. Request
-a fresh native authorization only for the corrected check. No promotion,
-schema edits, live deployment, settings changes or message delivery.
-The disposable MySQL harness passed all 22 groups, including the Node
-single-file driver loaded outside the app, four target refusals, the same
-aggregate result as the ordinary helper and preservation of all original
-rows. The standalone module embeds the existing locked dependency without
-any network installation. The first hosted check yielded no data. The
-packaged check still requires its own Railway authorization. No production
-exception or automatic retry.
+Started from `3c54e28` on `codex/yessenia-delivery-foundations`. Verified
+the original MySQL service and the existing successful public deployment
+at `83fee0d`. The approved script stopped in the driver phase before a
+database connection. The packaged mysql2 comparison passed locally but
+exceeded Railway's 64,000-character script limit even after sizing. No
+replacement verifier was created. The experiment is retired and the
+original reviewed report is unchanged. No integrity result, migration,
+provider call, release exception or deploy.
 
-Railway rejected the first bundled request as too large. No verifier was
-created. The revised generator uses esbuild to reduce only vendor whitespace
-and identifiers. The target and diagnostic remain readable. The serialized
-module is below 1 MB and all 22 disposable checks pass. Hosted status pending.
+All 22 disposable checks passed after the local MySQL container became
+ready. The Node standard-input exercise from an app checkout matched the
+expected synthetic aggregate and rejected missing, fallback-only, local
+and review targets. Real shell access and database integrity remain
+unverified.
+
+Next use the [operator handoff](docs/STUDIO_DASHBOARD.md#one-read-only-integrity-comparison-pending-authorization)
+only with separate authorization for one read-only run in the existing
+public app container. There is no authenticated Railway CLI session on
+this task. Do not repeat the script verifier. The older notes below
+describe prior stages.
 
 ## Historical evidence handoff · draft #52
 

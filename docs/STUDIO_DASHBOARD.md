@@ -127,31 +127,32 @@ The browser exercise above uses a different, canonical test DB.
 The failed pre-deploy at `e6c37f0` contains a single digest of the ordered
 16 pairs in the historical `studio.cutover` entry. It provides neither a
 separate fingerprint of entry two nor integrity counts. Neither failed
-check reached the application count queries. The existing public verifiers
-cover different claims. The first authorized script stopped at driver initialization before opening a
-connection. It produced no database results. Do not use a deploy, repeat an old approval or
-paste database contents into chat to fill the gap.
+check reached the application count queries. The authorized Railway script
+failed at driver initialization before opening a connection. The packaged
+alternative exceeds the verifier's 64,000-character source limit. Railway
+rejected it before creation. No database evidence resulted. Do not repeat
+either verifier, approve an old card, install packages remotely or deploy.
 
-For an authorized operator only, the [generator](../scripts/studio-schema-report.mjs)
-has a separate `--integrity` option. Give it the single private 64-character
-ledger digest on standard input, from the existing failed check. Use
-`node scripts/studio-schema-report.mjs --integrity` in an app checkout
-with mysql2. For the Railway script sandbox, generate instead with
-[`node scripts/studio-integrity-verifier.mjs`](../scripts/studio-integrity-verifier.mjs)
-on the same frozen install. It includes the locked mysql2 code in the module
-and permits only Node builtins as external imports. It uses the same
-read-only query and requires a fresh, narrowly scoped authorization.
-Generation is offline. It emits a self-contained module bound to a digest
-of that input. Keep generated source and output private and out of Git.
+**Access needed** is a separately authorized, existing operator session in
+the public app container, scoped to one read-only comparison on the original
+MySQL service. Check the project, environment, successful deployment,
+original DB binding and private endpoint again. Stop on a changed target.
+The public image at `83fee0d` copies Node and its installed dependencies
+into `/app`. Confirm the driver resolves there before the comparison with
+`node -p 'typeof require("mysql2/promise").createConnection'`. Expect
+`function`. Do not create a new key or access a different service.
 
-The access request is **one read-only comparison** on the original MySQL
-bound to the current public web service. Verify the successful deployment,
-original service reference and private host first. Scope the check to
-that deployment and only its existing `DATABASE_URL`. Use a newly authorized
-Railway script check with no hold, or an already authorized operator shell
-in the service image with Node and mysql2. Run the generated module once.
-No provider variables, new credentials, host changes, migrations or deploy.
-The app's regular startup never imports this tool.
+On the trusted checkout with dependencies installed, run the
+[generator](../scripts/studio-schema-report.mjs) with
+`node scripts/studio-schema-report.mjs --integrity`. Feed the single
+private ledger digest from the existing failed check on standard input.
+Generation is offline. The module binds to a digest of that input. With
+specific authorization, pass that module once on standard input to
+`node --input-type=module` from `/app` in the verified service shell,
+using its existing `DATABASE_URL` in place. No other application variables
+are needed. Do not copy out the connection string. Keep the generated
+source and output private and out of Git. The metadata-only instructions
+below cannot substitute for this integrity check.
 
 The module uses one connection, starts a read-only transaction and rolls
 back. A changed ledger, index mapping, table set or definition fails before
