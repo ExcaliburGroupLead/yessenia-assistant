@@ -122,6 +122,43 @@ The browser exercise above uses a different, canonical test DB.
    rename tables, edit the historical journal, retry a stopped deployment
    or treat this experiment as a live release procedure.
 
+### One read-only integrity comparison, pending authorization
+
+The failed pre-deploy at `e6c37f0` contains a single digest of the ordered
+16 pairs in the historical `studio.cutover` entry. It provides neither a
+separate fingerprint of entry two nor integrity counts. Neither failed
+check reached the application count queries. The existing public verifiers
+cover different claims. No database verifier result or usable outstanding
+approval was confirmed. Do not use a deploy, repeat an old approval or
+paste database contents into chat to fill the gap.
+
+For an authorized operator only, the [generator](../scripts/studio-schema-report.mjs)
+has a separate `--integrity` option. Give it the single private 64-character
+ledger digest on standard input, from the existing failed check. Use
+`node scripts/studio-schema-report.mjs --integrity` on the reviewed checkout.
+Generation is offline. It emits a self-contained module bound to a digest
+of that input. Keep generated source and output private and out of Git.
+
+The access request is **one read-only comparison** on the original MySQL
+bound to the current public web service. Verify the successful deployment,
+original service reference and private host first. Scope the check to
+that deployment and only its existing `DATABASE_URL`. Use a newly authorized
+Railway script check with no hold, or an already authorized operator shell
+in the service image with Node and mysql2. Run the generated module once.
+No provider variables, new credentials, host changes, migrations or deploy.
+The app's regular startup never imports this tool.
+
+The module uses one connection, starts a read-only transaction and rolls
+back. A changed ledger, index mapping, table set or definition fails before
+application queries. The only additional query returns aggregate counts.
+The result is limited to a digest of entry two's timestamp/hash pair,
+counts and a review flag. Counts include payment selection, customers,
+logins, appointments, invoices, intake submissions, current and legacy
+purchases and exceptions for links or credit bounds. No raw migration
+values, identities, balances or contact details are emitted. Missing
+output, a nonzero exit or a flagged result requires investigation. Even a
+clean result cannot identify unknown SQL or authorize migration.
+
 ## Read-only history report
 
 The comparison above is already available. The following describes the

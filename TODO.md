@@ -9,7 +9,17 @@ integrity checks. No completed database verifier is available. The existing
 public release is unchanged. Prepare the narrow read-only handoff locally,
 use a synthetic digest and disposable MySQL for tests and keep the normal
 report metadata-only. No hosted check, access request, production exception,
-schema work, journal edit or deployment. Local verification pending.
+schema work, journal edit or deployment.
+
+The [scoped comparison](docs/STUDIO_DASHBOARD.md#one-read-only-integrity-comparison-pending-authorization)
+is prepared. Disposable MySQL 9 passed `node scripts/test-studio-release.mjs`
+including exact aggregate output, rollback, 6 review cases, rejection of
+a lookalike ledger and changed defaults before application reads, and the
+12 canonical histories. Node 22 also refused missing, fallback-only, local
+and synthetic review URLs. The normal report remains metadata-only.
+No hosted read of MySQL or Railway verifier execution. The next step
+needs one scoped approval or an authorized operator session. No launch
+gate or app code changed. A matching digest alone cannot identify the SQL.
 
 ## Historical dashboard rehearsal · draft #52
 
@@ -38,8 +48,7 @@ isolation, offline credits and no provider or scheduler activity.
 Next follow the [historical hold](docs/STUDIO_DASHBOARD.md#historical-database-hold).
 Pin the private ledger digest from the existing operator diagnostic, review
 the unknown provenance and in-boundary data invariants, then review a
-separate proposal for both gates before any activation. The supplied
-indices do not include the digest. No hosted action was taken, no
+separate proposal for both gates before any activation. The prior indices alone do not include the digest. The newer handoff above supersedes this evidence request. No hosted action was taken, no
 placeholder belongs in a release and no historical SQL should be replayed.
 
 ## Deployable studio profile on draft #52

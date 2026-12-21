@@ -244,6 +244,78 @@ try {
     "PASS standalone read-only probe and production gate reproduce both index vectors, campaigns, three later tables and two order differences"
   );
 
+  // Generate through the actual CLI using a synthetic pin on stdin. Replace
+  // only the final invocation to inject the loopback test connection.
+  assert.throws(() => moduleSource(""), /fingerprint/);
+  const handoff = execFileSync(
+    process.execPath,
+    ["scripts/studio-schema-report.mjs", "--integrity"],
+    { input: anchor, encoding: "utf8" }
+  ).trim();
+  assert.equal(handoff, moduleSource(anchor));
+  assert(!handoff.includes(anchor));
+  assert.doesNotMatch(source, /identityReview|FROM invoices/);
+  assert.doesNotMatch(
+    handoff,
+    /\b(ALTER|DELETE|INSERT|DROP|TRUNCATE|UPDATE|CREATE DATABASE)\s/i
+  );
+  const bound = handoff.replace(
+    "await run(inspect);",
+    "export const compare=db=>report(db,expected,known,versions,inspect);"
+  );
+  const { compare } = await import(
+    "data:text/javascript;base64," + Buffer.from(bound).toString("base64")
+  );
+  const audit = async expectRead => {
+    const sqls = [];
+    try {
+      return await compare({
+        escapeId: mysql.escapeId,
+        query(sql) {
+          assert.match(
+            sql,
+            /^(START TRANSACTION READ ONLY$|ROLLBACK$|SELECT [^;]+ FROM (?:information_schema\.|__drizzle_migrations )|SHOW CREATE TABLE `\w+`$|SELECT\s+\(SELECT COUNT\(\*\) FROM business_settings\)[^;]+$)/
+          );
+          sqls.push(sql);
+          return db.query(sql);
+        },
+      });
+    } finally {
+      assert.equal(sqls[0], "START TRANSACTION READ ONLY");
+      assert.equal(sqls.at(-1), "ROLLBACK");
+      assert.equal(
+        sqls.filter(sql => sql.includes(" AS identityReview")).length,
+        expectRead ? 1 : 0
+      );
+    }
+  };
+  const proof = await audit(true);
+  assert.deepEqual(proof, {
+    secondFingerprint: sha(JSON.stringify(history[1])),
+    needsReview: false,
+    counts: {
+      settings: 1,
+      zelle: 0,
+      stripe: 1,
+      usersCount: 3,
+      clientsCount: 2,
+      visits: 5,
+      invoicesCount: 2,
+      intakes: 1,
+      purchases: 2,
+      legacyPurchases: 1,
+      identityReview: 0,
+      visitReview: 0,
+      invoiceReview: 0,
+      creditReview: 0,
+      oldCreditReview: 0,
+    },
+  });
+  assert.deepEqual(await snapshot(db, legacy), before);
+  console.log(
+    "PASS optional aggregate probe, private pin, single read-only transaction, exact output allowlist and rollback"
+  );
+
   function accountChecks() {
     const output = execFileSync(
       process.execPath,
@@ -369,6 +441,31 @@ try {
     "PASS ambiguous settings, wrong identity and visit links, invalid current and legacy balances flagged for review"
   );
 
+  await twin();
+  for (const sql of [
+    "INSERT INTO business_settings (businessName) VALUES ('Duplicate')",
+    "UPDATE users SET clientId=2 WHERE openId='google_first'",
+    "UPDATE appointments SET clientPackageId=2 WHERE id=1",
+    "UPDATE invoices SET appointmentId=5 WHERE id=1",
+    "UPDATE client_packages SET sessionsUsed=7 WHERE id=1",
+    "UPDATE client_packages_legacy SET sessionsRemaining=-1 WHERE id=1",
+  ])
+    await db.query(sql);
+  const flagged = await audit(true);
+  assert.equal(flagged.needsReview, true);
+  assert.deepEqual(flagged.counts, {
+    ...proof.counts,
+    settings: 2,
+    zelle: 1,
+    identityReview: 1,
+    visitReview: 1,
+    invoiceReview: 1,
+    creditReview: 1,
+    oldCreditReview: 1,
+  });
+  console.log(
+    "PASS aggregate probe flags ambiguous settings, identity, visit, invoice and both credit faults"
+  );
   const other = history.map(([ts, h], i) =>
     i === 1 ? [ts, sha("different synthetic row")] : [ts, h]
   );
@@ -377,11 +474,13 @@ try {
   assert.deepEqual(lookalike.sqlMatches, indices);
   assert.deepEqual(lookalike.timeMatches, indices);
   assert.notEqual(lookalike.ledger, anchor);
+  await assert.rejects(audit(false), error => error.constructor === Error);
   await assert.rejects(rehearse(), /unknown ledger/);
   await twin();
   await db.query(
     "ALTER TABLE business_settings MODIFY paymentMode enum('stripe','zelle') DEFAULT 'stripe' NOT NULL"
   );
+  await assert.rejects(audit(false), error => error.constructor === Error);
   const drift = await dryRun(db);
   assert(
     drift.changes.some(
