@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Editable studio setup on the existing database · draft #52
+
+Starting at `274e8d7` on `codex/yessenia-delivery-foundations`. Check whether
+the observed 0017 layout supports Google owner login directly to Business,
+package setup and the public site's existing schedule and Account boundaries.
+Rehearse an independent schema-pinned startup on disposable MySQL. No
+migration, ledger edits, seed, jobs, outbound automation or payment changes.
+The unreconciled history still blocks the separate migration-based profile.
+No hosted change or successful compatibility test yet.
+
 ## Studio read-only verification · draft #52
 
 Started from `3c54e28` on `codex/yessenia-delivery-foundations`. Verified
