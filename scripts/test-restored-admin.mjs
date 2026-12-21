@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { SignJWT } from "jose";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import mysql from "mysql2/promise";
 
 assert(
@@ -19,6 +19,11 @@ assert(
 assert.notEqual(process.env.NODE_ENV, "production");
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8" }).trim();
+assert.match(
+  docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}"),
+  /^unix:\/\//,
+  "Use a local Docker socket"
+);
 const temporary = createServer().listen(0, "127.0.0.1");
 await once(temporary, "listening");
 const port = String(temporary.address().port);
@@ -36,7 +41,8 @@ const id = docker(
   "-e",
   "MYSQL_ALLOW_EMPTY_PASSWORD=yes",
   "--pull=never",
-  "mysql:9"
+  "mysql:9",
+  "--event-scheduler=OFF"
 );
 let browser, db, child;
 let output = "";
@@ -152,7 +158,7 @@ try {
         return;
       await sleep(100);
     }
-    throw Error("Test server not ready: " + output.slice(-500));
+    throw Error("Test server did not reach its health check");
   };
   const refused = variables => {
     const result = spawnSync(process.execPath, [...args, restored], {
@@ -188,18 +194,43 @@ try {
   console.log(
     "PASS ordinary startup control filled all three catalogs, ran jobs and reached the linked event stub"
   );
+  // Use a known-good migrated target for configuration negatives. A missing
+  // schema would mask a broken guard by failing at a later preflight check.
+  await prepare(target);
+  const before = await snapshot();
+  assert.deepEqual(await catalogs(), [0, 0, 0]);
   await rows("CREATE DATABASE unprepared");
   refused({ ...config, RESTORED_ADMIN_MODE: "" });
   refused({ ...config, REVIEW_PROFILE: "isolated-synthetic" });
+  refused({ ...config, RAILWAY_PROJECT_ID: "hosted" });
+  refused({ ...config, RESTORED_JWT_SECRET: env.JWT_SECRET });
+  refused({ ...config, PUBLIC_BASE_URL: "https://wrong.example.test" });
   refused({ ...config, RESTORED_DATABASE_URL: config.DATABASE_URL });
   refused({ ...config, RESTORED_DATABASE_URL: dbURL + "unprepared" });
   assert.equal((await rows("SHOW TABLES FROM unprepared")).length, 0);
   console.log(
     "PASS missing opt-in, mixed review mode, inherited target and empty database refused without migration"
   );
-  await prepare(target);
-  const before = await snapshot();
-  assert.deepEqual(await catalogs(), [0, 0, 0]);
+  // Exercise the database-level checks independently of flags and names.
+  // Only mutate the spent positive control, never the copy under test.
+  const control = {
+    ...config,
+    RESTORED_DATABASE_URL: dbURL + "control",
+    DATABASE_URL: undefined,
+  };
+  await rows("USE control");
+  await rows("CREATE TABLE __synthetic_review_guard (marker varchar(64))");
+  refused(control);
+  await rows("RENAME TABLE __synthetic_review_guard TO spent_guard");
+  await rows(
+    "UPDATE __drizzle_migrations SET hash='mismatch' ORDER BY id LIMIT 1"
+  );
+  refused(control);
+  console.log(
+    "PASS hosted, public origin, reused secret, marked review and mismatched journal refused"
+  );
+  await rows("USE " + target);
+  assert.deepEqual(await snapshot(), before);
   // In this disposable container alone, count statements to catch even rolled
   // back or transient writes. Inspect only command classes, never log bodies.
   await rows("SET GLOBAL log_output='TABLE'");
@@ -253,8 +284,21 @@ try {
     assert.equal(fresh.business_settings[0].businessName, expected);
     await owner.goto(origin + "/login");
     await owner.waitForURL(origin + "/settings");
-    await name.waitFor();
-    assert.equal(await name.inputValue(), expected);
+    await expect(name).toHaveValue(expected);
+    const settings = await owner.request.get(origin + "/api/trpc/settings.get");
+    assert.equal(settings.status(), 200);
+    assert.doesNotMatch(
+      await settings.text(),
+      /googleRefreshToken|fake-refresh/
+    );
+    const foreignSave = await owner.request.post(
+      origin + "/api/trpc/settings.update",
+      {
+        headers: { Origin: "https://wrong.example.test" },
+        data: { json: { businessName: "Denied" } },
+      }
+    );
+    assert.equal(foreignSave.status(), 403);
     await owner.getByText(/Automatic messages are off/).waitFor();
     for (const who of ["first", "second"]) {
       const page = await session(who);
@@ -280,12 +324,24 @@ try {
         (await page.request.get(origin + "/api/trpc/settings.get")).status(),
         403
       );
+      await page.goto(origin + "/settings");
+      await page.waitForURL(origin + "/account");
       await page.context().close();
     }
     const guest = await session();
     assert.equal(
       (
         await post(guest, "settings.update", { businessName: "Denied" })
+      ).status(),
+      403
+    );
+    assert.equal(
+      (await guest.request.get(origin + "/api/trpc/settings.get")).status(),
+      403
+    );
+    assert.equal(
+      (
+        await guest.request.get(origin + "/api/trpc/account.appointments")
       ).status(),
       403
     );
@@ -299,6 +355,10 @@ try {
     for (const path of [
       "integrations.checkCalendar",
       "seed.reset",
+      "seed.run",
+      "integrations.disconnectGmail",
+      "account.cancelAppointment",
+      "account.getIntakeLink",
       "booking.create",
       "integrations.testSms",
       "integrations.testEmail",
@@ -306,7 +366,11 @@ try {
     ])
       assert.equal((await post(owner, path, {})).status(), 404);
     assert.equal(
-      (await owner.request.post(origin + "/api/webhooks/stripe")).status(),
+      (
+        await owner.request.post(origin + "/api/webhooks/stripe", {
+          headers: { Origin: origin },
+        })
+      ).status(),
       403
     );
     assert.equal(
@@ -341,7 +405,11 @@ try {
   assert.deepEqual(after, before);
   assert.deepEqual(await writes(), [{ op: "UPDATE" }]);
   console.log(
-    "PASS only one requested UPDATE, persisted across restart. Every other field, table and migration entry preserved."
+    "PASS only one requested UPDATE, persisted across restart.",
+    Object.keys(after).length,
+    "tables checked including",
+    after.__drizzle_migrations.length,
+    "migration records."
   );
 } finally {
   await stop();

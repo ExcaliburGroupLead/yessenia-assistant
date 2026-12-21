@@ -130,7 +130,9 @@ but adds key management, restore testing and resource usage.
    calendar availability and package balances. Keep payment and cancellation
    policies unchanged. Run synthetic writes only on disposable fixtures.
 5. Before any traffic switch require the pinned write-enabled app to pass a
-   provider-isolated rehearsal with its actual start command. Draft #52
+   provider-isolated rehearsal with its actual start command. The
+   [local Settings exercise](#isolated-settings-rehearsal) covers one
+   workflow and cannot clear that release gate. Draft #52
    starts bootstrap and scheduled jobs on normal startup. Use a verified
    no-job configuration or guarded launcher, with provider access denied,
    `AUTOMATED_MESSAGING_ENABLED=false` and no review state. Check stored
@@ -164,6 +166,70 @@ but adds key management, restore testing and resource usage.
   so verify a compatible read-only route before switching or use maintenance
   mode. Reconcile all post-switch identities, bookings, submissions, invoices,
   credits, receipts and outbound effects before reopening. No blind replay.
+
+## Isolated Settings rehearsal
+
+Use a clean, secret-free checkout with Node 22, pinned pnpm, local Docker
+over a Unix socket, a cached `mysql:9` image and Chromium. Set
+`PLAYWRIGHT_CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`.
+Leave `DATABASE_URL`, `RESTORED_DATABASE_URL`, `DOCKER_HOST` and Railway
+variables unset. Run from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm build:restored-admin
+pnpm test:restored-admin
+```
+
+The [test](../scripts/test-restored-admin.mjs) creates an in-memory MySQL
+data directory on an ephemeral loopback port with the event scheduler off.
+It runs `node dist/migrate.js` separately before adding fixture records.
+The harness supplies its own secrets and signed, short-lived sessions.
+Never use its SQL statement logging or sign fixture sessions on real data.
+
+1. The normal launcher on a separate control must populate all three empty
+   catalogs, run scheduled jobs and look up the linked event through the
+   [Calendar stub](../scripts/restored-admin-stubs.mjs). Automatic messages
+   are off even in this control.
+2. Start the isolated launcher twice. In Chromium, the owner visits
+   `/login`, reaches Settings → Business, changes only the business name and
+   saves once. After restart the name must persist. Each linked customer
+   reaches Account from Login and from a direct Settings visit, sees only
+   their own appointment and cannot read or write Settings. No account
+   link may be created for the unlinked fixture.
+3. Expect only one SQL update across both starts. Compare every table,
+   including the journal and blank packages, products and intake templates.
+   Require no other change except the settings timestamp, no hourly timer,
+   scheduler events, Calendar calls or outbound connections. A marked review
+   database, empty database or mismatched journal must refuse startup.
+
+### Which command does what
+
+- **Local exercise only.** `pnpm start:restored-admin` runs
+  [`node dist/restored-admin.js`](../server/restored/start.ts). It requires
+  `RESTORED_ADMIN_MODE=isolated`, a distinct loopback `RESTORED_DATABASE_URL`,
+  a fresh `RESTORED_JWT_SECRET` of at least 32 characters, loopback
+  `PUBLIC_BASE_URL`, `PORT` (default 3000) and `OWNER_EMAIL` or
+  `OWNER_OPEN_ID`. Keep the built client and committed `drizzle` directory
+  with it. The launcher checks the ordered journal, existing settings and
+  schedule lock row read-only. This check cannot establish full schema or
+  backup integrity. It binds to 127.0.0.1 and rejects Railway project mode.
+  The [limited router](../server/restored/server.ts) uses the existing
+  session verifier and role checks. Only Settings saves and logout are
+  available as mutations. No provider sign-in, integration, booking or
+  operational dashboard test is implied.
+- **Draft defaults remain unsafe for this exercise.** [Draft config](../railway.json)
+  specifies `node dist/migrate.js && pnpm start`. Normal start runs
+  `NODE_ENV=production node dist/index.js` with bootstrap and jobs.
+  `node dist/review.js` migrates and prepares synthetic identities.
+  Historical `dc42574` includes reconciliation and forced schema sync.
+  Keep all three away from restored records.
+- **Public rollback source.** At `83fee0d`, Docker and Railway both select
+  `/bin/sh /app/studio.sh` which executes `/usr/local/bin/node dist/studio.js`,
+  with no migration or pre-deploy. Follow [rollback](#rollback) and check
+  the actual service overrides before any switch. Repository inspection
+  cannot verify the running command or choose a target after new writes.
 
 ## Repeat the synthetic rehearsal
 

@@ -6,6 +6,8 @@ not establish a real Stripe connection.
 
 The public release is read-only. For the current backup decision, rehearsal
 and rollback, start with [private MySQL recovery](docs/PRIVATE_RECOVERY.md).
+For a disposable start, save and restart check, use the
+[isolated Settings rehearsal](docs/PRIVATE_RECOVERY.md#isolated-settings-rehearsal).
 The application procedures below refer to the write-enabled candidate.
 
 ## Public website maintenance and rollback

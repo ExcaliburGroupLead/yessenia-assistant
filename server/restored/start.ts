@@ -15,6 +15,7 @@ function restoredConfig() {
   if (
     env.RESTORED_ADMIN_MODE !== "isolated" ||
     env.REVIEW_PROFILE ||
+    env.RAILWAY_PROJECT_ID ||
     !Number.isInteger(port) ||
     port < 1 ||
     port > 65535 ||

@@ -16,8 +16,28 @@ verbs as binary. After decoding them as text, both starts passed. Normal
 startup filled three catalogs, ran the scheduler and reached the Calendar
 stub. The isolated path did none of these. One Business edit survived restart.
 Signed fixture sessions exercised the real verifier and owner/customer
-routing. No Google authentication or hosted access tested. Next, finish
-refusal checks, full validation and the release/rollback command review.
+routing. No Google authentication or hosted access tested.
+
+Final [replay instructions and launcher comparison](docs/PRIVATE_RECOVERY.md#isolated-settings-rehearsal).
+The new process rejects hosted mode, a public origin, inherited database or
+session secret, mixed review mode, marked review data, missing opt-in, an
+empty database and a mismatched journal. The configuration negatives used a
+prepared database. Two customers, including a stored admin outside the
+allowlist, returned to Account even from a direct Settings URL. A signed-out
+visitor and an unlinked fixture could not retrieve a customer schedule or
+create a link. A cross-origin Settings save failed. Both starts together
+recorded zero inserts or DDL, one deliberate settings update, no job timer
+or Calendar lookup and no external traffic. The final snapshot matched all
+38 tables and 28 migration entries except the edited name and timestamp.
+
+Typecheck, both builds, formatting of new code and 498 tests in 49 files
+passed. Lint passed with 58 existing warnings and none in the new code.
+Rendered the two runbooks and checked the section links, five source links
+and commands against the draft and public rollback revision. No original
+records, live service overrides or restore were inspected. Next, after
+private recovery is available, verify the isolated recovery point and
+schema against the journal. Keep migrations separate. The loopback test
+does not authorize or implement hosted sign-in or a full dashboard cutover.
 
 ## Admin sign-in and Google Calendar verification · draft #52
 
