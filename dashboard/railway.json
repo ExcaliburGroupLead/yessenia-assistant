@@ -6,7 +6,9 @@
     "buildCommand": null
   },
   "deploy": {
-    "preDeployCommand": [],
+    "preDeployCommand": [
+      "/bin/sh /app/dashboard/prepare.sh"
+    ],
     "startCommand": "/bin/sh /app/dashboard.sh",
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120,

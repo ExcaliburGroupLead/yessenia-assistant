@@ -1,11 +1,11 @@
 # Public website and owner dashboard
 
-**Release gate.** Keep the current public app running until the operator
-confirms that the original MySQL volume attached to this website contains
-only test data, including earlier imports. The retired review service has
-a separate volume and marker. Neither an environment label nor a quiet
-schedule establishes provenance. Preserve the original volume and data.
-Do not provision a second site or change the plan.
+**Opt-in studio profile only.** The operator confirmed the original website
+MySQL including imports is entirely test data. The retired review service
+has a different volume and is excluded. The web application is unchanged
+from draft #52 at `342f270`. The release profile pins the dashboard Docker build
+and a separate [pre-deploy step](https://docs.railway.com/deployments/pre-deploy-command).
+Routine web startup has no migration, seed or job path.
 
 ## What the owner can check
 
@@ -46,9 +46,9 @@ node scripts/test-calendar-isolation.mjs
 ```
 
 The initial build supplies the separate migration tool for disposable setup.
-The dashboard image contains only the dashboard server, browser assets,
-dependencies and committed journal/SQL. It cannot run the normal, review or
-migration entry points. The test preloads stubs only into test children.
+The image adds the gated pre-deploy check to the dashboard server,
+browser assets, dependencies and committed journal/SQL. It excludes normal,
+review and unrestricted migration entry points. The test preloads stubs only into test children.
 The separate package accounting exercise runs after the restricted server
 has stopped. Never expose its sale or redemption procedures in this release.
 
@@ -58,27 +58,36 @@ has stopped. Never expose its sale or redemption procedures in this release.
   approval. Record the known public rollback deployment privately. Stop
   if the active source, variable references or pending changes differ from
   the reviewed ones. Never copy credentials out of Railway.
-- Compare the current journal and schema to the committed files. Follow
-  [the schema checks](PRIVATE_RECOVERY.md) for missing history, legacy package
-  shapes or partial migrations. Stop on drift. If migrations are needed,
-  run `node dist/migrate.js` separately from a verified build on the
-  authorized target only. Verify every final journal entry, schema and
-  preserved business settings. Check balances, links and counts privately.
-  No forced synchronization, automatic migration, initialization or reset.
-- Pin the tested commit. Use [dashboard/Dockerfile](../dashboard/Dockerfile)
-  and [dashboard/railway.json](../dashboard/railway.json). Check the
-  effective service configuration before accepting any staged change.
-  Require Dockerfile builder, no build override, no pre-deploy command,
-  one replica, `/bin/sh /app/dashboard.sh`, port 8080 and `/api/health`
-  with 120 seconds. The root draft config is unsafe here.
-- Set `DASHBOARD_MODE=studio-test-data` only for the verified target.
-  No review profile. The [shell](../dashboard/start.sh) keeps only the
-  original private MySQL reference, public URL, pinned studio line, owner
-  allowlist, Google login credentials, session secret, port and Railway
-  identity. The app validates the service and domain, checks journal hashes,
-  settings and schedule guard read-only, and refuses a marked review DB.
-  No Google Calendar credential, message or payment key reaches the app.
-  The local synthetic mode cannot run through the deployed entry point.
+- Pin the tested release SHA and [dashboard Dockerfile](../dashboard/Dockerfile).
+  Check [dashboard Railway config](../dashboard/railway.json) and the effective service
+  settings agree. Require config path `/dashboard/railway.json`, builder
+  Dockerfile, path `dashboard/Dockerfile`, no build override, one
+  replica, port 8080, `/api/health` with 120 seconds, and the existing
+  [dashboard launcher](../dashboard/start.sh) at `/bin/sh /app/dashboard.sh`.
+  The only pre-deploy command is `/bin/sh /app/dashboard/prepare.sh`.
+- Set app-only `DASHBOARD_MODE=studio-test-data`, clear the obsolete
+  `REVIEW_PROFILE` flag and set `DASHBOARD_ORIGINAL_DATABASE` to the
+  original MySQL service's MYSQLDATABASE reference. Do not replace
+  DATABASE_URL. The pre-deploy process verifies the service, host, line,
+  private MySQL endpoint and database name before connecting. No provider
+  credentials pass to that process. The web process retains Google sign-in
+  only and rechecks the journal before listening.
+- The [pre-deploy check](../dashboard/schema-check.mjs) takes an advisory
+  lock and compares the ordered journal timestamps and hashes and every
+  table definition to synthetic MySQL 9 fingerprints. It ignores only
+  auto-increment counters. Reject unrecognized schema, triggers, missing
+  settings and guard rows. On an exact 17–27 entry prefix run only the
+  missing additive suffix of the pinned 28 migrations. Recheck schema,
+  journal, guard rows and all previous table counts before allowing traffic.
+  An exact 28-entry match skips migration. On mismatch or partial DDL
+  stop and inspect the aggregate `studio.cutover` result. Do not force
+  synchronization, rewrite history or replay on an unknown state.
+- To reproduce the [synthetic check](../scripts/test-studio-release.mjs),
+  start an isolated container named `yess-gate-342f` with cached mysql:9,
+  a tmpfs at /var/lib/mysql, event scheduler off, loopback-only dynamic
+  port 3306 and an empty local root password. Run
+  `node scripts/test-studio-release.mjs` without any DB or Railway
+  configuration. Do not regenerate hashes from a hosted database.
 - Verify only this app is changing. Recheck public HTTPS and authorization
   at the actual URL. A health response cannot confirm role routing. Recheck
   the provider holds before opening the console.

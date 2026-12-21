@@ -58,6 +58,7 @@ async function pingHeartbeat(status: "success" | "fail"): Promise<void> {
 }
 
 async function startServer() {
+  if (process.env.DASHBOARD_MODE) throw new Error("Use the separate studio dashboard profile");
   const app = express();
   installHttpDefaults(app, process.env.NODE_ENV === "production");
   const isolatedReview = process.env.REVIEW_PROFILE === "isolated-synthetic";

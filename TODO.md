@@ -1,5 +1,28 @@
 # Delivery baseline and development handoff
 
+## Deployable studio profile on draft #52
+
+Operator confirmed the original website MySQL including imports is test
+data. No backup purchase. Keep `83fee0d` as rollback. The separate
+packaging branch was rejected before staging and will not be deployed.
+Use only `codex/yessenia-delivery-foundations` and the
+[opt-in dashboard profile](docs/STUDIO_DASHBOARD.md). Preserve the public
+website, approved Google roles and provider holds from `342f270`. Keep
+the retired database out of scope. Pin source and check settings before
+any deployment. The regular server and migration commands must refuse
+this profile even if the wrong Railway config is picked up.
+
+The separate pre-deploy process checks the original service and private
+DB identity, takes a lock, validates the complete schema and journal
+before any DDL, and applies only missing additive steps 0017–0027. All
+12 synthetic prefixes 17–28 passed on disposable MySQL 9, with unchanged
+row counts, balance preservation and repeat runs. Bad hashes, partial
+DDL and review markers stopped. Both builds passed. The normal server
+and migrator exited with status 1 under the dashboard mode, as required.
+The dashboard server bundle digest matches the earlier tested image. The
+offline container rejected missing opt-in and wrong service configuration.
+Running the HTTPS rehearsal again. Hosted checks pending.
+
 ## Public site with editable administration · draft #52
 
 Start from `00cb3f1` on `codex/yessenia-delivery-foundations`. Prepare a

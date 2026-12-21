@@ -17,6 +17,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 
 async function main() {
+  if (process.env.DASHBOARD_MODE) throw new Error("Use the separate studio dashboard profile");
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required to run migrations");
 

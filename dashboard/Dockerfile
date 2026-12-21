@@ -17,5 +17,6 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist/dashboard ./dist/dashboard
 COPY --from=build --chown=node:node /app/drizzle ./drizzle
 COPY --chown=node:node dashboard/start.sh /app/dashboard.sh
+COPY --chown=node:node dashboard/prepare.sh dashboard/prepare.mjs dashboard/schema-check.mjs dashboard/schema.json /app/dashboard/
 USER node
-ENTRYPOINT ["/bin/sh", "/app/dashboard.sh"]
+CMD ["/bin/sh", "/app/dashboard.sh"]

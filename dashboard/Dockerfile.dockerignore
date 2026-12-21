@@ -22,3 +22,7 @@
 !dashboard/start.sh
 client/public/__manus__/**
 client/public/landing/README.md
+!dashboard/prepare.sh
+!dashboard/prepare.mjs
+!dashboard/schema-check.mjs
+!dashboard/schema.json
