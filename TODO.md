@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Restored database startup rehearsal · draft #52
+
+Start `codex/yessenia-delivery-foundations` at `4587ba2`. Prepare an explicit
+isolated admin launcher independent of regular startup, migration and review
+seeding. Prove two starts preserve existing settings, empty catalogs and
+synthetic account ownership, with no job or integration calls. Verify a
+deliberate Business edit across restart and run positive controls. Local
+disposable data only. Tests pending. No changes to live systems, billing,
+default launchers or provider activation. Private recovery remains pending.
+
 ## Admin sign-in and Google Calendar verification · draft #52
 
 On `codex/yessenia-delivery-foundations` from `4c52787`, route approved admins to Settings → Business on sign-in and from Studio Console. Keep customer Account routing and existing access rules. Check Calendar access against an explicit studio destination using synthetic tests. Configuration names alone cannot verify the calendar. Keep activation separate from verification.
