@@ -160,8 +160,7 @@ async function principal(req: express.Request) {
   const token = parse(req.headers.cookie ?? "")[COOKIE_NAME];
   const session = await verifySessionToken(token);
   // Production verification already rejected Google tokens missing the verified claim.
-  if (!session?.openId.startsWith("google_") || !session.email)
-    return null;
+  if (!session?.openId.startsWith("google_") || !session.email) return null;
   return { ...session, role: effectiveRole({ ...session, role: "user" }) };
 }
 export async function listen(

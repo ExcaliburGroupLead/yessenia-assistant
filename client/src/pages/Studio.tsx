@@ -106,10 +106,8 @@ type Visit = {
   serviceType: string;
   startTime: string;
   status: string;
-  client?: string;
 };
 type Details = {
-  owner: boolean;
   linked?: boolean;
   visits: Visit[];
   past?: Visit[];
@@ -126,10 +124,7 @@ function Visits({ visits }: { visits: Visit[] }) {
     <ul className="divide-y divide-border">
       {visits.map((v, i) => (
         <li className="py-4 space-y-1" key={i}>
-          <p className="font-medium">
-            {v.client && v.client + " · "}
-            {v.serviceType}
-          </p>
+          <p className="font-medium">{v.serviceType}</p>
           <p className="text-white/80">
             {time.format(new Date(v.startTime))} CT ·{" "}
             {v.status === "scheduled"
@@ -168,9 +163,7 @@ export function StudioAccount() {
       <Navigation account />
       <main className="flex-1 mx-auto w-full max-w-3xl px-5 py-12">
         <p className="eyebrow">Yessie's Bodywork</p>
-        <h1 className="text-4xl font-medium mt-3 mb-6">
-          {info?.owner ? "Studio schedule" : "My visits"}
-        </h1>
+        <h1 className="text-4xl font-medium mt-3 mb-6">My visits</h1>
         {failed ? (
           <p role="alert">
             Unable to load your records.{" "}
@@ -193,9 +186,6 @@ export function StudioAccount() {
               <Visits visits={info.visits} />
             ) : (
               <p className="mt-4 text-white/80">No upcoming visits.</p>
-            )}
-            {info.owner && info.visits.length === 50 && (
-              <p>Showing the next 50 visits.</p>
             )}
             {info.packages && (
               <section className="mt-8 rounded-xl bg-deep-olive p-5">
@@ -231,16 +221,9 @@ export function StudioAccount() {
             )}
           </>
         )}
-        {info?.owner ? (
-          <p className="text-muted-foreground mt-6">
-            Schedule access is read-only. Continue managing visits through your
-            existing booking process.
-          </p>
-        ) : (
-          <a className="btn-pill-light mt-6 px-6 py-3" href="/contact">
-            Contact the studio about a visit
-          </a>
-        )}
+        <a className="btn-pill-light mt-6 px-6 py-3" href="/contact">
+          Contact the studio about a visit
+        </a>
       </main>
       <PublicFooter />
     </div>

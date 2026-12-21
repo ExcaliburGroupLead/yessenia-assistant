@@ -7,7 +7,7 @@ separate dashboard release with the public menu, Google sign-in, owner
 Settings, isolated customer Accounts and no automatic jobs, seed, migrations,
 booking, payments or provider integrations. Verify with synthetic MySQL and
 mocked OAuth. Preserve existing launchers. Target dataset provenance is
-unconfirmed. No schema, billing or hosting actions. Test results pending.
+unconfirmed. No hosted schema, billing or deployment changes.
 
 The standalone [calendar checks](RUNBOOK.md#separate-calendar-checks) passed
 with a mock only. Busy, empty and unavailable stayed distinct across DST.
@@ -20,10 +20,28 @@ public release's verified Google identity check. Signed-out Home, Services,
 text header, blocked actions, OAuth state and identity controls, customer
 isolation and 16 additional admin routes passed. The owner saved Business
 and reopened a two-session package after restart. Across both starts the
-only writes were one requested update and one requested insert. Fake Google
-and disposable MySQL only. No changes to the deployed app. Next, finish
-container, regression and package accounting checks and verify the original
-data designation before any switch.
+only writes were one requested update and one requested insert. Google was mocked and MySQL was disposable.
+
+Final checks after the HTTP provider restrictions and launch guards passed.
+The Google sign-in client reached only the mocked exchange and certificate
+routes. With the dashboard stopped, the separate sale and booking procedures
+showed two → one → one on retry → zero credits, no duplicate sale, and
+denial for another client or an exhausted package. These actions stay
+disabled on the dashboard. Both dashboard and restored-admin rehearsals
+passed, including two starts and the normal startup positive control.
+Typecheck, lint (58 warnings), 500 tests in 50 files, and normal,
+restored-admin and dashboard builds passed. The Docker network could not
+resolve npm. An offline build with cached matching dependencies produced
+the same server digest as the HTTPS rehearsal. The unprivileged image
+rejected missing opt-in and excluded regular, migration and review entries.
+An online image build and hosted OAuth remain unverified.
+
+Resume with [the deployment guide](docs/STUDIO_DASHBOARD.md). Keep the
+current public release in place pending confirmation of the original
+website database including imports, then inspect schema and journal before
+any separate migration. No plan upgrade, provider activation or rollout.
+The seven-day studio availability result remains unknown until the
+read-only check can run within the authorized service.
 
 ## Restored database startup rehearsal · draft #52
 

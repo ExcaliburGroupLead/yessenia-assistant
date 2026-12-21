@@ -174,252 +174,261 @@ try {
     const { testDashboard } = await import("./test-dashboard.mjs");
     await prepare(target);
     await testDashboard({
-      run, stop, snapshot, rows, catalogs, env, port, target: dbURL + target,
+      run,
+      stop,
+      snapshot,
+      rows,
+      catalogs,
+      env,
+      port,
+      target: dbURL + target,
       logs: () => output,
     });
-  } else await checkRestored();
-  async function checkRestored() {
-  await prepare("control");
-  assert.deepEqual(await catalogs(), [0, 0, 0]);
-  await run("dist/index.js", {
-    ...env,
-    DATABASE_URL: dbURL + "control",
-    AUTOMATED_MESSAGING_ENABLED: "false",
-  });
-  for (let n = 0; n < 120; n++) {
-    if (
-      output.includes("scheduler.completed") &&
-      (await catalogs()).every(n => n > 0)
-    )
-      break;
-    await sleep(100);
-  }
-  await stop();
-  assert.match(output, /TEST hourly timer/);
-  assert.match(output, /TEST calendar lookup/);
-  assert.match(output, /scheduler.completed/);
-  assert.doesNotMatch(output, /TEST unexpected outbound/);
-  assert((await catalogs()).every(n => n > 0));
-  console.log(
-    "PASS ordinary startup control filled all three catalogs, ran jobs and reached the linked event stub"
-  );
-  // Use a known-good migrated target for configuration negatives. A missing
-  // schema would mask a broken guard by failing at a later preflight check.
-  await prepare(target);
-  const before = await snapshot();
-  assert.deepEqual(await catalogs(), [0, 0, 0]);
-  await rows("CREATE DATABASE unprepared");
-  refused({ ...config, RESTORED_ADMIN_MODE: "" });
-  refused({ ...config, REVIEW_PROFILE: "isolated-synthetic" });
-  refused({ ...config, RAILWAY_PROJECT_ID: "hosted" });
-  refused({ ...config, RESTORED_JWT_SECRET: env.JWT_SECRET });
-  refused({ ...config, PUBLIC_BASE_URL: "https://wrong.example.test" });
-  refused({ ...config, RESTORED_DATABASE_URL: config.DATABASE_URL });
-  refused({ ...config, RESTORED_DATABASE_URL: dbURL + "unprepared" });
-  assert.equal((await rows("SHOW TABLES FROM unprepared")).length, 0);
-  console.log(
-    "PASS missing opt-in, mixed review mode, inherited target and empty database refused without migration"
-  );
-  // Exercise the database-level checks independently of flags and names.
-  // Only mutate the spent positive control, never the copy under test.
-  const control = {
-    ...config,
-    RESTORED_DATABASE_URL: dbURL + "control",
-    DATABASE_URL: undefined,
-  };
-  await rows("USE control");
-  await rows("CREATE TABLE __synthetic_review_guard (marker varchar(64))");
-  refused(control);
-  await rows("RENAME TABLE __synthetic_review_guard TO spent_guard");
-  await rows(
-    "UPDATE __drizzle_migrations SET hash='mismatch' ORDER BY id LIMIT 1"
-  );
-  refused(control);
-  console.log(
-    "PASS hosted, public origin, reused secret, marked review and mismatched journal refused"
-  );
-  await rows("USE " + target);
-  assert.deepEqual(await snapshot(), before);
-  // In this disposable container alone, count statements to catch even rolled
-  // back or transient writes. Inspect only command classes, never log bodies.
-  await rows("SET GLOBAL log_output='TABLE'");
-  await rows("SET GLOBAL general_log=ON");
-  const writes = () =>
-    rows(
-      "SELECT UPPER(SUBSTRING_INDEX(TRIM(CONVERT(argument USING utf8mb4)),' ',1)) AS op FROM mysql.general_log WHERE command_type IN ('Query','Execute') AND TRIM(CONVERT(argument USING utf8mb4)) REGEXP '^(insert|delete|update|replace|alter|drop|create|truncate|rename)[[:space:]]' ORDER BY event_time"
-    );
-  browser = await chromium.launch({
-    executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium",
-  });
-  const session = async who => {
-    const context = await browser.newContext();
-    await context.route("**/*", r =>
-      new URL(r.request().url()).origin === origin ? r.continue() : r.abort()
-    );
-    if (who) {
-      const value = await new SignJWT({
-        openId: "google_" + who,
-        name: who,
-        email: who + "@example.test",
-        googleVerified: true,
-      })
-        .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-        .setExpirationTime("10m")
-        .sign(new TextEncoder().encode(secret));
-      await context.addCookies([
-        { name: "app_session_id", value, url: origin, httpOnly: true },
-      ]);
-    }
-    const page = await context.newPage();
-    page.setDefaultTimeout(10000);
-    return page;
-  };
-  const post = (page, path, json) =>
-    page.request.post(origin + "/api/trpc/" + path, {
-      headers: { Origin: origin },
-      data: { json },
+  } else {
+    await prepare("control");
+    assert.deepEqual(await catalogs(), [0, 0, 0]);
+    await run("dist/index.js", {
+      ...env,
+      DATABASE_URL: dbURL + "control",
+      AUTOMATED_MESSAGING_ENABLED: "false",
     });
-  const noJobs = () =>
-    assert.doesNotMatch(
-      output,
-      /TEST |scheduler\.|\[Bootstrap\]|\[migrate\]|fake-refresh|fake-secret/
+    for (let n = 0; n < 120; n++) {
+      if (
+        output.includes("scheduler.completed") &&
+        (await catalogs()).every(n => n > 0)
+      )
+        break;
+      await sleep(100);
+    }
+    await stop();
+    assert.match(output, /TEST hourly timer/);
+    assert.match(output, /TEST calendar lookup/);
+    assert.match(output, /scheduler.completed/);
+    assert.doesNotMatch(output, /TEST unexpected outbound/);
+    assert((await catalogs()).every(n => n > 0));
+    console.log(
+      "PASS ordinary startup control filled all three catalogs, ran jobs and reached the linked event stub"
     );
-  const owner = await session("owner");
-  const name = owner.getByLabel("Business Name", { exact: true });
-  for (let i = 0; i < 2; i++) {
-    await run(restored, config);
-    const expected = i ? "Edited practice" : "Synthetic practice";
-    const fresh = await snapshot();
-    assert.equal(fresh.business_settings[0].businessName, expected);
-    await owner.goto(origin + "/login");
-    await owner.waitForURL(origin + "/settings");
-    await expect(name).toHaveValue(expected);
-    const settings = await owner.request.get(origin + "/api/trpc/settings.get");
-    assert.equal(settings.status(), 200);
-    assert.doesNotMatch(
-      await settings.text(),
-      /googleRefreshToken|fake-refresh/
+    // Use a known-good migrated target for configuration negatives. A missing
+    // schema would mask a broken guard by failing at a later preflight check.
+    await prepare(target);
+    const before = await snapshot();
+    assert.deepEqual(await catalogs(), [0, 0, 0]);
+    await rows("CREATE DATABASE unprepared");
+    refused({ ...config, RESTORED_ADMIN_MODE: "" });
+    refused({ ...config, REVIEW_PROFILE: "isolated-synthetic" });
+    refused({ ...config, RAILWAY_PROJECT_ID: "hosted" });
+    refused({ ...config, RESTORED_JWT_SECRET: env.JWT_SECRET });
+    refused({ ...config, PUBLIC_BASE_URL: "https://wrong.example.test" });
+    refused({ ...config, RESTORED_DATABASE_URL: config.DATABASE_URL });
+    refused({ ...config, RESTORED_DATABASE_URL: dbURL + "unprepared" });
+    assert.equal((await rows("SHOW TABLES FROM unprepared")).length, 0);
+    console.log(
+      "PASS missing opt-in, mixed review mode, inherited target and empty database refused without migration"
     );
-    const foreignSave = await owner.request.post(
-      origin + "/api/trpc/settings.update",
-      {
-        headers: { Origin: "https://wrong.example.test" },
-        data: { json: { businessName: "Denied" } },
-      }
+    // Exercise the database-level checks independently of flags and names.
+    // Only mutate the spent positive control, never the copy under test.
+    const control = {
+      ...config,
+      RESTORED_DATABASE_URL: dbURL + "control",
+      DATABASE_URL: undefined,
+    };
+    await rows("USE control");
+    await rows("CREATE TABLE __synthetic_review_guard (marker varchar(64))");
+    refused(control);
+    await rows("RENAME TABLE __synthetic_review_guard TO spent_guard");
+    await rows(
+      "UPDATE __drizzle_migrations SET hash='mismatch' ORDER BY id LIMIT 1"
     );
-    assert.equal(foreignSave.status(), 403);
-    await owner.getByText(/Automatic messages are off/).waitFor();
-    for (const who of ["first", "second"]) {
-      const page = await session(who);
-      await page.goto(origin + "/login");
-      await page.waitForURL(origin + "/account");
-      const mine = who === "first" ? "First" : "Second";
-      await page
-        .getByText(mine + " fixture session", { exact: false })
-        .first()
-        .waitFor();
-      assert(
-        !(await page.locator("body").innerText()).includes(
-          (who === "first" ? "Second" : "First") + " fixture session"
-        )
+    refused(control);
+    console.log(
+      "PASS hosted, public origin, reused secret, marked review and mismatched journal refused"
+    );
+    await rows("USE " + target);
+    assert.deepEqual(await snapshot(), before);
+    // In this disposable container alone, count statements to catch even rolled
+    // back or transient writes. Inspect only command classes, never log bodies.
+    await rows("SET GLOBAL log_output='TABLE'");
+    await rows("SET GLOBAL general_log=ON");
+    const writes = () =>
+      rows(
+        "SELECT UPPER(SUBSTRING_INDEX(TRIM(CONVERT(argument USING utf8mb4)),' ',1)) AS op FROM mysql.general_log WHERE command_type IN ('Query','Execute') AND TRIM(CONVERT(argument USING utf8mb4)) REGEXP '^(insert|delete|update|replace|alter|drop|create|truncate|rename)[[:space:]]' ORDER BY event_time"
       );
+    browser = await chromium.launch({
+      executablePath:
+        process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium",
+    });
+    const session = async who => {
+      const context = await browser.newContext();
+      await context.route("**/*", r =>
+        new URL(r.request().url()).origin === origin ? r.continue() : r.abort()
+      );
+      if (who) {
+        const value = await new SignJWT({
+          openId: "google_" + who,
+          name: who,
+          email: who + "@example.test",
+          googleVerified: true,
+        })
+          .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+          .setExpirationTime("10m")
+          .sign(new TextEncoder().encode(secret));
+        await context.addCookies([
+          { name: "app_session_id", value, url: origin, httpOnly: true },
+        ]);
+      }
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      return page;
+    };
+    const post = (page, path, json) =>
+      page.request.post(origin + "/api/trpc/" + path, {
+        headers: { Origin: origin },
+        data: { json },
+      });
+    const noJobs = () =>
+      assert.doesNotMatch(
+        output,
+        /TEST |scheduler\.|\[Bootstrap\]|\[migrate\]|fake-refresh|fake-secret/
+      );
+    const owner = await session("owner");
+    const name = owner.getByLabel("Business Name", { exact: true });
+    for (let i = 0; i < 2; i++) {
+      await run(restored, config);
+      const expected = i ? "Edited practice" : "Synthetic practice";
+      const fresh = await snapshot();
+      assert.equal(fresh.business_settings[0].businessName, expected);
+      await owner.goto(origin + "/login");
+      await owner.waitForURL(origin + "/settings");
+      await expect(name).toHaveValue(expected);
+      const settings = await owner.request.get(
+        origin + "/api/trpc/settings.get"
+      );
+      assert.equal(settings.status(), 200);
+      assert.doesNotMatch(
+        await settings.text(),
+        /googleRefreshToken|fake-refresh/
+      );
+      const foreignSave = await owner.request.post(
+        origin + "/api/trpc/settings.update",
+        {
+          headers: { Origin: "https://wrong.example.test" },
+          data: { json: { businessName: "Denied" } },
+        }
+      );
+      assert.equal(foreignSave.status(), 403);
+      await owner.getByText(/Automatic messages are off/).waitFor();
+      for (const who of ["first", "second"]) {
+        const page = await session(who);
+        await page.goto(origin + "/login");
+        await page.waitForURL(origin + "/account");
+        const mine = who === "first" ? "First" : "Second";
+        await page
+          .getByText(mine + " fixture session", { exact: false })
+          .first()
+          .waitFor();
+        assert(
+          !(await page.locator("body").innerText()).includes(
+            (who === "first" ? "Second" : "First") + " fixture session"
+          )
+        );
+        assert.equal(
+          (
+            await post(page, "settings.update", { businessName: "Denied" })
+          ).status(),
+          403
+        );
+        assert.equal(
+          (await page.request.get(origin + "/api/trpc/settings.get")).status(),
+          403
+        );
+        await page.goto(origin + "/settings");
+        await page.waitForURL(origin + "/account");
+        await page.context().close();
+      }
+      const guest = await session();
       assert.equal(
         (
-          await post(page, "settings.update", { businessName: "Denied" })
+          await post(guest, "settings.update", { businessName: "Denied" })
         ).status(),
         403
       );
       assert.equal(
-        (await page.request.get(origin + "/api/trpc/settings.get")).status(),
+        (await guest.request.get(origin + "/api/trpc/settings.get")).status(),
         403
       );
-      await page.goto(origin + "/settings");
-      await page.waitForURL(origin + "/account");
-      await page.context().close();
+      assert.equal(
+        (
+          await guest.request.get(origin + "/api/trpc/account.appointments")
+        ).status(),
+        403
+      );
+      await guest.context().close();
+      const unlinked = await session("unlinked");
+      assert.equal(
+        (await unlinked.request.get(origin + "/api/trpc/account.me")).status(),
+        403
+      );
+      await unlinked.context().close();
+      for (const path of [
+        "integrations.checkCalendar",
+        "seed.reset",
+        "seed.run",
+        "integrations.disconnectGmail",
+        "account.cancelAppointment",
+        "account.getIntakeLink",
+        "booking.create",
+        "integrations.testSms",
+        "integrations.testEmail",
+        "account.payInvoice",
+      ])
+        assert.equal((await post(owner, path, {})).status(), 404);
+      assert.equal(
+        (
+          await owner.request.post(origin + "/api/webhooks/stripe", {
+            headers: { Origin: origin },
+          })
+        ).status(),
+        403
+      );
+      assert.equal(
+        (await owner.request.get(origin + "/api/dev-login")).status(),
+        403
+      );
+      assert.equal(
+        (await owner.request.get(origin + "/api/auth/google")).status(),
+        403
+      );
+      assert.deepEqual(await catalogs(), [0, 0, 0]);
+      assert.deepEqual(await writes(), i ? [{ op: "UPDATE" }] : []);
+      assert.deepEqual(await snapshot(), fresh);
+      noJobs();
+      if (!i) {
+        await name.fill("Edited practice");
+        await owner.getByRole("button", { name: "Save Changes" }).click();
+        await owner.getByText("Settings saved", { exact: true }).waitFor();
+      }
+      await stop();
+      noJobs();
+      console.log(
+        "PASS restored start",
+        i + 1,
+        "owner Settings, isolated Accounts, blocked integrations, no jobs or catalog writes"
+      );
     }
-    const guest = await session();
-    assert.equal(
-      (
-        await post(guest, "settings.update", { businessName: "Denied" })
-      ).status(),
-      403
-    );
-    assert.equal(
-      (await guest.request.get(origin + "/api/trpc/settings.get")).status(),
-      403
-    );
-    assert.equal(
-      (
-        await guest.request.get(origin + "/api/trpc/account.appointments")
-      ).status(),
-      403
-    );
-    await guest.context().close();
-    const unlinked = await session("unlinked");
-    assert.equal(
-      (await unlinked.request.get(origin + "/api/trpc/account.me")).status(),
-      403
-    );
-    await unlinked.context().close();
-    for (const path of [
-      "integrations.checkCalendar",
-      "seed.reset",
-      "seed.run",
-      "integrations.disconnectGmail",
-      "account.cancelAppointment",
-      "account.getIntakeLink",
-      "booking.create",
-      "integrations.testSms",
-      "integrations.testEmail",
-      "account.payInvoice",
-    ])
-      assert.equal((await post(owner, path, {})).status(), 404);
-    assert.equal(
-      (
-        await owner.request.post(origin + "/api/webhooks/stripe", {
-          headers: { Origin: origin },
-        })
-      ).status(),
-      403
-    );
-    assert.equal(
-      (await owner.request.get(origin + "/api/dev-login")).status(),
-      403
-    );
-    assert.equal(
-      (await owner.request.get(origin + "/api/auth/google")).status(),
-      403
-    );
-    assert.deepEqual(await catalogs(), [0, 0, 0]);
-    assert.deepEqual(await writes(), i ? [{ op: "UPDATE" }] : []);
-    assert.deepEqual(await snapshot(), fresh);
-    noJobs();
-    if (!i) {
-      await name.fill("Edited practice");
-      await owner.getByRole("button", { name: "Save Changes" }).click();
-      await owner.getByText("Settings saved", { exact: true }).waitFor();
-    }
-    await stop();
-    noJobs();
+    const after = await snapshot();
+    assert.equal(after.business_settings[0].businessName, "Edited practice");
+    for (const field of ["businessName", "updatedAt"])
+      before.business_settings[0][field] = after.business_settings[0][field];
+    assert.deepEqual(after, before);
+    assert.deepEqual(await writes(), [{ op: "UPDATE" }]);
     console.log(
-      "PASS restored start",
-      i + 1,
-      "owner Settings, isolated Accounts, blocked integrations, no jobs or catalog writes"
+      "PASS only one requested UPDATE, persisted across restart.",
+      Object.keys(after).length,
+      "tables checked including",
+      after.__drizzle_migrations.length,
+      "migration records."
     );
-  }
-  const after = await snapshot();
-  assert.equal(after.business_settings[0].businessName, "Edited practice");
-  for (const field of ["businessName", "updatedAt"])
-    before.business_settings[0][field] = after.business_settings[0][field];
-  assert.deepEqual(after, before);
-  assert.deepEqual(await writes(), [{ op: "UPDATE" }]);
-  console.log(
-    "PASS only one requested UPDATE, persisted across restart.",
-    Object.keys(after).length,
-    "tables checked including",
-    after.__drizzle_migrations.length,
-    "migration records."
-  );
   }
 } finally {
   await stop();

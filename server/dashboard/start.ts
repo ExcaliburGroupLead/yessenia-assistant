@@ -1,5 +1,6 @@
 // Opt-in standalone build. No normal entry, review launcher or dotenv.
 import { createHash, createHmac } from "node:crypto";
+import { restrictHttp } from "./outbound";
 import { preflight } from "../restored/preflight";
 import { studioTextLine } from "../visitPayment";
 
@@ -13,9 +14,17 @@ async function start() {
     env.DASHBOARD_MODE === "local-synthetic" && !env.RAILWAY_PROJECT_ID;
   const hosted =
     env.DASHBOARD_MODE === "studio-test-data" &&
-    !!env.RAILWAY_PROJECT_ID &&
-    !!env.RAILWAY_ENVIRONMENT_ID &&
-    !!env.RAILWAY_SERVICE_ID &&
+    // Pin the authorized project, environment and app service together.
+    createHash("sha256")
+      .update(
+        [
+          env.RAILWAY_PROJECT_ID,
+          env.RAILWAY_ENVIRONMENT_ID,
+          env.RAILWAY_SERVICE_ID,
+        ].join("/")
+      )
+      .digest("hex") ===
+      "f1e439e23f1c9bfac8c3b4725a6dbc17ce8ad5d546257967ae8c05d97a24d2ba" &&
     env.RAILWAY_PUBLIC_DOMAIN ===
       "yessenia-assistant-production.up.railway.app";
   if (
@@ -61,6 +70,7 @@ async function start() {
   };
   for (const key of Object.keys(env)) delete env[key];
   Object.assign(env, isolated);
+  restrictHttp();
   await preflight(db.href);
   const { listen } = await import("./http");
   await listen(

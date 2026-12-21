@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -79,6 +79,31 @@ export async function testDashboard({
       DATABASE_URL: target,
       PUBLIC_BASE_URL: base,
     };
+    for (const patch of [
+      { DASHBOARD_MODE: "" },
+      { RAILWAY_PROJECT_ID: "hosted" },
+      { DASHBOARD_MODE: "studio-test-data", RAILWAY_PROJECT_ID: "wrong" },
+      { REVIEW_PROFILE: "isolated-synthetic" },
+      { PUBLIC_BASE_URL: "https://unrelated.example.test" },
+      { TWILIO_PHONE_NUMBER: "+12025550199" },
+      {
+        DATABASE_URL: target.replace(
+          "/practice_copy",
+          "/yessenia_review_fixture"
+        ),
+      },
+    ]) {
+      const result = spawnSync(process.execPath, ["dist/dashboard/start.js"], {
+        env: { ...vars, ...patch },
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Dashboard refused startup/);
+    }
+    console.log(
+      "PASS refused missing opt-in, wrong host/service, review mode, wrong line and review database"
+    );
     const before = await snapshot();
     await rows("SET GLOBAL log_output='TABLE'");
     await rows("SET GLOBAL general_log=ON");
@@ -324,6 +349,31 @@ export async function testDashboard({
     before.packages = after.packages;
     assert.deepEqual(await snapshot(), before);
     assert.deepEqual(await writes(), [{ op: "update" }, { op: "insert" }]);
+    const result = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--import",
+        "./scripts/restored-admin-stubs.mjs",
+        "scripts/test-dashboard-credits.ts",
+      ],
+      {
+        env: {
+          DATABASE_URL: target,
+          TEST_MYSQL_PORT: env.TEST_MYSQL_PORT,
+          RESTORED_FIXTURE: "local-only",
+          AUTOMATED_MESSAGING_ENABLED: "false",
+          DOTENV_CONFIG_PATH: "/dev/null",
+        },
+        timeout: 30000,
+        encoding: "utf8",
+      }
+    );
+    assert.doesNotMatch(result, /TEST |scheduler/);
+    console.log(
+      "PASS separate offline booking and sale routes, two credits → one → one on retry → zero, cross-client denied"
+    );
     console.log(
       "PASS owner Business save and two-session package persist, 16 dashboard routes, only requested writes, providers and jobs idle"
     );

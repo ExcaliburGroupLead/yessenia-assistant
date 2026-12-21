@@ -4,8 +4,10 @@ For the independent, opt-in disposable Stripe payment rehearsal, see
 [local sandbox testing](docs/STRIPE_LOCAL_SANDBOX_TEST.md). Synthetic evidence does
 not establish a real Stripe connection.
 
-The public release is read-only. For the current backup decision, rehearsal
-and rollback, start with [private MySQL recovery](docs/PRIVATE_RECOVERY.md).
+The public release is read-only. For the pending editable console, start with
+[the studio dashboard release guide](docs/STUDIO_DASHBOARD.md). The backup
+upgrade is paused. For schema rehearsal and recovery options, see
+[private MySQL recovery](docs/PRIVATE_RECOVERY.md).
 For a disposable start, save and restart check, use the
 [isolated Settings rehearsal](docs/PRIVATE_RECOVERY.md#isolated-settings-rehearsal).
 The application procedures below refer to the write-enabled candidate.
