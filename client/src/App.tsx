@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { dashboardOnly, setupOnly } from "@/dashboardMode";
 import { pages } from "@shared/pages";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -69,6 +69,10 @@ function Router() {
 
       {/* Customer routes — any signed-in user */}
       <Route path={pages.account} component={dashboardOnly ? StudioAccount : Account} />
+
+      {setupOnly && <Route path={pages.calendar} component={StudioAccount} />}
+      {setupOnly && <Route path={pages.settings} component={Settings} />}
+      {setupOnly && <Route component={NotFound} />}
 
       {/* Dashboard routes — auth handled inside DashboardLayout */}
       <Route path={pages.overview} component={Overview} />

@@ -1,5 +1,50 @@
 # Public website and owner dashboard
 
+## Owner settings on the original layout
+
+Use the separate [setup image](../setup/Dockerfile) for this release. Leave
+the migration-based profile below on hold. Pin the tested Git revision,
+`/setup/railway.json`, Dockerfile `setup/Dockerfile`, **empty pre-deploy list**,
+start `/bin/sh /app/setup.sh`, and health `/api/health` with 120 seconds.
+Inspect the staged patch before approval. Only the website service should
+change. Preserve the approved original DB binding, studio mode, Google
+allowlist, session secret, HTTPS origin and business line. No settings
+from the former preview should enter the process. The runtime contains
+neither migration files nor a preparation script.
+
+[Startup](../server/setup/preflight.ts) compares the entire layout against
+the pinned 0017 MySQL definitions in a read-only transaction. Only counter
+values and the order of complete definitions in appointments and business
+settings may vary. A different column, index, extra table, database
+automation or missing/ambiguous business record stops startup. There is
+no journal repair or dependency on inferred historical data changes.
+
+| Entry | Database access |
+| --- | --- |
+| Verified Google login, logout, public menu and studio line | Session only, no user upsert or automatic client linking |
+| Customer Account | Read the linked identity and client, own visits, active balances and issued invoices |
+| Owner Studio schedule | Read upcoming visits and client names, as on the earlier public site |
+| Settings → Business, Hours and Services | Read seven setup fields, update only by explicit save under a lock on the existing business record |
+| Settings → Packages | List, create and edit catalog offers. Changed terms preserve the old offer and existing purchases |
+
+**Check the release.** Open Home and Services signed out. Confirm the photos,
+both menus, all prices and the text link without sending. Opening Settings
+must show Google sign-in. An approved owner lands on Business, can open
+the other three tabs and can return from Studio schedule. A customer
+reaches Account and cannot read or save settings or open the owner schedule.
+The public pricing and text line stay fixed. No appointment edits, credit
+redemption, live checkout, AI, marketing, scheduled jobs or Calendar sync.
+
+Run `pnpm build:setup` and `pnpm test:setup` with local Docker, cached
+`mysql:9`, Chromium and no database environment variables. Perform the
+edit and restart checks only on that disposable copy. The two reordered
+tables and unknown history entry are synthetic. This exercise neither
+verifies a particular person's Google account nor authorizes migration.
+For rollback, restore the [earlier public release](#rollback) and retain
+all owner edits. Never use the failed migration settings as rollback.
+
+## Separate migration-based dashboard
+
 **Opt-in studio profile only.** The operator confirmed the original website
 MySQL including imports is entirely test data. The retired review service
 has a different volume and is excluded. The web application is unchanged

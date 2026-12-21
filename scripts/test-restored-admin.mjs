@@ -107,13 +107,43 @@ try {
   };
   const args = ["--import", "./scripts/restored-admin-stubs.mjs"];
   const restored = "dist/restored-admin.js";
+  const setup = process.argv.includes("--setup");
   const prepare = async name => {
     await rows("CREATE DATABASE " + name);
-    const result = spawnSync(process.execPath, ["dist/migrate.js"], {
-      env: { DATABASE_URL: dbURL + name, DOTENV_CONFIG_PATH: "/dev/null" },
-      timeout: 60000,
-    });
-    assert.equal(result.status, 0, "Explicit migration failed");
+    if (setup) {
+      await rows("USE " + name);
+      const { migrations, shape, at } = await import(
+        "../dashboard/schema-check.mjs"
+      );
+      const { history } = await import("./studio-history-fixture.mjs");
+      const { default: manifest } = await import("../dashboard/schema.json", {
+        with: { type: "json" },
+      });
+      // Empty local container only. Initialize the synthetic journal once.
+      await rows(
+        "CREATE TABLE __drizzle_migrations (id serial primary key, hash text not null, created_at bigint)"
+      );
+      for (const migration of migrations.slice(0, 18))
+        for (const sql of migration.sql) await rows(sql);
+      await db.query(
+        "INSERT INTO __drizzle_migrations (created_at,hash) VALUES ?",
+        [history]
+      );
+      assert.deepEqual(await shape(db), at(manifest, 18));
+      await rows("ALTER TABLE appointments MODIFY homework text FIRST");
+      await rows(
+        "ALTER TABLE business_settings MODIFY paymentMode enum('stripe','zelle') DEFAULT 'zelle' NOT NULL FIRST"
+      );
+      console.log(
+        "PASS pinned 0017 fixture, two reordered definitions and illustrative 16-entry journal"
+      );
+    } else {
+      const result = spawnSync(process.execPath, ["dist/migrate.js"], {
+        env: { DATABASE_URL: dbURL + name, DOTENV_CONFIG_PATH: "/dev/null" },
+        timeout: 60000,
+      });
+      assert.equal(result.status, 0, "Explicit migration failed");
+    }
     await rows("USE " + name);
     for (const sql of [
       "INSERT INTO business_settings (businessName, ownerName, phone, email, googleCalendarId, googleRefreshToken, agentMode) VALUES ('Synthetic practice','Synthetic owner','+12025550101','desk@example.test','synthetic@example.test','fake-refresh','handoff_all')",
@@ -170,10 +200,22 @@ try {
     assert.match(result.stderr, /Restored admin startup refused/);
     assert.doesNotMatch(result.stdout, /TEST |listening/);
   };
-  if (process.argv.includes("--dashboard")) {
+  if (setup || process.argv.includes("--dashboard")) {
     const { testDashboard } = await import("./test-dashboard.mjs");
     await prepare(target);
+    if (setup) {
+      await rows(
+        "INSERT INTO invoices (clientId,appointmentId,invoiceNumber,lineItems,subtotal,total,status) VALUES (1,1,'A',JSON_ARRAY(),100,100,'paid'),(2,2,'B',JSON_ARRAY(),75,75,'sent')"
+      );
+      await rows(
+        "INSERT INTO client_packages (clientId,packageId,name,sessionsTotal,sessionsUsed,amountCents) VALUES (1,99,'Older package',6,2,50000),(2,99,'Second package',6,5,50000)"
+      );
+      await rows(
+        "INSERT INTO campaigns (name,body,status,scheduledAt) VALUES ('Synthetic','Hold','scheduled',NOW()-INTERVAL 1 DAY)"
+      );
+    }
     await testDashboard({
+      setup,
       run,
       stop,
       snapshot,

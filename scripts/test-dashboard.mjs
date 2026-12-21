@@ -11,6 +11,7 @@ import { chromium, expect } from "@playwright/test";
 // Called only by the local tmpfs MySQL harness. Terminate TLS as the host
 // would. Intercept Google navigation and verify a synthetic code in the stub.
 export async function testDashboard({
+  setup = false,
   run,
   stop,
   snapshot,
@@ -79,6 +80,7 @@ export async function testDashboard({
       DATABASE_URL: target,
       PUBLIC_BASE_URL: base,
     };
+    const entry = setup ? "dist/setup/start.js" : "dist/dashboard/start.js";
     for (const patch of [
       { DASHBOARD_MODE: "" },
       { RAILWAY_PROJECT_ID: "hosted" },
@@ -93,7 +95,7 @@ export async function testDashboard({
         ),
       },
     ]) {
-      const result = spawnSync(process.execPath, ["dist/dashboard/start.js"], {
+      const result = spawnSync(process.execPath, [entry], {
         env: { ...vars, ...patch },
         encoding: "utf8",
         timeout: 5000,
@@ -104,6 +106,43 @@ export async function testDashboard({
     console.log(
       "PASS refused missing opt-in, wrong host/service, review mode, wrong line and review database"
     );
+    if (setup) {
+      for (const [change, undo] of [
+        [
+          "ALTER TABLE business_settings ADD unexpected int",
+          "ALTER TABLE business_settings DROP COLUMN unexpected",
+        ],
+        [
+          "ALTER TABLE appointments MODIFY homework varchar(32)",
+          "ALTER TABLE appointments MODIFY homework text",
+        ],
+        [
+          "ALTER TABLE packages RENAME COLUMN sessionsTotal TO absent",
+          "ALTER TABLE packages RENAME COLUMN absent TO sessionsTotal",
+        ],
+        [
+          "CREATE TABLE __synthetic_review_guard(marker int)",
+          "DROP TABLE __synthetic_review_guard",
+        ],
+        [
+          "INSERT INTO business_settings(businessName) VALUES ('ambiguous')",
+          "DELETE FROM business_settings WHERE businessName='ambiguous'",
+        ],
+      ]) {
+        await rows(change);
+        const result = spawnSync(
+          process.execPath,
+          ["--import", "./scripts/restored-admin-stubs.mjs", entry],
+          { env: vars, encoding: "utf8", timeout: 5000 }
+        );
+        assert.equal(result.status, 1, change);
+        assert.match(result.stderr, /Dashboard refused startup/);
+        await rows(undo);
+      }
+      console.log(
+        "PASS startup rejects extra, changed and missing fields, review marker and ambiguous settings"
+      );
+    }
     const before = await snapshot();
     await rows("SET GLOBAL log_output='TABLE'");
     await rows("SET GLOBAL general_log=ON");
@@ -169,7 +208,7 @@ export async function testDashboard({
         logs(),
         /TEST |scheduler\.|\[Bootstrap\]|\[migrate\]|fake-refresh|fake-secret/
       );
-    const start = () => run("dist/dashboard/start.js", vars);
+    const start = () => run(entry, vars);
     await start();
     const guest = await open();
     await guest.goto(base + "/");
@@ -223,6 +262,30 @@ export async function testDashboard({
         );
         await expect(client.locator("body")).toContainText(mine);
       }
+      if (setup) {
+        if (who !== "unlinked") {
+          assert.deepEqual(
+            visits.invoices.map(r => r.invoiceNumber),
+            [who === "first" ? "A" : "B"]
+          );
+          assert.deepEqual(
+            visits.packages.map(r => r.sessionsTotal - r.sessionsUsed),
+            [who === "first" ? 4 : 1]
+          );
+        }
+        assert.equal(
+          (await client.request.get(base + "/api/studio/schedule")).status(),
+          403
+        );
+        assert.equal(
+          (
+            await client.request.get(base + "/api/trpc/packages.adminList")
+          ).status(),
+          403
+        );
+        await client.goto(base + "/calendar");
+        await client.waitForURL(base + "/account");
+      }
       await client.goto(base + "/settings");
       await client.waitForURL(base + "/account");
       assert.equal(
@@ -233,7 +296,7 @@ export async function testDashboard({
       );
       assert.equal(
         (await client.request.get(base + "/api/trpc/clients.list")).status(),
-        403
+        setup ? 404 : 403
       );
       await client.context().close();
     }
@@ -316,6 +379,76 @@ export async function testDashboard({
       if (r.url().includes("/api/trpc") && r.status() >= 400)
         failures.push(new URL(r.url()).pathname);
     });
+    if (setup) {
+      await editor.getByLabel("Number of sessions").fill("3");
+      await editor.getByRole("button", { name: "Save package" }).click();
+      await expect(editor).toContainText("3 sessions");
+      await expect(editor).toContainText(
+        "2 sessions · $125.00 · 6 months · Hidden"
+      );
+      for (const tab of ["Hours", "Services"]) {
+        await owner.getByRole("tab", { name: tab, exact: true }).click();
+        if (tab === "Services") {
+          await owner
+            .locator("summary")
+            .filter({ hasText: "Review missing bodywork options" })
+            .click();
+          await owner
+            .locator("details")
+            .getByRole("button", { name: /^Add .*\$/ })
+            .first()
+            .click();
+        }
+        const saved = owner.waitForResponse(r =>
+          r.url().includes("settings.update")
+        );
+        await owner.getByRole("button", { name: "Save Changes" }).click();
+        assert.equal((await saved).status(), 200);
+      }
+      await owner.getByRole("button", { name: "Studio schedule" }).click();
+      await expect(owner.locator("main")).toContainText("First customer");
+      await expect(owner.locator("main")).toContainText("Second customer");
+      await owner.getByRole("link", { name: "Back to Settings" }).click();
+      await expect(name).toHaveValue("Edited practice");
+      const settings = await (
+        await owner.request.get(base + "/api/trpc/settings.get")
+      ).text();
+      assert.doesNotMatch(
+        settings,
+        /fake-refresh|googleCalendarId|googleRefreshToken/
+      );
+      assert.deepEqual(failures, []);
+      await stop();
+      noJobs();
+      const after = await snapshot();
+      assert.equal(after.business_settings[0].businessName, "Edited practice");
+      assert.ok(Object.keys(after.business_settings[0].businessHours).length);
+      assert.equal(after.business_settings[0].services.length, 1);
+      for (const key of [
+        "businessName",
+        "businessHours",
+        "services",
+        "updatedAt",
+      ])
+        before.business_settings[0][key] = after.business_settings[0][key];
+      assert.deepEqual(
+        after.packages.map(p => [p.sessionsTotal, p.isActive]),
+        [
+          [2, 0],
+          [3, 1],
+        ]
+      );
+      before.packages = after.packages;
+      assert.deepEqual(after, before);
+      assert.deepEqual(
+        (await writes()).map(x => x.op),
+        ["update", "insert", "update", "insert", "update", "update"]
+      );
+      console.log(
+        "PASS editable Business, versioned package counts across restart, Hours and Services saves, owner schedule, six requested writes only, journal and balances unchanged, no jobs or providers"
+      );
+      return;
+    }
     for (const path of [
       "overview",
       "insights",

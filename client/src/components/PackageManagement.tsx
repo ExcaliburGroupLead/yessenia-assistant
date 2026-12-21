@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { dashboardOnly, setupOnly } from "@/dashboardMode";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -61,7 +61,7 @@ export default function PackageManagement() {
           {dashboardOnly ? "Manage studio offers here. Public checkout is off." : "Manage the offers shown under Services."} Hiding an offer removes it
           from new purchases. Existing purchase records and credits are
           retained. Choose the number of sessions when creating an offer.
-          Booking with that purchase uses one session automatically.
+          {setupOnly ? "Saving an offer does not record a sale or use a session." : "Booking with that purchase uses one session automatically."}
         </p>
       </div>
       <Button
@@ -223,7 +223,7 @@ export default function PackageManagement() {
         </form>
       )}
       {!list.isLoading && !list.isError && !list.data?.length && (
-        <p>No packages yet. Add an offer to publish it under Services.</p>
+        <p>No packages yet. {setupOnly ? "Add an offer to the studio catalog." : "Add an offer to publish it under Services."}</p>
       )}
       <div className="space-y-3">
         {list.data?.map(pkg => (

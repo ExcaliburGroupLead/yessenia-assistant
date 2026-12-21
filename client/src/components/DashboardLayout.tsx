@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { dashboardOnly, setupOnly } from "@/dashboardMode";
 import { signedInHome } from "@shared/pages";
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
@@ -17,7 +17,10 @@ import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
  * rest of the toolkit; slim admin footer.
  */
 
-const PRIMARY_NAV = [
+const PRIMARY_NAV = setupOnly ? [
+  { label: "Settings", path: "/settings", badge: false },
+  { label: "Studio schedule", path: "/calendar", badge: false },
+] : [
   { label: "Overview", path: "/overview" },
   { label: "Insights", path: "/insights" },
   { label: "Inbox", path: "/inbox", badge: true },
@@ -83,6 +86,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
   // Pending review count for the Inbox badge
   const { data: inboxData } = trpc.messages.inbox.useQuery(undefined, {
+    enabled: !setupOnly,
     refetchInterval: 30000,
   });
   const pendingCount =
@@ -119,6 +123,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+      {!setupOnly && <>
       <p className="microlabel px-4 mt-7 mb-2">More</p>
       <nav className="space-y-0.5">
         {MORE_NAV.map((item) => {
@@ -140,6 +145,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+      </>}
     </>
   );
 

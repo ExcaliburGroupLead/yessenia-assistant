@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { dashboardOnly, setupOnly } from "@/dashboardMode";
 import { Button } from "@/components/ui/button";
 import { AuthNavButton, NavLink, PublicNav } from "@/components/PublicShell";
 
@@ -45,7 +45,7 @@ export default function LandingPage() {
             <NavLink href="/services">Services</NavLink>
             {dashboardOnly ? <NavLink href="/contact">Contact</NavLink> : <NavLink href="/shop">Shop</NavLink>}
             {!dashboardOnly && <NavLink href="/blog">Journal</NavLink>}
-            <NavLink href="/education">Education</NavLink>
+            <NavLink href="/education">{setupOnly ? "Journal & Education" : "Education"}</NavLink>
             <AuthNavButton />
             <Button size="sm" asChild>
               <a href="/book">Book Session</a>

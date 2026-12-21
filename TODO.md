@@ -8,7 +8,15 @@ package setup and the public site's existing schedule and Account boundaries.
 Rehearse an independent schema-pinned startup on disposable MySQL. No
 migration, ledger edits, seed, jobs, outbound automation or payment changes.
 The unreconciled history still blocks the separate migration-based profile.
-No hosted change or successful compatibility test yet.
+[Setup-only release](docs/STUDIO_DASHBOARD.md#owner-settings-on-the-original-layout)
+is separate from the held migration profile. Frozen-lockfile setup build,
+typecheck, 500 tests, lint (existing warnings) and the two MySQL / Chromium
+rehearsals passed. The setup test saved Business and a two-session package,
+restarted, changed the count, added a service and saved hours. Six requested
+writes, no journal, credit, customer, provider or background changes. Mocked
+Google roles passed. The local Docker build could not resolve the npm registry.
+Node 22.24 in the offline container refused unconfigured startup correctly.
+Pending hosted build, live HTTPS checks and the owner's own sign-in.
 
 ## Studio read-only verification · draft #52
 

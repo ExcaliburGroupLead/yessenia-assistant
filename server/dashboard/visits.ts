@@ -86,3 +86,15 @@ export async function readVisits(identity: SessionPayload) {
     return { owner: false, linked: true, visits, past, packages, invoices };
   });
 }
+
+// The existing owner's schedule is separate from a customer's linked records.
+export async function readSchedule() {
+  return read(async db => {
+    const [visits] = await db.query<RowDataPacket[]>(`
+        SELECT a.startTime, a.serviceType, a.status, c.name AS client
+        FROM appointments a JOIN clients c ON c.id=a.clientId
+        WHERE a.startTime>=UTC_TIMESTAMP() AND a.status IN ('confirmed','scheduled')
+        ORDER BY a.startTime, a.id LIMIT 50`);
+    return { visits, owner: true };
+  });
+}

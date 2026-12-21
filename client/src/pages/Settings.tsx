@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { dashboardOnly, setupOnly } from "@/dashboardMode";
 import VisitPayment from "@/components/VisitPayment";
 import { bodyworkSection, missingBodyworkOptions } from "@shared/bodywork";
 import PackageManagement from "@/components/PackageManagement";
@@ -411,6 +411,10 @@ export default function Settings() {
     updateMutation.mutate({ services: payload });
   };
 
+  if (setupOnly && !isLoading && !settings) {
+    return <DashboardLayout><p role="alert" className="p-8">Studio settings could not be loaded. <a className="underline" href="/settings">Try again</a></p></DashboardLayout>;
+  }
+
   if (isLoading) {
     return (
       <DashboardLayout>
@@ -434,7 +438,7 @@ export default function Settings() {
             Saved automation preferences will stay inactive until messaging is enabled on the server.
           </p>
         )}
-        <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">Services, hours &amp; products</h1>
+        <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">{setupOnly ? "Studio settings" : "Services, hours & products"}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{dashboardOnly ? "Save studio settings here. The public service menu stays unchanged during setup." : "What you change here drives the booking flow and the shop."}</p>
 
         <Tabs value={tab} onValueChange={setTab} className="mt-8 gap-6">
@@ -469,7 +473,7 @@ export default function Settings() {
             <section className={PANEL}>
               <p className="microlabel">Business Profile</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Used by the AI to represent your business in client communications.
+                {setupOnly ? "These details are private to the studio. Saving them keeps the public booking number and website unchanged." : "Used by the AI to represent your business in client communications."}
               </p>
               <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -730,7 +734,7 @@ export default function Settings() {
             <section className={PANEL}>
               <p className="microlabel">Booking Hours</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                The AI uses these hours to schedule appointments and set client expectations.
+                {setupOnly ? "Save regular studio hours. Visitors still text the studio to request a time." : "The AI uses these hours to schedule appointments and set client expectations."}
               </p>
               <div className="mt-3">
                 {DAYS.map((day) => {
@@ -780,8 +784,7 @@ export default function Settings() {
             <section className={PANEL}>
               <p className="microlabel">Services &amp; Pricing</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Grouped by service — each time slot is a bookable duration. Toggling a service off removes it from the
-                booking flow when you save.
+                {setupOnly ? "Manage the studio list by duration. Saving a disabled service removes it from this list. Public prices stay unchanged." : "Grouped by service — each time slot is a bookable duration. Toggling a service off removes it from the booking flow when you save."}
               </p>
 
               {settings && missingOptions.length > 0 && (
@@ -943,7 +946,7 @@ export default function Settings() {
               </div>
             </section>
 
-            <ShopProductsPanel />
+            {!setupOnly && <ShopProductsPanel />}
 
             <Button onClick={handleSaveServices} disabled={!settings || updateMutation.isPending}>
               Save Changes

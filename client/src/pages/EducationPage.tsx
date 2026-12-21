@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { dashboardOnly, setupOnly } from "@/dashboardMode";
 import { useState } from "react";
 import { NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
 
@@ -11,7 +11,7 @@ export default function EducationPage() {
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <PublicNav right={<><NavLink href={dashboardOnly ? "/services" : "/blog"}>{dashboardOnly ? "Services" : "Journal"}</NavLink><NavLink href="/contact">Contact</NavLink></>} />
       <main className="flex-1 max-w-4xl mx-auto w-full px-5 sm:px-8 py-14 sm:py-20">
-        <p className="eyebrow mb-4">Education · Free learning resources</p>
+        <p className="eyebrow mb-4">{setupOnly ? "Journal" : "Education"} · Free learning resources</p>
         <h1 className="text-4xl sm:text-5xl font-medium text-white leading-tight">Learn with Yessie.</h1>
         <p className="mt-5 max-w-2xl text-base text-white/70 leading-relaxed">
           We're exploring workshops for massage therapists interested in stretching,
