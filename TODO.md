@@ -10,7 +10,12 @@ pre-deploy schema check with narrowly bounded forward migrations. Compare
 the journal and actual schema first. Stop on unexplained drift. Keep
 `83fee0d` as the public rollback. No seeding, automatic integrations,
 real calendar changes, payment or appointment writes, or review database
-access. Hosted release and verification pending.
+access. The [release package](docs/STUDIO_DASHBOARD.md) uses a separate
+pre-deploy gate. All 12 synthetic MySQL journal prefixes from 17 to 28
+passed, including repeat runs, retained credits and unchanged table counts.
+A mismatched hash, partial schema and review marker each stopped. Existing
+dashboard application, migration files, lockfile and web launcher match
+the tested draft exactly. Hosted checks pending.
 
 ## Public site with editable administration · draft #52
 

@@ -1,14 +1,18 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
-    "builder": "NIXPACKS",
-    "buildCommand": "pnpm build"
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "Dockerfile",
+    "buildCommand": null
   },
   "deploy": {
-    "startCommand": "node dist/migrate.js && pnpm start",
+    "preDeployCommand": [
+      "/bin/sh /app/dashboard/prepare.sh"
+    ],
+    "startCommand": "/bin/sh /app/dashboard.sh",
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",
-    "restartPolicyMaxRetries": 10
+    "restartPolicyMaxRetries": 3
   }
 }

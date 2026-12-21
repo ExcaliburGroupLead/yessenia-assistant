@@ -2,11 +2,13 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "DOCKERFILE",
-    "dockerfilePath": "dashboard/Dockerfile",
+    "dockerfilePath": "Dockerfile",
     "buildCommand": null
   },
   "deploy": {
-    "preDeployCommand": [],
+    "preDeployCommand": [
+      "/bin/sh /app/dashboard/prepare.sh"
+    ],
     "startCommand": "/bin/sh /app/dashboard.sh",
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120,
