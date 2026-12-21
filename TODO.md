@@ -18,6 +18,11 @@ any network installation. The first hosted check yielded no data. The
 packaged check still requires its own Railway authorization. No production
 exception or automatic retry.
 
+Railway rejected the first bundled request as too large. No verifier was
+created. The revised generator uses esbuild to reduce only vendor whitespace
+and identifiers. The target and diagnostic remain readable. The serialized
+module is below 1 MB and all 22 disposable checks pass. Hosted status pending.
+
 ## Historical evidence handoff · draft #52
 
 Resume from `7ed517d` on `codex/yessenia-delivery-foundations`. The scoped

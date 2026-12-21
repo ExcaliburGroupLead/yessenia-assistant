@@ -13,6 +13,11 @@ export function verifierSource(ledger) {
   const { outputFiles, metafile } = buildSync({
     entryPoints: ["mysql2/promise"],
     bundle: true,
+    // Standard production output for vendor code only. The target checks,
+    // queries and output allowlist above the driver stay in plain source.
+    charset: "utf8",
+    minifyWhitespace: true,
+    minifyIdentifiers: true,
     platform: "node",
     format: "cjs",
     write: false,

@@ -328,6 +328,7 @@ try {
       maxBuffer: 4000000,
     }
   ).trim();
+  assert(Buffer.byteLength(JSON.stringify(packed)) < 1000000);
   assert(packed.includes(handoff.slice(0, -"await run(inspect);".length)));
   assert(!packed.includes(anchor));
   const runBundled = (input, env = {}) =>
