@@ -1,5 +1,17 @@
 # Delivery baseline and development handoff
 
+## Studio read-only verification · draft #52
+
+From `3c54e28` on `codex/yessenia-delivery-foundations`, the authorized
+Railway script check on the existing public deployment stopped during
+driver initialization, before opening the connection. No integrity result.
+Test a self-contained copy of the same diagnostic with the locked mysql2
+library included offline, no remote installation, and the same private
+target guard, read-only transaction and aggregate-only output. Request
+a fresh native authorization only for the corrected check. No promotion,
+schema edits, live deployment, settings changes or message delivery.
+Synthetic validation pending.
+
 ## Historical evidence handoff · draft #52
 
 Resume from `7ed517d` on `codex/yessenia-delivery-foundations`. The scoped
