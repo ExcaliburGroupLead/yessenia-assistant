@@ -204,6 +204,21 @@ Never use its SQL statement logging or sign fixture sessions on real data.
    scheduler events, Calendar calls or outbound connections. A marked review
    database, empty database or mismatched journal must refuse startup.
 
+### Package acceptance before an owner walkthrough
+
+The local rehearsal proves a Business name edit and restart, not every Settings
+tab. Its allowlisted router does not mount Packages or Integrations. A failed
+package list here does not mean the catalog is empty.
+
+In a separate synthetic rehearsal matching the intended hosted scope, create
+a two-session package from Settings, reopen it and confirm the count. Record
+a synthetic purchase, apply the first eligible visit, retry that same
+redemption, then apply the second eligible visit. Expect 2 → 1 → 1 → 0
+remaining. Check that a different client cannot see or redeem the purchase.
+Use real app routes with disposable records and no external provider calls.
+If an approved first release intentionally limits Settings to Business,
+label the scope and do not offer controls that cannot work in that release.
+
 ### Which command does what
 
 - **Local exercise only.** `pnpm start:restored-admin` runs
