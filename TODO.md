@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Public site with editable administration · draft #52
+
+Start from `00cb3f1` on `codex/yessenia-delivery-foundations`. Prepare a
+separate dashboard release with the public menu, Google sign-in, owner
+Settings, isolated customer Accounts and no automatic jobs, seed, migrations,
+booking, payments or provider integrations. Verify with synthetic MySQL and
+mocked OAuth. Preserve existing launchers. Target dataset provenance is
+unconfirmed. No schema, billing or hosting actions. Test results pending.
+
 ## Restored database startup rehearsal · draft #52
 
 Start `codex/yessenia-delivery-foundations` at `4587ba2`. Prepare an explicit
