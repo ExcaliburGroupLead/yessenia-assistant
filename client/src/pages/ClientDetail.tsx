@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -257,7 +258,7 @@ export default function ClientDetail() {
             All Clients
           </button>
           <button
-            onClick={() => setConfirmDelete(true)}
+            disabled={dashboardOnly} onClick={() => setConfirmDelete(true)}
             className="text-xs text-muted-foreground hover:text-danger transition-colors underline underline-offset-4"
           >
             Delete client
@@ -334,12 +335,12 @@ export default function ClientDetail() {
                 <p className="text-sm text-white/70">{client?.phone ?? "No phone"}</p>
                 <p className="text-sm text-muted-foreground mt-0.5">{client?.email ?? "No email"}</p>
                 <div className="flex flex-wrap sm:justify-end gap-2 mt-3">
-                  <Button size="sm" onClick={()=>setLocation(`/inbox/${clientId}`)}><MessageSquare className="w-4 h-4"/>Message client</Button>
+                  <Button size="sm" onClick={()=>setLocation(`/inbox/${clientId}`)}><MessageSquare className="w-4 h-4"/>{dashboardOnly ? "View messages" : "Message client"}</Button>
                   <Button
                     variant="outline"
                     size="sm"
                     className="gap-1.5"
-                    onClick={() => setChargeOpen(true)}
+                    disabled={dashboardOnly} onClick={() => setChargeOpen(true)}
                     title={
                       (client as any)?.stripePaymentMethodId
                         ? "Charge the card on file"
@@ -417,7 +418,7 @@ export default function ClientDetail() {
                       <p className="text-white/65">{available ? `${p.sessionsTotal-p.sessionsUsed} of ${p.sessionsTotal} sessions remaining` : p.sessionsUsed === p.sessionsTotal ? "0 sessions remaining" : "Unavailable for booking"}</p>
                     </div>;
                   }) : <p className="text-sm text-white/60">No purchases recorded.</p>}
-                  <RecordPackageSale key={clientId} clientId={clientId} clientName={client.name} />
+                  {!dashboardOnly && <RecordPackageSale key={clientId} clientId={clientId} clientName={client.name} />}
                 </section>}
                 {/* Summary cards */}
                 <div className="grid gap-4 sm:grid-cols-3">
@@ -690,7 +691,7 @@ export default function ClientDetail() {
 
                 {/* Bottom actions */}
                 <div className="flex flex-wrap gap-3 pt-2">
-                  <Button onClick={() => setLocation("/calendar")}>Book a Session</Button>
+                  <Button onClick={() => setLocation("/calendar")}>{dashboardOnly ? "View Calendar" : "Book a Session"}</Button>
                   <Button variant="outline" onClick={() => setLocation(`/inbox/${clientId}`)}>
                     Message {firstName}
                   </Button>
@@ -799,7 +800,7 @@ export default function ClientDetail() {
 
               {/* Message History Tab */}
               <TabsContent value="history" className="space-y-2">
-                <Button onClick={()=>setLocation(`/inbox/${clientId}`)}>Write a message</Button>
+                <Button onClick={()=>setLocation(`/inbox/${clientId}`)}>{dashboardOnly ? "View messages" : "Write a message"}</Button>
                 {thread.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-40 gap-2 text-muted-foreground">
                     <MessageSquare className="h-8 w-8 opacity-40" />
@@ -820,7 +821,7 @@ export default function ClientDetail() {
                             : "border border-border bg-card text-white/85"
                         }`}>
                           <p>{msg.body}</p>
-                          {msg.direction==="inbound" && msg.channel==="sms" && <Button size="sm" variant="outline" className="mt-2" disabled={forward.isPending}
+                          {!dashboardOnly && msg.direction==="inbound" && msg.channel==="sms" && <Button size="sm" variant="outline" className="mt-2" disabled={forward.isPending}
                             onClick={()=>{if(window.confirm("Forward this text, including its contents, to the configured owner phone? Only forward information appropriate for SMS.")) forward.mutate({clientId,messageId:msg.id});}}>Forward to owner</Button>}
                           <p className="text-xs opacity-60 mt-1">
                             {format(new Date(msg.createdAt), "MMM d, h:mm a")}
@@ -846,7 +847,7 @@ export default function ClientDetail() {
                     variant="outline"
                     size="sm"
                     className="gap-1.5"
-                    disabled={generateLinkMutation.isPending}
+                    disabled={dashboardOnly || generateLinkMutation.isPending}
                     onClick={() => generateLinkMutation.mutate({ clientId })}
                   >
                     <Link className="h-3.5 w-3.5" />

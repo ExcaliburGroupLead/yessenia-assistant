@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -219,7 +220,7 @@ export default function Invoices() {
                         </div>
                       </div>
                       <p className="font-semibold text-sm shrink-0">${inv.total.toFixed(2)}</p>
-                      <Select disabled={updateMutation.isPending} value={inv.status} onValueChange={v => {
+                      <Select disabled={dashboardOnly || updateMutation.isPending} value={inv.status} onValueChange={v => {
                         if (v === "paid") {
                           updateMutation.reset();
                           setPayment({id:inv.id,date:today});

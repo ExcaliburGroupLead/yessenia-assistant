@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { pages } from "@shared/pages";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -41,30 +42,33 @@ import Expenses from "./pages/Expenses";
 import Invoices from "./pages/Invoices";
 import Marketing from "./pages/Marketing";
 
+import {StudioAccount, StudioContact} from "./pages/Studio";
+import StudioLogin from "./pages/StudioLogin";
+
 function Router() {
   return (
     <Switch>
       {/* Public routes — no auth required */}
       <Route path={pages.home} component={LandingPage} />
-      <Route path={pages.login} component={Login} />
-      <Route path={pages.book} component={BookingPage} />
-      <Route path={pages.shop} component={Shop} />
-      <Route path={pages.packages} component={Packages} />
+      <Route path={pages.login} component={dashboardOnly ? StudioLogin : Login} />
+      <Route path={pages.book} component={dashboardOnly ? StudioContact : BookingPage} />
+      <Route path={pages.shop} component={dashboardOnly ? StudioContact : Shop} />
+      <Route path={pages.packages} component={dashboardOnly ? Services : Packages} />
       <Route path={pages.services} component={Services} />
       <Route path={pages.meet} component={MeetYessie} />
       <Route path={pages.about} component={MeetYessie} />
-      <Route path={pages.intake} component={IntakePage} />
-      <Route path={pages.review} component={ReviewPage} />
+      <Route path={pages.intake} component={dashboardOnly ? StudioContact : IntakePage} />
+      <Route path={pages.review} component={dashboardOnly ? StudioContact : ReviewPage} />
       <Route path={pages.privacy} component={Privacy} />
       <Route path={pages.terms} component={Terms} />
-      <Route path={pages.contact} component={ContactPage} />
+      <Route path={pages.contact} component={dashboardOnly ? StudioContact : ContactPage} />
       <Route path={pages.pay} component={PayPage} />
-      <Route path={pages.blog} component={Blog} />
+      <Route path={pages.blog} component={dashboardOnly ? EducationPage : Blog} />
       <Route path={pages.education} component={EducationPage} />
-      <Route path={pages.article} component={BlogPostPage} />
+      <Route path={pages.article} component={dashboardOnly ? EducationPage : BlogPostPage} />
 
       {/* Customer routes — any signed-in user */}
-      <Route path={pages.account} component={Account} />
+      <Route path={pages.account} component={dashboardOnly ? StudioAccount : Account} />
 
       {/* Dashboard routes — auth handled inside DashboardLayout */}
       <Route path={pages.overview} component={Overview} />

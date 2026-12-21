@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { Button } from "@/components/ui/button";
 import { NavLink, PublicFooter, PublicNav , AuthNavButton } from "@/components/PublicShell";
 import { Star } from "lucide-react";
@@ -81,7 +82,7 @@ export default function MeetYessie() {
           {/* Hero */}
           <section className="grid gap-10 lg:grid-cols-2 lg:items-center">
             <PhotoSlot
-              src="/meet/portrait.jpg"
+              src={dashboardOnly ? "/landing/recover.jpg" : "/meet/portrait.jpg"}
               className="aspect-[4/3] lg:order-1"
               wash="radial-gradient(ellipse 120% 90% at 40% 30%, var(--color-olive), var(--secondary) 75%)"
             />
@@ -144,7 +145,7 @@ export default function MeetYessie() {
               </div>
             </div>
             <PhotoSlot
-              src="/meet/training.jpg"
+              src={dashboardOnly ? "/landing/perform.jpg" : "/meet/training.jpg"}
               className="aspect-[4/3] lg:mt-10"
               wash="radial-gradient(ellipse 110% 90% at 60% 55%, var(--color-olive), var(--secondary) 75%)"
             />
@@ -167,7 +168,7 @@ export default function MeetYessie() {
           </section>
 
           {/* Testimonials */}
-          <section>
+          {!dashboardOnly && <section>
             <p className="eyebrow mb-6">From the Table</p>
             <div className="grid gap-5 md:grid-cols-3">
               {TESTIMONIALS.map((t) => (
@@ -186,12 +187,12 @@ export default function MeetYessie() {
                 </div>
               ))}
             </div>
-          </section>
+          </section>}
 
           {/* The studio */}
           <section className="grid gap-10 lg:grid-cols-2 lg:items-center">
             <PhotoSlot
-              src="/meet/studio.jpg"
+              src={dashboardOnly ? "/landing/restore.jpg" : "/meet/studio.jpg"}
               className="aspect-[16/10]"
               wash="radial-gradient(ellipse 120% 90% at 45% 45%, var(--color-olive), var(--secondary) 78%)"
             />

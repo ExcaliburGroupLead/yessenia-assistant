@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import ImageUploadField from "@/components/ImageUploadField";
 import { Button } from "@/components/ui/button";
@@ -242,7 +243,7 @@ export default function ShopAdmin() {
                           ${(o.amountCents / 100).toFixed(2)}
                         </span>
                         <Select
-                          value={o.status}
+                          disabled={dashboardOnly} value={o.status}
                           onValueChange={(v) =>
                             orderStatusMutation.mutate({ id: o.id, status: v as (typeof ORDER_STATUSES)[number] })
                           }

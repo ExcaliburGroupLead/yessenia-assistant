@@ -50,3 +50,34 @@ google.calendar = () => {
     freebusy: { query: deny },
   };
 };
+if (process.env.DASHBOARD_MODE === "local-synthetic") {
+  google.auth.OAuth2.prototype.getToken = async function (code) {
+    if (
+      ![
+        "owner",
+        "first",
+        "second",
+        "unlinked",
+        "unverified",
+        "unmanaged",
+      ].includes(code)
+    )
+      return deny();
+    return { tokens: { id_token: code } };
+  };
+  google.auth.OAuth2.prototype.verifyIdToken = async function ({
+    idToken,
+    audience,
+  }) {
+    if (audience !== "fake-id") return deny();
+    return {
+      getPayload: () => ({
+        sub: idToken,
+        email:
+          idToken + "@" + (idToken === "owner" ? "gmail.com" : "example.test"),
+        email_verified: idToken !== "unverified",
+        name: idToken,
+      }),
+    };
+  };
+}

@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import ImageUploadField from "@/components/ImageUploadField";
 import { Badge } from "@/components/ui/badge";
@@ -68,7 +69,7 @@ export default function Marketing() {
             </p>
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild><Button size="sm" className="gap-1.5"><Plus className="h-3.5 w-3.5" /> New Campaign</Button></DialogTrigger>
+            <DialogTrigger disabled={dashboardOnly} asChild><Button size="sm" className="gap-1.5"><Plus className="h-3.5 w-3.5" /> New Campaign</Button></DialogTrigger>
             <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Create Campaign</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
@@ -171,7 +172,7 @@ export default function Marketing() {
                         </span>
                         {(campaign.status === "draft" || campaign.status === "scheduled") && (
                           <Button variant="outline" size="sm" className="h-7 gap-1 text-xs"
-                            disabled={sendMutation.isPending}
+                            disabled={dashboardOnly || sendMutation.isPending}
                             onClick={() => {
                               if (window.confirm(`Send "${campaign.name}" to ${campaign.audienceCount} estimated recipients now?`)) {
                                 sendMutation.mutate({ id: campaign.id });

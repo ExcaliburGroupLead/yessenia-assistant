@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,7 +91,7 @@ export default function WaitlistAdmin() {
             <Button
               size="sm"
               className="gap-1.5"
-              disabled={!notifyDateValue || notifyMutation.isPending}
+              disabled={dashboardOnly || !notifyDateValue || notifyMutation.isPending}
               onClick={() => notifyMutation.mutate({ date: notifyDateValue })}
             >
               <Send className="h-3.5 w-3.5" />
@@ -152,7 +153,7 @@ export default function WaitlistAdmin() {
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 text-danger hover:text-danger shrink-0"
-                        onClick={() => removeMutation.mutate({ id: e.id })}
+                        disabled={dashboardOnly} onClick={() => removeMutation.mutate({ id: e.id })}
                         title="Remove from waitlist"
                       >
                         <Trash2 className="h-3.5 w-3.5" />

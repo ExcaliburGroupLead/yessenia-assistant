@@ -1,0 +1,335 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import http from "node:http";
+import https from "node:https";
+import { chromium, expect } from "@playwright/test";
+
+// Called only by the local tmpfs MySQL harness. Terminate TLS as the host
+// would. Intercept Google navigation and verify a synthetic code in the stub.
+export async function testDashboard({
+  run,
+  stop,
+  snapshot,
+  rows,
+  catalogs,
+  env,
+  port,
+  target,
+  logs,
+}) {
+  const temp = mkdtempSync(join(tmpdir(), "studio-tls-"));
+  const cert = join(temp, "cert.pem"),
+    key = join(temp, "key.pem");
+  let browser, proxy;
+  try {
+    execFileSync(
+      "openssl",
+      [
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        key,
+        "-out",
+        cert,
+        "-days",
+        "1",
+        "-subj",
+        "/CN=localhost",
+      ],
+      { stdio: "ignore" }
+    );
+    proxy = https
+      .createServer(
+        { key: readFileSync(key), cert: readFileSync(cert) },
+        (req, res) => {
+          const request = http.request(
+            {
+              hostname: "127.0.0.1",
+              port,
+              path: req.url,
+              method: req.method,
+              headers: { ...req.headers, "x-forwarded-proto": "https" },
+            },
+            r => {
+              res.writeHead(r.statusCode, r.headers);
+              r.pipe(res);
+            }
+          );
+          request.on("error", () => {
+            res.writeHead(502);
+            res.end();
+          });
+          req.pipe(request);
+        }
+      )
+      .listen(0, "127.0.0.1");
+    await once(proxy, "listening");
+    const base = "https://localhost:" + proxy.address().port;
+    const vars = {
+      ...env,
+      DASHBOARD_MODE: "local-synthetic",
+      OWNER_EMAIL: "owner@gmail.com,unmanaged@example.test",
+      DATABASE_URL: target,
+      PUBLIC_BASE_URL: base,
+    };
+    const before = await snapshot();
+    await rows("SET GLOBAL log_output='TABLE'");
+    await rows("SET GLOBAL general_log=ON");
+    const writes = () =>
+      rows(
+        "SELECT LOWER(SUBSTRING_INDEX(TRIM(CONVERT(argument USING utf8mb4)),' ',1)) AS op FROM mysql.general_log WHERE command_type IN ('Query','Execute') AND TRIM(CONVERT(argument USING utf8mb4)) REGEXP '^(insert|delete|update|replace|alter|drop|create|truncate|rename)[[:space:]]' ORDER BY event_time"
+      );
+    browser = await chromium.launch({
+      executablePath:
+        process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium",
+    });
+    const open = async who => {
+      const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(8500);
+      await ctx.route("**/*", r => {
+        const url = new URL(r.request().url());
+        if (url.origin === base) return r.continue();
+        if (url.origin === "https://accounts.google.com" && who) {
+          assert.equal(
+            url.searchParams.get("redirect_uri"),
+            base + "/api/auth/google/callback"
+          );
+          assert.equal(url.searchParams.get("scope"), "openid email profile");
+          const state = url.searchParams.get("state");
+          assert.match(state, /^[a-f0-9]{64}$/);
+          return r.fulfill({
+            status: 302,
+            headers: {
+              location:
+                base +
+                "/api/auth/google/callback?state=" +
+                (who === "invalid" ? "0".repeat(64) : state) +
+                "&code=" +
+                who,
+            },
+          });
+        }
+        return r.abort();
+      });
+      if (who) {
+        await page.goto(base + "/login");
+        await page.getByRole("button", { name: "Sign in with Google" }).click();
+        const fail = ["unverified", "unmanaged", "invalid"].includes(who);
+        await page.waitForURL(
+          base +
+            (fail
+              ? "/login?error=auth_failed"
+              : who === "owner"
+                ? "/settings"
+                : "/account")
+        );
+      }
+      return page;
+    };
+    const post = (page, path, json, origin = base) =>
+      page.request.post(base + "/api/trpc/" + path, {
+        headers: { Origin: origin },
+        data: { json },
+      });
+    const noJobs = () =>
+      assert.doesNotMatch(
+        logs(),
+        /TEST |scheduler\.|\[Bootstrap\]|\[migrate\]|fake-refresh|fake-secret/
+      );
+    const start = () => run("dist/dashboard/start.js", vars);
+    await start();
+    const guest = await open();
+    await guest.goto(base + "/");
+    await expect(
+      guest.getByRole("link", { name: /Text to book/ }).first()
+    ).toHaveAttribute("href", "sms:+12025550100");
+    await guest
+      .getByRole("link", { name: "Services", exact: true })
+      .first()
+      .click();
+    await guest.waitForURL(base + "/services");
+    await expect(guest.locator("body")).toContainText("Therapeutic Massage");
+    await expect(guest.locator("body")).toContainText("$250");
+    await guest.goto(base + "/book");
+    await expect(
+      guest.getByRole("heading", { name: "Request a session" })
+    ).toBeVisible();
+    await guest.goto(base + "/settings");
+    await guest.waitForURL(base + "/login");
+    assert.equal(
+      (await guest.request.get(base + "/api/studio/visits")).status(),
+      401
+    );
+    assert.equal(
+      (await guest.request.get(base + "/api/trpc/settings.get")).status(),
+      403
+    );
+    for (const who of ["invalid", "unverified", "unmanaged"]) {
+      const bad = await open(who);
+      assert.equal(
+        (await bad.request.get(base + "/api/trpc/settings.get")).status(),
+        403
+      );
+      await bad.context().close();
+    }
+    console.log(
+      "PASS HTTPS public menu, text link, protected API, invalid state and disallowed Google identities"
+    );
+    for (const who of ["first", "second", "unlinked"]) {
+      const client = await open(who);
+      const visits = await (
+        await client.request.get(base + "/api/studio/visits?clientId=1")
+      ).json();
+      if (who === "unlinked") assert.equal(visits.linked, false);
+      else {
+        const mine =
+          (who === "first" ? "First" : "Second") + " fixture session";
+        assert.deepEqual(
+          visits.visits.map(v => v.serviceType),
+          [mine]
+        );
+        await expect(client.locator("body")).toContainText(mine);
+      }
+      await client.goto(base + "/settings");
+      await client.waitForURL(base + "/account");
+      assert.equal(
+        (
+          await post(client, "settings.update", { businessName: "Denied" })
+        ).status(),
+        403
+      );
+      assert.equal(
+        (await client.request.get(base + "/api/trpc/clients.list")).status(),
+        403
+      );
+      await client.context().close();
+    }
+    console.log(
+      "PASS two isolated customers, stored admin without permission, unlinked identity and direct Settings denial"
+    );
+    const owner = await open("owner");
+    const name = owner.getByLabel("Business Name", { exact: true });
+    await expect(name).toHaveValue("Synthetic practice");
+    assert.equal(
+      (
+        await post(owner, "settings.update", { paymentMode: "stripe" })
+      ).status(),
+      400
+    );
+    assert.equal(
+      (
+        await post(
+          owner,
+          "settings.update",
+          { businessName: "Denied" },
+          "https://wrong.example.test"
+        )
+      ).status(),
+      403
+    );
+    for (const path of [
+      "integrations.checkCalendar",
+      "appointments.create",
+      "appointments.update",
+      "messages.sendReply",
+      "booking.create",
+      "packages.recordSale",
+      "campaigns.send",
+      "clients.chargeFee",
+      "seed.run",
+      "seed.reset",
+      "account.payInvoice",
+    ]) {
+      assert.equal((await post(owner, path, {})).status(), 404, path);
+    }
+    for (const path of [
+      "/api/dev-login",
+      "/api/webhooks/stripe",
+      "/api/webhooks/twilio",
+      "/api/auth/magic/request",
+    ])
+      assert.equal(
+        (
+          await owner.request.post(base + path, { headers: { origin: base } })
+        ).status(),
+        403
+      );
+    assert.deepEqual(await snapshot(), before);
+    assert.deepEqual(await writes(), []);
+    assert.deepEqual(await catalogs(), [0, 0, 0]);
+    await name.fill("Edited practice");
+    await owner.getByRole("button", { name: "Save Changes" }).click();
+    await owner.getByText("Settings saved", { exact: true }).waitFor();
+    await owner.getByRole("tab", { name: "Packages" }).click();
+    await owner.getByRole("button", { name: "Add package" }).click();
+    const editor = owner.locator("#package-management");
+    await editor.getByLabel("Name", { exact: true }).fill("Fixture pair");
+    await editor.getByLabel("Price (USD)", { exact: true }).fill("125");
+    await editor.getByLabel("Number of sessions").fill("2");
+    await editor.getByRole("button", { name: "Save package" }).click();
+    await owner.getByText("Package saved", { exact: true }).waitFor();
+    await expect(editor).toContainText("2 sessions");
+    await stop();
+    noJobs();
+    await start();
+    await owner.goto(base + "/login");
+    await owner.waitForURL(base + "/settings");
+    await expect(name).toHaveValue("Edited practice");
+    await owner.getByRole("tab", { name: "Packages" }).click();
+    await editor.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(editor.getByLabel("Number of sessions")).toHaveValue("2");
+    const failures = [];
+    owner.on("response", r => {
+      if (r.url().includes("/api/trpc") && r.status() >= 400)
+        failures.push(new URL(r.url()).pathname);
+    });
+    for (const path of [
+      "overview",
+      "insights",
+      "inbox",
+      "clients",
+      "clients/1",
+      "forms",
+      "calendar",
+      "waitlist",
+      "reviews",
+      "referrals",
+      "expenses",
+      "invoices",
+      "products",
+      "marketing",
+      "blog-admin",
+      "analytics",
+    ]) {
+      await owner.goto(base + "/" + path, { waitUntil: "networkidle" });
+      await expect(owner.locator("main")).toBeVisible();
+    }
+    assert.deepEqual(failures, []);
+    await stop();
+    noJobs();
+    const after = await snapshot();
+    assert.equal(after.business_settings[0].businessName, "Edited practice");
+    for (const key of ["businessName", "updatedAt"])
+      before.business_settings[0][key] = after.business_settings[0][key];
+    assert.equal(after.packages.length, 1);
+    assert.equal(after.packages[0].sessionsTotal, 2);
+    before.packages = after.packages;
+    assert.deepEqual(await snapshot(), before);
+    assert.deepEqual(await writes(), [{ op: "update" }, { op: "insert" }]);
+    console.log(
+      "PASS owner Business save and two-session package persist, 16 dashboard routes, only requested writes, providers and jobs idle"
+    );
+  } finally {
+    await browser?.close();
+    proxy?.close();
+    rmSync(temp, { recursive: true, force: true });
+  }
+}

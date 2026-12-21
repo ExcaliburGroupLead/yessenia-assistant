@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { PublicNav, NavLink, PublicFooter , AuthNavButton } from "@/components/PublicShell";
 
 const serif = { fontFamily: "var(--font-display, Georgia), serif" } as const;
@@ -50,10 +51,9 @@ export default function Terms() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>3. Booking & payment</h2>
             <p>
-              Appointments may be booked online or by contacting us directly.
+              {dashboardOnly ? "Contact the studio to arrange an appointment." : "Appointments may be booked online or by contacting us directly."}
               Payment is due at the time of service unless otherwise arranged.
-              We accept major credit cards; payment processing is handled by
-              third-party providers governed by their own terms.
+              {dashboardOnly ? "This website does not take payments." : "We accept major credit cards; payment processing is handled by third-party providers governed by their own terms."}
             </p>
           </section>
 

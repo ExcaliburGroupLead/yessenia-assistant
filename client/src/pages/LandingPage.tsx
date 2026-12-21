@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { Button } from "@/components/ui/button";
 import { AuthNavButton, NavLink, PublicNav } from "@/components/PublicShell";
 
@@ -19,8 +20,8 @@ const PANELS = [
   },
   {
     word: "Restore",
-    href: "/shop",
-    cta: "The Studio Shop",
+    href: dashboardOnly ? "/services" : "/shop",
+    cta: dashboardOnly ? "Explore Services" : "The Studio Shop",
     image: "/landing/restore.jpg",
     wash: "radial-gradient(ellipse 120% 80% at 50% 60%, var(--color-olive), transparent 70%)",
   },
@@ -42,8 +43,8 @@ export default function LandingPage() {
         right={
           <>
             <NavLink href="/services">Services</NavLink>
-            <NavLink href="/shop">Shop</NavLink>
-            <NavLink href="/blog">Journal</NavLink>
+            {dashboardOnly ? <NavLink href="/contact">Contact</NavLink> : <NavLink href="/shop">Shop</NavLink>}
+            {!dashboardOnly && <NavLink href="/blog">Journal</NavLink>}
             <NavLink href="/education">Education</NavLink>
             <AuthNavButton />
             <Button size="sm" asChild>

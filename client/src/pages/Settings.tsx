@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import VisitPayment from "@/components/VisitPayment";
 import { bodyworkSection, missingBodyworkOptions } from "@shared/bodywork";
 import PackageManagement from "@/components/PackageManagement";
@@ -386,11 +387,7 @@ export default function Settings() {
       phone: businessPhone,
       email: businessEmail,
       cancellationPolicy,
-      requireDeposit,
-      paymentMode,
-      requireIntakeSigned,
-      rebookRemindersEnabled,
-      rebookAfterDays,
+      ...(dashboardOnly ? {} : { requireDeposit, paymentMode, requireIntakeSigned, rebookRemindersEnabled, rebookAfterDays }),
     });
   };
 
@@ -438,7 +435,7 @@ export default function Settings() {
           </p>
         )}
         <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">Services, hours &amp; products</h1>
-        <p className="mt-2 text-sm text-muted-foreground">What you change here drives the booking flow and the shop.</p>
+        <p className="mt-2 text-sm text-muted-foreground">{dashboardOnly ? "Save studio settings here. The public service menu stays unchanged during setup." : "What you change here drives the booking flow and the shop."}</p>
 
         <Tabs value={tab} onValueChange={setTab} className="mt-8 gap-6">
           <TabsList className="h-auto flex-wrap">
@@ -446,7 +443,7 @@ export default function Settings() {
               <Building2 className="h-3.5 w-3.5" />
               Business
             </TabsTrigger>
-            <TabsTrigger value="ai" className="gap-2">
+            <TabsTrigger disabled={dashboardOnly} value="ai" className="gap-2">
               <Bot className="h-3.5 w-3.5" />
               AI Agent
             </TabsTrigger>
@@ -459,7 +456,7 @@ export default function Settings() {
               Services
             </TabsTrigger>
             <TabsTrigger value="packages">Packages</TabsTrigger>
-            <TabsTrigger value="integrations" className="gap-2">
+            <TabsTrigger disabled={dashboardOnly} value="integrations" className="gap-2">
               <Zap className="h-3.5 w-3.5" />
               Integrations
             </TabsTrigger>
@@ -520,6 +517,7 @@ export default function Settings() {
               </div>
             </section>
 
+            {!dashboardOnly && <>
             <section className={PANEL}>
               <p className="microlabel">How Clients Pay</p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -604,8 +602,9 @@ export default function Settings() {
                 </div>
               )}
             </section>
+            </>}
 
-            <Button onClick={handleSaveBusiness} disabled={updateMutation.isPending}>
+            <Button onClick={handleSaveBusiness} disabled={updateMutation.isPending || (dashboardOnly && !settings)}>
               Save Changes
             </Button>
           </TabsContent>
@@ -721,7 +720,7 @@ export default function Settings() {
               </div>
             </section>
 
-            <Button onClick={handleSaveAI} disabled={updateMutation.isPending}>
+            <Button onClick={handleSaveAI} disabled={updateMutation.isPending || (dashboardOnly && !settings)}>
               Save Changes
             </Button>
           </TabsContent>
@@ -771,7 +770,7 @@ export default function Settings() {
               </div>
             </section>
 
-            <Button onClick={handleSaveHours} disabled={updateMutation.isPending}>
+            <Button onClick={handleSaveHours} disabled={updateMutation.isPending || (dashboardOnly && !settings)}>
               Save Changes
             </Button>
           </TabsContent>
@@ -1280,7 +1279,7 @@ export default function Settings() {
                   <Label htmlFor="appointment-calendar-id">Calendar ID</Label>
                   <Input id="appointment-calendar-id" maxLength={255} placeholder="Use configured default"
                     value={calendarDraft ?? settings?.googleCalendarId ?? ""}
-                    disabled={updateMutation.isPending}
+                    disabled={updateMutation.isPending || (dashboardOnly && !settings)}
                     onChange={e => setCalendarDraft(e.target.value)} />
                   <p className="text-xs text-muted-foreground">Clear to use the server default or primary calendar. Changing the target does not move existing events.</p>
                   <Button disabled={calendarDraft === undefined || updateMutation.isPending}
@@ -1327,7 +1326,7 @@ export default function Settings() {
             </section>
 
             {/* Reset Data */}
-            <ResetDataPanel />
+            {!dashboardOnly && <ResetDataPanel />}
 
             {/* How it works */}
             <section className={cn(PANEL, "bg-card")}>

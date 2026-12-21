@@ -170,6 +170,15 @@ try {
     assert.match(result.stderr, /Restored admin startup refused/);
     assert.doesNotMatch(result.stdout, /TEST |listening/);
   };
+  if (process.argv.includes("--dashboard")) {
+    const { testDashboard } = await import("./test-dashboard.mjs");
+    await prepare(target);
+    await testDashboard({
+      run, stop, snapshot, rows, catalogs, env, port, target: dbURL + target,
+      logs: () => output,
+    });
+  } else await checkRestored();
+  async function checkRestored() {
   await prepare("control");
   assert.deepEqual(await catalogs(), [0, 0, 0]);
   await run("dist/index.js", {
@@ -411,6 +420,7 @@ try {
     after.__drizzle_migrations.length,
     "migration records."
   );
+  }
 } finally {
   await stop();
   await browser?.close();

@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { packageRedemptionIssue } from "@shared/packageEligibility";
 import VisitPayment from "@/components/VisitPayment";
 import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
@@ -261,7 +262,7 @@ export default function Calendar() {
             </div>
             <div className="flex items-center gap-2">
             <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
-              <DialogTrigger asChild>
+              <DialogTrigger disabled={dashboardOnly} asChild>
                 <Button size="sm" variant="outline" className="gap-2">
                   <CalendarOff className="h-4 w-4" />
                   Block Time
@@ -362,7 +363,7 @@ export default function Calendar() {
               if (!open) setRedemption(null);
               setAddOpen(open);
             }}>
-              <DialogTrigger asChild>
+              <DialogTrigger disabled={dashboardOnly} asChild>
                 <Button size="sm" className="gap-2">
                   <Plus className="h-4 w-4" />
                   New Appointment
@@ -613,6 +614,7 @@ export default function Calendar() {
                       type="button"
                       title="Remove block"
                       className="p-1 text-slate-400 hover:text-slate-700 transition-colors"
+                      disabled={dashboardOnly}
                       onClick={() => {
                         const msg = b.recurring
                           ? `Remove "${b.title}"? This removes it for every week.`
@@ -640,7 +642,7 @@ export default function Calendar() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="gap-1.5 text-xs mt-2"
+                  className="gap-1.5 text-xs mt-2" disabled={dashboardOnly}
                   onClick={() => {
                     if (selectedDay) {
                       setNewAppt({ ...newAppt, startDate: format(selectedDay, "yyyy-MM-dd") });
@@ -699,8 +701,8 @@ export default function Calendar() {
                                 </a>
                               ))}
                               {receipts.length > 0 && <p>Check any remaining balance before collecting another payment.</p>}
-                              {collectAtVisit && !["cancelled", "no_show"].includes(appt.status) && <VisitPayment />}
-                              {collectAtVisit && <p className="text-muted-foreground">
+                              {!dashboardOnly && collectAtVisit && !["cancelled", "no_show"].includes(appt.status) && <VisitPayment />}
+                              {!dashboardOnly && collectAtVisit && <p className="text-muted-foreground">
                                 <a href="/invoices" className="underline">Record visit payment in Invoices</a>. Choose this client and mark the visit invoice Paid after receiving payment. Invoice payments are tracked separately from this booking.
                               </p>}
                               <p>{readiness.activeForms === 0 ? "No active intake forms" : `${readiness.perAppointmentForms ? "Forms for this visit" : "Forms on file"}: ${readiness.formsOnFile}/${readiness.activeForms}${readiness.intakeRequired ? "" : " (optional)"}`}</p>
@@ -711,6 +713,7 @@ export default function Calendar() {
                           {appt.notes && (
                             <p className="text-xs text-muted-foreground italic">{appt.notes}</p>
                           )}
+                          {!dashboardOnly && <>
                           {appt.status === "scheduled" && (
                             <div className="flex gap-1.5">
                               <Button
@@ -776,6 +779,7 @@ export default function Calendar() {
                               {appt.homework ? "Edit homework" : "Add homework"}
                             </Button>
                           )}
+                          </>}
                         </CardContent>
                       </Card>
                     );

@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { areaLimit, displayService, groupBodywork } from "@shared/bodywork";
 import { PackageCatalog } from "./Packages";
 import { AuthNavButton, NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
@@ -40,11 +41,11 @@ export default function Services() {
           Release. Recover. Perform.
         </h1>
         <p className="text-[15px] text-muted-foreground mt-4 max-w-xl leading-relaxed">
-          Choose a service and session length. You can add enhancements when you book.
+          {dashboardOnly ? "Choose a service and session length, then text the studio to find a time." : "Choose a service and session length. You can add enhancements when you book."}
         </p>
 
         <a className="inline-flex min-h-11 items-center text-sm text-white underline underline-offset-4" href="#packages">
-          Explore service packages
+          {dashboardOnly ? "Ask about service packages" : "Explore service packages"}
         </a>
 
         {isLoading ? (
@@ -130,7 +131,14 @@ export default function Services() {
             </div>
           </>
         )}
-        <PackageCatalog embedded />
+        {dashboardOnly ? (<section id="packages" className="mt-14 scroll-mt-36 rounded-2xl bg-deep-olive p-6 sm:p-8">
+          <h2 className="text-2xl font-medium">Service packages</h2>
+          <p className="mt-3 text-white/80">Ask the studio about a series of sessions or using a package you already have.</p>
+          <div className="flex flex-wrap gap-6 mt-5">
+            <a className="underline underline-offset-4" href="/contact">Ask about a package</a>
+            <a className="underline underline-offset-4" href="/account">Check remaining sessions</a>
+          </div>
+        </section>) : <PackageCatalog embedded />}
       </main>
 
       <PublicFooter />

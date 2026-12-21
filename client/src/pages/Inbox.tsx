@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -193,7 +194,7 @@ export default function Inbox() {
                       <div className="relative mt-4 flex items-center gap-5">
                         <Button
                           size="sm"
-                          disabled={sendReplyMutation.isPending}
+                          disabled={dashboardOnly || sendReplyMutation.isPending}
                           onClick={(e) => {
                             e.stopPropagation();
                             if (!msg.draftReplyToClient) return;

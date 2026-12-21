@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,7 @@ export default function PackageManagement() {
       <div>
         <h2 className="text-xl font-medium">Package catalog</h2>
         <p className="text-sm text-white/60 mt-2">
-          Manage the offers shown under Services. Hiding an offer removes it
+          {dashboardOnly ? "Manage studio offers here. Public checkout is off." : "Manage the offers shown under Services."} Hiding an offer removes it
           from new purchases. Existing purchase records and credits are
           retained. Choose the number of sessions when creating an offer.
           Booking with that purchase uses one session automatically.

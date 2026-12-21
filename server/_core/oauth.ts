@@ -30,7 +30,7 @@ function createOAuth2Client() {
   );
 }
 
-export function registerOAuthRoutes(app: Express) {
+export function registerOAuthRoutes(app: Express, sessionOnly = false) {
   // Step 1: Redirect to Google consent screen
   app.get("/api/auth/google", (_req: Request, res: Response) => {
     res.setHeader("Cache-Control", "no-store");
@@ -89,40 +89,53 @@ export function registerOAuthRoutes(app: Express) {
       }
       const email = identity.email.trim().toLowerCase();
       const googleId = `google_${identity.sub}`;
-      await db.upsertUser({
-        openId: googleId,
-        name: identity.name ?? null,
-        email,
-        loginMethod: "google",
-        lastSignedIn: new Date(),
-      });
-      const user = await db.getUserByOpenId(googleId);
-      if (!user || user.email?.toLowerCase() !== email)
-        throw new Error("Identity not saved");
-      let role = effectiveRole(user);
-      if (!ENV.isProduction && !ownerAllowlistConfigured()) {
-        const allUsers = await db.listUsers();
-        if (allUsers.length === 1 && user.role !== "admin") {
-          await db.updateUserRole(user.id, "admin");
-          role = "admin";
+      // The public cutover reads existing links without creating, updating
+      // or implicitly linking CRM users. Only the signed Google identity persists.
+      let role = effectiveRole({ openId: googleId, email, role: "user" });
+      if (sessionOnly) {
+        if (role === "admin" && !email.endsWith("@gmail.com") && !identity.hd) {
+          throw new Error("Owner email requires a Google-managed identity");
+        }
+      } else {
+        await db.upsertUser({
+          openId: googleId,
+          name: identity.name ?? null,
+          email,
+          loginMethod: "google",
+          lastSignedIn: new Date(),
+        });
+        const user = await db.getUserByOpenId(googleId);
+        if (!user || user.email?.toLowerCase() !== email)
+          throw new Error("Identity not saved");
+        role = effectiveRole(user);
+        if (!ENV.isProduction && !ownerAllowlistConfigured()) {
+          const allUsers = await db.listUsers();
+          if (allUsers.length === 1 && user.role !== "admin") {
+            await db.updateUserRole(user.id, "admin");
+            role = "admin";
+          }
+        }
+        try {
+          await db.ensureUserClientLink(user);
+        } catch {
+          console.warn("[Auth] user↔client link failed");
         }
       }
-      try {
-        await db.ensureUserClientLink(user);
-      } catch {
-        console.warn("[Auth] user↔client link failed");
-      }
-      const sessionToken = await createSessionToken({
-        openId: googleId,
-        name: identity.name ?? "",
-        email,
-        googleVerified: true,
-      });
+      const lifetime = sessionOnly ? 8 * 60 * 60 * 1000 : ONE_YEAR_MS;
+      const sessionToken = await createSessionToken(
+        {
+          openId: googleId,
+          name: identity.name ?? "",
+          email,
+          googleVerified: true,
+        },
+        lifetime
+      );
 
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(COOKIE_NAME, sessionToken, {
         ...cookieOptions,
-        maxAge: ONE_YEAR_MS,
+        maxAge: lifetime,
       });
 
       res.redirect(302, signedInHome(role));

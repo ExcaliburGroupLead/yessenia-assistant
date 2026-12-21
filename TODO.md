@@ -13,7 +13,17 @@ The standalone [calendar checks](RUNBOOK.md#separate-calendar-checks) passed
 with a mock only. Busy, empty and unavailable stayed distinct across DST.
 Repeating create, move and cancel produced one write per action and no
 attendees. No authorized app shell or dedicated test calendar was available.
-Dashboard work continues separately.
+The separate dashboard build passed a local Chromium and HTTPS reverse
+proxy rehearsal. An early test caught a redirect loop caused by rechecking a
+claim already validated by the session verifier. Corrected it to use the
+public release's verified Google identity check. Signed-out Home, Services,
+text header, blocked actions, OAuth state and identity controls, customer
+isolation and 16 additional admin routes passed. The owner saved Business
+and reopened a two-session package after restart. Across both starts the
+only writes were one requested update and one requested insert. Fake Google
+and disposable MySQL only. No changes to the deployed app. Next, finish
+container, regression and package accounting checks and verify the original
+data designation before any switch.
 
 ## Restored database startup rehearsal · draft #52
 

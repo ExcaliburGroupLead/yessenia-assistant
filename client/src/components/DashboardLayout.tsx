@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { signedInHome } from "@shared/pages";
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
@@ -11,7 +12,7 @@ import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 
 /**
  * Admin console shell per the design brief (07_Admin_Console): top bar with
- * wordmark + ADMIN chip, "View as Client" and Sign Out on the right; a plain
+ * wordmark + ADMIN chip, "{dashboardOnly ? "View website" : "View as Client"}" and Sign Out on the right; a plain
  * text sidebar with the six primary sections and a "More" group carrying the
  * rest of the toolkit; slim admin footer.
  */
@@ -164,10 +165,10 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex items-center gap-3 sm:gap-5">
             <a
-              href="/account"
+              href={dashboardOnly ? "/" : "/account"}
               className="text-sm text-white/70 hover:text-white transition-colors hidden sm:block"
             >
-              View as Client
+              {dashboardOnly ? "View website" : "View as Client"}
             </a>
             <span className="h-8 w-8 rounded-full bg-white/10 border border-border flex items-center justify-center text-xs text-white">
               {initial}
@@ -194,7 +195,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Content */}
-        <main className="flex-1 min-w-0 overflow-x-hidden">{children}</main>
+        <main className="flex-1 min-w-0 overflow-x-hidden">{dashboardOnly && <p className="bg-deep-olive px-5 sm:px-8 py-3 text-sm text-white">Studio setup · Public bookings are by text. Online scheduling, payments, outgoing messages and calendar sync are off.</p>}{children}</main>
       </div>
 
       {/* Footer */}

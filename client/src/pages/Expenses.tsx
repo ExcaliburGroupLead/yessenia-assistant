@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -109,7 +110,7 @@ export default function Expenses() {
           <div className="flex gap-2">
             {/* Receipt scan button */}
             <input aria-label="Receipt image" type="file" ref={fileRef} accept="image/*" capture="environment" className="hidden" onChange={handleFileUpload} />
-            <Button variant="outline" size="sm" className="gap-1.5" disabled={scanMutation.isPending}
+            <Button variant="outline" size="sm" className="gap-1.5" disabled={dashboardOnly || scanMutation.isPending}
               onClick={() => fileRef.current?.click()}>
               <Camera className="h-3.5 w-3.5" />
               {scanMutation.isPending ? "Scanning..." : "Scan Receipt"}
@@ -151,11 +152,11 @@ export default function Expenses() {
                 placeholder='Tell AI: "Spent $45 on massage oil at Amazon" or "Rent $1200 paid today"'
                 value={aiInput}
                 onChange={(e) => setAiInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && aiInput.trim()) aiLogMutation.mutate({ text: aiInput }); }}
+                onKeyDown={(e) => { if (!dashboardOnly && e.key === "Enter" && aiInput.trim()) aiLogMutation.mutate({ text: aiInput }); }}
                 className="pl-10 h-10"
               />
             </div>
-            <Button size="sm" className="h-10 gap-1.5" disabled={!aiInput.trim() || aiLogMutation.isPending}
+            <Button size="sm" className="h-10 gap-1.5" disabled={dashboardOnly || !aiInput.trim() || aiLogMutation.isPending}
               onClick={() => aiLogMutation.mutate({ text: aiInput })}>
               <Send className="h-3.5 w-3.5" />
               {aiLogMutation.isPending ? "Logging..." : "Log"}

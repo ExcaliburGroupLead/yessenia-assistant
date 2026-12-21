@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -155,7 +156,7 @@ export default function Overview() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={confirmMutation.isPending}
+                            disabled={dashboardOnly || confirmMutation.isPending}
                             onClick={() => confirmMutation.mutate({ id: a.id, status: "confirmed" })}
                           >
                             Confirm
