@@ -13,7 +13,15 @@ Reconstruct this evidence with disposable local MySQL, check the data
 effects of 0015–0017 and exercise only the later additive changes with
 preservation checks. No release exception, hosted action, ledger repair,
 provider contact or retry. The last verified public app was `83fee0d`.
-The dashboard is held. Synthetic results pending.
+The dashboard is held. The MySQL 9 exercise in
+`node scripts/test-studio-release.mjs` passed all 12 canonical starts,
+the populated 0014 control, the reported history reconstruction and
+negative controls. The scratch-only independent journal applied 0018–0027
+once and preserved all existing fields and counts in 29 tables. The real
+startup and release checks still rejected the reconstructed history.
+Lint passed with existing warnings. Browser control and runbook pending.
+Next pin the exact private ledger fingerprint from the existing diagnostic
+before considering any baseline approval. Never pin the placeholder.
 
 ## Deployable studio profile on draft #52
 

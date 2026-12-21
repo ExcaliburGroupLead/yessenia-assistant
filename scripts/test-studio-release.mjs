@@ -1,4 +1,16 @@
 // Only a newly created local, disposable MySQL 9 container is allowed.
+import {
+  versions,
+  indices,
+  history,
+  snapshot,
+  preserved,
+  reference,
+  historyRecords,
+  checkDefaults,
+  checkLinks,
+} from "./studio-history-fixture.mjs";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import { moduleSource } from "./studio-schema-report.mjs";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -15,7 +27,13 @@ import assert from "node:assert/strict";
 import mysql from "mysql2/promise";
 import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
-import { shape, fingerprint, prepare } from "../dashboard/schema-check.mjs";
+import {
+  at,
+  sha,
+  shape,
+  fingerprint,
+  prepare,
+} from "../dashboard/schema-check.mjs";
 assert(
   !process.env.DATABASE_URL &&
     !process.env.RAILWAY_PROJECT_ID &&
@@ -30,6 +48,7 @@ assert.match(
 const [cfg] = JSON.parse(docker("inspect", "yess-gate-342f"));
 assert.equal(cfg.Config.Image, "mysql:9");
 assert(cfg.HostConfig.Tmpfs["/var/lib/mysql"]);
+assert(cfg.Config.Cmd.includes("--event-scheduler=OFF"));
 const [port] = cfg.NetworkSettings.Ports["3306/tcp"];
 assert.equal(port.HostIp, "127.0.0.1");
 const db = await mysql.createConnection({
@@ -51,6 +70,7 @@ const create = async () => {
   const name = "synthetic_" + randomBytes(8).toString("hex");
   await db.query("CREATE DATABASE " + name);
   await db.changeUser({ database: name });
+  return name;
 };
 async function apply(n) {
   await writeFile(
@@ -63,10 +83,12 @@ try {
   await create();
   const manifest = { fingerprint, steps: {} };
   let previous = {};
+  let finalFields;
   for (let n = 17; n <= 28; n++) {
     await apply(n);
     const details = {};
     const current = await shape(db, details);
+    if (n === 28) finalFields = details;
     if (n === 18) manifest.legacyFields = details;
     manifest.steps[n] = Object.fromEntries(
       Object.entries(current).filter(([t, h]) => previous[t] !== h)
@@ -100,25 +122,88 @@ try {
     );
     console.log("PASS verified prefix", n, "to 28, preservation and rerun");
   }
-  await create();
-  await apply(18);
-  await db.query("DELETE FROM __drizzle_migrations WHERE id>16");
-  await db.query(
-    "UPDATE __drizzle_migrations SET created_at=created_at+1 WHERE id>1"
+  // Same canonical timestamps and schema but a wrong second hash. Create the
+  // malformed fixture in one pass, never modify a recorded migration.
+  const source17 = await create();
+  await apply(17);
+  async function emptyCopy(source, tables, entries) {
+    const name = await create();
+    for (const table of Object.keys(tables))
+      await db.query("CREATE TABLE ?? LIKE ??.??", [table, source, table]);
+    await db.query(
+      "INSERT INTO __drizzle_migrations (created_at,hash) VALUES ?",
+      [entries]
+    );
+    return name;
+  }
+  const badPrefix = versions.slice(0, 17);
+  badPrefix[1] = [badPrefix[1][0], sha("synthetic invalid hash")];
+  await emptyCopy(source17, at(manifest, 17), badPrefix);
+  await assert.rejects(
+    prepare(db, manifest, () => {}),
+    /history diverges/
   );
-  await db.query("ALTER TABLE appointments MODIFY homework text FIRST");
+  assert.deepEqual(await shape(db), at(manifest, 17));
+  console.log(
+    "PASS wrong hash refused with canonical 17 timestamps and schema"
+  );
+
+  const control = await create();
+  await reference(db, apply, manifest);
+  const legacy = at(manifest, 18);
+  const final = at(manifest, 28);
+  const anchor = sha(JSON.stringify(history));
+  const suffix = versions.slice(18);
+  const sidecar = "__studio_additions";
+  const readHistory = async table =>
+    (
+      await db.query(
+        "SELECT created_at,hash FROM " + db.escapeId(table) + " ORDER BY id"
+      )
+    )[0].map(e => [Number(e.created_at), e.hash]);
+
+  // Construct a new empty schema from the local control's definitions only.
+  // Initialize a synthetic history once. No deletes or edits of journal rows.
+  async function twin(entries = history) {
+    const name = await emptyCopy(control, legacy, entries);
+    await db.query("ALTER TABLE appointments MODIFY homework text FIRST");
+    await db.query(
+      "ALTER TABLE business_settings MODIFY paymentMode enum('stripe','zelle') DEFAULT 'zelle' NOT NULL FIRST"
+    );
+    await historyRecords(db);
+    return name;
+  }
+
+  const target = await twin();
+  const before = await snapshot(db, legacy);
   const diagnostics = [];
   await assert.rejects(
     prepare(db, manifest, s => diagnostics.push(s)),
     /history diverges/
   );
-  assert.equal(diagnostics[0].prefix, 1);
-  assert.deepEqual(diagnostics[1].normalized, [
-    { t: "appointments", changed: [], extra: 0 },
-  ]);
-  assert.equal(
-    (await db.query("SELECT count(*) AS n FROM __drizzle_migrations"))[0][0].n,
-    16
+  assert.deepEqual(diagnostics[0], {
+    entries: 16,
+    prefix: 1,
+    shape: null,
+    different: ["appointments", "business_settings", "campaigns"],
+    extra: 3,
+  });
+  assert.deepEqual(diagnostics[1], {
+    assessment: "historical-0017",
+    normalized: ["appointments", "business_settings"].map(t => ({
+      t,
+      changed: [],
+      extra: 0,
+    })),
+    unexpected: 0,
+    ledger: anchor,
+    sqlMatches: indices,
+    timeMatches: indices,
+    beforeSuffix: true,
+  });
+  assert.deepEqual(
+    Object.keys(legacy).filter(t => !Object.hasOwn(at(manifest, 17), t)),
+    ["blog_posts", "media_uploads", "time_blocks"]
   );
   const source = moduleSource();
   assert.doesNotMatch(
@@ -151,6 +236,149 @@ try {
   assert.deepEqual(observed.changes, diagnostics[1].normalized);
   assert.equal(observed.extraTables, 0);
   assert(!JSON.stringify(observed).includes("Synthetic"));
+  assert.deepEqual(observed.sqlMatches, indices);
+  assert.deepEqual(observed.timeMatches, indices);
+  assert.equal(observed.beforeSuffix, true);
+  assert.deepEqual(await snapshot(db, legacy), before);
+  console.log(
+    "PASS standalone read-only probe and production gate reproduce both index vectors, campaigns, three later tables and two order differences"
+  );
+
+  function accountChecks() {
+    const output = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--import",
+        "./scripts/restored-admin-stubs.mjs",
+        "scripts/test-studio-identities.mjs",
+      ],
+      {
+        encoding: "utf8",
+        timeout: 20000,
+        env: {
+          PATH: process.env.PATH,
+          NODE_ENV: "production",
+          DOTENV_CONFIG_PATH: "/dev/null",
+          RESTORED_FIXTURE: "local-only",
+          TEST_MYSQL_PORT: port.HostPort,
+          AUTOMATED_MESSAGING_ENABLED: "false",
+          OWNER_EMAIL: "owner@example.test",
+          DATABASE_URL:
+            "mysql://root@127.0.0.1:" + port.HostPort + "/" + target,
+        },
+      }
+    );
+    assert.doesNotMatch(output, /TEST /);
+    assert.match(output, /PASS closed startup/);
+  }
+  accountChecks();
+
+  // This experiment is scoped to the synthetic history, never a generic
+  // 16-row exception. Accept only the complete before or complete after state.
+  async function stage() {
+    const fields = {};
+    const tables = await shape(db, fields);
+    assert.equal(
+      sha(JSON.stringify(await readHistory("__drizzle_migrations"))),
+      anchor,
+      "unknown ledger"
+    );
+    const done = Object.hasOwn(tables, sidecar);
+    if (done) {
+      const [definition] = (
+        await db.query("SHOW CREATE TABLE __studio_additions")
+      )[0];
+      const ddl = definition["Create Table"]
+        .replace(/ AUTO_INCREMENT=\d+\b/g, "")
+        .replace(
+          "CREATE TABLE `__studio_additions`",
+          "CREATE TABLE `__drizzle_migrations`"
+        );
+      assert.equal(sha(ddl), legacy.__drizzle_migrations);
+      assert.deepEqual(await readHistory(sidecar), suffix, "incomplete suffix");
+      delete tables[sidecar];
+    }
+    const expected = done ? final : legacy;
+    for (const t of ["appointments", "business_settings"]) {
+      assert.deepEqual(
+        fields[t],
+        (done ? finalFields : manifest.legacyFields)[t],
+        "changed definition"
+      );
+      tables[t] = expected[t];
+    }
+    assert.deepEqual(tables, expected, "unexpected schema");
+    await checkLinks(db);
+    return done;
+  }
+  const config = { migrationsFolder: temp, migrationsTable: sidecar };
+  await writeFile(
+    join(temp, "meta/_journal.json"),
+    JSON.stringify({ ...journal, entries: journal.entries.slice(18) })
+  );
+  assert.deepEqual(
+    readMigrationFiles(config).map(m => [m.folderMillis, m.hash]),
+    suffix
+  );
+  assert.equal(manifest.fingerprint, sha(JSON.stringify(versions)));
+  assert.equal(suffix.length, 10);
+  async function rehearse() {
+    if (await stage()) return "already complete";
+    assert.equal((await db.query("SELECT DATABASE() AS n"))[0][0].n, target);
+    assert.deepEqual(await snapshot(db, legacy), before);
+    await migrate(drizzle(db), config);
+    assert.equal(await stage(), true);
+    return "applied";
+  }
+  assert.equal(await rehearse(), "applied");
+  const after = await snapshot(db, { ...final, [sidecar]: true });
+  preserved(before, after);
+  checkDefaults(before, after);
+  assert.equal(await rehearse(), "already complete");
+  await assert.rejects(
+    prepare(db, manifest, () => {}),
+    /history diverges/
+  );
+  accountChecks();
+  assert.deepEqual(await snapshot(db, { ...final, [sidecar]: true }), after);
+  console.log(
+    "PASS isolated 0018–0027 journal, preserved all",
+    Object.keys(before).length,
+    "original tables, guards, credits, visits, identities, no outbound, repeat unchanged and launch still denied"
+  );
+
+  for (const invalid of [
+    "INSERT INTO business_settings (businessName) VALUES ('Duplicate')",
+    "UPDATE users SET clientId=2 WHERE openId='google_first'",
+    "UPDATE appointments SET clientPackageId=2 WHERE id=1",
+    "UPDATE client_packages SET sessionsUsed=7 WHERE id=1",
+    "UPDATE client_packages_legacy SET sessionsRemaining=-1 WHERE id=1",
+  ]) {
+    await db.beginTransaction();
+    try {
+      await db.query(invalid);
+      await assert.rejects(stage(), /review fixture links and credits/);
+    } finally {
+      await db.rollback();
+    }
+  }
+  assert.deepEqual(await snapshot(db, { ...final, [sidecar]: true }), after);
+  console.log(
+    "PASS ambiguous settings, wrong identity and visit links, invalid current and legacy balances flagged for review"
+  );
+
+  const other = history.map(([ts, h], i) =>
+    i === 1 ? [ts, sha("different synthetic row")] : [ts, h]
+  );
+  await twin(other);
+  const lookalike = await dryRun(db);
+  assert.deepEqual(lookalike.sqlMatches, indices);
+  assert.deepEqual(lookalike.timeMatches, indices);
+  assert.notEqual(lookalike.ledger, anchor);
+  await assert.rejects(rehearse(), /unknown ledger/);
+  await twin();
   await db.query(
     "ALTER TABLE business_settings MODIFY paymentMode enum('stripe','zelle') DEFAULT 'stripe' NOT NULL"
   );
@@ -160,18 +388,23 @@ try {
       c => c.t === "business_settings" && c.changed.includes("paymentMode")
     )
   );
-  console.log(
-    "PASS standalone read-only schema report, preserved history and detected default drift"
+  await assert.rejects(rehearse(), /changed definition/);
+  await twin();
+  await db.query(
+    "ALTER TABLE appointments ADD packageSessionReturnedAt timestamp"
   );
+  await assert.rejects(rehearse(), /changed definition/);
+  await twin();
+  await db.query("CREATE TABLE __studio_additions LIKE __drizzle_migrations");
+  await db.query("INSERT INTO __studio_additions (created_at,hash) VALUES ?", [
+    suffix.slice(0, 1),
+  ]);
+  await assert.rejects(rehearse(), /incomplete suffix/);
   console.log(
-    "PASS legacy diagnostic reports order-only difference without accepting history"
+    "PASS identical indices with different unknown hash, changed default, partial DDL and incomplete independent journal refused"
   );
   for (const [change, expected] of [
     ["ALTER TABLE appointments ADD homework text", /schema diverges/],
-    [
-      "UPDATE __drizzle_migrations SET hash='fixture' WHERE id=2",
-      /history diverges/,
-    ],
     ["CREATE TABLE __synthetic_review_guard (marker int)", /review marker/],
   ]) {
     await create();
@@ -187,7 +420,7 @@ try {
       17
     );
   }
-  console.log("PASS partial DDL, wrong journal and review marker stopped");
+  console.log("PASS partial DDL and review marker stopped");
 } finally {
   await db.end();
 }
