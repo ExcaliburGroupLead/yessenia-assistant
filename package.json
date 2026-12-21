@@ -36,6 +36,9 @@
     "test:waitlist:closeout": "tsx scripts/test-waitlist-closeout.ts",
     "test:waitlist:active": "tsx scripts/test-waitlist-active.ts",
     "test:reminders:transactions": "tsx scripts/test-reminder-races.ts",
+    "build:restored-admin": "esbuild server/restored/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/restored-admin.js",
+    "start:restored-admin": "node dist/restored-admin.js",
+    "test:restored-admin": "node scripts/test-restored-admin.mjs",
     "start:review": "node dist/review.js"
   },
   "dependencies": {

@@ -7,8 +7,17 @@ isolated admin launcher independent of regular startup, migration and review
 seeding. Prove two starts preserve existing settings, empty catalogs and
 synthetic account ownership, with no job or integration calls. Verify a
 deliberate Business edit across restart and run positive controls. Local
-disposable data only. Tests pending. No changes to live systems, billing,
+disposable data only. No changes to live systems, billing,
 default launchers or provider activation. Private recovery remains pending.
+
+Added a loopback-only launch command and a disposable MySQL 9 and Chromium
+test. Separate builds and typecheck passed. The first test read MySQL log
+verbs as binary. After decoding them as text, both starts passed. Normal
+startup filled three catalogs, ran the scheduler and reached the Calendar
+stub. The isolated path did none of these. One Business edit survived restart.
+Signed fixture sessions exercised the real verifier and owner/customer
+routing. No Google authentication or hosted access tested. Next, finish
+refusal checks, full validation and the release/rollback command review.
 
 ## Admin sign-in and Google Calendar verification · draft #52
 

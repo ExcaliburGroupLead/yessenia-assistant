@@ -1,0 +1,351 @@
+// No connection string inputs. All writes, including the positive controls,
+// go to a disposable MySQL container with its data directory in memory.
+import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+import { SignJWT } from "jose";
+import { chromium } from "@playwright/test";
+import mysql from "mysql2/promise";
+
+assert(
+  !process.env.DOCKER_HOST &&
+    !process.env.RAILWAY_PROJECT_ID &&
+    !process.env.DATABASE_URL &&
+    !process.env.RESTORED_DATABASE_URL
+);
+assert.notEqual(process.env.NODE_ENV, "production");
+const docker = (...args) =>
+  execFileSync("docker", args, { encoding: "utf8" }).trim();
+const temporary = createServer().listen(0, "127.0.0.1");
+await once(temporary, "listening");
+const port = String(temporary.address().port);
+await new Promise(resolve => temporary.close(resolve));
+const origin = "http://127.0.0.1:" + port;
+const secret = randomBytes(48).toString("hex");
+const id = docker(
+  "run",
+  "--rm",
+  "-d",
+  "--tmpfs",
+  "/var/lib/mysql:rw,nosuid",
+  "-p",
+  "127.0.0.1::3306",
+  "-e",
+  "MYSQL_ALLOW_EMPTY_PASSWORD=yes",
+  "--pull=never",
+  "mysql:9"
+);
+let browser, db, child;
+let output = "";
+const stop = async () => {
+  if (child && child.exitCode === null && !child.signalCode) {
+    const closed = once(child, "close");
+    child.kill();
+    await closed;
+  }
+};
+try {
+  const [binding] = JSON.parse(
+    docker(
+      "inspect",
+      "--format",
+      '{{json (index .NetworkSettings.Ports "3306/tcp")}}',
+      id
+    )
+  );
+  assert.equal(binding.HostIp, "127.0.0.1");
+  const dbURL = "mysql://root@127.0.0.1:" + binding.HostPort + "/";
+  for (let n = 0; n < 120; n++) {
+    try {
+      db = await mysql.createConnection(dbURL);
+      break;
+    } catch {
+      await sleep(500);
+    }
+  }
+  assert(db, "Disposable database did not start");
+  const rows = async sql => (await db.query(sql))[0];
+  const target = "practice_copy";
+  const env = {
+    NODE_ENV: "production",
+    PORT: port,
+    PUBLIC_BASE_URL: origin,
+    DOTENV_CONFIG_PATH: "/dev/null",
+    OWNER_EMAIL: "owner@example.test",
+    JWT_SECRET: randomBytes(48).toString("hex"),
+    RESTORED_FIXTURE: "local-only",
+    TEST_MYSQL_PORT: binding.HostPort,
+    GOOGLE_CLIENT_ID: "fake-id",
+    GOOGLE_CLIENT_SECRET: "fake-secret",
+    GOOGLE_CALENDAR_ID: "synthetic@example.test",
+    GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify({
+      client_email: "fake@example.test",
+      private_key: "fake",
+    }),
+    AUTOMATED_MESSAGING_ENABLED: "true",
+    RESEND_API_KEY: "fake",
+    TWILIO_ACCOUNT_SID: "AC00000000000000000000000000000000",
+    TWILIO_AUTH_TOKEN: "fixture",
+    TWILIO_PHONE_NUMBER: "+12025550100",
+    STRIPE_SECRET_KEY: "sk_test_synthetic",
+  };
+  const config = {
+    ...env,
+    RESTORED_ADMIN_MODE: "isolated",
+    RESTORED_DATABASE_URL: dbURL + target,
+    RESTORED_JWT_SECRET: secret,
+    DATABASE_URL: dbURL + "control",
+  };
+  const args = ["--import", "./scripts/restored-admin-stubs.mjs"];
+  const restored = "dist/restored-admin.js";
+  const prepare = async name => {
+    await rows("CREATE DATABASE " + name);
+    const result = spawnSync(process.execPath, ["dist/migrate.js"], {
+      env: { DATABASE_URL: dbURL + name, DOTENV_CONFIG_PATH: "/dev/null" },
+      timeout: 60000,
+    });
+    assert.equal(result.status, 0, "Explicit migration failed");
+    await rows("USE " + name);
+    for (const sql of [
+      "INSERT INTO business_settings (businessName, ownerName, phone, email, googleCalendarId, googleRefreshToken, agentMode) VALUES ('Synthetic practice','Synthetic owner','+12025550101','desk@example.test','synthetic@example.test','fake-refresh','handoff_all')",
+      "INSERT INTO clients (name,email) VALUES ('First customer','first@example.test'),('Second customer','second@example.test'),('No link','unlinked@example.test')",
+      "INSERT INTO users (openId,clientId,email,role) VALUES ('google_owner',NULL,'owner@example.test','user'),('google_first',1,'first@example.test','admin'),('google_second',2,'second@example.test','user'),('google_unlinked',NULL,'unlinked@example.test','user')",
+      "INSERT INTO appointments (clientId,serviceType,startTime,endTime,status,googleEventId) VALUES (1,'First fixture session',NOW()+INTERVAL 3 DAY,NOW()+INTERVAL 73 HOUR,'confirmed','fixture-event'),(2,'Second fixture session',NOW()+INTERVAL 11 DAY,NOW()+INTERVAL 265 HOUR,'confirmed',NULL)",
+    ])
+      await rows(sql);
+  };
+  const catalogs = async () =>
+    Promise.all(
+      ["packages", "intake_form_templates", "products"].map(
+        async table => (await rows("SELECT COUNT(*) n FROM " + table))[0].n
+      )
+    );
+  const snapshot = async () => {
+    const data = {};
+    for (const row of await rows("SHOW TABLES")) {
+      const name = Object.values(row)[0];
+      assert.match(name, /^[A-Za-z0-9_]+$/);
+      data[name] = await rows("SELECT * FROM " + name);
+    }
+    return data;
+  };
+  const run = async (entry, variables) => {
+    output = "";
+    child = spawn(process.execPath, [...args, entry], {
+      env: variables,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    for (const stream of [child.stdout, child.stderr])
+      stream.on("data", chunk => {
+        output += chunk;
+      });
+    for (let n = 0; n < 150; n++) {
+      if (child.exitCode !== null) break;
+      if (
+        await fetch(origin + "/api/health")
+          .then(r => r.ok)
+          .catch(() => false)
+      )
+        return;
+      await sleep(100);
+    }
+    throw Error("Test server not ready: " + output.slice(-500));
+  };
+  const refused = variables => {
+    const result = spawnSync(process.execPath, [...args, restored], {
+      env: variables,
+      timeout: 10000,
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Restored admin startup refused/);
+    assert.doesNotMatch(result.stdout, /TEST |listening/);
+  };
+  await prepare("control");
+  assert.deepEqual(await catalogs(), [0, 0, 0]);
+  await run("dist/index.js", {
+    ...env,
+    DATABASE_URL: dbURL + "control",
+    AUTOMATED_MESSAGING_ENABLED: "false",
+  });
+  for (let n = 0; n < 120; n++) {
+    if (
+      output.includes("scheduler.completed") &&
+      (await catalogs()).every(n => n > 0)
+    )
+      break;
+    await sleep(100);
+  }
+  await stop();
+  assert.match(output, /TEST hourly timer/);
+  assert.match(output, /TEST calendar lookup/);
+  assert.match(output, /scheduler.completed/);
+  assert.doesNotMatch(output, /TEST unexpected outbound/);
+  assert((await catalogs()).every(n => n > 0));
+  console.log(
+    "PASS ordinary startup control filled all three catalogs, ran jobs and reached the linked event stub"
+  );
+  await rows("CREATE DATABASE unprepared");
+  refused({ ...config, RESTORED_ADMIN_MODE: "" });
+  refused({ ...config, REVIEW_PROFILE: "isolated-synthetic" });
+  refused({ ...config, RESTORED_DATABASE_URL: config.DATABASE_URL });
+  refused({ ...config, RESTORED_DATABASE_URL: dbURL + "unprepared" });
+  assert.equal((await rows("SHOW TABLES FROM unprepared")).length, 0);
+  console.log(
+    "PASS missing opt-in, mixed review mode, inherited target and empty database refused without migration"
+  );
+  await prepare(target);
+  const before = await snapshot();
+  assert.deepEqual(await catalogs(), [0, 0, 0]);
+  // In this disposable container alone, count statements to catch even rolled
+  // back or transient writes. Inspect only command classes, never log bodies.
+  await rows("SET GLOBAL log_output='TABLE'");
+  await rows("SET GLOBAL general_log=ON");
+  const writes = () =>
+    rows(
+      "SELECT UPPER(SUBSTRING_INDEX(TRIM(CONVERT(argument USING utf8mb4)),' ',1)) AS op FROM mysql.general_log WHERE command_type IN ('Query','Execute') AND TRIM(CONVERT(argument USING utf8mb4)) REGEXP '^(insert|delete|update|replace|alter|drop|create|truncate|rename)[[:space:]]' ORDER BY event_time"
+    );
+  browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium",
+  });
+  const session = async who => {
+    const context = await browser.newContext();
+    await context.route("**/*", r =>
+      new URL(r.request().url()).origin === origin ? r.continue() : r.abort()
+    );
+    if (who) {
+      const value = await new SignJWT({
+        openId: "google_" + who,
+        name: who,
+        email: who + "@example.test",
+        googleVerified: true,
+      })
+        .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+        .setExpirationTime("10m")
+        .sign(new TextEncoder().encode(secret));
+      await context.addCookies([
+        { name: "app_session_id", value, url: origin, httpOnly: true },
+      ]);
+    }
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    return page;
+  };
+  const post = (page, path, json) =>
+    page.request.post(origin + "/api/trpc/" + path, {
+      headers: { Origin: origin },
+      data: { json },
+    });
+  const noJobs = () =>
+    assert.doesNotMatch(
+      output,
+      /TEST |scheduler\.|\[Bootstrap\]|\[migrate\]|fake-refresh|fake-secret/
+    );
+  const owner = await session("owner");
+  const name = owner.getByLabel("Business Name", { exact: true });
+  for (let i = 0; i < 2; i++) {
+    await run(restored, config);
+    const expected = i ? "Edited practice" : "Synthetic practice";
+    const fresh = await snapshot();
+    assert.equal(fresh.business_settings[0].businessName, expected);
+    await owner.goto(origin + "/login");
+    await owner.waitForURL(origin + "/settings");
+    await name.waitFor();
+    assert.equal(await name.inputValue(), expected);
+    await owner.getByText(/Automatic messages are off/).waitFor();
+    for (const who of ["first", "second"]) {
+      const page = await session(who);
+      await page.goto(origin + "/login");
+      await page.waitForURL(origin + "/account");
+      const mine = who === "first" ? "First" : "Second";
+      await page
+        .getByText(mine + " fixture session", { exact: false })
+        .first()
+        .waitFor();
+      assert(
+        !(await page.locator("body").innerText()).includes(
+          (who === "first" ? "Second" : "First") + " fixture session"
+        )
+      );
+      assert.equal(
+        (
+          await post(page, "settings.update", { businessName: "Denied" })
+        ).status(),
+        403
+      );
+      assert.equal(
+        (await page.request.get(origin + "/api/trpc/settings.get")).status(),
+        403
+      );
+      await page.context().close();
+    }
+    const guest = await session();
+    assert.equal(
+      (
+        await post(guest, "settings.update", { businessName: "Denied" })
+      ).status(),
+      403
+    );
+    await guest.context().close();
+    const unlinked = await session("unlinked");
+    assert.equal(
+      (await unlinked.request.get(origin + "/api/trpc/account.me")).status(),
+      403
+    );
+    await unlinked.context().close();
+    for (const path of [
+      "integrations.checkCalendar",
+      "seed.reset",
+      "booking.create",
+      "integrations.testSms",
+      "integrations.testEmail",
+      "account.payInvoice",
+    ])
+      assert.equal((await post(owner, path, {})).status(), 404);
+    assert.equal(
+      (await owner.request.post(origin + "/api/webhooks/stripe")).status(),
+      403
+    );
+    assert.equal(
+      (await owner.request.get(origin + "/api/dev-login")).status(),
+      403
+    );
+    assert.equal(
+      (await owner.request.get(origin + "/api/auth/google")).status(),
+      403
+    );
+    assert.deepEqual(await catalogs(), [0, 0, 0]);
+    assert.deepEqual(await writes(), i ? [{ op: "UPDATE" }] : []);
+    assert.deepEqual(await snapshot(), fresh);
+    noJobs();
+    if (!i) {
+      await name.fill("Edited practice");
+      await owner.getByRole("button", { name: "Save Changes" }).click();
+      await owner.getByText("Settings saved", { exact: true }).waitFor();
+    }
+    await stop();
+    noJobs();
+    console.log(
+      "PASS restored start",
+      i + 1,
+      "owner Settings, isolated Accounts, blocked integrations, no jobs or catalog writes"
+    );
+  }
+  const after = await snapshot();
+  assert.equal(after.business_settings[0].businessName, "Edited practice");
+  for (const field of ["businessName", "updatedAt"])
+    before.business_settings[0][field] = after.business_settings[0][field];
+  assert.deepEqual(after, before);
+  assert.deepEqual(await writes(), [{ op: "UPDATE" }]);
+  console.log(
+    "PASS only one requested UPDATE, persisted across restart. Every other field, table and migration entry preserved."
+  );
+} finally {
+  await stop();
+  await browser?.close();
+  await db?.end();
+  docker("stop", "--timeout", "8", id);
+}
