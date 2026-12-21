@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Historical evidence handoff · draft #52
+
+Resume from `7ed517d` on `codex/yessenia-delivery-foundations`. The scoped
+failed-deploy logs contain the whole ordered ledger digest and both index
+lists. They omit the second entry's individual fingerprint and application
+integrity checks. No completed database verifier is available. The existing
+public release is unchanged. Prepare the narrow read-only handoff locally,
+use a synthetic digest and disposable MySQL for tests and keep the normal
+report metadata-only. No hosted check, access request, production exception,
+schema work, journal edit or deployment. Local verification pending.
+
 ## Historical dashboard rehearsal · draft #52
 
 Start from `e6c37f0` on `codex/yessenia-delivery-foundations`. The newer
