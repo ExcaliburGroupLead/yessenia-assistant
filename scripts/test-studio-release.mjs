@@ -12,7 +12,7 @@ import {
 } from "./studio-history-fixture.mjs";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { moduleSource } from "./studio-schema-report.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   mkdtemp,
@@ -314,6 +314,63 @@ try {
   assert.deepEqual(await snapshot(db, legacy), before);
   console.log(
     "PASS optional aggregate probe, private pin, single read-only transaction, exact output allowlist and rollback"
+  );
+
+  // Keep the exact target check intact. Outside the repo there is no mysql2
+  // install. Test the embedded driver's real connection against the same
+  // disposable database by injecting the fixture at the final invocation.
+  const packed = execFileSync(
+    process.execPath,
+    ["scripts/studio-integrity-verifier.mjs"],
+    {
+      input: anchor,
+      encoding: "utf8",
+      maxBuffer: 4000000,
+    }
+  ).trim();
+  assert(packed.includes(handoff.slice(0, -"await run(inspect);".length)));
+  assert(!packed.includes(anchor));
+  const runBundled = (input, env = {}) =>
+    spawnSync(process.execPath, ["--input-type=module"], {
+      cwd: temp,
+      input,
+      encoding: "utf8",
+      timeout: 20000,
+      env,
+    });
+  for (const env of [
+    {},
+    {
+      DATABASE_URL:
+        "mysql://fixture@mysql.railway.internal/yessenia_review_synthetic",
+    },
+    { DATABASE_URL: "mysql://fixture@127.0.0.1/synthetic" },
+    { STUDIO_RECORDS_URL: "mysql://fixture@mysql.railway.internal/synthetic" },
+  ]) {
+    const denied = runBundled(packed, env);
+    assert.equal(denied.status, 1);
+    assert.equal(denied.stdout, "");
+    assert.equal(
+      denied.stderr.trim(),
+      "Studio metadata report unavailable at target"
+    );
+  }
+  const fixture = packed.replace(
+    "await run(inspect,loadMysql2);",
+    `
+    const db=await loadMysql2().createConnection(${JSON.stringify({ host: "127.0.0.1", port: Number(port.HostPort), user: "root", database: target })});
+    try {
+      console.log(JSON.stringify(await report(db,expected,known,versions,inspect)));
+    } finally {await db.end();}
+  `
+  );
+  const result = runBundled(fixture);
+  assert.equal(result.status, 0, result.stderr.slice(-600));
+  assert.equal(result.stderr, "");
+  assert.deepEqual(JSON.parse(result.stdout), proof);
+  assert.deepEqual(await snapshot(db, legacy), before);
+  console.log(
+    "PASS standalone mysql2 driver outside app, private target denials, identical synthetic aggregate and preserved data"
   );
 
   function accountChecks() {

@@ -134,7 +134,7 @@ async function report(db, expected, known, versions, inspect) {
   }
 }
 
-async function run(inspect) {
+async function run(inspect, bundledMysql) {
   let db;
   let stage = "target";
   try {
@@ -153,7 +153,7 @@ async function run(inspect) {
     )
       throw Error();
     stage = "driver";
-    if (globalThis.Bun?.SQL) {
+    if (!bundledMysql && globalThis.Bun?.SQL) {
       const pool = new globalThis.Bun.SQL(url.href);
       stage = "connect";
       const reserved = await pool.reserve();
@@ -169,7 +169,9 @@ async function run(inspect) {
         },
       };
     } else {
-      const mysql = createRequire(import.meta.url)("mysql2/promise");
+      const mysql = bundledMysql
+        ? bundledMysql()
+        : createRequire(import.meta.url)("mysql2/promise");
       stage = "connect";
       db = await mysql.createConnection({
         uri: url.href,

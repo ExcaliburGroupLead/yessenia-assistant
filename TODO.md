@@ -10,7 +10,13 @@ library included offline, no remote installation, and the same private
 target guard, read-only transaction and aggregate-only output. Request
 a fresh native authorization only for the corrected check. No promotion,
 schema edits, live deployment, settings changes or message delivery.
-Synthetic validation pending.
+The disposable MySQL harness passed all 22 groups, including the Node
+single-file driver loaded outside the app, four target refusals, the same
+aggregate result as the ordinary helper and preservation of all original
+rows. The standalone module embeds the existing locked dependency without
+any network installation. The first hosted check yielded no data. The
+packaged check still requires its own Railway authorization. No production
+exception or automatic retry.
 
 ## Historical evidence handoff · draft #52
 

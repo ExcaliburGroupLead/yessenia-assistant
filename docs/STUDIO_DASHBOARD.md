@@ -128,14 +128,19 @@ The failed pre-deploy at `e6c37f0` contains a single digest of the ordered
 16 pairs in the historical `studio.cutover` entry. It provides neither a
 separate fingerprint of entry two nor integrity counts. Neither failed
 check reached the application count queries. The existing public verifiers
-cover different claims. No database verifier result or usable outstanding
-approval was confirmed. Do not use a deploy, repeat an old approval or
+cover different claims. The first authorized script stopped at driver initialization before opening a
+connection. It produced no database results. Do not use a deploy, repeat an old approval or
 paste database contents into chat to fill the gap.
 
 For an authorized operator only, the [generator](../scripts/studio-schema-report.mjs)
 has a separate `--integrity` option. Give it the single private 64-character
 ledger digest on standard input, from the existing failed check. Use
-`node scripts/studio-schema-report.mjs --integrity` on the reviewed checkout.
+`node scripts/studio-schema-report.mjs --integrity` in an app checkout
+with mysql2. For the Railway script sandbox, generate instead with
+[`node scripts/studio-integrity-verifier.mjs`](../scripts/studio-integrity-verifier.mjs)
+on the same frozen install. It includes the locked mysql2 code in the module
+and permits only Node builtins as external imports. It uses the same
+read-only query and requires a fresh, narrowly scoped authorization.
 Generation is offline. It emits a self-contained module bound to a digest
 of that input. Keep generated source and output private and out of Git.
 
