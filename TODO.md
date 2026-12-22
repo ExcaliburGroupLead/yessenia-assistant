@@ -18,11 +18,23 @@ session count after restart, unchanged signed-out menu and Terms, customer
 isolation and no jobs or providers. Both original labels passed in ordinary
 development mode. No personal sign-in was attempted.
 
-The two full-app package demos used a fragment-only navigation after the
-owner already landed on Business. The sale check timed out waiting for Add
-package with Business selected. The two tests now check Business and click
-Packages. The later direct link from the client profile remains covered.
-Rerun the three sales, redemption and receipt checks before handoff.
+The two full-app package demos timed out waiting for Add package. Changing
+only the URL fragment left Business selected after owner sign-in. At
+`ae0766c` both tests check Business and click Packages. A separate direct
+link from the client profile remains covered. No app navigation changed.
+
+On fresh local MySQL with messaging mocked and automation off, all three
+[walkthrough checks](RUNBOOK.md#sales-credits-and-receipts--disposable-demo-only)
+passed in Chromium with no skips. The same sale request returned one
+purchase and paid invoice. A separate two-session purchase went from two
+credits to one via Calendar, stayed at one on retry and reached zero via
+Account. A December 2024 invoice kept its issue date and a January 2025
+payment after reload on a Tokyo device. CI passed at `ae0766c`. Checked
+the rendered walkthrough links and confirmed the command lists three tests.
+
+Next, review the two labels independently of the contact-only draft #55.
+The proposed wording is absent from the deployed setup release. Keep
+all sales, deductions and receipt rehearsals on disposable data.
 
 ## Editable studio setup on the existing database · draft #52
 

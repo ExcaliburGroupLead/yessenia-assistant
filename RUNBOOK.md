@@ -12,7 +12,7 @@ upgrade is paused. For schema rehearsal and recovery options, see
 [private MySQL recovery](docs/PRIVATE_RECOVERY.md).
 For a disposable start, save and restart check, use the
 [isolated Settings rehearsal](docs/PRIVATE_RECOVERY.md#isolated-settings-rehearsal).
-The application procedures below refer to the write-enabled candidate.
+Use the full application only for the disposable demo and later release checks.
 
 ## Public website maintenance and rollback
 
@@ -76,12 +76,26 @@ restricted preview’s settings, provider and checkout actions blocked.
 | Sign in as the same synthetic client. In **Account → Use a Session** book a different available time, then reload Account. | Two distinct visits used exactly two credits (**2 → 1 → 0**). No third redemption link remains for this purchase. |
 | **Invoices → New Invoice**. Issue a separate $94.25 invoice on December 23, 2024. Choose **Paid**, set **Payment received on** to January 1, 2025 Central and choose **Confirm received payment**. | Reload **Closed → Payment year → 2025**. The issue date remains December 23, 2024. The payment appears once on January 1, 2025 CT. This records a receipt without charging a card or granting sessions. |
 
-For repeatable checks use the [local QA setup](README.md#local-qa-seeded-accounts--mocked-messaging)
-with a fresh loopback `yessenia_practice_*` database, `NODE_ENV=development`,
-`MESSAGING_MOCK=1`, automatic messages off, no provider credentials and a
-synthetic owner phone. The [sale replay](e2e/37-practice-workflows.spec.ts)
+<details>
+<summary>Repeat the three browser checks locally</summary>
+
+Use the [local QA setup](README.md#local-qa-seeded-accounts--mocked-messaging)
+with a freshly migrated and seeded loopback `yessenia_practice_*` database,
+no provider credentials and port 3000 free. The phone below is the test
+fixture. Run from the project root with Chromium installed.
+
+```sh
+NODE_ENV=development MESSAGING_MOCK=1 AUTOMATED_MESSAGING_ENABLED=false \
+  OWNER_PHONE=+17135550197 E2E_BASE_URL=http://localhost:3000 \
+  pnpm exec playwright test e2e/37-practice-workflows.spec.ts \
+  e2e/40-studio-review.spec.ts --grep 'Services sale, one receipt|two purchased sessions|invoice issue date'
+```
+
+Expect three passes with zero skips. The [sale replay](e2e/37-practice-workflows.spec.ts)
 and [visit and receipt tests](e2e/40-studio-review.spec.ts) replay requests
 with the original IDs. Do not simulate a retry by starting a new transaction.
+
+</details>
 
 ### Review the proposed setup wording locally
 
