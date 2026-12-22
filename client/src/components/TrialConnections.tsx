@@ -77,6 +77,11 @@ export default function TrialConnections() {
           Stripe test access. This will not add events, send messages or charge
           a card.
         </p>
+        <p className="text-sm text-white/75">
+          Calendar changes need a separate test calendar. Delivery tests need a
+          controlled recipient and a verified sender. You can preview the
+          messages below without connecting either.
+        </p>
         <Button disabled={busy} onClick={() => void action("check")}>
           Check connections
         </Button>

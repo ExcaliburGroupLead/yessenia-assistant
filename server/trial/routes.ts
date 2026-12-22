@@ -1,5 +1,6 @@
 import type { Express, Request } from "express";
 import { parse } from "cookie";
+import { buildSystemInfo, offlineReply } from "../aiAgent";
 import type { TrialChecks } from "./connections";
 import { getBusinessSettings, listAppointments } from "../db";
 import { buildConfirmationSms, buildReminderSms } from "../integrations/twilio";
@@ -21,6 +22,17 @@ export function registerTrial(
     try {
       if (!(await owner(req))) return res.status(403).end();
       switch (req.params.action) {
+        case "draft": {
+          // Fixed example only. Never read an inbox, issue a token or put
+          // anything in the outbound queue, even if automation is configured.
+          const settings = await getBusinessSettings();
+          if (!settings) return res.status(503).end();
+          if (settings.agentMode !== "handoff_all")
+            return res.status(409).end();
+          return res.json({
+            draft: offlineReply(buildSystemInfo(settings), true),
+          });
+        }
         case "check":
           return res.json({
             ...(await checks.check()),

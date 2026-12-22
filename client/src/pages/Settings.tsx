@@ -1,3 +1,4 @@
+import TrialAgent from "@/components/TrialAgent";
 import TrialConnections from "@/components/TrialConnections";
 import { ownerTrial, dashboardOnly, setupOnly } from "@/dashboardMode";
 import VisitPayment from "@/components/VisitPayment";
@@ -412,7 +413,7 @@ export default function Settings() {
     updateMutation.mutate({ services: payload });
   };
 
-  if (setupOnly && !isLoading && !settings) {
+  if ((setupOnly || ownerTrial) && !isLoading && !settings) {
     return <DashboardLayout><p role="alert" className="p-8">Studio settings could not be loaded. <a className="underline" href="/settings">Try again</a></p></DashboardLayout>;
   }
 
@@ -443,12 +444,12 @@ export default function Settings() {
         <p className="mt-2 text-sm text-muted-foreground">{dashboardOnly ? "Save studio settings here. The public service menu stays unchanged during setup." : "What you change here drives the booking flow and the shop."}</p>
 
         <Tabs value={tab} onValueChange={setTab} className="mt-8 gap-6">
-          <TabsList className="h-auto flex-wrap">
+          <TabsList className={ownerTrial ? "grid h-auto w-full grid-cols-2 gap-1 rounded-2xl sm:grid-cols-3 xl:grid-cols-6" : "h-auto flex-wrap"}>
             <TabsTrigger value="business" className="gap-2">
               <Building2 className="h-3.5 w-3.5" />
               Business
             </TabsTrigger>
-            <TabsTrigger disabled={dashboardOnly} value="ai" className="gap-2">
+            <TabsTrigger disabled={dashboardOnly && !ownerTrial} value="ai" className="gap-2">
               <Bot className="h-3.5 w-3.5" />
               AI Agent
             </TabsTrigger>
@@ -618,6 +619,12 @@ export default function Settings() {
 
           {/* ── AI Tab ───────────────────────────────────────────────────── */}
           <TabsContent value="ai" className="space-y-6">
+            {ownerTrial ? <TrialAgent
+              key={settings?.agentMode}
+              saved={settings?.agentMode}
+              saving={updateMutation.isPending}
+              save={(mode) => updateMutation.mutate({ agentMode: mode })}
+            /> : <>
             <section className={PANEL}>
               <p className="microlabel">Agent Mode</p>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -730,6 +737,7 @@ export default function Settings() {
             <Button onClick={handleSaveAI} disabled={updateMutation.isPending || (dashboardOnly && !settings)}>
               Save Changes
             </Button>
+            </>}
           </TabsContent>
 
           {/* ── Hours Tab ────────────────────────────────────────────────── */}
@@ -745,7 +753,7 @@ export default function Settings() {
                   return (
                     <div
                       key={day}
-                      className="flex items-center gap-4 py-3 border-b border-border last:border-0"
+                      className={cn("flex items-center gap-4 py-3 border-b border-border last:border-0", ownerTrial && "flex-wrap gap-2")}
                     >
                       <span className="w-10 text-sm text-white/70">{DAY_SHORT[day]}</span>
                       <Switch aria-label={"Open on " + day}
@@ -758,14 +766,14 @@ export default function Settings() {
                             type="time"
                             value={h.open}
                             onChange={(e) => setHours({ ...hours, [day]: { ...h, open: e.target.value } })}
-                            className="h-8 w-28 text-sm"
+                            className={ownerTrial ? "h-8 w-24 px-1 text-sm sm:w-28" : "h-8 w-28 text-sm"}
                           />
                           <span className="text-xs text-muted-foreground">to</span>
                           <Input aria-label={day + " closing time"}
                             type="time"
                             value={h.close}
                             onChange={(e) => setHours({ ...hours, [day]: { ...h, close: e.target.value } })}
-                            className="h-8 w-28 text-sm"
+                            className={ownerTrial ? "h-8 w-24 px-1 text-sm sm:w-28" : "h-8 w-28 text-sm"}
                           />
                         </div>
                       ) : (

@@ -14,6 +14,12 @@ function dashboard(line: string, trial: boolean) {
         .input(
           z
             .object({
+              // The trial can only configure local examples. Do not expose
+              // auto, transport switches or ineffective confidence thresholds.
+              agentMode: (trial
+                ? z.enum(["handoff_all", "paused"])
+                : z.never()
+              ).optional(),
               businessName: z.string().optional(),
               ownerName: z.string().optional(),
               phone: z.string().optional(),

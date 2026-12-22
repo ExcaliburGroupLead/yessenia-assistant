@@ -22,6 +22,29 @@ With the approved business account, expect **Settings → Business** and the
 account belongs in **My visits** and must never see studio controls or the
 sample client's details. Use made-up records only.
 
+**Check all six Settings tabs** before running transactions. Open
+Business, AI Agent, Hours, Services, Packages and Integrations. On the
+owner trial each should open from the same Settings page.
+
+- In AI Agent select **Draft for review** and save the test mode if
+  needed. Click **Preview draft**. Expect the saved studio name and
+  available starting prices. Edit the sample and discard it. Nothing is
+  queued or transmitted. This reuses the agent’s offline fallback template.
+- Save **Paused**, reload and reopen AI Agent. The preview must be absent.
+  Restore Draft for review and save. The server rejects enabling Auto.
+  Live delivery and model calls are outside this test. The ordinary
+  agent resolver can return Auto even for handoff mode. Review that
+  separate policy before any activation.
+- On disposable records, verify Business, Hours and Services edits survive
+  reload and public prices remain fixed. In Integrations check the
+  prerequisites and samples below. A second user must have no studio access.
+
+**Other restrictions remain separate.** This profile keeps customer
+self-booking, Google event writes, campaign dispatch, direct reply sends,
+waitlist outreach, invoice payment links, order fulfillment updates,
+receipt scanning and AI expense entry outside the owner test. Use manual
+transactions below. Do not turn on other providers to try the sample.
+
 1. **Settings → Packages → Add package**. Save Test pair at $100 with 2
    sessions. This creates an offer. No client has credits yet.
 2. **Clients → Add Client**. Enter Test Client and test@example.test. Open

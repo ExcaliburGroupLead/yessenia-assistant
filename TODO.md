@@ -12,6 +12,16 @@ so do not invoke the inbox pipeline or describe its thresholds as safety
 controls. Verify locally with a synthetic owner, then check the released
 site without impersonating a real user. Tests and release pending.
 
+Baseline Chromium reproduced the disabled AI Agent tab. The revised
+trial passed the first six-tab browser pass at 375px including saving
+Business, Hours, Services, both agent modes, editing and discarding the
+sample, testing package and invoice workflows and duplicate receipt
+delivery. A conditional Zod spread widened the agent type. Replaced it
+with an explicit enum for the trial and a forbidden field elsewhere.
+Typecheck then passed. Twenty-one focused tests passed. Final browser
+pass with stricter disabled-control checks and provider hints, nontrial
+guard, CI and public verification pending. No provider activation.
+
 ## Deployed owner retest · 7130dec
 
 Use the [owner transaction retest](RUNBOOK.md#owner-transaction-retest).

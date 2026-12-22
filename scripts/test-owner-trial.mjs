@@ -69,12 +69,16 @@ export async function testTrial({
     customer.getByRole("heading", { name: "My visits" })
   ).toBeVisible();
   for (const page of [guest, customer]) {
-    for (const op of ["check", "messages", "checkout", "verify"]) {
+    for (const op of ["check", "messages", "checkout", "verify", "draft"]) {
       const res = await page.request.post(base + "/api/studio/trial/" + op, {
         headers: { Origin: base },
       });
       assert.equal(res.status(), 403);
     }
+    assert.equal(
+      (await post(page, "settings.update", { agentMode: "paused" })).status(),
+      403
+    );
     for (const path of [
       "packages.recordSale",
       "appointments.create",
@@ -95,6 +99,8 @@ export async function testTrial({
   await expect(
     owner.getByRole("tab", { name: "Business", exact: true })
   ).toHaveAttribute("aria-selected", "true");
+  const tab = name => owner.getByRole("tab", { name, exact: true });
+  await expect(tab("AI Agent")).toBeEnabled();
   for (const path of [
     "messages.sendReply",
     "booking.create",
@@ -107,12 +113,146 @@ export async function testTrial({
   console.log(
     "PASS common homepage sign-in to Business or My visits, signed-out and customer denial"
   );
+  for (const forbidden of [
+    { agentMode: "auto" },
+    { autoReplyThreshold: 0.5 },
+    { handOffThreshold: 0.6 },
+    { agentMode: "paused", automaticMessages: true },
+  ]) {
+    assert.equal(
+      (await post(owner, "settings.update", forbidden)).status(),
+      400
+    );
+  }
+  const draftEndpoint = base + "/api/studio/trial/draft";
+  assert.equal(
+    (
+      await owner.request.post(draftEndpoint, {
+        headers: { Origin: "https://wrong.example.test" },
+      })
+    ).status(),
+    403
+  );
   const failed = [];
   owner.on("response", r => {
     if (r.url().includes("/api/trpc") && r.status() >= 400)
       failed.push(new URL(r.url()).pathname);
   });
-  await owner.getByRole("tab", { name: "Packages", exact: true }).click();
+  const go = async name => {
+    await expect(tab(name)).toBeEnabled();
+    await tab(name).click();
+    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+    await expect(
+      owner.getByRole("tabpanel", { name, exact: true })
+    ).toBeVisible();
+  };
+  const button = name => owner.getByRole("button", { name, exact: true });
+  const save = async () => {
+    const saved = owner.waitForResponse(
+      r =>
+        r.url().includes("settings.update") && r.request().method() === "POST"
+    );
+    await button("Save Changes").click();
+    assert.equal((await saved).status(), 200);
+    await owner.reload();
+  };
+  const names = [
+    "Business",
+    "AI Agent",
+    "Hours",
+    "Services",
+    "Packages",
+    "Integrations",
+  ];
+  const width = owner.viewportSize();
+  await owner.setViewportSize({ width: 375, height: 812 });
+  await expect(owner.getByRole("tab")).toHaveCount(6);
+  for (const name of names) {
+    await go(name);
+    const bounds = await tab(name).boundingBox();
+    assert(
+      bounds.x >= 0 && bounds.x + bounds.width <= 375,
+      name + " is clipped"
+    );
+    // No silent disabled actions. The saved mode button needs a change
+    // first and explains the current selection in its status text.
+    const panel = owner.getByRole("tabpanel", { name, exact: true });
+    const disabled = panel.locator("button:visible:disabled");
+    if (name === "AI Agent") {
+      await expect(disabled).toHaveCount(1);
+      await expect(disabled).toHaveText("Save test mode");
+      await expect(panel.getByRole("status")).toContainText("Saved mode");
+    } else await expect(disabled).toHaveCount(0);
+    if (name === "Integrations") {
+      await expect(panel).toContainText("separate test calendar");
+      await expect(panel).toContainText("controlled recipient");
+    }
+  }
+  await go("Business");
+  await owner
+    .getByLabel("Business Name", { exact: true })
+    .fill("Synthetic Studio");
+  await save();
+  await expect(owner.getByLabel("Business Name", { exact: true })).toHaveValue(
+    "Synthetic Studio"
+  );
+  await go("AI Agent");
+  await expect(owner.getByText(/Saved mode · Draft for review/)).toBeVisible();
+  await expect(owner.getByText(/built-in template/)).toBeVisible();
+  await button("Preview draft").click();
+  const draft = owner.getByLabel("Draft for review", { exact: true });
+  await expect(draft).toHaveValue(/Synthetic Studio/);
+  await expect(
+    owner.getByRole("button", { name: /^(Send|Forward|Approve)/ })
+  ).toHaveCount(0);
+  await expect(draft).toHaveValue(/Assisted Stretching/);
+  const edited = "Private example edit";
+  await draft.fill(edited);
+  await button("Discard draft").click();
+  await expect(draft).toHaveCount(0);
+  await owner.getByRole("radio", { name: /Paused/ }).check();
+  await button("Save test mode").click();
+  await expect(owner.getByText("Saved mode · Paused")).toBeVisible();
+  await owner.reload();
+  await go("AI Agent");
+  await expect(owner.getByRole("radio", { name: /Paused/ })).toBeChecked();
+  await expect(button("Preview draft")).toHaveCount(0);
+  assert.equal(
+    (
+      await owner.request.post(draftEndpoint, { headers: { Origin: base } })
+    ).status(),
+    409
+  );
+  await owner.getByRole("radio", { name: /Draft for review/ }).check();
+  await button("Save test mode").click();
+  await expect(button("Preview draft")).toBeVisible();
+  await go("Hours");
+  const opening = owner.getByLabel("monday opening time", { exact: true });
+  await opening.fill("08:30");
+  await save();
+  await go("Hours");
+  await expect(opening).toHaveValue("08:30");
+  await owner.setViewportSize(width);
+  await go("Services");
+  const price = owner.getByLabel(/Assisted Stretching price, slot/).first();
+  await price.fill("51");
+  await price.blur();
+  await save();
+  await go("Services");
+  await expect(price).toHaveValue("51");
+  await expect(
+    owner.getByRole("link", { name: /Manage in Shop/ })
+  ).toHaveAttribute("href", "/products");
+  await go("AI Agent");
+  await button("Preview draft").click();
+  await expect(draft).toHaveValue(/Assisted Stretching .*51/);
+  await expect(draft).not.toHaveValue(new RegExp(edited));
+  await guest.reload();
+  await expect(guest.locator("main")).toContainText("$50");
+  await go("Packages");
+  console.log(
+    "PASS all six Settings tabs at phone width, saved Business, Hours, Services, agent mode and catalog draft, private access enforced"
+  );
   await owner.getByRole("button", { name: "Add package" }).click();
   const form = owner.locator("#package-management form");
   await form.getByLabel("Name", { exact: true }).fill("Test pair");

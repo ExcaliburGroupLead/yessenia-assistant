@@ -311,6 +311,8 @@ export async function testDashboard({
       "PASS two isolated customers, stored admin without permission, unlinked identity and direct Settings denial"
     );
     const owner = await open("owner");
+    await expect(owner.getByRole("tab", {name:"AI Agent"})).toBeDisabled();
+    assert.equal((await post(owner,"settings.update",{agentMode:"handoff_all"})).status(),400);
     const name = owner.getByLabel("Business Name", { exact: true });
     await expect(name).toHaveValue("Synthetic practice");
     assert.equal(
