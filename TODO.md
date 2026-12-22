@@ -1,5 +1,33 @@
 # Delivery baseline and development handoff
 
+## Deployed owner retest · 7130dec
+
+Use the [owner transaction retest](RUNBOOK.md#owner-transaction-retest).
+The public service is pinned to `7130dec`, following `cc26003`. The latter
+created a fresh schema beside the original on the same MySQL service.
+The receipt release verified the existing trial before adding its own
+sandbox tables and Stripe test endpoint. No original schema migration,
+journal repair or deletion. Keep the named rollback settings in the runbook.
+
+GitHub CI and all five Railway checks passed. The hosted browser reached
+Google sign-in from Home and verified the text link, three photos and two
+service groups. Signed-out checks confirmed the OAuth redirect and denied
+access to protected pages, visits and previews. Google returned the exact
+calendar ID and an edit-capable role on a read-only metadata request.
+Stripe confirmed the sandbox destination and one $1 intent across retries.
+One signed delivery returned HTTP 204 and recorded one trial receipt.
+The earlier independent $1 test preceded webhook installation and did not
+post a receipt. Neither exercise changed client invoices or charged real money.
+
+Personal Google sign-in and the hosted interactive Checkout return still
+need owner testing. Package, dated receipt and four message previews passed
+locally with mocked identities. An isolated Calendar exercise with a stub
+created, moved and removed a busy block exactly once each on repeated actions.
+Sixty calendar and reminder tests passed. Next, use a designated test calendar,
+a controlled recipient and a verified sender to check actual delivery.
+Do not assume the working studio calendar or a public email is a test target.
+The test site does not activate online client payments or automated sending.
+
 ## Owner transaction tests · draft #52
 
 Starting at `b19f622` on `codex/yessenia-delivery-foundations`. Railway
