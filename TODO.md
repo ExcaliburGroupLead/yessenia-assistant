@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Private Calendar rehearsal · draft #52
+
+Start from `46d2d23` on `codex/yessenia-delivery-foundations`. Confirm
+the existing studio access check, trace trial writes, and prepare an
+isolated test for an explicitly approved private secondary calendar.
+Keep the site, database, provider settings and ordinary calendar unchanged.
+No dedicated test ID identified. The baseline mock passed. The original
+helper needs a provider client, independent target checks and verification
+of the busy intervals. Test only with synthetic fixtures until the owner
+identifies and shares a dedicated calendar.
+
 ## Deployed owner draft test · 7cd3672 · draft #52
 
 Released the [verified build](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51153609005)
