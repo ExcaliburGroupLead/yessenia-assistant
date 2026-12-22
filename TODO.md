@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Owner transaction tests · draft #52
+
+Starting at `b19f622` on `codex/yessenia-delivery-foundations`. Railway
+reports setup release `13550f2`. The test reset is authorized. Use a
+fresh schema in the same MySQL service to preserve the old setup and its
+rollback. Keep one public Google login, owner Settings and customer isolation.
+Exercise owner sale, two bookings, receipt dates and integration readiness
+with synthetic data. Never charge a card, send customer messages or write
+to the studio calendar during these tests. Credential names alone cannot
+confirm working integrations. Implementation and hosted checks pending.
+
 ## Owner walkthrough for setup release 13550f2 · draft #52
 
 Started at `13550f2` on `codex/yessenia-delivery-foundations`. The public
