@@ -222,6 +222,10 @@ export async function testDashboard({
     await guest.waitForURL(base + "/services");
     await expect(guest.locator("body")).toContainText("Therapeutic Massage");
     await expect(guest.locator("body")).toContainText("$250");
+    if (setup) {
+      const { checkPolicyInbox } = await import("./test-setup-contact.mjs");
+      await checkPolicyInbox(guest, base);
+    }
     await guest.goto(base + "/book");
     await expect(
       guest.getByRole("heading", { name: "Request a session" })

@@ -9,7 +9,16 @@ the release stays a three-line change. Draft #54 branches from the superseded
 public site. Retargeting alone brings along 24 files, including its older
 startup and sign-in paths. Preserve #54 and the current setup copy. Check
 the signed-out routes, unchanged subject, and synthetic owner and customer
-access. No mail delivery or hosted changes. Local comparison pending.
+access. No mail delivery or hosted changes. The unedited setup bundle contains three obsolete addresses.
+The additional Chromium assertions cover the two footer routes, conditional
+messaging and payment copy and the complete mailto without invoking it.
+Run from a checkout of the website revision under test, after building
+with `pnpm build:setup`. In a second checkout of this checks branch, with
+its own dependencies available, point `CHECKS` at that directory. From
+the website checkout run
+`node "$CHECKS/scripts/test-restored-admin.mjs" --setup`. Use the existing
+disposable Docker and Chromium prerequisites. The script tests the build
+in the caller's directory. Browser comparison and updated bundle pending.
 
 ## Editable studio setup on the existing database · draft #52
 
