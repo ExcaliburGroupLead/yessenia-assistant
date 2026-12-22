@@ -4,7 +4,7 @@ For the independent, opt-in disposable Stripe payment rehearsal, see
 [local sandbox testing](docs/STRIPE_LOCAL_SANDBOX_TEST.md). Synthetic evidence does
 not establish a real Stripe connection.
 
-For the active setup release `13550f2`, start with the
+For the prior setup release `13550f2`, start with the
 [owner walkthrough](#short-owner-review-sequence--client-requested-release-candidate).
 The [setup guide](docs/STUDIO_DASHBOARD.md#owner-settings-on-the-original-layout)
 covers the editable settings and read-only schedule. The backup
@@ -13,6 +13,62 @@ upgrade is paused. For schema rehearsal and recovery options, see
 For a disposable start, save and restart check, use the
 [isolated Settings rehearsal](docs/PRIVATE_RECOVERY.md#isolated-settings-rehearsal).
 Use the full application only for the disposable demo and later release checks.
+
+## Owner transaction retest
+
+Use the regular site. From Home choose **Sign In → Sign in with Google**.
+With the approved business account, expect **Settings → Business** and the
+**Studio testing** notice. Stop if the notice is missing. Another Google
+account belongs in **My visits** and must never see studio controls or the
+sample client's details. Use made-up records only.
+
+1. **Settings → Packages → Add package**. Save Test pair at $100 with 2
+   sessions. This creates an offer. No client has credits yet.
+2. **Clients → Add Client**. Enter Test Client and test@example.test. Open
+   their profile, choose **Record package sale → Test pair**, acknowledge
+   the simulated receipt and click **Save paid purchase** once. Reload.
+   Expect **2 of 2** and just one paid $100 invoice.
+3. **More → Calendar → New Appointment**. Choose Test Client, Deep Tissue
+   Massage 60 Min, a future time and **Use a package session → Test pair**.
+   Verify $0 and schedule. Reload the client profile for **1 remaining**.
+   Repeat at a different time for **0**. There should be no third credit.
+   Scheduling spends the credit. Completing that visit must not spend another.
+4. **More → Invoices → New Invoice**. For Test Client enter Earlier visit,
+   $94.25 and Dec 23, 2024. Find it in Open. Change to **Paid**, set
+   **Payment received on** to Jan 1, 2025 and confirm. Reload **Closed**
+   with **Payment year 2025**. Verify one $94.25 receipt in 2025 Central
+   and the original December invoice date. This records a payment manually.
+5. **Settings → Integrations → Check connections**. Check the seven-day
+   free/busy result, text line, email sender and Stripe test access. Open
+   both confirmation and reminder previews for the future visit, SMS
+   and email. No one receives those previews. Only a verified sandbox can
+   open the separate $1 Stripe test. Use test details only. Verify the
+   return in Integrations. This does not post the sample invoice or prove
+   webhook delivery.
+
+If a step fails, record the step and visible error without sending private
+details. Do not repeat a purchase as a new sale to fix a slow reload.
+
+### Release and recovery for this test
+
+Rebuild the pinned revision with `pnpm build:trial`. Run `pnpm test:trial`
+with local disposable MySQL, Chromium and mocked roles. Pin only the app
+to the verified commit with `/trial/railway.json` and `trial/Dockerfile`.
+Predeploy runs `/bin/sh /app/trial.sh --prepare-owner-trial` against the
+original service. It creates a fresh, separate schema with no previous
+settings, users or appointments. First preparation checks provider access
+read-only and records only status codes. A repeat validates the guard and
+migration history. Stop on an unexpected database or partial initialization.
+Start with `/bin/sh /app/trial.sh --owner-trial`, check `/api/health` within
+120 seconds and test Home, Services, Sign In and signed-out denial. Sign-in
+and the fixed public menu stay in place. The test has no customer online
+checkout, background jobs, automatic sends or Google event writes.
+
+For rollback pin the previous setup artifact at `13550f2` with
+`/setup/railway.json`, `setup/Dockerfile`, empty predeploy and
+`/bin/sh /app/setup.sh`. Keep the original database binding and existing
+settings. Recheck Home and Sign In. This leaves test transactions in the
+separate schema. Do not run a database push or restore.
 
 ## Public website maintenance and rollback
 

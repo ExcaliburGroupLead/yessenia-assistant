@@ -79,17 +79,42 @@ async function start() {
       .update("studio-public-v1")
       .digest("hex"),
   };
+  // Only the trial's fixed provider checks get these capabilities. The app
+  // itself keeps the sign-in-only HTTP guard and no provider environment.
+  const checks =
+    trial
+      ? (await import("../trial/connections")).trialChecks(
+          {
+            origin: isolated.PUBLIC_BASE_URL,
+            line,
+            calendar: env.TRIAL_CALENDAR,
+            serviceKey: env.TRIAL_CALENDAR_KEY,
+            stripe: env.TRIAL_STRIPE_KEY,
+            sid: env.TRIAL_SMS_ACCOUNT,
+            token: env.TRIAL_SMS_TOKEN,
+            emailKey: env.TRIAL_EMAIL_KEY_SET === "yes",
+            sender: env.TRIAL_SENDER_SET,
+          },
+          globalThis.fetch
+        )
+      : undefined;
   for (const key of Object.keys(env)) delete env[key];
   Object.assign(env, isolated);
   restrictHttp();
   if (trial) {
     const { prepareTrial, checkTrial } = await import("../trial/database");
     if (preparing) {
-      console.log(
-        (await prepareTrial(target))
-          ? "Fresh owner trial ready"
-          : "Existing owner trial verified"
-      );
+      const fresh = await prepareTrial(target);
+      console.log(fresh ? "Fresh owner trial ready" : "Existing owner trial verified");
+      // One read-only provisioning receipt. Never on ordinary startup.
+      // check() returns bounded status codes only, never provider payloads.
+      if (fresh && checks) {
+        const snapshot = await Promise.race([
+          checks.check(),
+          new Promise<null>(resolve => setTimeout(() => resolve(null), 16000)),
+        ]);
+        console.log(JSON.stringify({ event: "trial.connections", snapshot }));
+      }
       process.exit(0);
     }
     await checkTrial(target);
@@ -100,7 +125,7 @@ async function start() {
     local ? "127.0.0.1" : "0.0.0.0",
     isolated.PUBLIC_BASE_URL,
     line,
-    trial
+    checks
   );
 }
 start().catch(() => {

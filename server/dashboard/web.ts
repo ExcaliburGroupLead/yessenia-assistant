@@ -56,7 +56,8 @@ export async function serveStudio(
   bind: string,
   origin: string,
   routes: AnyRouter,
-  profile: "dashboard" | "setup"
+  profile: "dashboard" | "setup",
+  checks?: import("../trial/connections").TrialChecks
 ) {
   const app = express();
   app.set("trust proxy", 1);
@@ -75,6 +76,10 @@ export async function serveStudio(
   });
   app.get("/api/auth/google", limitSignIn());
   registerOAuthRoutes(app, true);
+  if (profile === "dashboard" && checks) {
+    const { registerTrial } = await import("../trial/routes");
+    registerTrial(app, checks, async req => (await principal(req))?.role === "admin", origin);
+  }
   app.get("/api/studio/visits", async (req, res) => {
     const user = await principal(req);
     if (!user) return res.status(401).end();

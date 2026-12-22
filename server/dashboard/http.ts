@@ -150,7 +150,14 @@ export async function listen(
   bind: string,
   origin: string,
   line: string,
-  trial = false
+  checks?: import("../trial/connections").TrialChecks
 ) {
-  await serveStudio(port, bind, origin, dashboard(line, trial), "dashboard");
+  await serveStudio(
+    port,
+    bind,
+    origin,
+    dashboard(line, Boolean(checks)),
+    "dashboard",
+    checks
+  );
 }

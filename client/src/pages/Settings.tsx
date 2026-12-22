@@ -1,3 +1,4 @@
+import TrialConnections from "@/components/TrialConnections";
 import { ownerTrial, dashboardOnly, setupOnly } from "@/dashboardMode";
 import VisitPayment from "@/components/VisitPayment";
 import { bodyworkSection, missingBodyworkOptions } from "@shared/bodywork";
@@ -216,9 +217,9 @@ export default function Settings() {
 
   // Integrations
   // Keep provider reads out of unrelated settings requests, including the isolated review.
-  const [tab, setTab] = useState(window.location.hash === "#packages" ? "packages" : "business");
+  const [tab, setTab] = useState(ownerTrial && window.location.hash === "#integrations" ? "integrations" : window.location.hash === "#packages" ? "packages" : "business");
   const { data: integrationStatus, refetch: refetchIntegrations, isFetching: checkingIntegrations, isError: integrationsFailed } = trpc.integrations.status.useQuery(undefined, {
-    enabled: tab === "integrations",
+    enabled: !ownerTrial && tab === "integrations",
   });
   const [testSmsTo, setTestSmsTo] = useState("");
   const [testSmsMsg, setTestSmsMsg] = useState("Hello! This is a test message from Yessenia's assistant.");
@@ -460,7 +461,7 @@ export default function Settings() {
               Services
             </TabsTrigger>
             <TabsTrigger value="packages">Packages</TabsTrigger>
-            <TabsTrigger disabled={dashboardOnly} value="integrations" className="gap-2">
+            <TabsTrigger disabled={dashboardOnly && !ownerTrial} value="integrations" className="gap-2">
               <Zap className="h-3.5 w-3.5" />
               Integrations
             </TabsTrigger>
@@ -957,6 +958,7 @@ export default function Settings() {
 
           {/* ── Integrations Tab ─────────────────────────────────────────── */}
           <TabsContent value="integrations" className="space-y-6">
+            {ownerTrial ? <TrialConnections /> : <>
             <section className={PANEL} aria-labelledby="voice-heading">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="voice-heading" className="flex items-center gap-3 text-[15px] font-medium text-white">
@@ -1350,6 +1352,7 @@ export default function Settings() {
                 </p>
               </div>
             </section>
+            </>}
           </TabsContent>
         </Tabs>
       </div>

@@ -47,7 +47,10 @@ export async function testTrial({
     (await rows("SHOW DATABASES LIKE 'yessie_owner_trial_v1'")).length,
     0
   );
-  assert.match(prepare(), /Fresh owner trial ready/);
+  const first = prepare();
+  assert.match(first, /Fresh owner trial ready/);
+  assert.match(first, /trial.connections/);
+  assert.match(first, /test-key-required/);
   assert.deepEqual(await snapshot(), before);
   console.log("PASS isolated fresh schema and preserved prior database");
   const start = () => run(entry, options, ["--owner-trial"]);
@@ -65,6 +68,12 @@ export async function testTrial({
     customer.getByRole("heading", { name: "My visits" })
   ).toBeVisible();
   for (const page of [guest, customer]) {
+    for (const op of ["check", "messages", "checkout", "verify"]) {
+      const res = await page.request.post(base + "/api/studio/trial/" + op, {
+        headers: { Origin: base },
+      });
+      assert.equal(res.status(), 403);
+    }
     for (const path of [
       "packages.recordSale",
       "appointments.create",
@@ -191,6 +200,37 @@ export async function testTrial({
     [{ sessionsUsed: 2, status: "completed" }]
   );
   console.log("PASS Calendar deductions 2 to 1 to 0 with retries");
+  await owner.goto(base + "/settings");
+  await owner.getByRole("tab", { name: "Integrations" }).click();
+  await owner.getByRole("button", { name: "Check connections" }).click();
+  await expect(
+    owner.getByText("A Stripe sandbox key is required. Live keys are excluded.")
+  ).toBeVisible();
+  await expect(
+    owner.getByText("Choose a specific studio calendar before testing.")
+  ).toBeVisible();
+  for (const label of [
+    "Booking text",
+    "Reminder text",
+    "Booking email",
+    "Reminder email",
+  ]) {
+    const summary = owner.locator("summary").filter({ hasText: label });
+    await summary.click();
+    await expect(summary.locator("..")).toContainText("Deep Tissue Massage");
+  }
+  await expect(owner.getByText("Open Stripe test checkout")).toHaveCount(0);
+  assert.equal(
+    (
+      await owner.request.post(base + "/api/studio/trial/checkout", {
+        headers: { Origin: base },
+      })
+    ).status(),
+    503
+  );
+  console.log(
+    "PASS owner-only readiness, four previews and blocked checkout without sandbox access"
+  );
   await owner.goto(base + "/invoices");
   await owner.getByRole("button", { name: "New Invoice" }).click();
   await box.getByRole("combobox").click();
@@ -211,7 +251,9 @@ export async function testTrial({
   await expect(card).toContainText("Paid 2025-01-01 CT");
   await stop();
   noJobs();
-  assert.match(prepare(), /Existing owner trial verified/);
+  const repeat = prepare();
+  assert.match(repeat, /Existing owner trial verified/);
+  assert.doesNotMatch(repeat, /trial.connections/);
   await start();
   await owner.reload();
   await owner.getByRole("button", { name: /^Closed/ }).click();

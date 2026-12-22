@@ -18,7 +18,26 @@ customer to My visits. Denied customer and signed-out writes. Recorded
 one invoice and sale after replay, redeemed two credits through Calendar
 including retries and verified the dated receipt after a second prepare
 and restart. No provider activity. The ordinary public site still uses
-setup. Integration checks, release verification and hosted retest pending.
+setup at the time of that check.
+
+Follow-up to `6ecc6cb` adds owner-only Integrations and the
+[step-by-step transaction retest](RUNBOOK.md#owner-transaction-retest).
+First schema creation checks calendar free/busy, business number capability
+and Stripe test access with status codes only. Neither restart nor repeat
+preparation makes that check. Recheck on demand from Integrations. The
+four message previews use an upcoming test visit. No recipient is used.
+The standalone $1 sandbox check is independent from studio invoices.
+The production payment and outbound workers stay disconnected.
+
+Passed trial build, typecheck, lint (59 warnings), six focused provider
+and transport tests, five Stripe harness contract tests and one separate
+Playwright fixture checkout. Its signed synthetic webhook persisted the
+deposit across reload and replay. This is not evidence of provider delivery.
+The final MySQL/Chromium trial also passed, including all four previews,
+blocked checkout without test credentials and no repeated probe. Verify the
+hosted health, Studio testing notice, real account roles, sender and test
+credentials separately. Calendar writes require a private test destination.
+Delivery tests require controlled recipients. No changes to the contact PR.
 
 ## Owner walkthrough for setup release 13550f2 · draft #52
 
