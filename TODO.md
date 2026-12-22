@@ -1,31 +1,38 @@
 # Delivery baseline and development handoff
 
-## Owner AI Agent and Settings retest · draft #52
+## Deployed owner AI Agent and Settings retest · c02e609 · draft #52
 
-Started at `3f8e38f` on `codex/yessenia-delivery-foundations`, with
-`7130dec` pinned on Railway. The trial disables AI Agent and rejects all
-agent writes. Test all six Settings tabs. Allow owner-only review and
-pause, with an editable example using the existing offline draft builder.
-No sends, model charges, new provider grants, database reset or contact
-patch. The ordinary agent's action resolver can auto-send in handoff mode,
-so do not invoke the inbox pipeline or describe its thresholds as safety
-controls. Verify locally with a synthetic owner, then check the released
-site without impersonating a real user. Tests and release pending.
-
-Baseline Chromium reproduced the disabled AI Agent tab. The revised
-trial passed the first six-tab browser pass at 375px including saving
-Business, Hours, Services, both agent modes, editing and discarding the
-sample, testing package and invoice workflows and duplicate receipt
-delivery. A conditional Zod spread widened the agent type. Replaced it
-with an explicit enum for the trial and a forbidden field elsewhere.
-Typecheck then passed. Twenty-one focused tests passed. Final browser
-pass with stricter disabled-control checks and provider hints, nontrial
-guard, CI and public verification pending. No provider activation.
-
-## Deployed owner retest · 7130dec
+Started from `3f8e38f` on `codex/yessenia-delivery-foundations` and
+reproduced the disabled tab in Chromium. Railway now pins only the site
+to `c02e609`. The existing trial and sandbox receipt setup both verified
+on startup. No reset, provider changes or contact patch. The previous
+site revision `7130dec` retains the same trial profile for rollback.
 
 Use the [owner transaction retest](RUNBOOK.md#owner-transaction-retest).
-The public service is pinned to `7130dec`, following `cc26003`. The latter
+From Home sign in with the authorized business Google account. In Settings
+open AI Agent, choose Draft for review, save if changed, and preview,
+edit and discard the sample. Verify Paused survives reload. Draft edits
+are local. The preview uses the existing built-in template and saved
+prices without touching the inbox, an AI provider or outbound queues.
+The ordinary agent can choose Auto even in handoff mode. Resolve that
+separate behavior before enabling real delivery.
+
+- Typecheck, 21 focused tests, both builds, `test:trial`, `test:dashboard`
+  and [application CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51150452237)
+  passed. Disposable MySQL and mocked Google accounts covered owner and
+  customer isolation, all six tabs at 375px, saved Business, Hours,
+  Services, agent pause and review, server refusal while paused, package
+  sale and deductions, backdated payment and duplicate sandbox receipts.
+- All three Railway checks verified. Hosted Chromium saw the text banner,
+  shared Google login, signed-out redirects and both service groups.
+  Signed-out draft, message and checkout requests returned 403. The served
+  JavaScript matched the synthetic owner browser build byte for byte.
+  Next verify the walkthrough under the owner's personal Google session.
+  No hosted owner identity was used in these checks.
+
+## Previous owner retest · 7130dec
+
+The previous site pinned `7130dec`, following `cc26003`. The latter
 created a fresh schema beside the original on the same MySQL service.
 The receipt release verified the existing trial before adding its own
 sandbox tables and Stripe test endpoint. No original schema migration,
