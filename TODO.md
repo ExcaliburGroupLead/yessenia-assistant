@@ -1,5 +1,17 @@
 # Delivery baseline and development handoff
 
+## Owner AI Agent and Settings retest · draft #52
+
+Started at `3f8e38f` on `codex/yessenia-delivery-foundations`, with
+`7130dec` pinned on Railway. The trial disables AI Agent and rejects all
+agent writes. Test all six Settings tabs. Allow owner-only review and
+pause, with an editable example using the existing offline draft builder.
+No sends, model charges, new provider grants, database reset or contact
+patch. The ordinary agent's action resolver can auto-send in handoff mode,
+so do not invoke the inbox pipeline or describe its thresholds as safety
+controls. Verify locally with a synthetic owner, then check the released
+site without impersonating a real user. Tests and release pending.
+
 ## Deployed owner retest · 7130dec
 
 Use the [owner transaction retest](RUNBOOK.md#owner-transaction-retest).
