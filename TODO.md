@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Contact verification for the editable studio site
+
+Starting from the public setup release `13550f2`. Prepare only the two visible
+policy inboxes and the deletion draft recipient on `codex/yessenia-setup-contact`.
+Keep verification and these notes on `codex/yessenia-setup-contact-checks` so
+the release stays a three-line change. Draft #54 branches from the superseded
+public site. Retargeting alone brings along 24 files, including its older
+startup and sign-in paths. Preserve #54 and the current setup copy. Check
+the signed-out routes, unchanged subject, and synthetic owner and customer
+access. No mail delivery or hosted changes. Local comparison pending.
+
 ## Editable studio setup on the existing database · draft #52
 
 Starting at `274e8d7` on `codex/yessenia-delivery-foundations`. Check whether
