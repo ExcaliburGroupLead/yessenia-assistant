@@ -18,7 +18,11 @@ its own dependencies available, point `CHECKS` at that directory. From
 the website checkout run
 `node "$CHECKS/scripts/test-restored-admin.mjs" --setup`. Use the existing
 disposable Docker and Chromium prerequisites. The script tests the build
-in the caller's directory. Browser comparison and updated bundle pending.
+in the caller's directory. On the unedited setup build all three address checks failed at both
+375 and 1366 px. Draft #55 at `b356a0e` changes only the two page files
+against `13550f2`. Typecheck, focused lint and the setup build passed.
+The new bundle has three studio inbox occurrences, one exact deletion
+mailto and no obsolete inbox. Corrected browser run and CI pending.
 
 ## Editable studio setup on the existing database · draft #52
 
