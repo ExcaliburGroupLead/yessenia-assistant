@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { ownerTrial, dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -418,7 +418,7 @@ export default function ClientDetail() {
                       <p className="text-white/65">{available ? `${p.sessionsTotal-p.sessionsUsed} of ${p.sessionsTotal} sessions remaining` : p.sessionsUsed === p.sessionsTotal ? "0 sessions remaining" : "Unavailable for booking"}</p>
                     </div>;
                   }) : <p className="text-sm text-white/60">No purchases recorded.</p>}
-                  {!dashboardOnly && <RecordPackageSale key={clientId} clientId={clientId} clientName={client.name} />}
+                  {(!dashboardOnly || ownerTrial) && <RecordPackageSale key={clientId} clientId={clientId} clientName={client.name} />}
                 </section>}
                 {/* Summary cards */}
                 <div className="grid gap-4 sm:grid-cols-3">

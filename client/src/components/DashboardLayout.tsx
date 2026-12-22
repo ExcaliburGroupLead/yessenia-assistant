@@ -1,4 +1,4 @@
-import { dashboardOnly, setupOnly } from "@/dashboardMode";
+import { ownerTrial, dashboardOnly, setupOnly } from "@/dashboardMode";
 import { signedInHome } from "@shared/pages";
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
@@ -201,7 +201,9 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Content */}
-        <main className="flex-1 min-w-0 overflow-x-hidden">{dashboardOnly && <p className="bg-deep-olive px-5 sm:px-8 py-3 text-sm text-white">Studio setup · Public bookings are by text. Online scheduling, payments, outgoing messages and calendar sync are off.</p>}{children}</main>
+        <main className="flex-1 min-w-0 overflow-x-hidden">{dashboardOnly && <p className="bg-deep-olive px-5 sm:px-8 py-3 text-sm text-white">{ownerTrial
+          ? "Studio testing · Use sample clients only. Sales and visits save here. No real charges, outgoing messages or changes to Google Calendar."
+          : "Studio setup · Public bookings are by text. Online scheduling, payments, outgoing messages and calendar sync are off."}</p>}{children}</main>
       </div>
 
       {/* Footer */}

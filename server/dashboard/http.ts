@@ -5,7 +5,7 @@ import { studioPublic, serveStudio } from "./web";
 
 // Positive allowlist only. Never spread a router that could gain new actions.
 // All selected admin procedures also enforce the normal role check.
-function dashboard(line: string) {
+function dashboard(line: string, trial: boolean) {
   return router({
     ...studioPublic(line),
     settings: router({
@@ -53,17 +53,33 @@ function dashboard(line: string) {
       auditLog: a.analytics.auditLog,
     }),
     packages: router({
+      ...(trial
+        ? {
+            recordSale: a.packages.recordSale,
+            list: adminProcedure.query(({ ctx }) =>
+              a.createCaller(ctx).packages.list()
+            ),
+          }
+        : {}),
       adminList: a.packages.adminList,
       create: a.packages.create,
       update: a.packages.update,
       forAppointment: a.packages.forAppointment,
     }),
     appointments: router({
+      ...(trial
+        ? { create: a.appointments.create, update: a.appointments.update }
+        : {}),
       list: a.appointments.list,
       get: a.appointments.get,
       readiness: a.appointments.readiness,
     }),
-    timeBlocks: router({ list: a.timeBlocks.list }),
+    timeBlocks: router({
+      list: a.timeBlocks.list,
+      ...(trial
+        ? { create: a.timeBlocks.create, delete: a.timeBlocks.delete }
+        : {}),
+    }),
     messages: router({
       inbox: a.messages.inbox,
       thread: a.messages.thread,
@@ -96,6 +112,7 @@ function dashboard(line: string) {
       deleteProduct: a.shop.deleteProduct,
     }),
     invoices: router({
+      ...(trial ? { update: a.invoices.update } : {}),
       list: a.invoices.list,
       links: a.invoices.links,
       create: a.invoices.create,
@@ -132,7 +149,8 @@ export async function listen(
   port: number,
   bind: string,
   origin: string,
-  line: string
+  line: string,
+  trial = false
 ) {
-  await serveStudio(port, bind, origin, dashboard(line), "dashboard");
+  await serveStudio(port, bind, origin, dashboard(line, trial), "dashboard");
 }

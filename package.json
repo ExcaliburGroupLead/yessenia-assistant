@@ -36,6 +36,8 @@
     "test:waitlist:closeout": "tsx scripts/test-waitlist-closeout.ts",
     "test:waitlist:active": "tsx scripts/test-waitlist-active.ts",
     "test:reminders:transactions": "tsx scripts/test-reminder-races.ts",
+    "build:trial": "vite build --mode trial --outDir ../dist/trial/public && esbuild server/dashboard/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/trial/start.js",
+    "test:trial": "node scripts/test-restored-admin.mjs --trial",
     "build:dashboard": "vite build --mode dashboard --outDir ../dist/dashboard/public && esbuild server/dashboard/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/dashboard/start.js",
     "build:setup": "vite build --mode setup --outDir ../dist/setup/public && esbuild server/setup/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/setup/start.js",
     "test:setup": "node scripts/test-restored-admin.mjs --setup",

@@ -12,6 +12,7 @@ import { chromium, expect } from "@playwright/test";
 // would. Intercept Google navigation and verify a synthetic code in the stub.
 export async function testDashboard({
   setup = false,
+  trial = false,
   run,
   stop,
   snapshot,
@@ -80,7 +81,7 @@ export async function testDashboard({
       DATABASE_URL: target,
       PUBLIC_BASE_URL: base,
     };
-    const entry = setup ? "dist/setup/start.js" : "dist/dashboard/start.js";
+    const entry = trial ? "dist/trial/start.js" : setup ? "dist/setup/start.js" : "dist/dashboard/start.js";
     for (const patch of [
       { DASHBOARD_MODE: "" },
       { RAILWAY_PROJECT_ID: "hosted" },
@@ -106,7 +107,7 @@ export async function testDashboard({
     console.log(
       "PASS refused missing opt-in, wrong host/service, review mode, wrong line and review database"
     );
-    if (setup) {
+    if (setup && !trial) {
       for (const [change, undo] of [
         [
           "ALTER TABLE business_settings ADD unexpected int",
@@ -184,7 +185,9 @@ export async function testDashboard({
         return r.abort();
       });
       if (who) {
-        await page.goto(base + "/login");
+        await page.goto(base + "/");
+        await page.getByRole("link", { name: "Sign In", exact: true }).first().click();
+        await page.waitForURL(base + "/login");
         await page.getByRole("button", { name: "Sign in with Google" }).click();
         const fail = ["unverified", "unmanaged", "invalid"].includes(who);
         await page.waitForURL(
@@ -208,6 +211,10 @@ export async function testDashboard({
         logs(),
         /TEST |scheduler\.|\[Bootstrap\]|\[migrate\]|fake-refresh|fake-secret/
       );
+    if (trial) {
+      const { testTrial } = await import("./test-owner-trial.mjs");
+      return await testTrial({ entry, vars, before, snapshot, rows, open, post, run, stop, base, noJobs });
+    }
     const start = () => run(entry, vars);
     await start();
     const guest = await open();

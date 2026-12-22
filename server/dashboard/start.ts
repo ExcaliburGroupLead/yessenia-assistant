@@ -6,6 +6,10 @@ import { studioTextLine } from "../visitPayment";
 
 async function start() {
   const env = process.env;
+  const trial =
+    process.argv[2] === "--owner-trial" ||
+    process.argv[2] === "--prepare-owner-trial";
+  const preparing = process.argv[2] === "--prepare-owner-trial";
   const db = new URL(env.DATABASE_URL ?? "");
   const line = studioTextLine(env.TWILIO_PHONE_NUMBER ?? null);
   const origin = env.PUBLIC_BASE_URL;
@@ -54,12 +58,19 @@ async function start() {
           "dadd8e305c2c487d02d456c1b1e3f52b17eeac148e374b8ad7958325f230f3cd")
   )
     throw Error();
+  const target = trial
+    ? (await import("../trial/database")).trialTarget(
+        db,
+        env.DASHBOARD_ORIGINAL_DATABASE
+      )
+    : db;
   // Same Google-only allowlist and session namespace as the public release.
   const isolated = {
     NODE_ENV: "production",
     DOTENV_CONFIG_PATH: "/dev/null",
     AUTOMATED_MESSAGING_ENABLED: "false",
-    DATABASE_URL: db.href,
+    DATABASE_URL: target.href,
+    ...(trial ? { STUDIO_OWNER_TRIAL: "1" } : {}),
     OWNER_EMAIL: env.OWNER_EMAIL,
     PUBLIC_BASE_URL: origin!,
     GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
@@ -71,13 +82,25 @@ async function start() {
   for (const key of Object.keys(env)) delete env[key];
   Object.assign(env, isolated);
   restrictHttp();
-  await preflight(db.href);
+  if (trial) {
+    const { prepareTrial, checkTrial } = await import("../trial/database");
+    if (preparing) {
+      console.log(
+        (await prepareTrial(target))
+          ? "Fresh owner trial ready"
+          : "Existing owner trial verified"
+      );
+      process.exit(0);
+    }
+    await checkTrial(target);
+  } else await preflight(db.href);
   const { listen } = await import("./http");
   await listen(
     port,
     local ? "127.0.0.1" : "0.0.0.0",
     isolated.PUBLIC_BASE_URL,
-    line
+    line,
+    trial
   );
 }
 start().catch(() => {

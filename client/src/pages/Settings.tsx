@@ -1,4 +1,4 @@
-import { dashboardOnly, setupOnly } from "@/dashboardMode";
+import { ownerTrial, dashboardOnly, setupOnly } from "@/dashboardMode";
 import VisitPayment from "@/components/VisitPayment";
 import { bodyworkSection, missingBodyworkOptions } from "@shared/bodywork";
 import PackageManagement from "@/components/PackageManagement";
@@ -361,7 +361,7 @@ export default function Settings() {
   const addServiceGroup = () => {
     const name = window.prompt("New service name (e.g. Deep Tissue Massage):");
     if (!name?.trim()) return;
-    const description = window.prompt("Short description (shown in the booking flow):") ?? "";
+    const description = window.prompt(ownerTrial ? "Short description for the studio catalog." : "Short description (shown in the booking flow):") ?? "";
     const base = serviceBaseName(name.trim());
     setServices((prev) => [
       ...prev,
@@ -432,13 +432,13 @@ export default function Settings() {
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
         {/* Header */}
         <p className="eyebrow">Settings</p>
-        {settings?.automaticMessages === false && (
+        {!ownerTrial && settings?.automaticMessages === false && (
           <p role="status" className="mt-4 rounded-xl border border-muted-olive bg-deep-olive p-4 text-sm text-white">
             Automatic messages are off. Check the inbox and contact clients manually.
             Saved automation preferences will stay inactive until messaging is enabled on the server.
           </p>
         )}
-        <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">{setupOnly ? "Studio settings" : "Services, hours & products"}</h1>
+        <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">{setupOnly || ownerTrial ? "Studio settings" : "Services, hours & products"}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{dashboardOnly ? "Save studio settings here. The public service menu stays unchanged during setup." : "What you change here drives the booking flow and the shop."}</p>
 
         <Tabs value={tab} onValueChange={setTab} className="mt-8 gap-6">
@@ -473,7 +473,7 @@ export default function Settings() {
             <section className={PANEL}>
               <p className="microlabel">Business Profile</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {setupOnly ? "These details are private to the studio. Saving them keeps the public booking number and website unchanged." : "Used by the AI to represent your business in client communications."}
+                {setupOnly || ownerTrial ? "These details are private to the studio. Saving them keeps the public booking number and website unchanged." : "Used by the AI to represent your business in client communications."}
               </p>
               <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -515,7 +515,9 @@ export default function Settings() {
                     className="resize-none min-h-[80px] text-sm"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Shown on the booking page and included in every confirmation and reminder.
+                    {ownerTrial
+                      ? "Saved for studio setup. This doesn’t change the public cancellation policy or send reminders."
+                      : "Shown on the booking page and included in every confirmation and reminder."}
                   </p>
                 </div>
               </div>
@@ -589,7 +591,7 @@ export default function Settings() {
                   A gentle "ready for another session?" text to lapsed clients who gave SMS consent. Off by default —
                   this is promotional, so turn it on only when you want it.
                 </p>
-                <Switch aria-label="Rebooking reminders" disabled={settings?.automaticMessages === false} checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
+                <Switch aria-label="Rebooking reminders" disabled={!ownerTrial && settings?.automaticMessages === false} checked={rebookRemindersEnabled} onCheckedChange={setRebookRemindersEnabled} />
               </div>
               {rebookRemindersEnabled && (
                 <div className="mt-4 flex items-center gap-3 border-t border-white/[0.07] pt-4">
@@ -649,7 +651,7 @@ export default function Settings() {
                     <button
                       key={opt.value}
                       type="button"
-                      disabled={settings?.automaticMessages === false}
+                      disabled={!ownerTrial && settings?.automaticMessages === false}
                       onClick={() => setAgentMode(opt.value)}
                       className={cn(
                         "w-full text-left rounded-xl border p-4 transition-colors",
@@ -734,7 +736,7 @@ export default function Settings() {
             <section className={PANEL}>
               <p className="microlabel">Booking Hours</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {setupOnly ? "Save regular studio hours. Visitors still text the studio to request a time." : "The AI uses these hours to schedule appointments and set client expectations."}
+                {setupOnly || ownerTrial ? "Save regular studio hours. Visitors still text the studio to request a time." : "The AI uses these hours to schedule appointments and set client expectations."}
               </p>
               <div className="mt-3">
                 {DAYS.map((day) => {
@@ -784,7 +786,7 @@ export default function Settings() {
             <section className={PANEL}>
               <p className="microlabel">Services &amp; Pricing</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {setupOnly ? "Manage the studio list by duration. Saving a disabled service removes it from this list. Public prices stay unchanged." : "Grouped by service — each time slot is a bookable duration. Toggling a service off removes it from the booking flow when you save."}
+                {setupOnly || ownerTrial ? "Manage the studio list by duration. Saving a disabled service removes it from this list. Public prices stay unchanged." : "Grouped by service — each time slot is a bookable duration. Toggling a service off removes it from the booking flow when you save."}
               </p>
 
               {settings && missingOptions.length > 0 && (

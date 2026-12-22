@@ -1,4 +1,4 @@
-import { dashboardOnly, setupOnly } from "@/dashboardMode";
+import { ownerTrial, dashboardOnly, setupOnly } from "@/dashboardMode";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -223,7 +223,7 @@ export default function PackageManagement() {
         </form>
       )}
       {!list.isLoading && !list.isError && !list.data?.length && (
-        <p>No packages yet. {setupOnly ? "Add an offer to the studio catalog." : "Add an offer to publish it under Services."}</p>
+        <p>No packages yet. {setupOnly || ownerTrial ? "Add an offer to the studio catalog." : "Add an offer to publish it under Services."}</p>
       )}
       <div className="space-y-3">
         {list.data?.map(pkg => (

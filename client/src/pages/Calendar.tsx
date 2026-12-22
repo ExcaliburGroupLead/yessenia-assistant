@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { ownerTrial, dashboardOnly } from "@/dashboardMode";
 import { packageRedemptionIssue } from "@shared/packageEligibility";
 import VisitPayment from "@/components/VisitPayment";
 import { businessDate, businessWallInput, parseBusinessDateTime } from "@shared/businessTime";
@@ -262,7 +262,7 @@ export default function Calendar() {
             </div>
             <div className="flex items-center gap-2">
             <Dialog open={blockOpen} onOpenChange={setBlockOpen}>
-              <DialogTrigger disabled={dashboardOnly} asChild>
+              <DialogTrigger disabled={dashboardOnly && !ownerTrial} asChild>
                 <Button size="sm" variant="outline" className="gap-2">
                   <CalendarOff className="h-4 w-4" />
                   Block Time
@@ -352,8 +352,10 @@ export default function Calendar() {
                     Weekly repeats keep Central start time and elapsed duration. At daylight-saving changes, a skipped start time moves forward and a repeated start time uses its first occurrence. The saved first block keeps its exact time.
                   </p>}
                   <p className="text-xs text-muted-foreground">
-                    Clients can't book over it, and it's added to your Google Calendar. The booking
-                    page just shows the time as unavailable — no details.
+                    {ownerTrial ? "This blocks time in the studio test schedule only." : <>
+                      Clients can't book over it, and it's added to your Google Calendar. The booking
+                      page just shows the time as unavailable — no details.
+                    </>}
                   </p>
                 </div>
               </DialogContent>
@@ -363,7 +365,7 @@ export default function Calendar() {
               if (!open) setRedemption(null);
               setAddOpen(open);
             }}>
-              <DialogTrigger disabled={dashboardOnly} asChild>
+              <DialogTrigger disabled={dashboardOnly && !ownerTrial} asChild>
                 <Button size="sm" className="gap-2">
                   <Plus className="h-4 w-4" />
                   New Appointment
@@ -614,7 +616,7 @@ export default function Calendar() {
                       type="button"
                       title="Remove block"
                       className="p-1 text-slate-400 hover:text-slate-700 transition-colors"
-                      disabled={dashboardOnly}
+                      disabled={dashboardOnly && !ownerTrial}
                       onClick={() => {
                         const msg = b.recurring
                           ? `Remove "${b.title}"? This removes it for every week.`
@@ -642,7 +644,7 @@ export default function Calendar() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="gap-1.5 text-xs mt-2" disabled={dashboardOnly}
+                  className="gap-1.5 text-xs mt-2" disabled={dashboardOnly && !ownerTrial}
                   onClick={() => {
                     if (selectedDay) {
                       setNewAppt({ ...newAppt, startDate: format(selectedDay, "yyyy-MM-dd") });
@@ -713,7 +715,7 @@ export default function Calendar() {
                           {appt.notes && (
                             <p className="text-xs text-muted-foreground italic">{appt.notes}</p>
                           )}
-                          {!dashboardOnly && <>
+                          {(!dashboardOnly || ownerTrial) && <>
                           {appt.status === "scheduled" && (
                             <div className="flex gap-1.5">
                               <Button

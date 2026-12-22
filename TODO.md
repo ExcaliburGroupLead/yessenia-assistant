@@ -9,7 +9,16 @@ rollback. Keep one public Google login, owner Settings and customer isolation.
 Exercise owner sale, two bookings, receipt dates and integration readiness
 with synthetic data. Never charge a card, send customer messages or write
 to the studio calendar during these tests. Credential names alone cannot
-confirm working integrations. Implementation and hosted checks pending.
+confirm working integrations.
+
+`pnpm build:trial`, `pnpm check` and `pnpm test:trial` passed. A fresh
+sibling schema on local MySQL preserved the full old synthetic snapshot.
+Chromium clicked Sign In from Home. Mock Google routed owner to Business,
+customer to My visits. Denied customer and signed-out writes. Recorded
+one invoice and sale after replay, redeemed two credits through Calendar
+including retries and verified the dated receipt after a second prepare
+and restart. No provider activity. The ordinary public site still uses
+setup. Integration checks, release verification and hosted retest pending.
 
 ## Owner walkthrough for setup release 13550f2 · draft #52
 

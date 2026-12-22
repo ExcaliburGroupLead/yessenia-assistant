@@ -107,7 +107,8 @@ try {
   };
   const args = ["--import", "./scripts/restored-admin-stubs.mjs"];
   const restored = "dist/restored-admin.js";
-  const setup = process.argv.includes("--setup");
+  const trial = process.argv.includes("--trial");
+  const setup = trial || process.argv.includes("--setup");
   const prepare = async name => {
     await rows("CREATE DATABASE " + name);
     if (setup) {
@@ -168,9 +169,9 @@ try {
     }
     return data;
   };
-  const run = async (entry, variables) => {
+  const run = async (entry, variables, flags = []) => {
     output = "";
-    child = spawn(process.execPath, [...args, entry], {
+    child = spawn(process.execPath, [...args, entry, ...flags], {
       env: variables,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -216,6 +217,7 @@ try {
     }
     await testDashboard({
       setup,
+      trial,
       run,
       stop,
       snapshot,

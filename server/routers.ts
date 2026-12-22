@@ -758,7 +758,9 @@ const appointmentsRouter = router({
           confirmationSentAt: null,
         });
         apptId = result.insertId;
-        if (result.replayed) return { success: true, insertId: apptId };
+        // Trial visits spend credits normally. Never record a fictitious sent
+        // notification or hand a test appointment to a production provider.
+        if (result.replayed || process.env.STUDIO_OWNER_TRIAL === "1") return { success: true, insertId: apptId };
       } catch (err) {
         if (err instanceof SlotTakenError) {
           throw new Error("That time overlaps an existing appointment. Please pick another slot.");
@@ -841,6 +843,7 @@ const appointmentsRouter = router({
         }
         throw err;
       }
+      if (process.env.STUDIO_OWNER_TRIAL === "1") return { success: true };
       const existing = result.previousAppointment;
       const { timesChanged } = result;
       const newStart = result.appointment.startTime;
