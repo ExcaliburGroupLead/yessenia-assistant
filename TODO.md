@@ -22,7 +22,18 @@ in the caller's directory. On the unedited setup build all three address checks 
 375 and 1366 px. Draft #55 at `b356a0e` changes only the two page files
 against `13550f2`. Typecheck, focused lint and the setup build passed.
 The new bundle has three studio inbox occurrences, one exact deletion
-mailto and no obsolete inbox. Corrected browser run and CI pending.
+mailto and no obsolete inbox. Both signed-out footer paths passed at 375 and 1366 px. The link
+retained the exact subject and the pages kept the current messaging and
+payment wording. The local HTTPS rehearsal also passed mocked Google role
+routing, Business and package changes across restart, Hours and Services
+saves, customer isolation and the studio schedule. No unexpected writes,
+jobs or provider calls occurred in disposable MySQL.
+[CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/50934664888)
+passed on the release branch, including the normal build and dependency audit.
+Review [draft #55](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/55)
+against `13550f2` for release. This checks branch is separate and should
+stay out of that release. No deployment, hosted verification of the new
+contacts or inbox delivery test was performed.
 
 ## Editable studio setup on the existing database · draft #52
 
