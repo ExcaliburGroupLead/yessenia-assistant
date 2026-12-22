@@ -213,7 +213,7 @@ export async function testDashboard({
       );
     if (trial) {
       const { testTrial } = await import("./test-owner-trial.mjs");
-      return await testTrial({ entry, vars, before, snapshot, rows, open, post, run, stop, base, noJobs });
+      return await testTrial({ entry, vars, before, snapshot, rows, open, post, run, stop, base, noJobs, logs });
     }
     const start = () => run(entry, vars);
     await start();

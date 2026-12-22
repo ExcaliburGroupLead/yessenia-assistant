@@ -7,7 +7,21 @@ whether the existing provider can draft one synthetic service and hours
 reply. Keep the deployed trial and its template intact. No deployment,
 credential changes, client data, delivery or billing changes. Exercise
 the owner boundary, pause, strict prompt inputs and a finite cost cap.
-A configured name is not proof of provider access. Provider test pending.
+The isolated provider check verified one real synthetic OpenAI
+response with the required 30-minute service, $50 price and Monday
+9 AM to 6 PM Central hours. This check ran independently of the website.
+The hosted tab at `c02e609` still uses only a template.
+
+Added a separate owner-initiated test on the branch. A locked studio
+row and content-free audit markers cap usage at three attempts for this
+trial. The model receives no editable text. No customer messages, model
+output or edits are stored by the app. The ordinary agent stays outside
+this flow. Local tests use a stub in place of OpenAI. Trial build, 12
+focused tests, lint (existing warnings), TypeScript and synthetic shell
+argument checks passed. The first browser run found two status messages
+in the agent panel. Scoped the saved-mode assertion and reran the suite.
+See the [proposed owner test](RUNBOOK.md#proposed-owner-model-draft-test)
+for the release gate and rollback.
 
 ## Deployed owner AI Agent and Settings retest · c02e609 · draft #52
 

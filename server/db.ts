@@ -767,7 +767,7 @@ export async function cancelAppointmentWithPackageReturn(id: number, clientId: n
  * (where JSON is an alias for LONGTEXT). Normalize so callers always get
  * real objects regardless of which server backs DATABASE_URL.
  */
-function parseJsonColumn<T>(value: T | string | null | undefined): T | null {
+export function parseJsonColumn<T>(value: T | string | null | undefined): T | null {
   if (value == null) return null;
   if (typeof value !== "string") return value;
   try {

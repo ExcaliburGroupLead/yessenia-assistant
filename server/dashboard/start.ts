@@ -88,6 +88,7 @@ async function start() {
         {
           origin: isolated.PUBLIC_BASE_URL,
           line,
+          modelKey: !preparing ? env.TRIAL_DRAFT_KEY : undefined,
           calendar: env.TRIAL_CALENDAR,
           serviceKey: env.TRIAL_CALENDAR_KEY,
           stripe: env.TRIAL_STRIPE_KEY,

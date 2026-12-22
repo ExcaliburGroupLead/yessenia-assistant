@@ -1,5 +1,6 @@
 // The owner test service never hands these credentials to the ordinary app.
-// Fixed read-only targets plus a test-mode-only Stripe Checkout exercise.
+// Only the fixed studio tests can use provider access.
+import { modelDraft, type SampleFacts } from "./model";
 export type TrialChecks = ReturnType<typeof trialChecks>;
 
 export function trialChecks(
@@ -8,6 +9,7 @@ export function trialChecks(
     origin: string;
     calendar?: string;
     serviceKey?: string;
+    modelKey?: string;
     stripe?: string;
     sid?: string;
     token?: string;
@@ -117,7 +119,11 @@ export function trialChecks(
       : "unverified";
   }
 
+  const key = cfg.modelKey?.trim();
   return {
+    model: key
+      ? (facts: SampleFacts) => modelDraft(facts, key, request)
+      : undefined,
     async check() {
       const [google, sms, card] = await Promise.all(
         [calendar(), twilio(), sandbox()].map(p => p.catch(() => "unverified"))

@@ -1,5 +1,6 @@
 import type { Express, Request } from "express";
 import { parse } from "cookie";
+import { reviewSample } from "./review";
 import { buildSystemInfo, offlineReply } from "../aiAgent";
 import type { TrialChecks } from "./connections";
 import { getBusinessSettings, listAppointments } from "../db";
@@ -22,6 +23,21 @@ export function registerTrial(
     try {
       if (!(await owner(req))) return res.status(403).end();
       switch (req.params.action) {
+        case "model-status":
+        case "model": {
+          // No editable prompt, even for a signed-in owner.
+          if (
+            req.originalUrl !== path + "/" + req.params.action ||
+            req.headers["transfer-encoding"] ||
+            (req.headers["content-length"] ?? "0") !== "0"
+          )
+            return res.status(400).end();
+          const result = await reviewSample(
+            checks,
+            req.params.action === "model"
+          );
+          return res.status(result.status).json(result.body);
+        }
         case "draft": {
           // Fixed example only. Never read an inbox, issue a token or put
           // anything in the outbound queue, even if automation is configured.

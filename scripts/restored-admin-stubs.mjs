@@ -24,7 +24,22 @@ Socket.prototype.connect = function (...args) {
 const fakeStripe = process.env.TRIAL_STRIPE_KEY === "sk_test_fixture" && process.env.DASHBOARD_MODE === "local-synthetic";
 const hasEndpoint = process.env.FIXTURE_ENDPOINT === "installed";
 const studioHook = process.env.PUBLIC_BASE_URL + "/api/webhooks/stripe";
+const fakeModel = process.env.TRIAL_DRAFT_KEY === "model-fixture" && process.env.DASHBOARD_MODE === "local-synthetic";
+let generations = 0;
 globalThis.fetch = async (url, init) => {
+  if (fakeModel && url === "https://api.openai.com/v1/chat/completions") {
+    console.log("fixture generation requested");
+    const data = JSON.parse(init.body);
+    if (new Headers(init.headers).get("authorization") !== "Bearer model-fixture" ||
+        init.method !== "POST" || init.redirect !== "error" ||
+        data.messages.length !== 2 || data.store !== false || data.max_completion_tokens !== 100 ||
+        !init.body.includes("8:30 AM to 6:00 PM Central") || !init.body.includes("$51") ||
+        /Synthetic Studio|Private example|@|fake-secret|clientId|messageId/.test(init.body)) return deny();
+    if (++generations === 2) return Response.json({error:{message:"private provider detail"}},{status:429});
+    return Response.json({choices:[{finish_reason:"stop",message:{content:
+      "Our 30-minute Assisted Stretching session costs $51. Monday hours are 8:30 AM to 6:00 PM Central."
+    }}]});
+  }
   if (!fakeStripe || new Headers(init?.headers).get("authorization") !== "Bearer sk_test_fixture" || init.redirect !== "error") return deny();
   const endpoint = {url:studioHook,status:"enabled",id:"we_fixture",enabled_events:["checkout.session.completed","payment_intent.succeeded"],livemode:false};
   if (init.method === "GET") {

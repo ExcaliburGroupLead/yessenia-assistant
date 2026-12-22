@@ -16,8 +16,15 @@ export async function testTrial({
   stop,
   base,
   noJobs,
+  logs,
 }) {
-  const options = { ...vars, DASHBOARD_ORIGINAL_DATABASE: "practice_copy" };
+  const options = {
+    ...vars,
+    DASHBOARD_ORIGINAL_DATABASE: "practice_copy",
+    TRIAL_DRAFT_KEY: "model-fixture",
+  };
+  const generations = () =>
+    (logs().match(/fixture generation requested/g) ?? []).length;
   const invoke = (flag, env = options) =>
     spawnSync(
       process.execPath,
@@ -69,7 +76,15 @@ export async function testTrial({
     customer.getByRole("heading", { name: "My visits" })
   ).toBeVisible();
   for (const page of [guest, customer]) {
-    for (const op of ["check", "messages", "checkout", "verify", "draft"]) {
+    for (const op of [
+      "check",
+      "messages",
+      "checkout",
+      "verify",
+      "draft",
+      "model",
+      "model-status",
+    ]) {
       const res = await page.request.post(base + "/api/studio/trial/" + op, {
         headers: { Origin: base },
       });
@@ -133,6 +148,36 @@ export async function testTrial({
     ).status(),
     403
   );
+  const model = base + "/api/studio/trial/model";
+  const generate = () =>
+    owner.request.post(model, { headers: { Origin: base } });
+  assert.equal(
+    (
+      await owner.request.post(model, {
+        headers: { Origin: "https://wrong.example.test" },
+      })
+    ).status(),
+    403
+  );
+  assert.equal(
+    (
+      await owner.request.post(model, {
+        headers: { Origin: base },
+        data: { message: "Do not use" },
+      })
+    ).status(),
+    400
+  );
+  assert.equal(
+    (
+      await owner.request.post(model + "?text=anything", {
+        headers: { Origin: base },
+      })
+    ).status(),
+    400
+  );
+  assert.equal((await generate()).status(), 422);
+  assert.equal(generations(), 0);
   const failed = [];
   owner.on("response", r => {
     if (r.url().includes("/api/trpc") && r.status() >= 400)
@@ -181,7 +226,9 @@ export async function testTrial({
     if (name === "AI Agent") {
       await expect(disabled).toHaveCount(1);
       await expect(disabled).toHaveText("Save test mode");
-      await expect(panel.getByRole("status")).toContainText("Saved mode");
+      await expect(
+        panel.getByRole("status").filter({ hasText: "Saved mode" })
+      ).toContainText("Saved mode · Draft for review");
     } else await expect(disabled).toHaveCount(0);
     if (name === "Integrations") {
       await expect(panel).toContainText("separate test calendar");
@@ -199,6 +246,7 @@ export async function testTrial({
   await go("AI Agent");
   await expect(owner.getByText(/Saved mode · Draft for review/)).toBeVisible();
   await expect(owner.getByText(/built-in template/)).toBeVisible();
+  await expect(owner.getByText(/Check Services for one/)).toBeVisible();
   await button("Preview draft").click();
   const draft = owner.getByLabel("Draft for review", { exact: true });
   await expect(draft).toHaveValue(/Synthetic Studio/);
@@ -217,6 +265,9 @@ export async function testTrial({
   await go("AI Agent");
   await expect(owner.getByRole("radio", { name: /Paused/ })).toBeChecked();
   await expect(button("Preview draft")).toHaveCount(0);
+  await expect(button("Generate AI draft")).toHaveCount(0);
+  assert.equal((await generate()).status(), 409);
+  assert.equal(generations(), 0);
   assert.equal(
     (
       await owner.request.post(draftEndpoint, { headers: { Origin: base } })
@@ -247,6 +298,50 @@ export async function testTrial({
   await button("Preview draft").click();
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
   await expect(draft).not.toHaveValue(new RegExp(edited));
+  await expect(owner.getByText(/remaining: 3 of 3/)).toBeVisible();
+  assert.equal(generations(), 0);
+  await button("Generate AI draft").click();
+  const reply = owner.getByLabel("AI draft for review", { exact: true });
+  await expect(reply).toHaveValue(
+    /30-minute Assisted Stretching.*[$]51.*Monday.*8:30 AM to 6:00 PM Central/
+  );
+  await expect(
+    owner.getByRole("button", { name: /^(Send|Forward|Approve)/ })
+  ).toHaveCount(0);
+  await expect(owner.getByText(/remaining: 2 of 3/)).toBeVisible();
+  await reply.fill("Private example edit");
+  await button("Discard AI draft").click();
+  await expect(reply).toHaveCount(0);
+  await button("Generate AI draft").click();
+  await expect(owner.getByText(/No verified draft came back/)).toBeVisible();
+  await expect(owner.getByText(/private provider detail/)).toHaveCount(0);
+  await expect(reply).toHaveCount(0);
+  assert.equal(generations(), 2);
+  const results = await Promise.all([generate(), generate(), generate()]);
+  assert.deepEqual(results.map(r => r.status()).sort(), [200, 429, 429]);
+  assert.equal(generations(), 3);
+  await owner.reload();
+  await go("AI Agent");
+  await expect(owner.getByText(/used all three/)).toBeVisible();
+  await expect(button("Generate AI draft")).toHaveCount(0);
+  await button("Preview draft").click();
+  await expect(draft).toHaveValue(/Assisted Stretching .*51/);
+  const markers = await rows(
+    "SELECT input,output,rawResponse,draftToYessenia,clientId,messageId FROM " +
+      schema +
+      ".audit_log WHERE intent='trial_ai_sample'"
+  );
+  assert.equal(markers.length, 3);
+  assert(
+    markers.every(row => Object.values(row).every(value => value === null))
+  );
+  assert.doesNotMatch(
+    logs(),
+    /Private example edit|model-fixture|private provider detail/
+  );
+  console.log(
+    "PASS isolated model stub, editable review, provider error, no spend on mount, pause or customer access, concurrent trial limit"
+  );
   await guest.reload();
   await expect(guest.locator("main")).toContainText("$50");
   await go("Packages");
@@ -341,6 +436,8 @@ export async function testTrial({
     [{ sessionsUsed: 2, status: "completed" }]
   );
   console.log("PASS Calendar deductions 2 to 1 to 0 with retries");
+  assert.equal((await generate()).status(), 429);
+  assert.equal(generations(), 0);
   await owner.goto(base + "/settings");
   await owner.getByRole("tab", { name: "Integrations" }).click();
   await owner.getByRole("button", { name: "Check connections" }).click();
@@ -479,6 +576,15 @@ export async function testTrial({
   assert.deepEqual(failed, []);
   assert.equal((await query("id FROM $schema.notification_log")).length, 0);
   assert.deepEqual(await snapshot(), before);
+  await stop();
+  noJobs();
+  await run(entry, { ...stripeEnv, TRIAL_DRAFT_KEY: "" }, ["--owner-trial"]);
+  await owner.goto(base + "/settings");
+  await go("AI Agent");
+  await expect(owner.getByText(/needs an OpenAI connection/)).toBeVisible();
+  assert.equal((await generate()).status(), 503);
+  await button("Preview draft").click();
+  await expect(draft).toHaveValue(/Assisted Stretching .*51/);
   await stop();
   noJobs();
   console.log(

@@ -74,6 +74,40 @@ transactions below. Do not turn on other providers to try the sample.
 If a step fails, record the step and visible error without sending private
 details. Do not repeat a purchase as a new sale to fix a slow reload.
 
+### Proposed owner model draft test
+
+This step requires the draft-enabled revision. The deployed template
+button **Preview draft** is always independent of OpenAI.
+
+1. On disposable studio data confirm one saved 30-minute Assisted
+   Stretching price in **Services** and enabled Monday times in **Hours**.
+   If either is missing, check for a setup message. Do not change a real
+   schedule to make this example work.
+2. As the Google owner open **Settings → AI Agent → Draft for review**.
+   Save if needed. Check the available attempts. No model calls on page
+   load, **Preview draft**, or **Paused**. Changing modes cannot recall a
+   request already submitted.
+3. **Generate AI draft** uses the studio API account once. Check the reply
+   names the service, duration, price and Monday opening and closing times
+   in Central time. Review, edit and discard. No Send or Forward control.
+   Only a fixed example and validated price and times go to OpenAI. Edits
+   stay in the current tab. No client threads, names or notes are used.
+4. The proposed limit is three requests total across the studio trial,
+   including failures. Each reserves a content-free audit marker before
+   contacting the provider. No automatic retries. Check the remaining
+   count after reloading. If generation fails, use the separate template.
+   Do not delete markers or change credentials to repeat the test.
+
+**After separate release approval**, pin only the website to the tested
+draft-enabled revision, keeping the existing trial Dockerfile, launcher,
+receipt predeploy, DB binding and variables. No migration, key rotation
+or job activation. Verify existing trial and sandbox receipt checks,
+Home → Sign In, and denial of signed-out POSTs to both
+`/api/studio/trial/model-status` and `/api/studio/trial/model`. Owners must
+pass the steps above. Customers must land on My visits with no studio
+access. For rollback pin the same website back to `c02e609` with the
+unchanged trial commands. Leave the database, markers and receipts in place.
+
 ### Release and recovery for this test
 
 Rebuild the pinned revision with `pnpm build:trial`. Run `pnpm test:trial`

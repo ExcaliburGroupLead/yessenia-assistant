@@ -13,6 +13,8 @@ case "$key" in
 esac
 if [ -n "${RESEND_API_KEY:-}" ]; then mail_key=yes; fi
 if [ -n "${RESEND_FROM:-}" ]; then mail_sender=yes; fi
+draft_key=
+if [ "$1" = "--owner-trial" ]; then draft_key=${OPENAI_API_KEY:-}; fi
 account=${TWILIO_ACCOUNT_SID:-}
 token=${TWILIO_AUTH_TOKEN:-}
 cal=${GOOGLE_CALENDAR_ID:-}
@@ -24,7 +26,7 @@ exec env -i PATH=/usr/local/bin:/usr/bin:/bin NODE_ENV=production \
   "GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" "GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET" \
   "OWNER_EMAIL=$OWNER_EMAIL" "JWT_SECRET=$JWT_SECRET" "PUBLIC_BASE_URL=$PUBLIC_BASE_URL" \
   "TWILIO_PHONE_NUMBER=$TWILIO_PHONE_NUMBER" "DATABASE_URL=$DATABASE_URL" \
-  "TRIAL_STRIPE_KEY=${testkey:-}" "TRIAL_SMS_ACCOUNT=${account:-}" "TRIAL_SMS_TOKEN=${token:-}" \
+  "TRIAL_DRAFT_KEY=$draft_key" "TRIAL_STRIPE_KEY=${testkey:-}" "TRIAL_SMS_ACCOUNT=${account:-}" "TRIAL_SMS_TOKEN=${token:-}" \
   "TRIAL_EMAIL_KEY_SET=${mail_key:-}" "TRIAL_SENDER_SET=${mail_sender:-}" \
   "TRIAL_CALENDAR=${cal:-}" "TRIAL_CALENDAR_KEY=${service:-}" \
   "DASHBOARD_ORIGINAL_DATABASE=$DASHBOARD_ORIGINAL_DATABASE" \

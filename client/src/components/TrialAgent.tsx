@@ -1,3 +1,4 @@
+import TrialModelDraft from "./TrialModelDraft";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,9 +49,8 @@ export default function TrialAgent({
             AI Agent · Studio testing
           </legend>
           <p className="mt-2 text-sm text-white/75">
-            Try a sample reply using your saved business name and service
-            prices. This uses a built-in template. It never reads the inbox,
-            calls an AI provider, sends a reply or forwards messages.
+            Review a sample with OpenAI or use the built-in template. Neither
+            option reads the inbox, sends replies or forwards messages.
           </p>
           <div className="my-5 grid gap-3 sm:grid-cols-2">
             {(
@@ -60,7 +60,7 @@ export default function TrialAgent({
                   "Draft for review",
                   "Prepare an example you can edit here.",
                 ],
-                ["paused", "Paused", "Keep the sample generator off."],
+                ["paused", "Paused", "Stop new drafts and model calls."],
               ] as const
             ).map(([value, label, help]) => (
               <label
@@ -108,9 +108,14 @@ export default function TrialAgent({
           setup. They are unavailable during this test.
         </p>
       </section>
+      {review && <TrialModelDraft />}
       {review && (
         <section className={panel}>
-          <h2 className="microlabel">Sample inquiry</h2>
+          <h2 className="microlabel">Built-in template</h2>
+          <p className="mt-2 text-sm text-white/75">
+            This preview uses saved studio details without calling an AI
+            provider.
+          </p>
           <p className="my-4 text-white">
             “What services do you offer and how much do they cost?”
           </p>
