@@ -39,6 +39,16 @@ hosted health, Studio testing notice, real account roles, sender and test
 credentials separately. Calendar writes require a private test destination.
 Delivery tests require controlled recipients. No changes to the contact PR.
 
+
+Hosted checkpoint `cc26003` succeeded. Public Railway browser and access
+checks passed, including clicking the shared sign-in link and denial of
+signed-out studio and Account access. The first preparation confirmed Calendar
+read access, SMS capability, Stripe test access and a missing email sender.
+A $1 test-mode Stripe PaymentIntent succeeded and returned the same ID on retry.
+The sandbox destination check failed with no matching endpoint. Next, add
+a dedicated test receipt, check a signed event and retries, and keep all
+invoice, customer and real payment data separate. No normal-calendar writes.
+
 ## Owner walkthrough for setup release 13550f2 · draft #52
 
 Started at `13550f2` on `codex/yessenia-delivery-foundations`. The public
