@@ -222,6 +222,12 @@ export async function testDashboard({
     await guest.waitForURL(base + "/services");
     await expect(guest.locator("body")).toContainText("Therapeutic Massage");
     await expect(guest.locator("body")).toContainText("$250");
+    const publicMenu = await guest.locator("main").innerText();
+    await guest.goto(base + "/terms");
+    await expect(
+      guest.getByRole("heading", { name: "Terms of Service" })
+    ).toBeVisible();
+    const publicTerms = await guest.locator("main").innerText();
     await guest.goto(base + "/book");
     await expect(
       guest.getByRole("heading", { name: "Request a session" })
@@ -306,6 +312,36 @@ export async function testDashboard({
     const owner = await open("owner");
     const name = owner.getByLabel("Business Name", { exact: true });
     await expect(name).toHaveValue("Synthetic practice");
+    await expect(
+      owner.getByText(
+        setup
+          ? "Saved for studio setup. This doesn’t change the public cancellation policy or send reminders."
+          : "Shown on the booking page and included in every confirmation and reminder.",
+        { exact: true }
+      )
+    ).toBeVisible();
+    await owner.getByRole("tab", { name: "Services", exact: true }).click();
+    const prompts = [];
+    const answer = async dialog => {
+      prompts.push(dialog.message());
+      await dialog.accept(
+        prompts.length === 1 ? "Sample service" : "Sample description"
+      );
+    };
+    owner.on("dialog", answer);
+    await owner
+      .getByRole("button", { name: "+ Add Service", exact: true })
+      .click();
+    owner.off("dialog", answer);
+    assert.deepEqual(prompts, [
+      "New service name (e.g. Deep Tissue Massage):",
+      setup
+        ? "Short description for the studio catalog."
+        : "Short description (shown in the booking flow):",
+    ]);
+    // Discard the unsaved draft before testing explicit changes.
+    await owner.goto(base + "/settings");
+    await expect(name).toHaveValue("Synthetic practice");
     assert.equal(
       (
         await post(owner, "settings.update", { paymentMode: "stripe" })
@@ -353,6 +389,10 @@ export async function testDashboard({
     assert.deepEqual(await snapshot(), before);
     assert.deepEqual(await writes(), []);
     assert.deepEqual(await catalogs(), [0, 0, 0]);
+    if (setup)
+      await owner
+        .getByLabel("Cancellation Policy")
+        .fill("Private fixture policy");
     await name.fill("Edited practice");
     await owner.getByRole("button", { name: "Save Changes" }).click();
     await owner.getByText("Settings saved", { exact: true }).waitFor();
@@ -417,15 +457,34 @@ export async function testDashboard({
         settings,
         /fake-refresh|googleCalendarId|googleRefreshToken/
       );
+      await expect(owner.getByLabel("Cancellation Policy")).toHaveValue(
+        "Private fixture policy"
+      );
+      await guest.goto(base + "/services");
+      await expect(guest.locator("main")).toHaveText(publicMenu, {
+        useInnerText: true,
+      });
+      await guest.goto(base + "/terms");
+      await expect(guest.locator("main")).toHaveText(publicTerms, {
+        useInnerText: true,
+      });
+      console.log(
+        "PASS setup-only wording and private saves leave the public menu and Terms unchanged"
+      );
       assert.deepEqual(failures, []);
       await stop();
       noJobs();
       const after = await snapshot();
       assert.equal(after.business_settings[0].businessName, "Edited practice");
+      assert.equal(
+        after.business_settings[0].cancellationPolicy,
+        "Private fixture policy"
+      );
       assert.ok(Object.keys(after.business_settings[0].businessHours).length);
       assert.equal(after.business_settings[0].services.length, 1);
       for (const key of [
         "businessName",
+        "cancellationPolicy",
         "businessHours",
         "services",
         "updatedAt",

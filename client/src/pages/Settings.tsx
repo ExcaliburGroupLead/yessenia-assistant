@@ -361,7 +361,11 @@ export default function Settings() {
   const addServiceGroup = () => {
     const name = window.prompt("New service name (e.g. Deep Tissue Massage):");
     if (!name?.trim()) return;
-    const description = window.prompt("Short description (shown in the booking flow):") ?? "";
+    const description = window.prompt(
+      setupOnly
+        ? "Short description for the studio catalog."
+        : "Short description (shown in the booking flow):"
+    ) ?? "";
     const base = serviceBaseName(name.trim());
     setServices((prev) => [
       ...prev,
@@ -515,7 +519,9 @@ export default function Settings() {
                     className="resize-none min-h-[80px] text-sm"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Shown on the booking page and included in every confirmation and reminder.
+                    {setupOnly
+                      ? "Saved for studio setup. This doesn’t change the public cancellation policy or send reminders."
+                      : "Shown on the booking page and included in every confirmation and reminder."}
                   </p>
                 </div>
               </div>

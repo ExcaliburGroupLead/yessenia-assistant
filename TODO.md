@@ -1,5 +1,24 @@
 # Delivery baseline and development handoff
 
+## Private setup wording proposal · separate review for #52
+
+Based on `1754a77` in `codex/yessenia-setup-wording`. Review the two
+`setupOnly` strings in Settings. No handler, public content, policy or
+provider change. The proposal is separate from the contact fix and has
+not been released. Rebuild and test with Node 22 and a local Docker socket.
+
+- The original setup bundle failed the new cancellation hint assertion.
+  `pnpm build:setup && pnpm test:setup` now passes with intercepted Google
+  sign-in and disposable MySQL. Checked both labels, the saved private
+  policy and unchanged signed-out Services and Terms after setup edits.
+  A two-session offer persisted across restart. Only the six requested
+  writes occurred, without a job or provider call.
+- Lint completed with existing warnings. Typecheck, ordinary build and
+  `pnpm build:dashboard && pnpm test:dashboard` passed. Both labels also
+  retained their original text in the full development browser.
+- Next, review these two proposed labels independently of the full
+  application demos tracked in #52. No real sign-in or hosted changes.
+
 ## Owner walkthrough for setup release 13550f2 · draft #52
 
 Start at `13550f2` on `codex/yessenia-delivery-foundations`. The public
