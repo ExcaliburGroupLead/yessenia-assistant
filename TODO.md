@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Owner walkthrough for setup release 13550f2 · draft #52
+
+Start at `13550f2` on `codex/yessenia-delivery-foundations`. The public
+website passed the hosted signed-out checks. The owner's own sign-in remains
+unverified. Correct the walkthrough to separate editable private setup from
+the synthetic sales, deductions and receipt demos. Prepare two setup-only
+wording changes for separate review. Preserve the contact patch, ordinary
+booking text, provider holds and cancellation policy. No live changes.
+Local browser checks and updated instructions pending.
+
 ## Editable studio setup on the existing database · draft #52
 
 Starting at `274e8d7` on `codex/yessenia-delivery-foundations`. Check whether
