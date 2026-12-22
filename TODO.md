@@ -2,14 +2,27 @@
 
 ## Private Calendar rehearsal · draft #52
 
-Start from `46d2d23` on `codex/yessenia-delivery-foundations`. Confirm
-the existing studio access check, trace trial writes, and prepare an
-isolated test for an explicitly approved private secondary calendar.
-Keep the site, database, provider settings and ordinary calendar unchanged.
-No dedicated test ID identified. The baseline mock passed. The original
-helper needs a provider client, independent target checks and verification
-of the busy intervals. Test only with synthetic fixtures until the owner
-identifies and shares a dedicated calendar.
+From `46d2d23` on `codex/yessenia-delivery-foundations`. The recorded
+Railway metadata check verified exact studio ID and edit access at check
+time. No independently designated secondary test calendar was found.
+The deployed `7cd3672` trial uses availability checks only. Its appointment
+create and update paths stop before Google writes. The public site, DB,
+calendar, provider settings and credentials were unchanged.
+
+[Private calendar test](RUNBOOK.md#separate-calendar-checks) now has
+a standalone provider runner for the existing identity, with exact
+destination, ownership and sharing checks before the isolated exercise.
+Both local scripts passed, including the bundled entry against a stub,
+read-only default, busy intervals, duplicate actions, destination swap,
+lost response, private-event access, conflicts and stale-slot detection.
+All 43 focused Calendar and connection tests passed. Some characterize
+known hazards in ordinary sync. No real Google write was attempted.
+
+Next, use the owner handoff in that section. Confirm the dedicated
+calendar ID, run the metadata check and only then exercise a synthetic
+Busy block. Verify movement and cleanup. Keep ordinary sync off until
+event privacy, original calendar association and failure visibility are
+verified separately. This change does not require a website deployment.
 
 ## Deployed owner draft test · 7cd3672 · draft #52
 

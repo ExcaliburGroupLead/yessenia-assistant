@@ -1698,27 +1698,76 @@ live database/provider behavior or cross-device receipt recovery.
 
 ## Separate Calendar checks
 
-Run `node scripts/test-calendar-isolation.mjs` locally. It uses synthetic
-data only. Neither check is a web endpoint or startup job.
+The public trial can check availability. Its appointment create and
+update procedures return before Google writes, including moves and
+cancellations. A saved visit proves only the local change. The earlier
+metadata check confirmed edit access on the studio calendar at the time
+of that check. It did not authorize a test on that calendar.
 
-- **Existing studio calendar, read only.** Run [calendar-busy.mjs](scripts/calendar-busy.mjs)
-  inside the authorized original web service with its already configured
-  `GOOGLE_CALENDAR_ID` and `GOOGLE_SERVICE_ACCOUNT_KEY`. For an older image
-  without the script, run the reviewed file as stdin to
-  `node --input-type=module` in the service working directory. Never print or
-  copy the environment. [Free/busy](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query)
-  requests only availability on that explicit ID for seven Central calendar
-  days starting now. Busy time cannot identify a booking. Treat any error as
-  unknown.
-- **Separate synthetic event test.** Obtain the exact ID of a designated
-  empty private secondary calendar from Settings and sharing → Integrate
-  calendar. Use a dedicated service identity with Make changes to events
-  access only to that calendar and no access to the studio calendar. Verify
-  the grants and identity privately. Use the
-  [events scope](https://developers.google.com/workspace/calendar/api/auth)
-  on that restricted identity. Never use the existing business key or a
-  primary calendar. Supply the restricted client, test ID, independently
-  confirmed ID, fresh random 32-character lowercase hex event ID and clock
-  to [exercisePilot](scripts/calendar-pilot.mjs). Keep its event ID private
-  for cleanup. Stop on any uncertain result and inspect only that test
-  event before proceeding. No real credentials are wired to this helper.
+### Owner handoff
+
+In the business Google account that owns the studio calendar,
+[create a separate calendar](https://support.google.com/calendar/answer/37095?hl=en)
+in a browser, for example **Studio Sync Test**. Keep it private and empty.
+Under **Settings and sharing → Shared with**, use the same service account
+ending in `iam.gserviceaccount.com` already listed on the studio calendar.
+[Grant it Make changes and see event details](https://support.google.com/calendar/answer/37082?hl=en).
+The edit option that hides private events cannot change a private Busy
+block. No sharing management, domain access, public links or attendees.
+If the account is ambiguous, stop and confirm the identity privately.
+
+Provide only the new **Integrate calendar → Calendar ID** privately for
+this exercise. Do not replace the app's active calendar, expose a key,
+or enter a secret iCal URL.
+
+### Operator checks
+
+1. Run `node scripts/test-calendar-isolation.mjs` and
+   `node scripts/test-calendar-provider.mjs` locally. These use synthetic
+   fixtures and mocked Google calls, including the single-file runner.
+   [calendar-busy.mjs](scripts/calendar-busy.mjs) is a separate, read-only
+   seven-day availability check for the explicit studio ID. It is not
+   needed to run the pilot.
+2. Build a standalone module outside the repository. Keep it out of the
+   public app, startup commands, jobs and logs.
+
+   ```sh
+   pnpm exec esbuild scripts/run-calendar-pilot.mjs --bundle --platform=node --format=esm --minify --outfile=/tmp/calendar-pilot.mjs
+   ```
+
+3. Use a one-off private script sandbox for the existing Railway service.
+   For a Railway script verifier, bind only `GOOGLE_CALENDAR_ID` and
+   `GOOGLE_SERVICE_ACCOUNT_KEY` in `config.env`. Supply the remaining
+   inputs in the sandbox process only, before the bundle executes.
+   Never set new service variables or download credentials. Keep IDs out
+   of public source and logs. Use one run with no scheduled repetitions.
+   The studio ID is used solely for metadata comparison.
+4. Set `PILOT_CALENDAR_ID` from the test calendar and
+   `PILOT_APPROVED_ID` from its independent owner designation. Run with
+   `PILOT_ACTION=check` (default). Never approve a discovered ID merely
+   because the identity can edit it. Require an exact, different secondary
+   ID, matching [calendar owner](https://developers.google.com/workspace/calendar/api/v3/reference/calendars),
+   [sharing rules](https://developers.google.com/workspace/calendar/api/v3/reference/acl)
+   limited to that owner and the existing service identity as writer, and
+   an empty calendar. No appointment names, titles or times are requested
+   by this check. Missing proof or any conflict stops the run.
+5. Only for the approved destination after preflight succeeds, repeat
+   with `PILOT_ACTION=exercise` and `PILOT_EVENT_ID` set to a fresh random
+   32-character lowercase hex ID. Retain the ID privately for recovery.
+   The [provider adapter](scripts/calendar-pilot-provider.mjs) rechecks
+   identity and permissions and pins both IDs for the entire run. The
+   identity can have other permissions. Isolation is enforced by this
+   adapter. The Google token can cover multiple calendars.
+6. Require a single 30-minute private opaque **Busy** block, moved one
+   day later, then removed. No names, services, descriptions, attendees,
+   invitations, reminders or other messages. Require [free/busy](https://developers.google.com/workspace/calendar/api/v3/reference/freebusy/query)
+   to show clear → first interval only → moved interval only → clear.
+   Repeated operations must not duplicate writes. Changed versions,
+   conflicts, stale intervals or uncertain responses stop the exercise.
+   A failed run can leave a test block. Inspect only the retained ID on
+   the original test calendar and reconcile before any further action.
+   Never retry a write blindly, search by title, or act on another calendar.
+
+This standalone check does not enable or certify the ordinary sync.
+[Destination, privacy and recovery gates](#google-calendar-launch-checks)
+still apply to owner and customer edits in the ordinary application.

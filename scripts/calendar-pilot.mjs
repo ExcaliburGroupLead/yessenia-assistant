@@ -1,6 +1,13 @@
 // Standalone synthetic lifecycle. No web route, worker, DB or credential fallback.
-// The caller must supply a client restricted to the designated test calendar.
-export async function exercisePilot(api, testId, approvedId, eventId, now) {
+// The adapter must pin the designated test calendar and event.
+export async function exercisePilot(
+  api,
+  testId,
+  approvedId,
+  eventId,
+  now,
+  verifyWindows
+) {
   if (
     !testId ||
     testId !== approvedId ||
@@ -28,7 +35,7 @@ export async function exercisePilot(api, testId, approvedId, eventId, now) {
         {
           ...ref,
           fields:
-            "id,summary,start,end,status,etag,visibility,attendees,description,location",
+            "id,summary,start,end,status,etag,visibility,attendees,description,location,reminders,transparency",
         },
         options
       );
@@ -38,6 +45,9 @@ export async function exercisePilot(api, testId, approvedId, eventId, now) {
         data.summary !== "Busy" ||
         data.visibility !== "private" ||
         !data.etag ||
+        data.reminders?.useDefault !== false ||
+        data.reminders.overrides?.length ||
+        (data.transparency && data.transparency !== "opaque") ||
         data.attendees?.length ||
         data.description ||
         data.location
@@ -53,10 +63,12 @@ export async function exercisePilot(api, testId, approvedId, eventId, now) {
     ["start", "end"].every(
       k => Date.parse(event?.[k]?.dateTime) === Date.parse(times[k].dateTime)
     );
+  await verifyWindows(first, moved, "preflight");
   if (await read()) throw Error("Test identifier already occupied");
   for (let i = 0; i < 2; i++) {
     const current = await read();
-    if (!current && i === 0)
+    if (i === 0 && current) throw Error("Identifier changed before insert");
+    if (i === 0)
       await api.events.insert(
         {
           calendarId: testId,
@@ -74,18 +86,23 @@ export async function exercisePilot(api, testId, approvedId, eventId, now) {
       );
     if (!matches(await read(), first)) throw Error("Create unconfirmed");
   }
+  await verifyWindows(first, moved, "create");
   for (let i = 0; i < 2; i++) {
     const current = await read();
-    if (matches(current, first))
+    if (!matches(current, i === 0 ? first : moved))
+      throw Error("Unexpected pre-move state");
+    if (i === 0)
       await api.events.patch(
         { ...ref, sendUpdates: "none", requestBody: moved },
         { ...options, headers: { "If-Match": current.etag } }
       );
     if (!matches(await read(), moved)) throw Error("Move unconfirmed");
   }
+  await verifyWindows(first, moved, "move");
   for (let i = 0; i < 2; i++) {
     const current = await read();
-    if (current) {
+    if (i === 1 && current) throw Error("Removed event reappeared");
+    if (i === 0) {
       if (!matches(current, moved)) throw Error("Test slot changed");
       await api.events.delete(
         { ...ref, sendUpdates: "none" },
@@ -94,4 +111,5 @@ export async function exercisePilot(api, testId, approvedId, eventId, now) {
     }
     if (await read()) throw Error("Removal unconfirmed");
   }
+  await verifyWindows(first, moved, "cancel");
 }

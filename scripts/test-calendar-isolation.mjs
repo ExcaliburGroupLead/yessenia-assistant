@@ -85,7 +85,23 @@ await assert.rejects(
   exercisePilot(api, env.GOOGLE_CALENDAR_ID, testId, id, now)
 );
 await assert.rejects(exercisePilot(api, "primary", "primary", id, now));
-await exercisePilot(api, testId, testId, id, now);
+const phases = [];
+await exercisePilot(
+  api,
+  testId,
+  testId,
+  id,
+  now,
+  async (first, moved, step) => {
+    phases.push(step);
+    if (step === "create" || step === "move") {
+      const slot = step === "create" ? first : moved;
+      assert.deepEqual(event.start, slot.start);
+      assert.deepEqual(event.end, slot.end);
+    } else assert.equal(event, undefined);
+  }
+);
+assert.deepEqual(phases, ["preflight", "create", "move", "cancel"]);
 assert.deepEqual(writes, ["insert", "patch", "delete"]);
 assert.equal(event, undefined);
 console.log(
