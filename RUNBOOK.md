@@ -43,8 +43,10 @@ sample client's details. Use made-up records only.
    both confirmation and reminder previews for the future visit, SMS
    and email. No one receives those previews. Only a verified sandbox can
    open the separate $1 Stripe test. Use test details only. Verify the
-   return in Integrations. This does not post the sample invoice or prove
-   webhook delivery.
+   return in Integrations, then click **Check connections** again. Once
+   Stripe delivers the signed event, the $1 sandbox receipt count should
+   increase by one. Two notifications for one payment still count once.
+   The $100 and $94.25 practice invoices must stay unchanged.
 
 If a step fails, record the step and visible error without sending private
 details. Do not repeat a purchase as a new sale to fix a slow reload.
@@ -54,17 +56,27 @@ details. Do not repeat a purchase as a new sale to fix a slow reload.
 Rebuild the pinned revision with `pnpm build:trial`. Run `pnpm test:trial`
 with local disposable MySQL, Chromium and mocked roles. Pin only the app
 to the verified commit with `/trial/railway.json` and `trial/Dockerfile`.
-Predeploy runs `/bin/sh /app/trial.sh --prepare-owner-trial` against the
+Predeploy runs `/bin/sh /app/trial.sh --prepare-owner-receipts` against the
 original service. It creates a fresh, separate schema with no previous
 settings, users or appointments. First preparation checks provider access
 read-only and records only status codes. A repeat validates the guard and
-migration history. Stop on an unexpected database or partial initialization.
+migration history. The receipt preparation adds two trial-only tables.
+With a verified test account it registers one sandbox webhook at
+`/api/webhooks/stripe` for checkout completion and payment intent success.
+It refuses to replace existing destinations. Stripe can send other sandbox
+events of these two types. The receiver ignores unrelated events and stores
+only the verified test payment identifier and time. Its signing key is sealed
+under the existing service secret. No production webhook secret is used.
+The ordinary start never installs the endpoint. Stop on an unexpected database or partial initialization.
 Start with `/bin/sh /app/trial.sh --owner-trial`, check `/api/health` within
 120 seconds and test Home, Services, Sign In and signed-out denial. Sign-in
 and the fixed public menu stay in place. The test has no customer online
 checkout, background jobs, automatic sends or Google event writes.
 
-For rollback pin the previous setup artifact at `13550f2` with
+For a receipt-only rollback pin the owner trial build `cc26003` with its
+original `--prepare-owner-trial` command. Disable only the dedicated test
+destination in Stripe as part of that rollback to avoid retries. Do not
+delete receipts or rotate service keys. For a full rollback pin the previous setup artifact at `13550f2` with
 `/setup/railway.json`, `setup/Dockerfile`, empty predeploy and
 `/bin/sh /app/setup.sh`. Keep the original database binding and existing
 settings. Recheck Home and Sign In. This leaves test transactions in the

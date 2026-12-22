@@ -16,7 +16,7 @@ const fixture = {
 };
 
 test("calendar reads only busy time, SMS reads only the configured number, no client information is returned", async () => {
-  const request = vi.fn(async (url: string, init: RequestInit) => {
+  const request = vi.fn(async (url: string, _init: RequestInit) => {
     if (url.startsWith("https://api.twilio.com/"))
       return Response.json({
         incoming_phone_numbers: [

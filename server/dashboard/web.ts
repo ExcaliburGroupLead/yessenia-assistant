@@ -57,13 +57,18 @@ export async function serveStudio(
   origin: string,
   routes: AnyRouter,
   profile: "dashboard" | "setup",
-  checks?: import("../trial/connections").TrialChecks
+  checks?: import("../trial/connections").TrialChecks,
+  receipts?: import("../trial/receipts").Receiver
 ) {
   const app = express();
   app.set("trust proxy", 1);
   installHttpDefaults(app, true);
   app.locals.publicBudget = publicBudget();
   app.get("/api/health", (_req, res) => res.status(200).end());
+  if(profile === "dashboard" && receipts) {
+    const {mountReceiver}=await import("../trial/receipts");
+    mountReceiver(app,origin,receipts);
+  }
   app.use((req, res, next) => {
     res.setHeader("Cache-Control", "private, no-store");
     if (
@@ -78,7 +83,7 @@ export async function serveStudio(
   registerOAuthRoutes(app, true);
   if (profile === "dashboard" && checks) {
     const { registerTrial } = await import("../trial/routes");
-    registerTrial(app, checks, async req => (await principal(req))?.role === "admin", origin);
+    registerTrial(app, checks, async req => (await principal(req))?.role === "admin", origin, receipts);
   }
   app.get("/api/studio/visits", async (req, res) => {
     const user = await principal(req);

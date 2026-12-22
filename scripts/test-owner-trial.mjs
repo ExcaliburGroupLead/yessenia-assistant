@@ -1,3 +1,4 @@
+import Stripe from "stripe";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { expect } from "@playwright/test";
@@ -251,10 +252,86 @@ export async function testTrial({
   await expect(card).toContainText("Paid 2025-01-01 CT");
   await stop();
   noJobs();
+  const stripeEnv = { ...options, TRIAL_STRIPE_KEY: "sk_test_fixture" };
+  const installed = invoke("--prepare-owner-receipts", stripeEnv);
+  assert.equal(installed.status, 0, installed.stderr.slice(-170));
+  assert.match(installed.stdout, /installed/);
+  const sealed = await query(
+    "LOCATE('whsec_',sealed) AS exposed FROM $schema.studio_trial_endpoint"
+  );
+  assert.deepEqual(sealed, [{ exposed: 0 }]);
+  const verified = invoke("--prepare-owner-receipts", {
+    ...stripeEnv,
+    FIXTURE_ENDPOINT: "installed",
+  });
+  assert.equal(verified.status, 0);
+  assert.match(verified.stdout, /verified/);
   const repeat = prepare();
   assert.match(repeat, /Existing owner trial verified/);
   assert.doesNotMatch(repeat, /trial.connections/);
-  await start();
+  await run(entry, stripeEnv, ["--owner-trial"]);
+  const stripe = new Stripe("sk_test_fixture");
+  const webhook = base + "/api/webhooks/stripe";
+  const send = async (obj, live = false, secret = "whsec_fixture") => {
+    const payload = JSON.stringify({
+      type:
+        obj.object === "checkout.session"
+          ? "checkout.session.completed"
+          : "payment_intent.succeeded",
+      livemode: live,
+      data: { object: obj },
+    });
+    const sig = stripe.webhooks.generateTestHeaderString({ payload, secret });
+    const res = await guest.request.post(webhook, {
+      headers: { "content-type": "application/json", "stripe-signature": sig },
+      data: payload,
+    });
+    return res.status();
+  };
+  const intent = {
+    object: "payment_intent",
+    id: "pi_fixture",
+    livemode: false,
+    currency: "usd",
+    metadata: { purpose: "studio_sandbox_only" },
+  };
+  const session = {
+    ...intent,
+    object: "checkout.session",
+    id: "cs_test_demo",
+    amount_total: 100,
+    status: "complete",
+    payment_status: "paid",
+    payment_intent: intent.id,
+  };
+  assert.equal(await send(intent, false, "wrong"), 400);
+  assert.equal(await send(intent, true), 400);
+  assert.equal(await send({ ...session, amount_total: 101 }), 400);
+  assert.equal(await send({ ...intent, metadata: {} }), 204);
+  assert.deepEqual(
+    await query("intent FROM $schema.studio_trial_receipts"),
+    []
+  );
+  assert.deepEqual(
+    await Promise.all([send(intent), send(session), send(intent)]),
+    [204, 204, 204]
+  );
+  assert.deepEqual(await query("intent FROM $schema.studio_trial_receipts"), [
+    { intent: intent.id },
+  ]);
+  await owner.goto(base + "/settings");
+  await owner.getByRole("tab", { name: "Integrations" }).click();
+  await owner.getByRole("button", { name: "Check connections" }).click();
+  await expect(
+    owner.getByText(/Verified .* sandbox receipts: 1/)
+  ).toBeVisible();
+  await expect(
+    owner.getByRole("button", { name: "Open Stripe test checkout" })
+  ).toBeVisible();
+  console.log(
+    "PASS sandbox setup and signed duplicate receipt via HTTPS, no live or unrelated events"
+  );
+  await owner.goto(base + "/invoices");
   await owner.reload();
   await owner.getByRole("button", { name: /^Closed/ }).click();
   await owner.getByLabel(/Payment year/).selectOption("2025");

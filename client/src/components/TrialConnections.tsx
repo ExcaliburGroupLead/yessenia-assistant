@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
-type Checks = { google: string; card: string; sms: string; email: string };
+type Checks = {
+  receipts?: { ready: boolean; count: number };
+  google: string;
+  card: string;
+  sms: string;
+  email: string;
+};
 const labels = [
   "Booking text",
   "Reminder text",
@@ -116,6 +122,12 @@ export default function TrialConnections() {
               </div>
             ))}
           </dl>
+        )}
+        {checks?.receipts?.ready && (
+          <p role="status">
+            Verified $1 sandbox receipts: {checks.receipts.count}. Recheck after
+            a test payment to refresh this count.
+          </p>
         )}
         {checks?.card === "test" && (
           <>

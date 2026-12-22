@@ -3,7 +3,7 @@ set -eu
 # Pass no live payment key. Pass only test keys for the connection checks.
 [ "${DASHBOARD_MODE:-}" = "studio-test-data" ] && [ -z "${REVIEW_PROFILE:-}" ] || exit 1
 case "${1:-}" in
-  --prepare-owner-trial|--owner-trial) ;;
+  --prepare-owner-trial|--prepare-owner-receipts|--owner-trial) ;;
   *) exit 1 ;;
 esac
 testkey= mail_key= mail_sender=

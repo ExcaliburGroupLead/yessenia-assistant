@@ -6,10 +6,12 @@ import { studioTextLine } from "../visitPayment";
 
 async function start() {
   const env = process.env;
+  const provision = process.argv[2] === "--prepare-owner-receipts";
   const trial =
+    provision ||
     process.argv[2] === "--owner-trial" ||
     process.argv[2] === "--prepare-owner-trial";
-  const preparing = process.argv[2] === "--prepare-owner-trial";
+  const preparing = provision || process.argv[2] === "--prepare-owner-trial";
   const db = new URL(env.DATABASE_URL ?? "");
   const line = studioTextLine(env.TWILIO_PHONE_NUMBER ?? null);
   const origin = env.PUBLIC_BASE_URL;
@@ -81,23 +83,31 @@ async function start() {
   };
   // Only the trial's fixed provider checks get these capabilities. The app
   // itself keeps the sign-in-only HTTP guard and no provider environment.
-  const checks =
-    trial
-      ? (await import("../trial/connections")).trialChecks(
-          {
-            origin: isolated.PUBLIC_BASE_URL,
-            line,
-            calendar: env.TRIAL_CALENDAR,
-            serviceKey: env.TRIAL_CALENDAR_KEY,
-            stripe: env.TRIAL_STRIPE_KEY,
-            sid: env.TRIAL_SMS_ACCOUNT,
-            token: env.TRIAL_SMS_TOKEN,
-            emailKey: env.TRIAL_EMAIL_KEY_SET === "yes",
-            sender: env.TRIAL_SENDER_SET,
-          },
-          globalThis.fetch
-        )
-      : undefined;
+  const checks = trial
+    ? (await import("../trial/connections")).trialChecks(
+        {
+          origin: isolated.PUBLIC_BASE_URL,
+          line,
+          calendar: env.TRIAL_CALENDAR,
+          serviceKey: env.TRIAL_CALENDAR_KEY,
+          stripe: env.TRIAL_STRIPE_KEY,
+          sid: env.TRIAL_SMS_ACCOUNT,
+          token: env.TRIAL_SMS_TOKEN,
+          emailKey: env.TRIAL_EMAIL_KEY_SET === "yes",
+          sender: env.TRIAL_SENDER_SET,
+        },
+        globalThis.fetch
+      )
+    : undefined;
+  const receipts = trial
+    ? (await import("../trial/receipts")).receiver(
+        target,
+        isolated.PUBLIC_BASE_URL,
+        env.JWT_SECRET!,
+        env.TRIAL_STRIPE_KEY,
+        globalThis.fetch
+      )
+    : undefined;
   for (const key of Object.keys(env)) delete env[key];
   Object.assign(env, isolated);
   restrictHttp();
@@ -105,7 +115,9 @@ async function start() {
     const { prepareTrial, checkTrial } = await import("../trial/database");
     if (preparing) {
       const fresh = await prepareTrial(target);
-      console.log(fresh ? "Fresh owner trial ready" : "Existing owner trial verified");
+      console.log(
+        fresh ? "Fresh owner trial ready" : "Existing owner trial verified"
+      );
       // One read-only provisioning receipt. Never on ordinary startup.
       // check() returns bounded status codes only, never provider payloads.
       if (fresh && checks) {
@@ -115,9 +127,12 @@ async function start() {
         ]);
         console.log(JSON.stringify({ event: "trial.connections", snapshot }));
       }
+      const setup = await receipts!.prepare(provision);
+      console.log(JSON.stringify({ event: "trial.sandbox", status: setup }));
       process.exit(0);
     }
     await checkTrial(target);
+    await receipts!.load();
   } else await preflight(db.href);
   const { listen } = await import("./http");
   await listen(
@@ -125,7 +140,8 @@ async function start() {
     local ? "127.0.0.1" : "0.0.0.0",
     isolated.PUBLIC_BASE_URL,
     line,
-    checks
+    checks,
+    receipts
   );
 }
 start().catch(() => {

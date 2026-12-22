@@ -7,7 +7,7 @@
   },
   "deploy": {
     "preDeployCommand": [
-      "/bin/sh /app/trial.sh --prepare-owner-trial"
+      "/bin/sh /app/trial.sh --prepare-owner-receipts"
     ],
     "startCommand": "/bin/sh /app/trial.sh --owner-trial",
     "healthcheckPath": "/api/health",

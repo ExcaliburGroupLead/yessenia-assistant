@@ -147,6 +147,7 @@ export function trialChecks(
           "line_items[0][price_data][unit_amount]": "100",
           "line_items[0][quantity]": "1",
           "metadata[purpose]": "studio_sandbox_only",
+          "payment_intent_data[metadata][purpose]": "studio_sandbox_only",
           success_url: back,
           cancel_url: back,
         })

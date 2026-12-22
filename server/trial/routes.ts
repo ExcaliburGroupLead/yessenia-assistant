@@ -12,7 +12,8 @@ export function registerTrial(
   app: Express,
   checks: TrialChecks,
   owner: (req: Request) => Promise<boolean>,
-  origin: string
+  origin: string,
+  receipts?: import("./receipts").Receiver
 ) {
   const path = "/api/studio/trial";
   const cookie = "__Host-trial-checkout";
@@ -21,7 +22,10 @@ export function registerTrial(
       if (!(await owner(req))) return res.status(403).end();
       switch (req.params.action) {
         case "check":
-          return res.json(await checks.check());
+          return res.json({
+            ...(await checks.check()),
+            receipts: await receipts?.summary(),
+          });
         case "checkout": {
           const session = await checks.checkout();
           res.cookie(cookie, session.id, {

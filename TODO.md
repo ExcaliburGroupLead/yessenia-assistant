@@ -49,6 +49,16 @@ The sandbox destination check failed with no matching endpoint. Next, add
 a dedicated test receipt, check a signed event and retries, and keep all
 invoice, customer and real payment data separate. No normal-calendar writes.
 
+The sandbox receipt candidate passed `pnpm build:trial`, typecheck, lint
+(58 warnings), eight focused tests and `pnpm test:trial`. The first browser
+run exposed a case-sensitive Authorization header comparison in the Stripe
+fixture. With that fixed, the real HTTPS route rejected a bad signature,
+live event and incorrect total, ignored unrelated events and recorded one
+receipt across three concurrent notifications. The owner saw the count
+and test Checkout action. The endpoint registration and event provider
+were stubbed. Confirm the test destination and a real sandbox notification
+separately after release. See the [rollback steps](RUNBOOK.md#release-and-recovery-for-this-test).
+
 ## Owner walkthrough for setup release 13550f2 · draft #52
 
 Started at `13550f2` on `codex/yessenia-delivery-foundations`. The public
