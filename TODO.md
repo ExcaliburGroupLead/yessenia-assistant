@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Model draft rehearsal · draft #52
+
+Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check
+whether the existing provider can draft one synthetic service and hours
+reply. Keep the deployed trial and its template intact. No deployment,
+credential changes, client data, delivery or billing changes. Exercise
+the owner boundary, pause, strict prompt inputs and a finite cost cap.
+A configured name is not proof of provider access. Provider test pending.
+
 ## Deployed owner AI Agent and Settings retest · c02e609 · draft #52
 
 Started from `3f8e38f` on `codex/yessenia-delivery-foundations` and
