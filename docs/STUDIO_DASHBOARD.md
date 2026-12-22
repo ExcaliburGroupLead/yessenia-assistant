@@ -2,6 +2,12 @@
 
 ## Owner settings on the original layout
 
+For the active release `13550f2`, use the [owner walkthrough](../RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate).
+The four editable tabs store private setup. Hours, Services and Cancellation
+Policy do not publish to the public menu, booking instructions or Terms.
+Keep sales, session deductions and backdated receipt demos in the disposable
+full application. The later migration-based checklist below is separate.
+
 Use the separate [setup image](../setup/Dockerfile) for this release. Leave
 the migration-based profile below on hold. Pin the tested Git revision,
 `/setup/railway.json`, Dockerfile `setup/Dockerfile`, **empty pre-deploy list**,
@@ -53,6 +59,9 @@ and a separate [pre-deploy step](https://docs.railway.com/deployments/pre-deploy
 Routine web startup has no migration, seed or job path.
 
 ## What the owner can check
+
+This section requires the migrated disposable dashboard. For the current
+website, follow the [setup walkthrough](../RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate).
 
 1. Signed out, open Home → Services. Check the photos, Maintenance and
    Targeted menus, prices and studio text line. Booking opens text

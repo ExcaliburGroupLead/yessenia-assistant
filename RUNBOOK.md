@@ -4,8 +4,10 @@ For the independent, opt-in disposable Stripe payment rehearsal, see
 [local sandbox testing](docs/STRIPE_LOCAL_SANDBOX_TEST.md). Synthetic evidence does
 not establish a real Stripe connection.
 
-The public release is read-only. For the pending editable console, start with
-[the studio dashboard release guide](docs/STUDIO_DASHBOARD.md). The backup
+For the active setup release `13550f2`, start with the
+[owner walkthrough](#short-owner-review-sequence--client-requested-release-candidate).
+The [setup guide](docs/STUDIO_DASHBOARD.md#owner-settings-on-the-original-layout)
+covers the editable settings and read-only schedule. The backup
 upgrade is paused. For schema rehearsal and recovery options, see
 [private MySQL recovery](docs/PRIVATE_RECOVERY.md).
 For a disposable start, save and restart check, use the
@@ -15,15 +17,15 @@ The application procedures below refer to the write-enabled candidate.
 ## Public website maintenance and rollback
 
 For the next authorized **website-only** release, pin the active Railway
-deployment that runs [the last verified public commit](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/83fee0d9e5c4d15e11031c06489bac583d6095d7).
+deployment that runs [the verified setup commit](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/13550f2d5c2a3d2ea05e18e8389f2e29a2d1a81a).
 Record its exact deployment ID in private release notes and confirm it is
-available to restore before replacing it. The preceding rollback entry was a
-private review build, not the public restore target. Never roll back by position.
+available to restore before replacing it. The earlier public
+build at `83fee0d` lacks editable Settings. Exclude the private review
+build from public rollback options. Never roll back by position.
 
-Check the site's effective Railway service settings independently of
-`railway.json`: Dockerfile builder and `Dockerfile`, start command
-`/bin/sh /app/studio.sh`, no predeploy step, `/api/health` with a 120-second
-timeout, and one replica. [Railway stops reading legacy config on new deployments
+Compare effective Railway settings with [setup/railway.json](setup/railway.json).
+Expect `setup/Dockerfile`, start command `/bin/sh /app/setup.sh`, no predeploy
+step, `/api/health` with a 120-second timeout and one replica. [Railway stops reading legacy config on new deployments
 on January 1, 2027](https://docs.railway.com/infrastructure-as-code#iac-vs-config-as-code);
 this does not itself stop the running site. If adopting IaC, review a named
 partial for this website only. Stop if the plan touches a database, a volume,
@@ -33,30 +35,71 @@ plan for this release.
 After release or authorized rollback, check health, public Home and Services
 without a password, the studio Text to book link opening a draft without
 sending, and signed-out Account routing to Google sign-in. These are website
-checks, not provider or database restore tests. Do not turn on online writes,
-payments or messaging as part of this release.
+checks only. Keep online booking, payments, sync and messaging off.
 
 ## Short owner review sequence — client-requested release candidate
 
-Review the studio menu and requested workflows alongside the visit sequence.
-Use local development with mock adapters for the full checklist. A private
-review build intentionally blocks settings changes, provider actions,
-checkout and other unlisted APIs. Test that those actions stay blocked in
-that build. No hosted revision is implied. See
-[integration readiness](docs/INTEGRATION_READINESS.md) for activation decisions.
+### On the public site · setup release 13550f2
+
+1. Open [Sign in](https://yessenia-assistant-production.up.railway.app/login),
+   choose **Sign in with Google** and select your approved business Google
+   account. Expect **Settings → Business** with editable fields. If you see
+   **My visits**, sign out and check the selected Google account. If that
+   continues, stop and have the owner access checked.
+2. Open **Settings → Packages → Add package**. Look for **Number of
+   sessions** below the price, next to the expiry field. Choose **Cancel** to
+   explore without saving. **Save package** stores a catalog offer. It
+   creates no sale, invoice or client credits.
+3. Use **Business**, **Hours** and **Services** for private studio setup.
+   Save only intended changes. Saving **Cancellation Policy**, opening hours
+   or service descriptions and prices does **not** publish them to visitors,
+   change the booking page or Terms, or send reminders. The current
+   cancellation hint and Add Service prompt still suggest otherwise.
+4. Open **Studio schedule** to view upcoming visits, then **Back to Settings**.
+   The schedule is read-only. Signed out, check [Services](https://yessenia-assistant-production.up.railway.app/services)
+   and [Terms](https://yessenia-assistant-production.up.railway.app/terms).
+   Expect the published menu and existing policy. **Book** gives instructions
+   to text the studio. Stop before sending.
+
+### Sales, credits and receipts · disposable demo only
+
+Run these checks in the full local review build with a fresh QA database,
+synthetic accounts and mocked messaging. Do not enter demo sales, visits,
+payment dates or client details on the public site. The setup site and the
+restricted private preview do not offer these transactions. Keep the
+restricted preview’s settings, provider and checkout actions blocked.
+
+| Try in the disposable build | Pass condition |
+| --- | --- |
+| **Settings → Packages → Add package**. Create a two-session offer. On a synthetic client's profile choose **Record package sale**, select the offer, confirm the simulated payment and choose **Save paid purchase** once. | One purchase, one paid invoice and **2 of 2** available. Replaying the same sale request in the test returns that purchase. A second new sale would create a separate purchase. |
+| **Calendar → New Appointment**. Select that client, a service and the purchase under **Use a package session**. Schedule one visit. | The visit price is $0. The profile and Account show **1 remaining**. The test retries the same request and still finds one visit and one credit left. |
+| Sign in as the same synthetic client. In **Account → Use a Session** book a different available time, then reload Account. | Two distinct visits used exactly two credits (**2 → 1 → 0**). No third redemption link remains for this purchase. |
+| **Invoices → New Invoice**. Issue a separate $94.25 invoice on December 23, 2024. Choose **Paid**, set **Payment received on** to January 1, 2025 Central and choose **Confirm received payment**. | Reload **Closed → Payment year → 2025**. The issue date remains December 23, 2024. The payment appears once on January 1, 2025 CT. This records a receipt without charging a card or granting sessions. |
+
+For repeatable checks use the [local QA setup](README.md#local-qa-seeded-accounts--mocked-messaging)
+with a fresh loopback `yessenia_practice_*` database, `NODE_ENV=development`,
+`MESSAGING_MOCK=1`, automatic messages off, no provider credentials and a
+synthetic owner phone. The [sale replay](e2e/37-practice-workflows.spec.ts)
+and [visit and receipt tests](e2e/40-studio-review.spec.ts) replay requests
+with the original IDs. Do not simulate a retry by starting a new transaction.
+
+### Additional checks in the disposable build
+
+Use synthetic fixtures only for the remaining release-candidate checks.
+See [integration readiness](docs/INTEGRATION_READINESS.md) for activation decisions.
 
 | Owner check | Pass condition |
 | --- | --- |
 | Home → Services → Book | Check the three original photos, dark background, soft white pricing and olive accents. Under Maintenance check Assisted Stretching (30/60/90 min at $50/$95/$140) and Deep Tissue (60/90/120 min at $115/$170/$230). Under Targeted check Therapeutic and Sports (each 60/90/120 min at $125/$190/$250), limited to 2/3/4 areas respectively, with no full-body promise. Check price and duration again in Book. Settings → Services can stage missing lengths. Compare saved prices before saving changes to any older catalog. |
 | Invoices | Create a dated invoice, choose the client’s visit and purchased series, and follow both links. Draft, sent and overdue appear under Open. Paid and cancelled appear under Closed. Older records use their Central creation date if no issue date exists. Changing status never moves money. |
-| Packages | Settings → Packages → Add package → Number of sessions. Enter two. Check the offer under Services and the shared cart. With Zelle, arrange payment separately. For a synthetic external payment use Clients → Profile → Record package sale once. Expect one paid invoice, one purchase and the right remaining credits in Account. In Calendar → New Appointment select that client, service and purchase under Use a package session. Expect one credit left in both the profile and Account. Use Account → Use a Session for the second visit. Expect zero remaining and no further redemption link. Hiding an offer preserves existing credits. |
+| Package visibility | Check the offer under Services and in the shared cart. With Zelle, arrange payment separately. Verify that hiding an offer preserves existing credits. |
 | Client portal | Sign in with the unique booking email. Check the portal link on the owner profile, the most recent 20 history entries and separate purchase balances on Account. Add a private note, edit and explicitly share it, then remove it. Reload Account each time. Only the shared version should appear. Verify Message client opens that client’s thread. |
 | Intake | Use Forms → Completion frequency and the visit checks below. A prior waiver stays complete. A saved yes on new issues keeps the correct visit pending until its full intake is complete. |
 | Texts | In Account grant appointment texts first, then optional marketing texts. Create an SMS-only draft with Marketing → New Campaign. AI suggestions need deliberate acceptance. Verify one eligible synthetic recipient, then zero after withdrawal. Clients → Messages → Forward to owner requires confirmation and a separately configured owner number. No automatic text forwarding. In Settings → Integrations check that Call forwarding shows Off until separately approved. |
 | Calendar | Keep Google Calendar sync off pending [both Calendar launch checks](#google-calendar-launch-checks). Use mocks only. In Settings → Integrations → Google Calendar verify the destination after reload. Clearing the ID selects a fallback. Do not switch or clear a connected calendar to test this. |
 | Journal and courses | In the isolated local database, use the blog editor and check the article signed out. Follow Journal → Free courses and research reading. Try both short courses, feedback and external reading links. No registration, billing, certificate or continuing education credit. |
 
-**Backdated manual receipts.** In Invoices, create a draft with the issue
+**Backdated manual receipts in the disposable build.** In Invoices, create a draft with the issue
 date from the original document or use the existing open invoice. Choose
 Paid, set **Payment received on** to the actual Central day and confirm only
 after verifying receipt. When recording a visit, select its matching
@@ -809,8 +852,8 @@ automatic replies in that mode. Use **Paused** for the emergency stop.
 
 ## 2. Restart the app
 
-Check the pinned source and startup command first. The public release
-`83fee0d` returns an empty 200 on health and never runs migrations. The
+Check the pinned source and startup command first. The public setup release
+`13550f2` returns an empty 200 on health and never runs migrations. The
 following describes the full application only. Do not restart an older
 launcher to attempt recovery.
 

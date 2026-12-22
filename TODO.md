@@ -8,7 +8,13 @@ unverified. Correct the walkthrough to separate editable private setup from
 the synthetic sales, deductions and receipt demos. Prepare two setup-only
 wording changes for separate review. Preserve the contact patch, ordinary
 booking text, provider holds and cancellation policy. No live changes.
-Local browser checks and updated instructions pending.
+The [owner walkthrough](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
+now starts with business Google sign-in and the session count. It separates
+private setup on the public site from the full local QA sales, redemption
+and backdated receipt checks. Compared the labels, launch profile and demo
+steps with the source. Next, verify the demos and both copy modes on
+disposable fixtures. Keep the proposed labels on a separate review branch,
+`codex/yessenia-setup-wording`, based on this documentation checkpoint.
 
 ## Editable studio setup on the existing database · draft #52
 
