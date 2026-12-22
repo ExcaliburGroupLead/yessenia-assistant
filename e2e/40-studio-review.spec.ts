@@ -120,7 +120,10 @@ test("two purchased sessions shared by Calendar and Account, with safe replay", 
   );
   const id = entry.insertId;
   await page.goto("/api/dev-login");
-  await page.goto("/settings#packages");
+  await expect(
+    page.getByRole("tab", { name: "Business", exact: true })
+  ).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Packages", exact: true }).click();
   await page.getByRole("button", { name: "Add package" }).click();
   const form = page.locator("#package-management form");
   await form.getByLabel("Name", { exact: true }).fill(offer);

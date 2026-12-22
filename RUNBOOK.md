@@ -83,6 +83,24 @@ synthetic owner phone. The [sale replay](e2e/37-practice-workflows.spec.ts)
 and [visit and receipt tests](e2e/40-studio-review.spec.ts) replay requests
 with the original IDs. Do not simulate a retry by starting a new transaction.
 
+### Review the proposed setup wording locally
+
+The [two proposed Settings labels](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/c5105da934ff5ddbf4d62204a0f2ca306363fb78)
+are separate from release `13550f2`. On the proposal branch run
+`pnpm build:setup && pnpm test:setup` with local Docker, Chromium and
+no database credentials. Use only the disposable test fixtures.
+
+- On **Business**, the cancellation hint should explain that saving
+  does not change the public policy or send reminders. In **Services →
+  Add Service**, the second prompt should ask for a studio catalog
+  description. Save test changes and compare signed-out Services and
+  Terms with their earlier text. Both must stay unchanged.
+- In ordinary booking mode, check the original booking page and reminder
+  hint and the original booking flow prompt. The wording proposal must
+  leave both intact. Use the **Packages** tab after sign-in for the sale
+  demo. Changing only the URL fragment on an open Settings page can
+  leave Business selected.
+
 ### Additional checks in the disposable build
 
 Use synthetic fixtures only for the remaining release-candidate checks.
@@ -115,8 +133,8 @@ day marker. This is manual bookkeeping, separate from appointment analytics
 and card processing. For historical payments do not use Record package sale
 to recreate old purchases. That action starts fresh credits today.
 
-**Before entering a year of payment history.** Run this short walkthrough in
-a disposable database, not the live studio. Use a December-issued invoice
+**Separate annual totals check.** Start with a fresh disposable database
+so the earlier demo receipt cannot affect the totals. Use a December-issued invoice
 paid January 1 ($50), a payment received December 31 Central ($94.25), an
 undated paid invoice ($25), and a cancelled invoice ($30). In Closed →
 Payment year, expect $94.25 for the earlier year and $50 for the later one.

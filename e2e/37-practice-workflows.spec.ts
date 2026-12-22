@@ -66,7 +66,10 @@ test("Services sale, one receipt and credits, invoice links and cross-client gua
 }) => {
   const { id, other, name, visit, key, customer } = await fixture(page);
   const offer = "Service series " + key;
-  await page.goto("/settings#packages");
+  await expect(
+    page.getByRole("tab", { name: "Business", exact: true })
+  ).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Packages", exact: true }).click();
   await page.getByRole("button", { name: "Add package" }).click();
   await page
     .locator("#package-management form")

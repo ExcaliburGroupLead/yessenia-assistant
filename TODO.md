@@ -2,19 +2,27 @@
 
 ## Owner walkthrough for setup release 13550f2 · draft #52
 
-Start at `13550f2` on `codex/yessenia-delivery-foundations`. The public
-website passed the hosted signed-out checks. The owner's own sign-in remains
-unverified. Correct the walkthrough to separate editable private setup from
-the synthetic sales, deductions and receipt demos. Prepare two setup-only
-wording changes for separate review. Preserve the contact patch, ordinary
-booking text, provider holds and cancellation policy. No live changes.
-The [owner walkthrough](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
-now starts with business Google sign-in and the session count. It separates
-private setup on the public site from the full local QA sales, redemption
-and backdated receipt checks. Compared the labels, launch profile and demo
-steps with the source. Next, verify the demos and both copy modes on
-disposable fixtures. Keep the proposed labels on a separate review branch,
-`codex/yessenia-setup-wording`, based on this documentation checkpoint.
+Started at `13550f2` on `codex/yessenia-delivery-foundations`. The public
+site has editable private studio settings and a read-only schedule. Its
+[owner walkthrough](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
+now separates business Google sign-in and the package session count from
+disposable sales, redemption and receipt demos. No live change.
+
+[Two proposed labels](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/c5105da934ff5ddbf4d62204a0f2ca306363fb78)
+are isolated on `codex/yessenia-setup-wording`. The old setup build failed
+the new hint assertion. The proposal passed the setup and dashboard
+rehearsals with local MySQL, Chromium and mocked Google roles, plus lint
+(existing warnings), typecheck and all three builds. The setup rehearsal
+confirmed six requested writes only, private policy persistence, the
+session count after restart, unchanged signed-out menu and Terms, customer
+isolation and no jobs or providers. Both original labels passed in ordinary
+development mode. No personal sign-in was attempted.
+
+The two full-app package demos used a fragment-only navigation after the
+owner already landed on Business. The sale check timed out waiting for Add
+package with Business selected. The two tests now check Business and click
+Packages. The later direct link from the client profile remains covered.
+Rerun the three sales, redemption and receipt checks before handoff.
 
 ## Editable studio setup on the existing database · draft #52
 
