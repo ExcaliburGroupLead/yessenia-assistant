@@ -1,16 +1,27 @@
 # Delivery baseline and development handoff
 
-## Model draft rehearsal · draft #52
+## Deployed owner draft test · 7cd3672 · draft #52
 
-Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check
-whether the existing provider can draft one synthetic service and hours
-reply. Keep the deployed trial and its template intact. No deployment,
-credential changes, client data, delivery or billing changes. Exercise
-the owner boundary, pause, strict prompt inputs and a finite cost cap.
-The isolated provider check verified one real synthetic OpenAI
-response with the required 30-minute service, $50 price and Monday
-9 AM to 6 PM Central hours. This check ran independently of the website.
-The hosted tab at `c02e609` still uses only a template.
+Released the [verified build](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51153609005)
+from `codex/yessenia-delivery-foundations`. Railway changed only the
+website pin from `c02e609` to `7cd3672`. Startup verified the existing
+trial and sandbox receipt setup. No reset, credential changes or activation
+of customer messages. All three hosted checks passed. The public page
+retained its text link, service groups and normal Google sign-in.
+Signed-out Settings and Account required login, both model endpoints
+returned 403, and the served JavaScript matched the owner browser test.
+
+The separate Railway provider check used the same model adapter and a
+synthetic example. It verified a real OpenAI reply with the 30-minute
+service, $50 price and Monday 9 AM to 6 PM Central hours. It did not
+exercise the hosted owner endpoint or use a studio trial attempt.
+Next, use the [owner draft test](RUNBOOK.md#owner-model-draft-test)
+under the approved business Google account. Confirm saved Monday hours
+and the session price before requesting a draft. No owner account was
+used for deployment verification. Roll back the site pin to `c02e609`
+if necessary, keeping the trial and receipt setup unchanged.
+
+### Pre-release rehearsal
 
 Added a separate owner-initiated test on the branch. A locked studio
 row and content-free audit markers cap usage at three attempts for this
@@ -24,7 +35,7 @@ checked the post-restart counter before restarting. Moved that check
 to the actual restart and asserted three calls before it and zero new
 calls after it. Also exercised Paused with every prerequisite satisfied.
 
-**Ready for review, not deployed.** [CI for the application at
+[CI for the application at
 `ac5de5f`](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51153071699)
 passed. The follow-up changes only this receipt and the browser test.
 Both `test:trial` and `test:dashboard` passed in Chromium with disposable
@@ -32,16 +43,12 @@ MySQL. The owner edited and discarded a stub reply using the updated $51
 price and Monday 8:30 AM opening. One rejected provider request counted
 and only one of three simultaneous final requests succeeded. Paused,
 other accounts, page loads and malformed requests made zero calls.
-Package, dated payment and duplicate receipt checks passed. The isolated
-real-provider test used the same model adapter. The integrated hosted
-owner flow still requires a separately approved site-only rollout.
-See the [proposed owner test](RUNBOOK.md#proposed-owner-model-draft-test)
-for the release gate and rollback.
+Package, dated payment and duplicate receipt checks passed.
 
-## Deployed owner AI Agent and Settings retest · c02e609 · draft #52
+## Previous owner AI Agent and Settings retest · c02e609 · draft #52
 
 Started from `3f8e38f` on `codex/yessenia-delivery-foundations` and
-reproduced the disabled tab in Chromium. Railway now pins only the site
+reproduced the disabled tab in Chromium. Railway previously pinned only the site
 to `c02e609`. The existing trial and sandbox receipt setup both verified
 on startup. No reset, provider changes or contact patch. The previous
 site revision `7130dec` retains the same trial profile for rollback.

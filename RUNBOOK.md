@@ -32,7 +32,8 @@ owner trial each should open from the same Settings page.
   queued or transmitted. This reuses the agent’s offline fallback template.
 - Save **Paused**, reload and reopen AI Agent. The preview must be absent.
   Restore Draft for review and save. The server rejects enabling Auto.
-  Live delivery and model calls are outside this test. The ordinary
+  For a model call, use the [owner draft test](#owner-model-draft-test).
+  Live delivery remains off. The ordinary
   agent resolver can return Auto even for handoff mode. Review that
   separate policy before any activation.
 - On disposable records, verify Business, Hours and Services edits survive
@@ -74,10 +75,11 @@ transactions below. Do not turn on other providers to try the sample.
 If a step fails, record the step and visible error without sending private
 details. Do not repeat a purchase as a new sale to fix a slow reload.
 
-### Proposed owner model draft test
+### Owner model draft test
 
-This step requires the draft-enabled revision. The deployed template
-button **Preview draft** is always independent of OpenAI.
+On the regular site, sign in with the approved business Google account.
+In **Settings → AI Agent**, **Generate AI draft** requests an OpenAI
+reply. **Preview draft** uses the separate built-in template.
 
 1. On disposable studio data confirm one saved 30-minute Assisted
    Stretching price in **Services** and enabled Monday times in **Hours**.
@@ -92,15 +94,14 @@ button **Preview draft** is always independent of OpenAI.
    in Central time. Review, edit and discard. No Send or Forward control.
    Only a fixed example and validated price and times go to OpenAI. Edits
    stay in the current tab. No client threads, names or notes are used.
-4. The proposed limit is three requests total across the studio trial,
+4. The limit is three requests total across the studio trial,
    including failures. Each reserves a content-free audit marker before
    contacting the provider. No automatic retries. Check the remaining
    count after reloading. If generation fails, use the separate template.
    Do not delete markers or change credentials to repeat the test.
 
-**After separate release approval**, pin only the website to the tested
-draft-enabled revision, keeping the existing trial Dockerfile, launcher,
-receipt predeploy, DB binding and variables. No migration, key rotation
+**Release check.** The website is pinned to `7cd3672` with the existing
+trial Dockerfile, launcher, receipt predeploy, DB binding and variables. No migration, key rotation
 or job activation. Verify existing trial and sandbox receipt checks,
 Home → Sign In, and denial of signed-out POSTs to both
 `/api/studio/trial/model-status` and `/api/studio/trial/model`. Owners must
