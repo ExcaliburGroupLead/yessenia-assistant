@@ -19,7 +19,22 @@ output or edits are stored by the app. The ordinary agent stays outside
 this flow. Local tests use a stub in place of OpenAI. Trial build, 12
 focused tests, lint (existing warnings), TypeScript and synthetic shell
 argument checks passed. The first browser run found two status messages
-in the agent panel. Scoped the saved-mode assertion and reran the suite.
+in the agent panel. Scoped the saved-mode assertion. The second run
+checked the post-restart counter before restarting. Moved that check
+to the actual restart and asserted three calls before it and zero new
+calls after it. Also exercised Paused with every prerequisite satisfied.
+
+**Ready for review, not deployed.** [CI for the application at
+`ac5de5f`](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51153071699)
+passed. The follow-up changes only this receipt and the browser test.
+Both `test:trial` and `test:dashboard` passed in Chromium with disposable
+MySQL. The owner edited and discarded a stub reply using the updated $51
+price and Monday 8:30 AM opening. One rejected provider request counted
+and only one of three simultaneous final requests succeeded. Paused,
+other accounts, page loads and malformed requests made zero calls.
+Package, dated payment and duplicate receipt checks passed. The isolated
+real-provider test used the same model adapter. The integrated hosted
+owner flow still requires a separately approved site-only rollout.
 See the [proposed owner test](RUNBOOK.md#proposed-owner-model-draft-test)
 for the release gate and rollback.
 

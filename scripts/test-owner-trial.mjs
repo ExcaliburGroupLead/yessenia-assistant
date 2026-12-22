@@ -299,6 +299,14 @@ export async function testTrial({
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
   await expect(draft).not.toHaveValue(new RegExp(edited));
   await expect(owner.getByText(/remaining: 3 of 3/)).toBeVisible();
+  // Also check pause when every other prerequisite is satisfied.
+  await owner.getByRole("radio", { name: /Paused/ }).check();
+  await button("Save test mode").click();
+  await expect(owner.getByText("Saved mode · Paused")).toBeVisible();
+  assert.equal((await generate()).status(), 409);
+  await owner.getByRole("radio", { name: /Draft for review/ }).check();
+  await button("Save test mode").click();
+  await expect(owner.getByText(/remaining: 3 of 3/)).toBeVisible();
   assert.equal(generations(), 0);
   await button("Generate AI draft").click();
   const reply = owner.getByLabel("AI draft for review", { exact: true });
@@ -437,7 +445,7 @@ export async function testTrial({
   );
   console.log("PASS Calendar deductions 2 to 1 to 0 with retries");
   assert.equal((await generate()).status(), 429);
-  assert.equal(generations(), 0);
+  assert.equal(generations(), 3);
   await owner.goto(base + "/settings");
   await owner.getByRole("tab", { name: "Integrations" }).click();
   await owner.getByRole("button", { name: "Check connections" }).click();
@@ -507,6 +515,8 @@ export async function testTrial({
   assert.match(repeat, /Existing owner trial verified/);
   assert.doesNotMatch(repeat, /trial.connections/);
   await run(entry, stripeEnv, ["--owner-trial"]);
+  assert.equal((await generate()).status(), 429);
+  assert.equal(generations(), 0);
   const stripe = new Stripe("sk_test_fixture");
   const webhook = base + "/api/webhooks/stripe";
   const send = async (obj, live = false, secret = "whsec_fixture") => {
