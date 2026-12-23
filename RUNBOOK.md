@@ -144,8 +144,8 @@ changes are part of this branch.
 
 ### Check the retained inbox locally
 
-Use Node 22.24.0, the pinned pnpm with frozen dependencies, Docker with
-`mysql:9` already present and Chromium. Leave hosted, database and provider
+Use Node 22.24.0, OpenSSL 3, the pinned pnpm with frozen dependencies,
+Docker with `mysql:9` already present and Chromium. Leave hosted, database and provider
 variables unset. The harness provides new synthetic credentials.
 
 ```sh
@@ -190,7 +190,9 @@ these steps without contacting Twilio or anyone's phone.
 ### How the source-loss drill works
 
 The [local gate](server/inbox/durability.ts) serializes reads and writes.
-Before SQL, the [separate supervisor](scripts/test-sms-recovery.mjs) records
+The local browser harness relays each request from the trial child over
+IPC and then [mutual TLS](scripts/sms-bridge.mjs). Before SQL the
+[separate supervisor](scripts/test-sms-recovery.mjs) records
 a keyed pending operation. It reads all five tables with SELECT only in a
 consistent transaction, validates the exact change against the previous
 state and writes an [encrypted snapshot and ordered changes](scripts/sms-recovery.mjs).
@@ -299,7 +301,10 @@ These are planning assumptions at [Railway list rates](https://docs.railway.com/
 of $10/GB RAM, $20/vCPU and $0.15/GB disk per month. Add $0.05/GB
 billed egress. Price separately any additional source storage, external
 custody, secure transport, monitoring, provider charges and restore space.
-There is no hard $7 cap. The prior $3 trial does not renew.
+The $7 estimate covers only recovery. Running a separate always-on receiver
+at the same illustrative RAM and CPU usage as the worker adds $1.45/month
+before network and other costs. Confirm the actual architecture and price
+before provisioning. There is no hard cap. The prior $3 trial does not renew.
 
 #### Approval and release gates
 
@@ -347,16 +352,15 @@ There is no hard $7 cap. The prior $3 trial does not renew.
    Test recovery and coordinated rotation before accepting data. Replacing
    the content key in isolation loses receipt matching and STOP identity.
 
-   [The private process](scripts/sms-worker-process.mjs) uses a trusted
-   supervisor with a bootstrap descriptor on FD 4 and private IPC on FD 3.
-   Only the worker gets its volume and SQL and key inputs. Require separate
-   OS identities and mounts. Initialize once on empty stores and restart
-   with initialization off. The receiver gets only check, begin and finish
-   with keyed references and yes/no responses. The offline importer is a
-   different process. The local harness uses separate processes on one
-   machine. An authenticated private bridge or equivalent trusted
-   supervisor between isolated runtimes still needs hosting verification.
-   The public profile provides neither the bridge nor a live webhook.
+   [The private bridge](scripts/sms-bridge.mjs) requires TLS 1.3, a trusted
+   issuer, pinned leaf certificates, a matching worker DNS name and a new
+   connection per request. [Node TLS](https://nodejs.org/docs/latest-v22.x/api/tls.html)
+   binds the packet and acknowledgment to the completed handshake. Clients
+   have a four-second deadline. A lost reply is an uncertain commit. Retry
+   only the exact operation. The receiver can begin and finish text and STOP
+   writes. The owner adapter can check reads and begin and finish removals.
+   Neither can initialize, sweep or restore. The prior [IPC worker](scripts/sms-worker-process.mjs)
+   is a local failure fixture. No public launcher mounts the new transport.
 
 4. **Prove durability, privacy and retention.** Run the
    [private worker drill](#private-worker-rehearsal) on synthetic inputs
@@ -385,6 +389,7 @@ There is no hard $7 cap. The prior $3 trial does not renew.
      is approved. Keep the line/sender suppression until verified re-consent.
      START, general profile edits and account resets do not release it.
      No re-consent or outbound route is implemented in this receiver.
+     See the [copy and key gates](#copy-and-key-gates) below.
 
 5. **Rehearse isolated recovery.** Stop writers. Recover mounted keys
    independently. Check the latest authenticated commitment against the
@@ -409,12 +414,125 @@ There is no hard $7 cap. The prior $3 trial does not renew.
 
 #### Private worker rehearsal
 
-With the same local prerequisites as the [browser drill](#check-the-retained-inbox-locally),
-run `node --import tsx scripts/test-private-sms.mjs`. The synthetic test
-uses a separate Node process, loopback MySQL 9 containers, disposable keys
-and signed local HTTP requests behind a simulated HTTPS proxy. The
-separate browser drill exercises the real local TLS proxy and synthetic
-Google sign-in using the fixture supervisor.
+Use the [browser prerequisites](#check-the-retained-inbox-locally) and
+the pinned Node image. Build in a clean checkout with a local frozen
+dependency install. A symlink to another checkout's node_modules changes
+the paths embedded by esbuild. Verify all three bundle hashes against the
+[reviewed build](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51467760438/job/159048897449)
+before any authorized rehearsal.
+
+```sh
+node scripts/test-sms-bridge.mjs
+node scripts/build-sms-services.mjs
+docker pull "$(awk '/^FROM / {print $2}' inbox/Dockerfile)"
+bash scripts/test-sms-images.sh
+node --import tsx scripts/test-private-sms.mjs
+pnpm build:trial
+pnpm test:trial
+```
+
+The image smoke test runs offline, rejects missing inputs and prepares
+an empty in-memory volume once. The MySQL drill launches the actual Node
+bundles as separate processes on loopback. It uses disposable SQL, a local
+CA and a signed synthetic POST over HTTPS. It exercises unique receipt
+and final append failure, restarts, retry and a direct owner read over the
+bridge. Subsequent crash, deletion, expiry and restore tests use the same
+stores with the IPC worker. The separate Chromium drill uses stubbed
+Google sessions and its own fixture supervisor. None of these tests uses
+hosted service configuration, a real handset or the public site.
+
+#### Isolated hosted verification after approval
+
+1. Record the reviewed revision, bundle hashes, exact temporary resources,
+   spend limit, cleanup operator and deadline first. Require a new **empty**
+   `isolated-inbox-fixture` environment with no shared credentials, cloned
+   data, domains, TCP proxies, schedules, auto-deploy or unrelated staged
+   changes. Only private DNS is allowed. Do not run this on the website.
+   Use fresh synthetic MySQL services named `inbox-fixture-source` and
+   `inbox-fixture-authority` with the restricted grants above. Verify
+   different server UUIDs and authenticated SQL before any request.
+2. Use only the [prepared](scripts/build-sms-services.mjs) Docker contexts
+   `dist/inbox-services/worker`, `receiver` and `probe` respectively.
+   Name each service `inbox-fixture-<role>`. One replica, no predeploy,
+   no public health URL, no inherited commands. Disable automatic restarts
+   during the drill. Use the image command and user `node` except during
+   the single empty-volume operation below.
+3. Mount a dedicated worker volume at `/journal`. [Railway mounts volumes
+   as root at runtime](https://docs.railway.com/volumes). Before adding
+   any config, run only `node /app/prepare-volume.cjs` as UID 0 once.
+   This [helper](inbox/prepare-volume.cjs) creates a new private 0700
+   directory for UID/GID 1000. It refuses reuse. Remove the command and
+   UID override. Check the worker sees the separate mount and tmpfs at
+   `/dev/shm`. Never run the worker itself as root.
+4. Give each role only its own [sealed](https://docs.railway.com/variables)
+   `INBOX_FIXTURE` JSON with `profile` set to `synthetic-only-v1`,
+   its exact `role` and the fields below. Use new, independent fictional
+   material only. No CLI arguments, build inputs, saved JSON or log dumps.
+   [Configuration](scripts/sms-service-config.mjs) rejects public or
+   inherited application settings. Omit all local-only options.
+
+   | Role | Additional fields and operation |
+   | --- | --- |
+   | [worker](scripts/sms-worker-service.mjs) | `tls` contains `identity`, `receiverPin` and `ownerPin`. Supply `keys` with distinct `archiveKey`, `witnessKey`, `anchorKey`, the line/key `binding`, SQL `reader` (sms_audit), `expiry` (sms_expirer), `anchor` (custody). Set `initialize` true once on empty stores, then restart with false before any probe. Private port 9443. |
+   | [receiver](scripts/sms-receiver-service.mjs) | `tls` for inbound HTTPS, `driverPin`, separate `bridge` identity, `workerPin`, `workerPort` 9443, SQL `writer` (studio_sms_rx), `master` and synthetic `token`. Private port 8443. No owner grants. |
+   | [probe](scripts/sms-probe-service.mjs) | One shot with client `tls`, `receiverPin`, `receiverPort` 8443, same synthetic `token`, fresh 32-hex `sid` suffix and `kind` text or stop. No SQL. Two identical attempts at most in 12 seconds with a fixed fictional sender, destination and body. |
+
+   Each identity has PEM `ca`, `cert` and `key`. Use independent
+   server/client leaves with correct usage and private DNS SANs. Pins
+   are lowercase SHA-256 leaf fingerprints without separators. Each
+   symmetric key, token and binding is 64 lowercase hex characters. Compute the
+   binding as in the [fixture](scripts/retained-sms-fixture.mjs) using
+   only the fictional line. For SQL supply `host` (full private DNS),
+   `port` 3306, `user`, `password` (unique, at least 24 characters),
+   `database` and PEM `ca`. Use server-name verification. No root URLs.
+5. Run the probe with a wrong pin first. Require nonzero exit and zero
+   writes. Then test text, STOP with a distinct SID and both retries
+   after a cold restart. The signed Host stays `localhost:8443` inside
+   the private TLS link. Require two unique receipts, one unassigned
+   inquiry, one suppression, no messages sent and no sensitive logs.
+   A successful probe proves acknowledgments only. Check counts with
+   the separate operator. Reproduce the [failed final append](scripts/test-sms-services.mjs)
+   on disposable SQL only. Require non-success through restart until
+   repaired and exactly one effect on retry. Stop the worker and confirm
+   failure without a new receipt. Repeat the release checklist's offline
+   restore and owner checks separately. No hosted owner adapter ships here.
+6. Stop probes and writers, remove only the approved temporary resources
+   and fixture secrets, verify cleanup, outstanding deletion windows and
+   actual spend. Leave the public website and provider routes unchanged.
+
+#### Copy and key gates
+
+**The seven-day limit is unproven on hosted storage.** Start the 168-hour
+clock at the earlier of owner removal and the 30-day active cutoff. A
+restore or delayed sweep never restarts it. Exercise an early deletion
+and a timed expiry on fictional records. Check active rows, worker
+compaction and stale restore denial immediately. Inventory every prior
+copy and prove its removal by the original deadline.
+
+- [Scheduled backups](https://docs.railway.com/volumes/backups) keep daily
+  copies six days, weekly 27 and monthly 89. Only daily could fit and only
+  with verified purge timing and no stale content in later snapshots.
+  Include manual copies, restored and unmounted volumes. [Volume deletion](https://docs.railway.com/volumes/reference)
+  can itself take 48 hours. Initiate any such cleanup with that margin.
+- [MySQL PITR](https://docs.railway.com/volumes/point-in-time-recovery)
+  keeps the last necessary base backup and can retain local binary logs
+  during upload failure. A seven-day restore horizon gives no erasure
+  deadline. Check logs, snapshots and encryption separately. Avoid
+  retaining content on a shared SQL instance if its existing backup or
+  log rules cannot meet this bound. Never change them for this test.
+- [Twilio redaction](https://www.twilio.com/docs/messaging/guides/privacy-message-redaction)
+  describes separate compliance storage for inbound data. Verify provider
+  scope and disclosures independently. Redaction alone cannot demonstrate
+  erasure. No provider configuration was inspected or altered for this drill.
+- The sealed single-role input is for synthetic deployment only. Require
+  separate protected custody and independently tested recovery of the
+  content/receipt key and all three worker keys outside the service, plus
+  operator access controls, certificate renewal, pin rotation, revocation
+  and a restore drill with old credentials denied. Keep issuer signing
+  keys off services. Loss of both archive and authority or rollback of the
+  entire project remains outside this proof. Keep real receiving closed.
+
+#### Historical worker evidence
 
 At `e249793` the new drill rejected unauthorized operations, a competing
 writer, key reuse, unsafe permissions and a rollback of both local files.

@@ -30,9 +30,19 @@ real messages, public launcher edits or activation.
   Temporary mount preparation passed once and refused reuse. The actual
   probe bundle rejected a bad server pin and failed checkpoint, then
   passed after restart with one receipt. The MySQL restore drill passed
-  again. Waiting on CI for the probe and image checks.
-- [ ] Finish private hosted drill procedure and custody/purge review.
-  Do not provision, connect a real sender or change the public profile.
+  again. At `40e3f31`, [application CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51467769428)
+  passed 521 tests in 56 files. [Both recovery jobs](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51467760438)
+  passed including the probe, image, browser and distinct-VM restore checks.
+  Local focused tests passed 9/9. A clean local rebuild matched all three
+  CI bundle hashes after avoiding a cross-worktree dependency symlink.
+- [x] Added the [isolated procedure](RUNBOOK.md#isolated-hosted-verification-after-approval)
+  and [copy and key gates](RUNBOOK.md#copy-and-key-gates). Rendered both
+  checklist tables and checked 20 internal links.
+- [ ] Hosted verification awaits separate cost and resource approval.
+  Prove private DNS, SQL TLS, mount behavior, independent key recovery and
+  removal of every retained copy within 168 hours. A seven-day restore
+  window alone cannot establish that. Keep real receiving and outbound
+  actions closed pending separate authorization and a controlled handset.
 
 ## Private inbox recovery worker · draft #59
 
