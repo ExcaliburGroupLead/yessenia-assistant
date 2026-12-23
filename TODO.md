@@ -22,7 +22,15 @@ real messages, public launcher edits or activation.
   restart and owner read. An initial process-kill test targeted the Map entry
   instead of its child handle. Corrected it and reran through destruction and
   separate restore with five receipts, one readable item, three removals and
-  one STOP. Lint (existing warnings) and typecheck passed. CI pending.
+  one STOP. Lint (existing warnings) and typecheck passed. Both CI workflows
+  passed on `db07ae1`.
+- [x] Added a one-shot signed HTTPS probe with a pinned private destination,
+  plus a credential-free helper for an empty rehearsal volume. All three
+  images refused missing configuration under Docker without networking.
+  Temporary mount preparation passed once and refused reuse. The actual
+  probe bundle rejected a bad server pin and failed checkpoint, then
+  passed after restart with one receipt. The MySQL restore drill passed
+  again. Waiting on CI for the probe and image checks.
 - [ ] Finish private hosted drill procedure and custody/purge review.
   Do not provision, connect a real sender or change the public profile.
 

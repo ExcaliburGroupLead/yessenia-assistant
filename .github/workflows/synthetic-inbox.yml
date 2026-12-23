@@ -8,8 +8,9 @@ on:
     paths:
       - .github/workflows/synthetic-inbox.yml
       - scripts/*sms*.mjs
-      - inbox/Dockerfile
+      - inbox/**
       - scripts/prepare-sms-drill.sh
+      - scripts/test-sms-images.sh
       - scripts/test-restored-admin.mjs
       - scripts/test-owner-trial.mjs
       - scripts/test-dashboard.mjs
@@ -46,6 +47,10 @@ jobs:
       - name: Authenticated transport, role isolation and replay refusal
         run: node scripts/test-sms-bridge.mjs
       - run: node scripts/build-sms-services.mjs
+      - name: Private service images and empty volume preparation
+        run: |
+          docker pull "$(awk '/^FROM / {print $2}' inbox/Dockerfile)"
+          bash scripts/test-sms-images.sh
       - name: Private worker, independent sequence and expiry
         run: node --import tsx scripts/test-private-sms.mjs
       - run: pnpm build:trial

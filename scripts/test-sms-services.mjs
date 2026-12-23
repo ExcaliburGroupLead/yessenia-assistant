@@ -76,6 +76,12 @@ export async function exerciseServices({
       stream.on("data", chunk => (output += chunk));
     const exited = once(proc, "close");
     active.set(proc, exited);
+    if (config.role === "probe") {
+      const [code] = await exited;
+      rmSync(path);
+      assert.equal(code, denied ? 1 : 0);
+      return;
+    }
     const signal = AbortSignal.timeout(10000);
     const port = await Promise.race([
       once(proc, "message", { signal }).then(([r]) => r.port),
@@ -148,6 +154,16 @@ export async function exerciseServices({
       req.on("error", reject);
       req.end(new URLSearchParams(form).toString());
     });
+  const probe = () => ({
+    role: "probe",
+    profile,
+    token,
+    tls: endpoint.other,
+    receiverPort: port,
+    receiverPin: fingerprint(receiver.tls.cert),
+    sid: form.MessageSid.substring(2),
+    kind: "text",
+  });
   const openOwner = () =>
     retainedInbox(
       { review },
@@ -170,6 +186,8 @@ export async function exerciseServices({
       true
     );
     port = await launch(receiver);
+    await launch({ ...probe(), receiverPin: receiver.workerPin }, true);
+    await launch({ ...probe(), kind: "custom" }, true);
     await post(403, endpoint.owner);
     await post(403, endpoint.other, "bad");
     await post(404, endpoint.other, signature, "/api/studio/inbox/sms");
@@ -196,12 +214,14 @@ export async function exerciseServices({
     await post(503);
     assert.equal(await rows(), 1);
     await assert.rejects(openOwner().page());
+    await launch(probe(), true);
     await post(503);
     await kill();
     await launch(worker, true); // authority is still refusing the pending append
     await ledger.query("DROP TRIGGER service_fault");
     receiver.workerPort = await launch(worker);
     port = await launch(receiver);
+    await launch(probe());
     await Promise.all([post(200), post(200)]);
     assert.equal(await rows(), 1);
     const items = (await openOwner().page()).items;
@@ -212,7 +232,7 @@ export async function exerciseServices({
     await active.get(processWorker);
     await post(503);
     console.log(
-      "PASS separate bundles, mTLS signed synthetic HTTPS, wrong driver/config denied, failed final archive 503, restart, one receipt on retry, scoped owner read and worker loss"
+      "PASS separate bundles and pinned one-shot probe, signed synthetic HTTPS, wrong driver/config denied, failed final archive 503, restart, one receipt on retry, scoped owner read and worker loss"
     );
   } finally {
     await kill();

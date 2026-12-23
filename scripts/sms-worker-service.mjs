@@ -3,6 +3,7 @@ import {
   writeFileSync,
   rmSync,
   statfsSync,
+  lstatSync,
   statSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -35,12 +36,19 @@ async function start() {
   fields(input.keys, ["archiveKey", "witnessKey", "anchorKey"]);
   verify(typeof input.initialize === "boolean");
   material(input.binding);
-  const directory = local ? input.directory : "/journal";
-  if (!local)
+  const directory = local ? input.directory : "/journal/private";
+  if (!local) {
+    const dir = lstatSync(directory);
     verify(
-      process.env.RAILWAY_VOLUME_MOUNT_PATH === directory &&
-        statSync(directory).dev !== statSync("/").dev
+      process.env.RAILWAY_VOLUME_MOUNT_PATH === "/journal" &&
+        lstatSync("/journal").isDirectory() &&
+        dir.isDirectory() &&
+        dir.uid === process.getuid() &&
+        !(dir.mode & 0o077) &&
+        dir.dev === statSync("/journal").dev &&
+        dir.dev !== statSync("/").dev
     );
+  }
   const bridge = workerBridge(input.tls, packet => worker.request(packet));
   const reader = sql(local, input.reader, "sms_audit");
   const expiry = sql(local, input.expiry, "sms_expirer");
