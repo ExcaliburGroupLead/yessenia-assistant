@@ -13,10 +13,19 @@ only. No hosted changes, spending, policy adoption or provider traffic.
 - [x] Added serialized reads, pre-write state comparison, restricted import
   credentials, a failed archive INSERT and three recovery regression tests.
   Typecheck, trial build, lint with existing warnings and 521 tests passed.
-- [ ] Confirm the expanded two-container browser drill. Keep intake closed
-  pending policy and budget decisions. Hosting also needs separate key and
-  sequence custody, verified grants, private transport and recovery controls.
-  Source loss with an unresolved write blocks restore. Never reset its marker.
+- [x] Final executable `5222de8` passed all 21 local HTTPS, browser and
+  recovery groups on Node 22.24.0 and two successive tmpfs MySQL 9 servers.
+  A blocked archive insert rejected both original and duplicate after SQL
+  commit. Restart and exact retry preserved one STOP. SELECT-only recovery
+  reader and SELECT/INSERT importer passed positive and negative controls.
+  A failed import rolled back. Retrying with a longer fixture duration
+  preserved all removals and the same counts above. No real provider calls.
+- [ ] Keep intake closed pending owner budget and retention decisions.
+  Next verify independent key and sequence custody, scoped SQL grants,
+  private transport, single-writer fencing, archive expiry and hosted
+  recovery in an authorized pilot. The local SQLite files share one host.
+  Source loss with an unresolved write blocks restore. Never reset its
+  marker. Handset testing and real intake require separate approvals.
 
 ## Retained inbox deployment decision · draft #59
 
