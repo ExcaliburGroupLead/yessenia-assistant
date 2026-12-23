@@ -283,22 +283,23 @@ provider suppressions were imported.
 
 ### Retained inbox release checklist
 
-**Approved synthetic pilot only.** Stay on Hobby with a $3 total
-incremental ceiling for the first month, including the private worker,
-storage, disposable source and separate restore. No renewal. Do not use
+**One monitored synthetic rehearsal completed.** The $3 budget covered
+temporary resources on Hobby. No renewal or activation. Do not use
 existing databases, open a public listener, change the site or Twilio,
 or collect real messages. The disposable trial waiver excludes real texts.
 
 #### Temporary private bucket rehearsal
 
-The monitored exception covers **one synthetic run**. Check workspace
+These are the reproduction steps. A repeat needs separate authorization.
+Check workspace
 billing and the empty environment diff immediately before staging.
 Stop at $2 incremental or unclear costs within the $3 authorization.
 Leave workspace limits alone. The [bucket rate](https://docs.railway.com/storage-buckets/billing)
 is $0.015 per rounded GB-month across the workspace. At
 [service rates](https://docs.railway.com/pricing/plans), two minutes
-at 0.5 vCPU and 0.5 GB RAM plus 1 MB egress add under $0.001.
-This is an estimate. Usage reporting can lag.
+at the full Hobby allowance of 48 vCPU and 48 GB RAM plus 1 MB egress
+and one rounded GB-month cost under $0.09. This is a conservative
+estimate. Usage reporting can lag.
 
 1. Run `node scripts/test-inbox-bucket.mjs` on Node 22.24.0.
    Bundle with `pnpm exec esbuild scripts/inbox-bucket-once.mjs --bundle --platform=node --format=esm --external:bun:sqlite --outfile=dist/inbox-bucket-once.mjs`.
@@ -321,6 +322,39 @@ This is an estimate. Usage reporting can lag.
    remains unsafe. No immutable storage, crash-proof external witness,
    real 30-day scheduler or seven-day purge guarantee follows from this.
    Keep customer intake closed.
+
+#### Private bucket run receipt
+
+On December 23, 2026 the isolated Railway Function ran the `631a8ab`
+bundle on Bun 1.4.4. The bundle SHA-256 was
+`a559f92be48c1315bed1f9e6e06a0640450d3a7d4b728172dd51415c0ea48ca1`.
+Only the private temporary bucket and one Function were staged.
+Railway could not apply a custom CPU or memory limit before the service
+instance existed. We checked the full plan estimate above, one replica,
+restart disabled and the script timeout before applying. No public domain,
+TCP proxy, scheduled job, attached volume or existing service reference.
+
+- The hosted pass marker reported **7 PUTs, 17 GETs, 7 DELETEs and 1,531
+  ciphertext bytes**. This included a snapshot and six ordered changes.
+  After closing the synthetic source, a fresh SQLite target recovered four
+  receipts, one suppression, one surviving inquiry and two tombstones.
+  A duplicate STOP added no frame. The fixed clock expired a record at
+  exactly 30 days and preserved one a millisecond younger.
+- A simulated pending STOP blocked recovery until read-back. An altered
+  witness failed. Deleting a real intermediate fixture object made the
+  next restore fail with a missing object. Local fault injection also
+  rejected a lost PUT response, corrupt read and inconclusive gap probe.
+- The bucket browser confirmed zero files and folders. Both temporary
+  resources were removed within a minute. The three original deployments
+  and both volumes remained unchanged, with no staged changes. The
+  service transfer counter reported 25,004 bytes. The displayed workspace
+  usage delta was $0.00 at cleanup. The final incremental bill is unknown.
+- The [separate two-VM test](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51460938258)
+  verified MySQL source loss and restore using the shared frame codec.
+  Neither run proved durable custody after losing both the source and
+  supervisor. Keep intake closed until a separately protected sequence
+  survives that loss, a rollback of both head and frames is detected,
+  key recovery works and every copy is purged within the approved window.
 
 #### Budget preflight
 
@@ -367,10 +401,10 @@ would cross the January 8 billing reset.
   expiry of active content and every encrypted copy. The fixture's
   configurable restore cutoff does not schedule these deletions. Review
   provider retention and privacy language before collecting real texts.
-- [ ] **Recovery proof.** Repeat the [source-loss drill](#how-the-source-loss-drill-works)
-  only on isolated synthetic resources after the cost gate passes. Verify
-  daily snapshots, key recovery, archive expiry and sequence custody before
-  enabling any handset test.
+- [ ] **Recovery proof.** The [bucket drill](#private-bucket-run-receipt)
+  covered a temporary archive. Prove daily snapshots, separate key and
+  sequence recovery across restarts, and archive expiry on isolated
+  synthetic resources before requesting any handset test.
 - [ ] **Access.** Railway metadata cannot confirm SQL grants. Require an
   approved private operator able to create synthetic schemas and scoped
   users, [grant table privileges](https://dev.mysql.com/doc/refman/9.7/en/grant.html)

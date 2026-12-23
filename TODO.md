@@ -14,11 +14,18 @@ hard-limit requirement for this exercise alone.
   lint, formatting, missing config refusal and Bun loopback transport
   (7 writes, 17 reads, 7 deletes, 1,531 bytes, empty afterward). Corrected
   a second cleanup attempt after an inconclusive gap probe.
-- [ ] Verify the hosted path separately. Exercise the
-  encrypted journal against a fresh private bucket with synthetic source
-  loss, an independent sequence check, removal, expiry and suppression.
-- [ ] Verify cleanup and costs. Leave real intake off pending independent
-  durable custody, lifecycle enforcement and separate rollout approval.
+- [x] Hosted `631a8ab` passed on December 23, 2026. See the
+  [run receipt](RUNBOOK.md#private-bucket-run-receipt). The temporary
+  Function and empty bucket were removed. The three original deployments
+  and two volumes matched the baseline. No pending changes. Displayed
+  incremental usage was $0.00 at cleanup. Final billing may lag.
+- [x] [Two-VM MySQL recovery](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51460938258)
+  and [application checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51460945635)
+  passed at the same revision, including 521 tests in 56 files.
+- [ ] Keep intake closed. Prove a durable independent witness and separate
+  key recovery after losing the supervisor. Enforce the single verified
+  owner, scheduled expiry and copy purge. No ongoing hosting or live
+  receiving authorization follows from this completed rehearsal.
 
 ## Two-VM synthetic recovery · draft #59
 
