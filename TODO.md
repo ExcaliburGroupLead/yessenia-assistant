@@ -19,7 +19,18 @@ link to Privacy. The trial harness now inventories the footer and records
 which paths it uses. Repeat from the trial website checkout with
 `pnpm build:trial` and `node "$CHECKS/scripts/test-restored-admin.mjs" --trial`
 where CHECKS is the absolute path to this checkout with dependencies.
-Candidate and CI checks pending.
+[Draft #56](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/56)
+at `6651d485f9dbe85214c909fd6e69535bd00c387b` has exactly the #55 diff.
+[CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51341559709)
+passed. Both setup and trial builds contain exactly three corrected
+addresses, one unchanged encoded mail subject and zero obsolete addresses.
+Signed-out Chromium checks at 375 and 1366 px passed for both pages and
+the unsent mailto. In setup only, both Services footer links worked. In
+trial, use /terms and its Privacy Policy link or open /privacy directly.
+Both 375 px touch checks passed with no horizontal overflow. The first
+full run passed the new contact checks but left the original guest on
+Privacy for the later Services price test. Split the checks into separate
+guest contexts. Full rerun pending.
 
 ## Model draft rehearsal · draft #52
 

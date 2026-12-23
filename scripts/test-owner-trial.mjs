@@ -72,7 +72,13 @@ export async function testTrial({
   ).toHaveAttribute("href", "sms:+12025550100");
   await expect(guest.locator("main")).toContainText("Therapeutic Massage");
   const { checkPolicyInbox } = await import("./test-trial-contact.mjs");
-  await checkPolicyInbox(guest, base);
+  // Keep the original guest on Services for the later price assertions.
+  const policyGuest = await open();
+  try {
+    await checkPolicyInbox(policyGuest, base);
+  } finally {
+    await policyGuest.context().close();
+  }
   const customer = await open("first");
   await expect(
     customer.getByRole("heading", { name: "My visits" })
