@@ -293,7 +293,7 @@ export default function Account() {
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-10">
             <div>
               <p className="eyebrow mb-3">Your account</p>
-              <h1 className="text-3xl sm:text-[40px] font-medium text-white leading-tight">
+              <h1 className="text-3xl sm:text-4xl font-medium text-white leading-tight">
                 Welcome back{firstName ? `, ${firstName}` : ""}.
               </h1>
               <p className="microlabel mt-3 flex flex-wrap gap-x-5 gap-y-1">
@@ -381,7 +381,7 @@ export default function Account() {
               <p className="microlabel mb-4">Balance</p>
               {balance ? (
                 <>
-                  <p className="text-[28px] font-medium text-white">${balance.total.toFixed(2)}</p>
+                  <p className="text-3xl font-medium text-white">${balance.total.toFixed(2)}</p>
                   <p className="text-[13px] text-white/45 mt-1 flex-1">
                     Invoice {balance.invoiceNumber}
                     {balance.description ? ` · ${balance.description}` : ""}
@@ -397,7 +397,7 @@ export default function Account() {
                 </>
               ) : (
                 <div className="flex-1 flex flex-col">
-                  <p className="text-[28px] font-medium text-white">$0.00</p>
+                  <p className="text-3xl font-medium text-white">$0.00</p>
                   <p className="text-[13px] text-white/45 mt-1">Nothing owed — you're all clear.</p>
                 </div>
               )}

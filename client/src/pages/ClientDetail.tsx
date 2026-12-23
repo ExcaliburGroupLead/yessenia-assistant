@@ -930,7 +930,7 @@ function FormSubmissionCard({ submission }: { submission: any }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <p className="font-medium text-sm text-white truncate">{submission.templateName}</p>
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full border uppercase tracking-[0.1em] ${CATEGORY_COLORS[submission.templateCategory] ?? "border-white/15 bg-white/[0.06] text-white/60"}`}>
+            <span className={`text-[11px] px-1.5 py-0.5 rounded-full border uppercase tracking-[0.1em] ${CATEGORY_COLORS[submission.templateCategory] ?? "border-white/15 bg-white/[0.06] text-white/60"}`}>
               {CATEGORY_LABELS[submission.templateCategory] ?? submission.templateCategory}
             </span>
           </div>

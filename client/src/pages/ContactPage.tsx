@@ -60,9 +60,6 @@ export default function ContactPage() {
       <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid md:grid-cols-5 gap-10 items-start">
         {/* Left column — message */}
         <div className="md:col-span-2 md:sticky md:top-24">
-          <p className="text-xs uppercase tracking-[0.22em] text-primary font-medium mb-3">
-            Get in touch
-          </p>
           <h1 className="text-4xl sm:text-5xl font-medium tracking-tight leading-[1.1]" style={serif}>
             Ask anything.
           </h1>
@@ -122,9 +119,6 @@ export default function ContactPage() {
               >
                 <Check className="h-8 w-8 text-primary-foreground" strokeWidth={3} />
               </motion.div>
-              <p className="text-xs uppercase tracking-[0.22em] text-primary font-medium mb-2">
-                Sent
-              </p>
               <h2 className="text-2xl font-medium mb-3" style={serif}>
                 Message received.
               </h2>
@@ -163,7 +157,7 @@ export default function ContactPage() {
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="First and last"
-                  className="h-11"
+                  className="h-11 placeholder:text-white/55"
                 />
               </div>
 
@@ -179,7 +173,7 @@ export default function ContactPage() {
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                     placeholder="you@example.com"
-                    className="h-11"
+                    className="h-11 placeholder:text-white/55"
                   />
                 </div>
                 <div>
@@ -193,7 +187,7 @@ export default function ContactPage() {
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     placeholder="(555) 123-4567"
-                    className="h-11"
+                    className="h-11 placeholder:text-white/55"
                   />
                 </div>
               </div>
@@ -207,7 +201,7 @@ export default function ContactPage() {
                   value={form.subject}
                   onChange={(e) => setForm({ ...form, subject: e.target.value })}
                   placeholder="What's this about?"
-                  className="h-11"
+                  className="h-11 placeholder:text-white/55"
                 />
               </div>
 
@@ -222,6 +216,7 @@ export default function ContactPage() {
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
                   placeholder="Tell us what you're looking for…"
                   rows={6}
+                  className="placeholder:text-white/55"
                 />
               </div>
 
@@ -250,7 +245,7 @@ export default function ContactPage() {
                 </p>
               )}
 
-              <p className="text-[11px] text-muted-foreground text-center leading-relaxed">
+              <p className="text-xs text-muted-foreground text-center leading-relaxed">
                 By sending, you agree to our{" "}
                 <a href="/privacy" className="text-primary hover:underline">Privacy Policy</a>.
                 We'll never share your info.

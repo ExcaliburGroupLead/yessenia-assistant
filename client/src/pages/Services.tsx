@@ -33,7 +33,6 @@ export default function Services() {
       />
 
       <main className="flex-1 max-w-5xl mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24">
-        <p className="eyebrow mb-4">The Menu</p>
         <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight max-w-2xl">
           Bodywork built around how hard you train.
         </h1>
@@ -58,8 +57,8 @@ export default function Services() {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-6">
                     <div className="max-w-xl">
-                      <h2 className="text-[22px] font-medium text-white">{g.name}</h2>
-                      <p className="text-sm text-white/55 mt-2.5 leading-relaxed">{g.description}</p>
+                      <h2 className="text-xl font-medium text-white">{g.name}</h2>
+                      <p className="text-sm text-white/55 mt-2.5 leading-relaxed max-w-[52ch]">{g.description}</p>
                     </div>
                     <div className="shrink-0 sm:text-right">
                       <p className="microlabel mb-2.5">Length &amp; pricing</p>
@@ -86,8 +85,8 @@ export default function Services() {
 
             {enhancements.length > 0 && (
               <section className="mt-14">
-                <p className="eyebrow mb-3">Enhancements</p>
-                <h2 className="text-2xl font-medium text-white">Add to any session</h2>
+                <h2 className="text-2xl font-medium text-white">Enhancements</h2>
+                <p className="text-sm text-white/70 mt-2">Add to any session.</p>
                 <div className="mt-6 grid sm:grid-cols-3 gap-4">
                   {enhancements.map((e) => (
                     <div key={e.name} className="rounded-2xl border border-white/12 bg-white/[0.04] p-5">
@@ -105,14 +104,14 @@ export default function Services() {
             {info?.cancellationPolicy && (
               <section className="mt-14 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
                 <p className="microlabel mb-2">Cancellation policy</p>
-                <p className="text-sm text-white/60 leading-relaxed max-w-2xl">
+                <p className="text-sm text-white/60 leading-relaxed max-w-[52ch]">
                   {info.cancellationPolicy}
                 </p>
               </section>
             )}
 
             <div className="mt-14 text-center">
-              <a href="/book" className="btn-pill-light inline-block text-[14px] px-8 py-3.5">
+              <a href="/book" className="btn-pill-light inline-block text-sm px-8 py-3.5">
                 Book your session
               </a>
             </div>

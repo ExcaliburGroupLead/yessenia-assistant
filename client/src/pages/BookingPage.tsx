@@ -45,8 +45,6 @@ const STEP_LABELS: Array<{ key: BookingStep; label: string }> = [
   { key: "details", label: "Details" },
   { key: "review", label: "Review" },
 ];
-const STEP_WORDS = ["one", "two", "three", "four"];
-
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const fadeSlide = {
   initial: { opacity: 0, y: 20 },
@@ -302,12 +300,11 @@ export default function BookingPage() {
         {/* ─── Step 1: Service ─────────────────────────────────────────── */}
         {step === "service" && (
           <motion.div key="service" {...fadeSlide}>
-            <p className="eyebrow mb-3">Step one</p>
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Choose your service
             </h1>
             <p className="text-[15px] text-white/55 mt-3 max-w-lg leading-relaxed">
-              Every session is tailored — pick the starting point and we'll shape the rest
+              Every session is tailored. Pick the starting point and we'll shape the rest
               together.
             </p>
 
@@ -326,9 +323,8 @@ export default function BookingPage() {
                         : "border-white/12 bg-[rgb(21_38_29/0.66)] hover:border-white/30"
                     )}
                   >
-                    <p className="microlabel mb-3">{group.name}</p>
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-[17px] font-medium text-white leading-snug">{group.name}</h3>
+                      <h2 className="text-[17px] font-medium text-white leading-snug">{group.name}</h2>
                       <span className="text-[17px] font-medium text-white whitespace-nowrap">
                         ${group.variants.find((v) => v.minutes === minutes)?.price ?? group.variants[0]?.price}
                       </span>
@@ -350,7 +346,7 @@ export default function BookingPage() {
                       <SelectContent>
                         {group.variants.map((v) => (
                           <SelectItem key={v.minutes} value={String(v.minutes)}>
-                            {v.minutes} Min — ${v.price}
+                            {v.minutes} Min · ${v.price}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -365,7 +361,7 @@ export default function BookingPage() {
               <div className="mt-12">
                 <div className="flex items-baseline gap-3 mb-5">
                   <h2 className="text-xl font-medium text-white">Enhancements</h2>
-                  <span className="text-[13px] text-white/45">Optional — add to any session</span>
+                  <span className="text-[13px] text-white/60">Optional: add to any session</span>
                 </div>
                 <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
                   {enhancements.map((e) => {
@@ -392,7 +388,7 @@ export default function BookingPage() {
                           </span>
                         </div>
                         <p className="text-[13px] text-white/55 mt-1.5 leading-relaxed">{e.description}</p>
-                        <p className="text-[12px] text-white/35 mt-2">+{e.minutes} min</p>
+                        <p className="text-[12px] text-white/55 mt-2">+{e.minutes} min</p>
                       </button>
                     );
                   })}
@@ -405,7 +401,6 @@ export default function BookingPage() {
         {/* ─── Step 2: Date & time ─────────────────────────────────────── */}
         {step === "datetime" && selection && (
           <motion.div key="datetime" {...fadeSlide}>
-            <p className="eyebrow mb-3">Step two</p>
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Pick a date &amp; time
             </h1>
@@ -510,7 +505,7 @@ export default function BookingPage() {
                           onClick={() => setShowWaitlist(true)}
                           className="mt-2 text-sm font-medium text-white hover:underline underline-offset-4"
                         >
-                          Join the waitlist — we'll text you if a spot opens →
+                          Join the waitlist and we'll text you if a spot opens →
                         </button>
                       ) : (
                         <p className="mt-2 text-sm text-white font-medium">
@@ -545,7 +540,6 @@ export default function BookingPage() {
         {/* ─── Step 3: Details ─────────────────────────────────────────── */}
         {step === "details" && (
           <motion.div key="details" {...fadeSlide}>
-            <p className="eyebrow mb-3">Step three</p>
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Your information
             </h1>
@@ -603,7 +597,6 @@ export default function BookingPage() {
         {/* ─── Step 4: Review ──────────────────────────────────────────── */}
         {step === "review" && selection && selectedSlot && (
           <motion.div key="review" {...fadeSlide}>
-            <p className="eyebrow mb-3">Step four</p>
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Review &amp; confirm
             </h1>
@@ -639,7 +632,7 @@ export default function BookingPage() {
                 <div className="h-px bg-white/[0.08]" />
                 <div className="flex items-center justify-between">
                   <span className="text-[15px] font-medium text-white">Total</span>
-                  <span className="text-[18px] font-medium text-white">${selection.totalPrice}</span>
+                  <span className="text-lg font-medium text-white">${selection.totalPrice}</span>
                 </div>
               </div>
 
@@ -693,7 +686,6 @@ export default function BookingPage() {
             transition={{ duration: 0.5, ease: EASE }}
             className="text-center py-10"
           >
-            <p className="eyebrow mb-5">Confirmed</p>
             <h1 className="text-4xl sm:text-5xl font-medium text-white leading-tight">
               You're all set{firstName ? `, ${firstName}` : ""}.
             </h1>
@@ -744,7 +736,7 @@ export default function BookingPage() {
               <div className="space-y-2.5 text-[14.5px] text-white/70">
                 <p>Confirmation sent to {contactInfo.email || "your email"}</p>
                 <p>Text reminder 24 hours before your session</p>
-                <p>Arrive 5 minutes early — tea is on us</p>
+                <p>Arrive 5 minutes early; tea is on us</p>
               </div>
             </div>
 
@@ -937,7 +929,7 @@ function BookingShell({ children }: { children: React.ReactNode }) {
       <div className="max-w-5xl mx-auto w-full px-5 sm:px-8 py-10 sm:py-14 flex-1">{children}</div>
 
       <footer className="border-t border-white/[0.08] mt-auto">
-        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/40">
+        <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/60">
           <p>© {new Date().getFullYear()} Yessie's Bodywork</p>
           <div className="flex items-center gap-6">
             <span>Licensed &amp; Insured</span>

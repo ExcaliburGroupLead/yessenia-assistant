@@ -76,7 +76,7 @@ export default function BlogPostPage() {
                 <p className="text-[15px] font-medium text-white">Feel like your body needs this?</p>
                 <p className="text-sm text-white/50 mt-1">Sessions are one-on-one and tailored on the table.</p>
               </div>
-              <a href="/book" className="btn-pill-light text-[14px] px-6 py-2.5 shrink-0">
+              <a href="/book" className="btn-pill-light text-sm px-6 py-2.5 shrink-0">
                 Book a session
               </a>
             </div>

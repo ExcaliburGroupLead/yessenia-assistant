@@ -393,7 +393,7 @@ export default function Settings() {
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
         {/* Header */}
         <p className="eyebrow">Settings</p>
-        <h1 className="mt-3 text-3xl sm:text-[36px] font-medium text-white">Services, hours &amp; products</h1>
+        <h1 className="mt-3 text-3xl sm:text-4xl font-medium text-white">Services, hours &amp; products</h1>
         <p className="mt-2 text-sm text-white/55">What you change here drives the booking flow and the shop.</p>
 
         <Tabs defaultValue="business" className="mt-8 gap-6">

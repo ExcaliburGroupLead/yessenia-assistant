@@ -63,7 +63,7 @@ export default function Packages() {
               <div className="text-sm">
                 <p className="font-medium text-white">Your package is active.</p>
                 <p className="text-white/55 mt-0.5">
-                  It's tracked in your account — sign in with the email you used at checkout and
+                  It's tracked in your account. Sign in with the email you used at checkout and
                   book your first session whenever you're ready.
                 </p>
               </div>
@@ -73,19 +73,18 @@ export default function Packages() {
             <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
               <X className="h-4 w-4 text-white/45 mt-0.5 shrink-0" />
               <p className="text-sm text-white/55">
-                Checkout cancelled — your card was not charged.
+                Checkout cancelled. Your card was not charged.
               </p>
             </div>
           )}
 
           {/* Hero */}
           <div className="mb-10">
-            <p className="eyebrow mb-4">Packages</p>
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Commit to the block.
             </h1>
             <p className="text-[15px] text-white/55 mt-4 max-w-lg leading-relaxed">
-              Multi-session packages built around a goal and priced below single sessions —
+              Multi-session packages built around a goal and priced below single sessions,
               tracked automatically in your account.
             </p>
           </div>
@@ -115,7 +114,9 @@ export default function Packages() {
                     <div className="flex items-start justify-between gap-3 mb-4">
                       <p className="microlabel">{pkg.category}</p>
                       {pkg.savingsCents > 0 && (
-                        <Badge variant="olive">Save {money(pkg.savingsCents)}</Badge>
+                        <Badge variant="olive" className="text-[11px]">
+                          Save {money(pkg.savingsCents)}
+                        </Badge>
                       )}
                     </div>
                     <h2 className="text-xl font-medium text-white">{pkg.name}</h2>
@@ -123,7 +124,7 @@ export default function Packages() {
                       <p className="text-[13.5px] text-white/55 mt-1.5 leading-relaxed">{pkg.tagline}</p>
                     )}
                     <p className="mt-5 mb-1">
-                      <span className="text-[32px] font-medium text-white">{money(pkg.priceCents)}</span>
+                      <span className="text-3xl font-medium text-white">{money(pkg.priceCents)}</span>
                       <span className="text-[13px] text-white/45 ml-2.5">
                         ${perSession} per session
                       </span>
@@ -153,7 +154,7 @@ export default function Packages() {
           <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-4 flex flex-col md:flex-row gap-3 md:gap-10 md:items-center md:justify-center">
             {[
               "Buy your package once",
-              "Book sessions whenever — they draw down automatically",
+              "Book sessions whenever you like; they draw down automatically",
               "Track progress and expiry in your dashboard",
             ].map((step, i) => (
               <p key={step} className="text-[13px] text-white/60 flex items-center gap-2.5">
@@ -163,7 +164,7 @@ export default function Packages() {
             ))}
           </div>
 
-          <p className="text-xs text-white/40 mt-5">
+          <p className="text-xs text-white/55 mt-5">
             Packages expire 6 months from purchase and are non-transferable. Enhancements can be
             added to any package session.
           </p>
