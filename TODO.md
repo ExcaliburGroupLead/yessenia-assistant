@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Hosted recovery cost gate · draft #59
+
+On `codex/yessenia-retained-inbox` from `a6bb892`, check the approved
+Hobby pilot ceiling of $3 incremental in month one, including restore,
+with no renewal. Before creating any resource verify a reliable maximum
+and teardown. Record the approved retention and access policy. Keep the
+live app, existing databases, SMS routing and handset testing untouched.
+
 ## Source-loss rehearsal · draft #59
 
 On `codex/yessenia-retained-inbox` from `70c60e0`, use the
