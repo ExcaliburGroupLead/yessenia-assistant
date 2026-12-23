@@ -18,16 +18,6 @@ export interface RecoveryGate {
 // protocol for the local child and its independent fixture supervisor only.
 export function localRecoveryGate(): RecoveryGate {
   if (!process.send || !process.connected) throw Error("Recovery unavailable");
-  let queue = Promise.resolve();
-  function serial<T>(job: () => Promise<T>) {
-    const result = queue.then(job);
-    queue = result.then(
-      () => undefined,
-      () => undefined
-    );
-    return result;
-  }
-
   function request(operation: string, change?: Change, result?: unknown) {
     const id = randomUUID();
     return new Promise<void>((resolve, reject) => {
@@ -53,6 +43,26 @@ export function localRecoveryGate(): RecoveryGate {
         }
       );
     });
+  }
+
+  return serialRecoveryGate(request);
+}
+
+export function serialRecoveryGate(
+  request: (
+    operation: string,
+    change?: Change,
+    result?: unknown
+  ) => Promise<void>
+): RecoveryGate {
+  let queue = Promise.resolve();
+  function serial<T>(job: () => Promise<T>) {
+    const result = queue.then(job);
+    queue = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
   }
 
   return {

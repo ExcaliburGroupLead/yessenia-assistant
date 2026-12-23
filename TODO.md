@@ -8,9 +8,15 @@ launcher closed, use only synthetic fixtures and create no hosted resources.
 
 - [x] Require the retained inbox owner’s specific verified Google subject
   in addition to admin access. Added a database age filter and browser
-  expiry timer. Typecheck passed. Trial browser and cutoff checks pending.
+  expiry timer. Typecheck passed. The local synthetic trial confirmed
+  a second managed admin can use Settings but cannot read or delete
+  retained texts. CI and the exact SQL cutoff checks are separate.
 - [ ] Enforce active deletion and at most seven additional days of
   encrypted copies without releasing STOPs.
+- [x] Prepared a private IPC worker with a durable encrypted journal,
+  opaque independent MySQL commitments, separate mounted keys, one
+  writer lock and a restricted expiration procedure. Three original
+  recovery tests and focused lint passed. No operational rollout.
 - [ ] Prove receipt ordering, restart, stale restore refusal and source
   loss with separate recovery credentials and least-privilege interfaces.
 - [ ] Record measured checks and one production operations checklist,
