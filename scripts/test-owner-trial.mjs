@@ -597,7 +597,21 @@ export async function testTrial({
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
   const { testTrialSms } = await import("./test-trial-sms.mjs");
   await testTrialSms({
-    entry, options, rows, query, base, run, stop, noJobs, logs, owner, guest, customer, post,
+    entry,
+    options,
+    rows,
+    query,
+    base,
+    run,
+    stop,
+    noJobs,
+    logs,
+    owner,
+    guest,
+    customer,
+    post,
+    invoke,
+    prepare,
   });
   assert.deepEqual(await snapshot(), before);
   console.log(

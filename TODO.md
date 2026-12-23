@@ -24,6 +24,12 @@ deduplication, suppression and removal after pinning the disposable server
 key during initial fixture authentication. The previous browser script still
 expects profile writes and must be replaced before running the full trial.
 
+Added a separate unassigned view under Inbox. The owner can inspect a text,
+cancel removal or confirm deletion of its active content. The dashboard
+still falls back to its existing profile inbox when storage is off.
+The trial build, TypeScript, lint (existing warnings) and 516 tests passed.
+The full shared-number, reset and recovery browser rehearsal is running.
+
 ## Receive-only SMS rehearsal · draft #58
 
 `codex/yessenia-trial-sms-receiver` starts at the verified trial release

@@ -1,6 +1,7 @@
 // Synthetic MySQL bootstrap. Run only on the port chosen by the existing
 // tmpfs test harness. No database URL or provider settings from the shell.
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import mysql from "mysql2/promise";
@@ -21,9 +22,10 @@ export async function provision(port, line) {
       !process.env.DOCKER_HOST
   );
   const host = "127.0.0.1:" + port;
-  const root = await mysql.createConnection(
-    "mysql://root@" + host + "/" + trial
-  );
+  const root = await mysql.createConnection({
+    uri: "mysql://root@" + host + "/" + trial,
+    dateStrings: true,
+  });
   const rows = async (sql, args = []) => (await root.execute(sql, args))[0];
   const key = () => randomBytes(32).toString("hex");
   const master = key();
@@ -111,7 +113,61 @@ export async function provision(port, line) {
         await conn.end();
       }
     }
+    const tables = [
+      "inbox_guard",
+      "sms_receipts",
+      "sms_opt_out",
+      "sms_inquiries",
+      "sms_removed",
+    ];
+    // All rows are encrypted fixture data. Nothing leaves the tmpfs test
+    // and its local process, including the stale pre-deletion snapshot.
+    const snapshot = async (source = inbox) => {
+      const result = {};
+      await root.query("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY");
+      try {
+        for (const name of tables)
+          result[name] = await rows(
+            "SELECT * FROM " + source + "." + name + " ORDER BY 1"
+          );
+        await root.commit();
+        return result;
+      } catch (error) {
+        await root.rollback();
+        throw error;
+      }
+    };
+    async function restoreCheck(old) {
+      const current = await snapshot();
+      const restored = "restore_check";
+      await create(restored);
+      // Rehearse only on a different empty schema. Simulate the checked
+      // append-only tail from the quiesced source, including erasures.
+      for (const name of tables) {
+        for (const row of old[name])
+          await root.query("INSERT INTO " + name + " SET ?", [row]);
+      }
+      assert(isDeepStrictEqual(await snapshot(restored), old));
+      assert(old.sms_opt_out.length === 0 && old.sms_removed.length === 0);
+      assert(current.sms_opt_out.length > 0 && current.sms_removed.length > 0);
+      for (const name of tables) {
+        for (const row of current[name]) {
+          if (!old[name].some(r => isDeepStrictEqual(r, row)))
+            await root.query("INSERT INTO " + name + " SET ?", [row]);
+        }
+      }
+      await root.query(
+        "DELETE i FROM sms_inquiries i INNER JOIN sms_removed d ON d.messageKey=i.messageKey"
+      );
+      assert(
+        isDeepStrictEqual(await snapshot(restored), current),
+        "Recovered encrypted rows, STOP and deletion records must all match"
+      );
+      await root.query("USE " + inbox);
+    }
     return {
+      snapshot,
+      restoreCheck,
       options: {
         DATABASE_URL: app.replace("/" + trial, "/practice_copy"),
         SMS_INBOX_WRITER_URL: writer,
