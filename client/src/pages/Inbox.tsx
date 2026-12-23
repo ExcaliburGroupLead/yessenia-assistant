@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { dashboardOnly, ownerTrial } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,8 +83,9 @@ export default function Inbox() {
         <p className="eyebrow mb-3">Inbox</p>
         <h1 className="text-3xl sm:text-[36px] font-medium text-white">All messages</h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
-          Every client message in one place. Where a reply is needed, one is drafted for you —
-          nothing sends without your approval.
+          {ownerTrial
+            ? "Review saved messages here. Automatic drafts, replies and forwarding are off."
+            : "Every client message in one place. Where a reply is needed, one is drafted for you — nothing sends without your approval."}
         </p>
 
         {/* Search + refresh */}
@@ -227,7 +228,7 @@ export default function Inbox() {
                           }}
                           className="relative mt-4 text-sm underline underline-offset-4 text-muted-foreground hover:text-white transition-colors"
                         >
-                          Write a Reply
+                          {ownerTrial ? "View conversation" : "Write a Reply"}
                         </button>
                       )
                     )}

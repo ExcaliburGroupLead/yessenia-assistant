@@ -8,7 +8,14 @@ opt-out, failure recovery and owner Inbox access on disposable local MySQL.
 Keep the hosted route closed and the existing trial unchanged. No live
 messages, history, outbound actions, deployment or configuration changes.
 Real intake needs explicit approval of retained storage outside the resettable
-trial, retention rules and a separate release. Implementation and tests pending.
+trial, retention rules and a separate release.
+
+The local-only trial now checks the exact signed HTTPS form and fixture
+identity. One transaction records the client and message or suppression,
+plus a unique SID receipt. Startup performs no DDL. The trial Inbox no
+longer suggests writing a reply. Replaced two unsupported iterators after
+the first typecheck. `pnpm check` and `pnpm build:trial` passed. Next,
+exercise refusals, faults, retries and the full Inbox on disposable MySQL.
 
 ## Model draft rehearsal · draft #52
 

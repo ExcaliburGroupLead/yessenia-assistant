@@ -66,6 +66,23 @@ async function start() {
         env.DASHBOARD_ORIGINAL_DATABASE
       )
     : db;
+  // A fresh synthetic key is supplied only by the local trial harness.
+  // Never infer inbound authorization from the provider check credentials.
+  const smsKey = env.LOCAL_SMS_FIXTURE_KEY;
+  if (
+    smsKey !== undefined &&
+    (!local || !trial || preparing || env.RESTORED_FIXTURE !== "local-only")
+  )
+    throw Error();
+  const sms =
+    smsKey === undefined
+      ? undefined
+      : (await import("../trial/inboundSms")).localSmsReceiver(
+          target,
+          origin!,
+          line,
+          smsKey
+        );
   // Same Google-only allowlist and session namespace as the public release.
   const isolated = {
     NODE_ENV: "production",
@@ -142,7 +159,8 @@ async function start() {
     isolated.PUBLIC_BASE_URL,
     line,
     checks,
-    receipts
+    receipts,
+    sms
   );
 }
 start().catch(() => {
