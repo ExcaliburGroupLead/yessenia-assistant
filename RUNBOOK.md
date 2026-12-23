@@ -208,30 +208,57 @@ line/sender suppression and existing consent gates. Missing or unavailable
 suppression data must prevent sending. No historical messages or previous
 provider suppressions were imported.
 
-### Decisions before provisioning
+### Retained inbox release checklist
 
-Approval covers preparation only. The following choices are proposals.
+**Hold intake.** The test-data reset waiver excludes real texts. This is a
+proposal for review. No storage, privileges, spending or activation approved.
 
-- **Storage and access.** Prefer a private sibling schema on existing MySQL
-  if the host permits restricted users, encrypted connections, protected
-  recovery and enough capacity. No new service is required by the design.
-  Database, backup and Twilio usage can still cost money. No plan, quota,
-  backup entitlement or incremental price was verified. An instance loss or
-  privileged reset can affect all sibling schemas. If isolation or protected
-  recovery cannot be demonstrated, stop for separate infrastructure approval.
-- **Owners.** Confirm which existing Google owners may read and remove
-  messages, and who handles failures and privacy requests. The candidate
-  uses the existing owner allowlist. A smaller group needs a narrower check
-  before use. Incoming texts may contain sensitive information. Review the
-  privacy notice, Twilio storage and staff handling before collection.
-- **Retention.** Choose a hard content expiry or documented manual removal
-  after review with a maximum age. One option for discussion is 30 days for
-  active content and 30 days for encrypted backups. Decide how long to retain
-  keyed receipts and removal markers to cover all allowed replays and usable
-  backups. Keep minimal suppression evidence separate until an approved
-  re-consent process supersedes it. There is no automatic purge or unsubscribe
-  reversal. Implement and test the selected schedule before accepting traffic.
-  Removing a text in Inbox does not erase backup or provider copies.
+**December 23, 2026 read-only check.** The existing Railway workspace is on
+Hobby. Standalone MySQL 9 uses about 210 of 500 MB. Its one listed backup
+expired December 14. There is no schedule or point-in-time recovery.
+The environment has no bucket. Neither database volume is a backup target.
+One TCP proxy exists. Never use it for this work.
+Review its dependencies and restrict inbox identities to verified private
+access before provisioning.
+
+| Railway option | Cost and limits |
+| --- | --- |
+| [Volume backups](https://docs.railway.com/volumes/backups) | Railway marks creation and scheduling as Pro features. [Pro](https://docs.railway.com/pricing/plans) is $20/month with $20 of usage included. Upgrading leaves existing schedules unchanged. Daily, weekly and monthly copies last 6, 27 and 89 days respectively. Manual copies have a 50% capacity limit (250 MB here) and share 10 slots with locked copies. Both kinds bill exclusive incremental storage at $0.15/GB-month, about $0.032 for 0.21 GB held a month. Actual changes determine usage. |
+| Restore limits | Whole volume within the source project and environment. Wiping a volume loses its snapshots. Only use a private **Restore into new service** with reviewed inherited variables and separate compute/storage billing. The connected volume restore action stages an in-place swap and cannot perform that drill. |
+| [MySQL point-in-time recovery](https://docs.railway.com/volumes/point-in-time-recovery) | Requires a database redeploy and bucket, covers the whole instance for seven days and can lag about a minute. A recent STOP or removal can fall in that gap. |
+
+**Recommended pilot on Hobby.** Keep the $5 monthly base with $5 included
+usage. Build the inbox-only drill locally first at no extra hosting cost.
+For hosted recovery, propose one [private](https://docs.railway.com/networking/private-networking)
+worker with its own [volume](https://docs.railway.com/volumes/reference)
+and no public listener. At [published rates](https://docs.railway.com/pricing/plans),
+averaging 0.125 GB RAM, 0.01 vCPU and 1 GB used costs $1.25 + $0.20 +
+$0.15 = **$1.60/month** before included usage. This is an example.
+Propose a $3 incremental first-month budget including an isolated restore
+drill. Confirm limits and projected usage before provisioning. Twilio is
+separate. This protects against losing MySQL. Losing the entire project
+would still require an independently approved off-project copy.
+
+- [ ] **Owner policy.** Confirm the existing Google owners who may read and
+  remove texts and who handles failed intake. Propose automatic deletion
+  of active content at 30 days or earlier on owner removal. Allow encrypted
+  copies up to seven further days. Never re-expose deleted or expired texts.
+  Keep keyed receipts and removal markers through every allowed replay and
+  restore window. Keep sender suppressions separately until verified
+  re-consent. Review provider retention and privacy wording separately.
+  Automatic expiry and reversal are absent today.
+- [ ] **Recovery proof.** Before spending, implement and test a consistent
+  daily encrypted snapshot of the five inbox tables plus ordered records
+  of subsequent commits. Protect the last confirmed sequence separately.
+  Require recoverable receipts, STOPs and removals before acknowledging
+  success, including retries. Test loss of the source and failed archival
+  between commit and acknowledgment. Fail closed on any gap. Keep the
+  archive key separate from the inbox key. Give the worker read-only SQL access.
+- [ ] **Access.** Railway metadata cannot confirm SQL grants. Require an
+  approved private operator able to create the sibling schema and scoped
+  users, [grant table privileges](https://dev.mysql.com/doc/refman/9.7/en/grant.html)
+  and restore to a separate empty target. Verify the gates below before
+  requesting a one-handset test.
 
 ### Access and recovery gates
 
@@ -258,8 +285,9 @@ Approval covers preparation only. The following choices are proposals.
    of subsequent commits through a known cutover point. Test a restore
    with no public access, callbacks or workers. Verify the guard and key,
    reconcile subsequent receipts, inquiries, STOPs and removal markers,
-   reapply deletions, check aggregate equality and prove owner decryption
-   with a synthetic canary. If the latest state cannot be established,
+   reapply removal markers and age limits before exposing any data, check
+   aggregate equality and prove owner decryption with a synthetic canary.
+   If the latest state cannot be established,
    keep access and sends closed. The local drill simulates catch-up from
    the intact paused source. It cannot prove [point-in-time recovery](https://dev.mysql.com/doc/refman/8.4/en/point-in-time-recovery.html)
    after loss of that source.
@@ -272,8 +300,10 @@ Approval covers preparation only. The following choices are proposals.
    Keep sign-in, public browsing and the existing destination unchanged.
    Keep automatic responses, AI, forwarding, campaigns and jobs off. Never
    mount the ordinary AI webhook or run trial bootstrap against the inbox.
-5. Verify a single saved test text, owner reload, customer denial, opt-out
-   and failure alerts before considering general traffic. Obtain separate
+5. After pilot approval, send one neutral inbound text from the designated
+   handset. Verify one unassigned row after owner reload, guest and customer
+   denial, no app reply, then STOP once and check line suppression. Confirm
+   removal survives recovery and failures alert the owner. Obtain separate
    approval for general intake. On failure stop intake with non-success
    responses and restore the prior verified app release if necessary.
    Preserve the retained schema, keys, suppressions and receipts. Never

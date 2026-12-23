@@ -2,11 +2,20 @@
 
 ## Retained inbox deployment decision · draft #59
 
-Review the existing MySQL plan, backup cost and restore limits read-only
-on `codex/yessenia-retained-inbox` from `ad302b6`. Prepare a release
-checklist in the runbook. The workspace reports Hobby and no active
-scheduled backups. Access, recoverability and retention remain open.
-No hosted changes, copies, charges or activation.
+On `codex/yessenia-retained-inbox` from `ad302b6`, use the
+[release checklist](RUNBOOK.md#retained-inbox-release-checklist).
+The December 23 read-only review confirmed Hobby, about 210/500 MB,
+no current backup, schedule or PITR. No hosted changes, copies or charges.
+
+- [x] In a separate Node 22 memory-only model, recover a synthetic encrypted
+  snapshot and three sequenced changes without the source. Four receipts,
+  one STOP, one removal, one proposed expiry and one readable canary matched.
+  Wrong key, stale prefix, tamper, displaced record and truncation were
+  rejected. This assumed a trusted last sequence. No MySQL or storage I/O.
+- [ ] Next rehearse the actual archive writer and clean restore with source
+  loss on disposable fixtures. Before provisioning, require owner policy,
+  budget, SQL grants, private access and key custody. A controlled handset
+  test and general traffic each need separate authorization.
 
 ## Retained owner SMS inbox · draft #59
 
