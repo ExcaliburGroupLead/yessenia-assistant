@@ -13,8 +13,11 @@ external sends. Keep the separate retained-storage pilot on hold.
 - [x] Local trial passed all 21 groups. PR checks passed at `b2370dd`
   (521 tests). The first hosted source timed out waiting for the mocked
   customer login, so the dependent target correctly skipped.
-- [ ] Recheck both jobs with Playwright's pinned Chromium, a reserved
-  test consent host and route-only failure diagnostics. The run-specific
+- [x] At `296fbbd` the real start route returned 302 on GitHub's runner
+  but the second URL never reached the consent stub. All 521 unit tests
+  passed. The two-job workflow still requires a successful source job.
+- [ ] Recheck with first-hop interception of the actual 302 and state
+  cookie, retaining the real callback and role checks. The run-specific
   keys are reproducible public test vectors. No private material, paid
   storage, provider actions or proof of real backup custody.
 

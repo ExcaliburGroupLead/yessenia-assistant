@@ -168,9 +168,15 @@ export async function testDashboard({
           flow.push(pathname + " " + response.status());
       });
       await ctx.route("**/*", r => {
-        const url = new URL(r.request().url());
-        if (url.origin === base) return r.continue();
-        if (url.origin === "https://identity.example.test" && who) {
+        // Playwright may only intercept the first URL in a redirect chain.
+        // Fetch the actual sign-in response once, retain its state cookie and
+        // substitute the consent result before leaving the loopback origin.
+        if (r.request().url() === base + "/api/auth/google" && who) {
+          const redirect = await r.fetch({ maxRedirects: 0 });
+          assert.equal(redirect.status(), 302);
+          const url = new URL(redirect.headers().location);
+          assert.equal(url.origin, "https://identity.example.test");
+          assert(redirect.headers()["set-cookie"]?.startsWith("__Host-google_login_state="));
           flow.push("fixture consent");
           assert.equal(
             url.searchParams.get("redirect_uri"),
@@ -180,8 +186,9 @@ export async function testDashboard({
           const state = url.searchParams.get("state");
           assert.match(state, /^[a-f0-9]{64}$/);
           return r.fulfill({
-            status: 302,
+            response: redirect,
             headers: {
+              ...redirect.headers(),
               location:
                 base +
                 "/api/auth/google/callback?state=" +
@@ -191,6 +198,7 @@ export async function testDashboard({
             },
           });
         }
+        if (new URL(r.request().url()).origin === base) return r.continue();
         return r.abort();
       });
       if (who) {
