@@ -42,6 +42,8 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
       - run: bash scripts/prepare-sms-drill.sh
       - run: pnpm exec playwright install --only-shell chromium
+      - name: Private worker, independent sequence and expiry
+        run: node --import tsx scripts/test-private-sms.mjs
       - run: pnpm build:trial
       - name: Exercise signed requests and owner Inbox, destroy source
         id: seal

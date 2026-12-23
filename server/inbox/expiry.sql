@@ -1,5 +1,6 @@
 -- Execute as a single DDL statement in the retained schema. A restricted
--- definer needs SELECT and DELETE on inquiries and INSERT on removals.
+-- definer needs SELECT and DELETE on inquiries and INSERT on removals and
+-- EXECUTE on this routine.
 -- The maintenance connection gets EXECUTE on this routine only.
 CREATE PROCEDURE expire_sms(IN target BINARY(32))
 SQL SECURITY DEFINER

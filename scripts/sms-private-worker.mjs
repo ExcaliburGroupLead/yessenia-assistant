@@ -78,7 +78,11 @@ async function authority(db) {
       lock +
       "',0) AS held, @@server_uuid AS uuid, @@innodb_flush_log_at_trx_commit AS durable, @@autocommit AS autoCommit"
   );
-  ensure(info.held === 1 && info.durable === 1 && info.autoCommit === 1);
+  ensure(
+    Number(info.held) === 1 &&
+      Number(info.durable) === 1 &&
+      Number(info.autoCommit) === 1
+  );
   await checkPrivileges(db, ["SELECT, INSERT ON inbox_authority.sms_sequence"]);
   const [[table]] = await db.query(
     "SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sms_sequence'"
@@ -88,7 +92,7 @@ async function authority(db) {
     const [[row]] = await db.query(
       "SELECT IS_USED_LOCK('" + lock + "')=CONNECTION_ID() AS held"
     );
-    ensure(row.held === 1);
+    ensure(Number(row.held) === 1);
     const [[point]] = await db.query(
       "SELECT revision,prior,tip FROM sms_sequence ORDER BY revision DESC LIMIT 1"
     );

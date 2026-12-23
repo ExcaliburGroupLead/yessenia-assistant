@@ -11,14 +11,23 @@ launcher closed, use only synthetic fixtures and create no hosted resources.
   expiry timer. Typecheck passed. The local synthetic trial confirmed
   a second managed admin can use Settings but cannot read or delete
   retained texts. CI and the exact SQL cutoff checks are separate.
-- [ ] Enforce active deletion and at most seven additional days of
-  encrypted copies without releasing STOPs.
+- [x] SQL visibility and scheduled sweep logic passed one microsecond
+  before and at 30 days. Removed content is compacted out of the private
+  journal immediately. Verify the seven-day maximum for all platform,
+  operational and provider copies before activation.
 - [x] Prepared a private IPC worker with a durable encrypted journal,
   opaque independent MySQL commitments, separate mounted keys, one
   writer lock and a restricted expiration procedure. Three original
   recovery tests and focused lint passed. No operational rollout.
-- [ ] Prove receipt ordering, restart, stale restore refusal and source
-  loss with separate recovery credentials and least-privilege interfaces.
+- [x] Node 22.24.0 with local MySQL 9 passed
+  `node --import tsx scripts/test-private-sms.mjs`. Corrected integer
+  decoding for MySQL lock results and tested missing definer EXECUTE.
+  Rejected a second writer, unauthorized verbs, wrong or exposed keys,
+  stale paired files, lost confirmations and blocked sequence writes.
+  Destroyed the source and restored five receipts, one suppression,
+  three tombstones and one readable canary on a clean target after a
+  failed import and clock reversal. Cleanup passed. Nine focused tests,
+  trial build and typecheck passed. Added the worker drill to CI.
 - [ ] Record measured checks and one production operations checklist,
   including recurring costs and remaining custody and activation gates.
 
