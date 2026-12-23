@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Trial footer navigation · stacked on draft #56
+
+Start `codex/yessenia-trial-footer` at #56 head `6651d48`. The trial
+Services footer offers Education only. Restore Contact, Privacy and
+Terms on the public trial footer while keeping Education and existing
+destinations intact. Keep admin navigation, policy text, the contact
+patch, providers, and other build modes unchanged. Exercise the four
+links through signed-out narrow and desktop layouts, then verify role
+isolation with local synthetic accounts. No release or sends. Checks
+pending, no blocker identified.
+
 ## Model draft rehearsal · draft #52
 
 Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check
