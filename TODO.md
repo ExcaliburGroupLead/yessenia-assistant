@@ -12,6 +12,11 @@ no current backup, schedule or PITR. No hosted changes, copies or charges.
   one STOP, one removal, one proposed expiry and one readable canary matched.
   Wrong key, stale prefix, tamper, displaced record and truncation were
   rejected. This assumed a trusted last sequence. No MySQL or storage I/O.
+- [x] [Trial preflight](RUNBOOK.md#public-website-maintenance-and-rollback)
+  reconciles the stored website settings with `7cd3672`, its Dockerfile and
+  receipt preparation. Live deployment `e149c8f2` reported rollback and
+  redeploy available. No staged patch. Recheck eligibility at release.
+  Keep the legacy path until reviewed. Block the root migration launcher.
 - [ ] Next rehearse the actual archive writer and clean restore with source
   loss on disposable fixtures. Before provisioning, require owner policy,
   budget, SQL grants, private access and key custody. A controlled handset
@@ -238,7 +243,7 @@ live event and incorrect total, ignored unrelated events and recorded one
 receipt across three concurrent notifications. The owner saw the count
 and test Checkout action. The endpoint registration and event provider
 were stubbed. Confirm the test destination and a real sandbox notification
-separately after release. See the [rollback steps](RUNBOOK.md#release-and-recovery-for-this-test).
+separately after release. See the [rollback steps](RUNBOOK.md#public-website-maintenance-and-rollback).
 
 ## Owner walkthrough for setup release 13550f2 · draft #52
 

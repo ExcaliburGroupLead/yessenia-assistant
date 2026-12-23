@@ -4,6 +4,9 @@ For the independent, opt-in disposable Stripe payment rehearsal, see
 [local sandbox testing](docs/STRIPE_LOCAL_SANDBOX_TEST.md). Synthetic evidence does
 not establish a real Stripe connection.
 
+For the active owner trial, start with the
+[website preflight](#public-website-maintenance-and-rollback) and
+[owner retest](#owner-transaction-retest).
 For the prior setup release `13550f2`, start with the
 [owner walkthrough](#short-owner-review-sequence--client-requested-release-candidate).
 The [setup guide](docs/STUDIO_DASHBOARD.md#owner-settings-on-the-original-layout)
@@ -98,21 +101,19 @@ button **Preview draft** is always independent of OpenAI.
    count after reloading. If generation fails, use the separate template.
    Do not delete markers or change credentials to repeat the test.
 
-**After separate release approval**, pin only the website to the tested
-draft-enabled revision, keeping the existing trial Dockerfile, launcher,
-receipt predeploy, DB binding and variables. No migration, key rotation
-or job activation. Verify existing trial and sandbox receipt checks,
-Home → Sign In, and denial of signed-out POSTs to both
-`/api/studio/trial/model-status` and `/api/studio/trial/model`. Owners must
-pass the steps above. Customers must land on My visits with no studio
-access. For rollback pin the same website back to `c02e609` with the
-unchanged trial commands. Leave the database, markers and receipts in place.
+For the next authorized release use the
+[trial preflight and rollback](#public-website-maintenance-and-rollback).
+Verify signed-out POST denial at both `/api/studio/trial/model-status` and
+`/api/studio/trial/model`. Preserve existing markers and receipts.
 
-### Release and recovery for this test
+### Original trial setup history
+
+The initial release used the following steps. Use the current preflight
+for the next release. A fresh schema is unexpected on the running site.
 
 Rebuild the pinned revision with `pnpm build:trial`. Run `pnpm test:trial`
 with local disposable MySQL, Chromium and mocked roles. Pin only the app
-to the verified commit with `/trial/railway.json` and `trial/Dockerfile`.
+to the verified commit using the current preflight.
 Predeploy runs `/bin/sh /app/trial.sh --prepare-owner-receipts` against the
 original service. It creates a fresh, separate schema with no previous
 settings, users or appointments. First preparation checks provider access
@@ -130,14 +131,8 @@ Start with `/bin/sh /app/trial.sh --owner-trial`, check `/api/health` within
 and the fixed public menu stay in place. The test has no customer online
 checkout, background jobs, automatic sends or Google event writes.
 
-For a receipt-only rollback pin the owner trial build `cc26003` with its
-original `--prepare-owner-trial` command. Disable only the dedicated test
-destination in Stripe as part of that rollback to avoid retries. Do not
-delete receipts or rotate service keys. For a full rollback pin the previous setup artifact at `13550f2` with
-`/setup/railway.json`, `setup/Dockerfile`, empty predeploy and
-`/bin/sh /app/setup.sh`. Keep the original database binding and existing
-settings. Recheck Home and Sign In. This leaves test transactions in the
-separate schema. Do not run a database push or restore.
+Do not revert to the earlier setup or receipt-only releases, change the
+sandbox endpoint, rotate keys or restore a database as a website rollback.
 
 ## Inbound SMS rehearsal and release decision
 
@@ -291,7 +286,8 @@ would still require an independently approved off-project copy.
    keep access and sends closed. The local drill simulates catch-up from
    the intact paused source. It cannot prove [point-in-time recovery](https://dev.mysql.com/doc/refman/8.4/en/point-in-time-recovery.html)
    after loss of that source.
-4. Designate a controlled handset and approve a separate restricted test.
+4. Check the [website preflight](#public-website-maintenance-and-rollback).
+   Designate a controlled handset and approve a separate restricted test.
    The hosted shell does not pass the inbox credentials. The app only mounts
    the fixture on loopback. A reviewed activation patch must supply the
    scoped database identities, key and existing Twilio account in private,
@@ -311,30 +307,63 @@ would still require an independently approved off-project copy.
 
 ## Public website maintenance and rollback
 
-For the next authorized **website-only** release, pin the active Railway
-deployment that runs [the verified setup commit](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/13550f2d5c2a3d2ea05e18e8389f2e29a2d1a81a).
-Record its exact deployment ID in private release notes and confirm it is
-available to restore before replacing it. The earlier public
-build at `83fee0d` lacks editable Settings. Exclude the private review
-build from public rollback options. Never roll back by position.
+**Before any deployment**, match the December 23 read-only baseline or
+stop and revalidate. The live `yessenia-assistant` deployment `e149c8f2`
+reported SUCCESS on [owner trial 7cd3672](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/7cd36729c7578598aedf7b4b2b056156880db88a).
+No change was staged. The earlier setup build `13550f2` and the private
+review launcher are historical. Neither is a fallback for this trial.
 
-Compare effective Railway settings with [setup/railway.json](setup/railway.json).
-Expect `setup/Dockerfile`, start command `/bin/sh /app/setup.sh`, no predeploy
-step, `/api/health` with a 120-second timeout and one replica. [Railway stops reading legacy config on new deployments
-on January 1, 2027](https://docs.railway.com/infrastructure-as-code#iac-vs-config-as-code);
-this does not itself stop the running site. If adopting IaC, review a named
-partial for this website only. Stop if the plan touches a database, a volume,
-variables, the source branch, or another service. Do not apply a whole-project
-plan for this release.
+- [ ] Match project, environment, website, public domain and full deployed
+  commit. Record the full deployment ID privately. Verify no pending changes.
+  Compare **both** the stored service fields and effective candidate against
+  [trial/railway.json](trial/railway.json) and [trial/Dockerfile](trial/Dockerfile).
 
-After release or authorized rollback, check health, public Home and Services
-without a password, the studio Text to book link opening a draft without
-sending, and signed-out Account routing to Google sign-in. These are website
-checks only. Keep online booking, payments, sync and messaging off.
+  | Field | Preserve |
+  | --- | --- |
+  | Stored legacy path | `/trial/railway.json` until reviewed cutover |
+  | Build | `DOCKERFILE`, `trial/Dockerfile`, no build command override |
+  | Predeploy | `/bin/sh /app/trial.sh --prepare-owner-receipts` |
+  | Start | `/bin/sh /app/trial.sh --owner-trial` |
+  | Health | `/api/health`, 120 seconds |
+  | Region | One replica in `us-west2` |
+  | Restart | Confirm `ON_FAILURE` from the trial file and three retries |
+
+- [ ] Preserve the test profile, existing DB binding, provider gates and
+  receipt state. Check for an existing initialized trial and sandbox receipt
+  binding before predeploy. [Preparation](server/dashboard/start.ts) can
+  initialize a fresh schema and [register a sandbox endpoint](server/trial/receipts.ts).
+  Stop on an unexpected fresh target. Never run these as inspection commands.
+- [ ] Railway [stops reading legacy files on January 1, 2027](https://docs.railway.com/config-as-code).
+  The running site continues. For the next authorized release ensure all
+  fields above stand on their own. Before cutoff keep the custom path
+  unless separately reviewed. The [root file](railway.json) would select
+  Nixpacks and run `node dist/migrate.js && pnpm start`. Block any fallback.
+  After cutoff verify effective settings even if the path is still displayed.
+- [ ] If adopting [Railway IaC](https://docs.railway.com/infrastructure-as-code#migrating-from-config-as-code),
+  review only a named `yessenia-assistant` partial. Preview with
+  `railway config migrate --service yessenia-assistant`. A stored path
+  blocks planning. Clearing it is a separate approved change and can
+  expose root auto-detection before cutoff. Preserve the prior path and
+  verify the partial declares only this service before cutover. Then
+  inspect `railway config plan`. Reject any unrelated change including
+  source, variable, database, volume or other service changes. No
+  whole-project apply.
+- [ ] Both rollback and redeploy were available for `e149c8f2` at review.
+  Recheck the exact ID and [rollback eligibility](https://docs.railway.com/deployments/deployment-actions#rollback)
+  immediately before and after switching. Rollback can restore old custom
+  variables with the image. Review their bindings privately. If unavailable
+  or unsafe, stop for an approved rebuild of the pinned trial with the
+  verified settings. Never select a deployment by position. An app rollback
+  cannot recover MySQL, erase a provider change or undo a receipt.
+- [ ] After release or rollback verify health, Home, Services, Text to Book
+  without sending, signed-out denial and **Home → Sign In** routing to
+  owner Settings or customer My visits. Verify existing receipts and draft
+  limits survive. Keep provider actions unchanged and inbound SMS closed
+  unless specifically approved for a controlled pilot.
 
 ## Short owner review sequence — client-requested release candidate
 
-### On the public site · setup release 13550f2
+### Historical walkthrough · setup release 13550f2
 
 1. Open [Sign in](https://yessenia-assistant-production.up.railway.app/login),
    choose **Sign in with Google** and select your approved business Google
