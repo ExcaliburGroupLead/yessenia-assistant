@@ -1,5 +1,17 @@
 # Delivery baseline and development handoff
 
+## Public inbox verification for the owner trial
+
+Railway reported the active owner trial at `7cd36729c7578598aedf7b4b2b056156880db88a`.
+Port only the three contact edits from draft #55 onto that revision on
+`codex/yessenia-trial-contact`. Preserve the deletion mail subject, owner
+trial and integrations. Keep checks and notes on this separate
+`codex/yessenia-trial-contact-checks` branch. No deployment, credentials,
+live records, emails or provider calls. Reproduce the signed-out footer
+results at 375 and 1366 px before and after, run the disposable trial,
+check the entire release diff and CI, then record the review link here.
+No blocker identified. Verification pending.
+
 ## Model draft rehearsal · draft #52
 
 Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check
