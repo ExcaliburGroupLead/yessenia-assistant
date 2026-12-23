@@ -81,6 +81,15 @@ google.calendar = () => {
   };
 };
 if (process.env.DASHBOARD_MODE === "local-synthetic") {
+  // Keep the SDK-built parameters, but even a missed interception must
+  // never navigate a synthetic identity to an actual sign-in provider.
+  const authorize = google.auth.OAuth2.prototype.generateAuthUrl;
+  google.auth.OAuth2.prototype.generateAuthUrl = function (options) {
+    const url = new URL(authorize.call(this, options));
+    if (url.origin !== "https://accounts.google.com") return deny();
+    url.hostname = "identity.example.test";
+    return url.href;
+  };
   google.auth.OAuth2.prototype.getToken = async function (code) {
     if (
       ![

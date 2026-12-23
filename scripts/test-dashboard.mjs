@@ -152,17 +152,26 @@ export async function testDashboard({
         "SELECT LOWER(SUBSTRING_INDEX(TRIM(CONVERT(argument USING utf8mb4)),' ',1)) AS op FROM mysql.general_log WHERE command_type IN ('Query','Execute') AND TRIM(CONVERT(argument USING utf8mb4)) REGEXP '^(insert|delete|update|replace|alter|drop|create|truncate|rename)[[:space:]]' ORDER BY event_time"
       );
     browser = await chromium.launch({
-      executablePath:
-        process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium",
+      executablePath: process.argv.includes("--inbox-source")
+        ? undefined
+        : process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium",
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
     });
     const open = async who => {
       const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
       const page = await ctx.newPage();
       page.setDefaultTimeout(8500);
+      const flow = [];
+      page.on("response", response => {
+        const { origin, pathname } = new URL(response.url());
+        if (origin === base && ["/api/auth/google", "/api/auth/google/callback", "/account", "/settings", "/login"].includes(pathname))
+          flow.push(pathname + " " + response.status());
+      });
       await ctx.route("**/*", r => {
         const url = new URL(r.request().url());
         if (url.origin === base) return r.continue();
-        if (url.origin === "https://accounts.google.com" && who) {
+        if (url.origin === "https://identity.example.test" && who) {
+          flow.push("fixture consent");
           assert.equal(
             url.searchParams.get("redirect_uri"),
             base + "/api/auth/google/callback"
@@ -190,14 +199,13 @@ export async function testDashboard({
         await page.waitForURL(base + "/login");
         await page.getByRole("button", { name: "Sign in with Google" }).click();
         const fail = ["unverified", "unmanaged", "invalid"].includes(who);
-        await page.waitForURL(
-          base +
-            (fail
-              ? "/login?error=auth_failed"
-              : who === "owner"
-                ? "/settings"
-                : "/account")
-        );
+        const expected = fail ? "/login?error=auth_failed"
+          : who === "owner" ? "/settings" : "/account";
+        try {
+          await page.waitForURL(base + expected, { waitUntil: "commit" });
+        } catch {
+          throw Error("Synthetic sign-in failed for " + who + " at " + flow.join(", "));
+        }
       }
       return page;
     };
