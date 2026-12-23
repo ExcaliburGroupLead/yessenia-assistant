@@ -19,8 +19,7 @@ export default function Terms() {
         }
       />
 
-      <main className="flex-1 max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
-        <p className="text-xs uppercase tracking-[0.22em] text-primary font-medium mb-3">Legal</p>
+      <main className="flex-1 w-full max-w-[62ch] mx-auto px-4 sm:px-6 py-12 sm:py-16">
         <h1 className="text-4xl sm:text-5xl font-medium tracking-tight mb-4" style={serif}>
           Terms of Service
         </h1>

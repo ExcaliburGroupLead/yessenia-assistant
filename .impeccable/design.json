@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T23:05:00Z",
+  "title": "Design System: Yessie's Bodywork",
+  "extensions": {
+    "colorMeta": {
+      "spring-mint": { "role": "primary", "displayName": "Spring Mint", "canonical": "rgb(74 222 168)", "tonalRamp": ["rgb(6 31 22)", "rgb(10 54 38)", "rgb(16 84 59)", "rgb(26 122 86)", "rgb(42 168 120)", "rgb(74 222 168)", "rgb(142 238 200)", "rgb(214 250 236)"] },
+      "spruce-night": { "role": "neutral-bg", "displayName": "Spruce Night", "canonical": "rgb(14 27 20)", "tonalRamp": ["rgb(7 14 10)", "rgb(14 27 20)", "rgb(21 38 29)", "rgb(30 52 40)", "rgb(52 78 64)", "rgb(96 122 108)", "rgb(164 184 174)", "rgb(238 246 241)"] },
+      "porcelain-mint": { "role": "neutral-fg", "displayName": "Porcelain Mint", "canonical": "rgb(238 246 241)", "tonalRamp": ["rgb(24 32 28)", "rgb(52 64 58)", "rgb(90 104 97)", "rgb(130 146 138)", "rgb(170 186 178)", "rgb(205 219 212)", "rgb(238 246 241)", "rgb(250 253 251)"] },
+      "terracotta": { "role": "destructive", "displayName": "Terracotta", "canonical": "rgb(202 82 60)", "tonalRamp": ["rgb(40 14 10)", "rgb(74 26 18)", "rgb(112 42 29)", "rgb(152 58 41)", "rgb(202 82 60)", "rgb(224 122 102)", "rgb(240 174 160)", "rgb(252 231 226)"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Public hero and section headings; brand marks. Serif voice of the brand." },
+      "body": { "displayName": "Body", "purpose": "All running copy and admin UI text." },
+      "eyebrow": { "displayName": "Eyebrow", "purpose": "Wide-tracked uppercase section markers above display headings." },
+      "microlabel": { "displayName": "Microlabel", "purpose": "Status chips and metadata." }
+    },
+    "shadows": [
+      { "name": "cta-halo", "value": "0 4px 24px rgba(255,255,255,0.12)", "purpose": "Primary button hover only; the single decorative shadow." }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Default Tailwind easing on transition-all controls (~150ms)." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one lit control per view; mint pill that hovers to white.",
+      "html": "<button class=\"ds-btn-primary\">Book a Session</button>",
+      "css": ".ds-btn-primary { background: rgb(74 222 168); color: rgb(7 20 13); border: none; border-radius: 9999px; height: 36px; padding: 8px 20px; font: 400 14px 'Helvetica Neue', Helvetica, Arial, sans-serif; transition: all .15s cubic-bezier(0.4,0,0.2,1); } .ds-btn-primary:hover { background: rgba(255,255,255,0.9); box-shadow: 0 4px 24px rgba(255,255,255,0.12); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(74 222 168 / 0.45); } .ds-btn-primary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet veil pill for everything that is not the primary action.",
+      "html": "<button class=\"ds-btn-secondary\">View Details</button>",
+      "css": ".ds-btn-secondary { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.85); border: none; border-radius: 9999px; height: 36px; padding: 8px 20px; font: 400 14px 'Helvetica Neue', Helvetica, Arial, sans-serif; transition: all .15s cubic-bezier(0.4,0,0.2,1); } .ds-btn-secondary:hover { background: rgba(255,255,255,0.12); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(74 222 168 / 0.45); } .ds-btn-secondary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Moss Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Translucent moss-glass panel for all content surfaces.",
+      "html": "<div class=\"ds-card\"><p class=\"ds-card-eyebrow\">This Week</p><h3 class=\"ds-card-title\">Deep Tissue — 60 Min</h3><p class=\"ds-card-body\">Friday 3:00 PM with Yessenia</p></div>",
+      "css": ".ds-card { background: rgb(21 38 29 / 0.66); color: rgb(238 246 241); border: 1px solid rgba(255,255,255,0.12); border-radius: 1rem; padding: 20px; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; } .ds-card-eyebrow { font-size: 11px; letter-spacing: 0.35em; text-transform: uppercase; color: rgba(255,255,255,0.64); margin: 0 0 8px; } .ds-card-title { font: 500 24px 'Cormorant Garamond', serif; margin: 0 0 4px; } .ds-card-body { font-size: 14px; color: rgba(255,255,255,0.68); margin: 0; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Veil-filled field with mint focus ring.",
+      "html": "<input class=\"ds-input\" placeholder=\"Your name\" />",
+      "css": ".ds-input { background: rgba(255,255,255,0.16); color: rgb(238 246 241); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; height: 36px; padding: 0 12px; font: 400 14px 'Helvetica Neue', Helvetica, Arial, sans-serif; } .ds-input::placeholder { color: rgba(255,255,255,0.68); } .ds-input:focus-visible { outline: none; border-color: rgb(74 222 168 / 0.45); box-shadow: 0 0 0 3px rgb(74 222 168 / 0.45); }"
+    },
+    {
+      "name": "Frosted Nav",
+      "kind": "nav",
+      "refersTo": "card",
+      "description": "Blurred bar that floats over the ambient glow; holds pill links.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav-brand\">Yessie's Bodywork</span><a class=\"ds-nav-link ds-nav-link-active\" href=\"#\">Book</a><a class=\"ds-nav-link\" href=\"#\">Shop</a></nav>",
+      "css": ".ds-nav { display: flex; align-items: center; gap: 12px; background: rgb(22 21 19 / 0.6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255,255,255,0.12); padding: 12px 16px; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; } .ds-nav-brand { font: 500 18px 'Cormorant Garamond', serif; color: rgb(238 246 241); margin-right: auto; } .ds-nav-link { color: rgba(255,255,255,0.85); font-size: 14px; text-decoration: none; padding: 6px 14px; border-radius: 9999px; } .ds-nav-link:hover { background: rgba(255,255,255,0.08); } .ds-nav-link-active { background: rgba(255,255,255,0.08); } .ds-nav-link:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(74 222 168 / 0.45); }"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "button-secondary",
+      "description": "Micro-label pill; mint for live/positive, veil for neutral.",
+      "html": "<span class=\"ds-chip ds-chip-live\">Confirmed</span> <span class=\"ds-chip\">Pending</span>",
+      "css": ".ds-chip { display: inline-block; background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.64); border-radius: 9999px; padding: 4px 10px; font: 400 11px 'Helvetica Neue', Helvetica, Arial, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; } .ds-chip-live { background: rgb(74 222 168 / 0.15); color: rgb(74 222 168); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Night Studio",
+    "overview": "The site feels like stepping into a dim, warm recovery studio after hours: deep spruce-green darkness, low amber light washing the edges, one clear mint-green point of action glowing in the room. It is dark-only by design — calm, premium, and unhurried, closer to a high-end spa than a salon-software template. Content sits on frosted moss-glass panels floating over fixed ambient radial glows (warm sienna and olive), so every page shares the same quiet depth without hard shadows.",
+    "keyCharacteristics": [
+      "Dark-only spruce ground with warm ambient radial glows behind every page",
+      "One accent: spring mint, reserved for the primary action and live indicators",
+      "Frosted translucent panels instead of opaque cards or drop shadows",
+      "Serif display (Cormorant Garamond) against quiet sans body text",
+      "Pill-shaped controls everywhere; wide-tracked uppercase micro-labels"
+    ],
+    "rules": [
+      { "name": "The One Light Rule", "body": "Spring mint is the only saturated color on any screen; everything else is a veil of white or a shade of green. If two things glow, neither is the primary action.", "section": "colors" },
+      { "name": "The Warm Dark Rule", "body": "Darkness here is warm: ambient sienna/olive radial washes (body::before) sit behind every page, and text selection is warm amber (rgb(196 129 79 / 0.4)) — never neutral gray-black.", "section": "colors" },
+      { "name": "The Glass Over Glow Rule", "body": "To elevate something, make it glassier (more blur, lighter veil) — never add a gray drop shadow.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep spring mint rgb(74 222 168) for exactly one primary action per view.",
+      "Do put new surfaces on moss-panel translucency with a 12% white border and 1rem radius.",
+      "Do use Cormorant Garamond for public-facing display headings and keep admin headings sans.",
+      "Do keep every interactive control a pill (rounded-full) at ≥36px height.",
+      "Do pin the primary action in a fixed frosted bottom bar on long mobile flows."
+    ],
+    "donts": [
+      "Don't introduce light backgrounds, gray drop shadows, or a second accent hue.",
+      "Don't set body text below 14px or label text below 10px, or drop text veils under 55% white for reading copy.",
+      "Don't use left accent borders (border-l) as emphasis — use a veil tint or a leading icon instead.",
+      "Don't hardcode prices, availability, or the texting number in the UI — they come from the server (booking.info)."
+    ]
+  }
+}

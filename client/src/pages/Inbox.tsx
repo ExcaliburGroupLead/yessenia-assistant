@@ -80,7 +80,7 @@ export default function Inbox() {
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
         {/* Header */}
         <p className="eyebrow mb-3">Inbox</p>
-        <h1 className="text-3xl sm:text-[36px] font-medium text-white">All messages</h1>
+        <h1 className="text-3xl sm:text-4xl font-medium text-white">All messages</h1>
         <p className="mt-3 max-w-2xl text-white/55">
           Every client message in one place. Where a reply is needed, one is drafted for you —
           nothing sends without your approval.

@@ -115,7 +115,7 @@ export default function Clients() {
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-5">
           <div>
             <p className="eyebrow mb-3">Clients</p>
-            <h1 className="text-3xl sm:text-[34px] font-medium text-white leading-tight">
+            <h1 className="text-3xl sm:text-4xl font-medium text-white leading-tight">
               {isLoading ? "—" : `${activeCount} active client${activeCount === 1 ? "" : "s"}`}
             </h1>
           </div>

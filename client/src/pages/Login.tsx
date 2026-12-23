@@ -49,8 +49,8 @@ export default function Login() {
         <div className="w-full max-w-sm">
           {/* Branding */}
           <div className="flex flex-col items-center mb-10 text-center">
-            <p className="eyebrow mb-4">Yessie's Bodywork</p>
             <h1 className="text-3xl font-medium text-white">Welcome back</h1>
+            <p className="microlabel mt-4">Yessie's Bodywork</p>
             <p className="text-sm text-white/55 mt-3 max-w-xs leading-relaxed">
               Sign in to manage your appointments — or run the studio.
             </p>
@@ -73,14 +73,14 @@ export default function Login() {
               Sign in with Google
             </Button>
 
-            <p className="text-xs text-white/45 text-center mt-4 leading-relaxed">
+            <p className="text-xs text-white/55 text-center mt-4 leading-relaxed">
               Secure sign-in via Google. Your data is encrypted and protected.
             </p>
 
             {/* Passwordless email sign-in (kept from the original live site) */}
             <div className="flex items-center gap-3 my-5">
               <div className="h-px flex-1 bg-white/12" />
-              <span className="text-[11px] uppercase tracking-[0.18em] text-white/40">or</span>
+              <span className="text-[11px] uppercase tracking-[0.18em] text-white/55">or</span>
               <div className="h-px flex-1 bg-white/12" />
             </div>
 
@@ -120,7 +120,7 @@ export default function Login() {
                   value={magicEmail}
                   onChange={(e) => setMagicEmail(e.target.value)}
                   placeholder="you@email.com"
-                  className="h-11 bg-white/[0.06] border-white/15 text-white placeholder:text-white/35"
+                  className="h-11 bg-white/[0.06] border-white/15 text-white placeholder:text-white/55"
                 />
                 {magicError && (
                   <p className="text-xs text-destructive-foreground text-center">{magicError}</p>
@@ -142,7 +142,7 @@ export default function Login() {
             <div className="mt-4 text-center">
               <a
                 href="/api/dev-login"
-                className="text-xs text-white/30 hover:text-white/60 transition-colors"
+                className="text-xs text-white/55 hover:text-white/85 transition-colors"
               >
                 Dev login (skip Google)
               </a>
@@ -166,7 +166,7 @@ export default function Login() {
 
       {/* Footer */}
       <footer className="border-t border-white/[0.08] py-6">
-        <p className="text-center text-xs text-white/40">
+        <p className="text-center text-xs text-white/55">
           © {new Date().getFullYear()} Yessie's Bodywork
         </p>
       </footer>

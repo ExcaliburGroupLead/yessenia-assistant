@@ -178,7 +178,7 @@ export default function Shop() {
     <div className="min-h-screen flex flex-col">
       {/* Announcement bar */}
       <div className="bg-black/40 border-b border-white/[0.06]">
-        <p className="text-center text-xs tracking-[0.08em] text-white/75 py-2 px-4">
+        <p className="text-center text-xs text-white/75 py-2 px-4">
           Free local pickup at the studio — Houston, TX
         </p>
       </div>
@@ -237,13 +237,12 @@ export default function Shop() {
 
           {/* Hero */}
           <div className="mb-10 sm:mb-12">
-            <p className="eyebrow mb-4">The Studio Shop</p>
-            <h1 className="text-4xl sm:text-[40px] font-medium text-white leading-tight">
+            <h1 className="text-4xl sm:text-4xl font-medium text-white leading-tight">
               Recovery, to go.
             </h1>
             <p className="text-[15px] text-white/55 mt-4 max-w-md leading-relaxed">
-              The same topicals and tools used on the table — everything you need to stay loose
-              between sessions.
+              The studio shop carries the same topicals and tools used on the table — everything
+              you need to stay loose between sessions.
             </p>
           </div>
 
@@ -328,7 +327,7 @@ export default function Shop() {
                       </div>
                     )}
                     {product.badge && (
-                      <Badge variant="outline" className="absolute top-3 left-3 backdrop-blur-md">
+                      <Badge variant="outline" className="absolute top-3 left-3 backdrop-blur-md text-[11px]">
                         {product.badge}
                       </Badge>
                     )}
@@ -338,9 +337,9 @@ export default function Shop() {
                   <div className="p-5 flex flex-col flex-1 border-t border-white/[0.08]">
                     {product.category && <p className="microlabel mb-2">{product.category}</p>}
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-[15.5px] font-medium text-white leading-snug">
+                      <h2 className="text-[15.5px] font-medium text-white leading-snug">
                         {product.name}
-                      </h3>
+                      </h2>
                       <span className="text-[15.5px] font-medium text-white whitespace-nowrap">
                         {money(product.priceCents)}
                       </span>
@@ -363,7 +362,7 @@ export default function Shop() {
 
       {/* Footer */}
       <footer className="border-t border-white/[0.08] mt-auto">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/40">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/55">
           <p>© {new Date().getFullYear()} {businessName}</p>
           <div className="flex items-center gap-6">
             <span>Free local pickup — Houston, TX</span>

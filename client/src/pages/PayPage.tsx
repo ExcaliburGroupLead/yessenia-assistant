@@ -26,7 +26,6 @@ export default function PayPage() {
       />
 
       <main className="flex-1 max-w-lg mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24 text-center">
-        <p className="eyebrow mb-4">Payment</p>
         <h1 className="text-4xl font-medium text-white leading-tight">We take Zelle.</h1>
         <p className="text-[15px] text-white/55 mt-4 leading-relaxed">
           Payment is due at your visit — scan the code in your bank's app, or screenshot it for
@@ -47,7 +46,7 @@ export default function PayPage() {
           </p>
         )}
 
-        <p className="text-[13px] text-white/40 mt-8 leading-relaxed">
+        <p className="text-[13px] text-white/65 mt-8 leading-relaxed">
           In your banking app, choose Zelle → scan code (or send to the phone number above). No
           Zelle? No problem — just settle up at your appointment.
         </p>

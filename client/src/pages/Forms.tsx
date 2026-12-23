@@ -140,7 +140,7 @@ export default function Forms() {
     <DashboardLayout>
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
         <p className="eyebrow mb-3">Forms &amp; Waivers</p>
-        <h1 className="text-3xl sm:text-[36px] font-medium text-white">Intake forms &amp; waivers</h1>
+        <h1 className="text-3xl sm:text-4xl font-medium text-white">Intake forms &amp; waivers</h1>
         <p className="text-[15px] text-white/55 mt-3 max-w-2xl leading-relaxed">
           What clients read, fill, and sign — and how often. Required forms block booking
           confirmation until they're in.
@@ -214,7 +214,7 @@ export default function Forms() {
                         className="flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.03] pl-4 pr-2 py-2"
                       >
                         <Input
-                          className="flex-1 bg-transparent border-transparent hover:border-white/15 focus-visible:border-white/40 h-8 px-1 text-[14px]"
+                          className="flex-1 bg-transparent border-transparent hover:border-white/15 focus-visible:border-white/40 h-8 px-1 text-sm"
                           value={field.label}
                           onChange={(e) => patchField(tIdx, fIdx, { label: e.target.value })}
                         />

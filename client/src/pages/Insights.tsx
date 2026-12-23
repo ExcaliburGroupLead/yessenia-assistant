@@ -37,7 +37,7 @@ function StatCard({
   return (
     <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
       <p className="microlabel mb-3">{label}</p>
-      <p className="text-[30px] font-medium text-white leading-none">{value}</p>
+      <p className="text-3xl font-medium text-white leading-none">{value}</p>
       {detail && <p className="text-[13px] text-white/45 mt-2.5 leading-relaxed">{detail}</p>}
     </div>
   );
@@ -73,7 +73,7 @@ export default function Insights() {
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
           <div>
             <p className="eyebrow mb-3">Insights</p>
-            <h1 className="text-3xl sm:text-[36px] font-medium text-white">
+            <h1 className="text-3xl sm:text-4xl font-medium text-white">
               {range === "thisWeek"
                 ? "This week at a glance"
                 : range === "lastWeek"
@@ -137,7 +137,7 @@ export default function Insights() {
                   <p className="microlabel">Revenue</p>
                   <p className="text-[12.5px] text-white/40">{rangeLabel}</p>
                 </div>
-                <p className="text-[38px] font-medium text-white leading-none">
+                <p className="text-4xl font-medium text-white leading-none">
                   ${Math.round(data.revenue).toLocaleString()}
                 </p>
                 <p className="text-[13px] text-white/45 mt-2">

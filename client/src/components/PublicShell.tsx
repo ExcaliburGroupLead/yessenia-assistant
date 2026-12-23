@@ -79,7 +79,7 @@ export function PublicFooter({
 }) {
   return (
     <footer className="border-t border-white/[0.08] mt-auto">
-      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/40">
+      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/65">
         <p>
           © {new Date().getFullYear()} Yessie's Bodywork{admin ? " — Admin" : ""}
         </p>

@@ -33,7 +33,6 @@ export default function Blog() {
       />
 
       <main className="flex-1 max-w-5xl mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24">
-        <p className="eyebrow mb-4">The Journal</p>
         <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight max-w-2xl">
           Notes from the table.
         </h1>
@@ -50,7 +49,7 @@ export default function Blog() {
         ) : !posts?.length ? (
           <div className="mt-12 rounded-2xl border border-white/12 bg-white/[0.04] p-10 text-center">
             <p className="text-white/70">First posts are on the way.</p>
-            <p className="text-sm text-white/45 mt-2">
+            <p className="text-sm text-white/60 mt-2">
               In the meantime, you can{" "}
               <a href="/book" className="text-primary hover:underline underline-offset-4">
                 book a session
@@ -78,8 +77,8 @@ export default function Blog() {
                   />
                 )}
                 <div className="p-6">
-                  <p className="text-[12px] text-white/40">{fmtDate(p.publishedAt)}</p>
-                  <h2 className="text-[19px] font-medium text-white mt-2 leading-snug group-hover:text-primary transition-colors">
+                  <p className="text-[12px] text-white/55">{fmtDate(p.publishedAt)}</p>
+                  <h2 className="text-lg font-medium text-white mt-2 leading-snug group-hover:text-primary transition-colors">
                     {p.title}
                   </h2>
                   {p.excerpt && (
