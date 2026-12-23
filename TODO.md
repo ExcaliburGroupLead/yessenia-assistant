@@ -17,6 +17,12 @@ longer suggests writing a reply. Replaced two unsupported iterators after
 the first typecheck. `pnpm check` and `pnpm build:trial` passed. Next,
 exercise refusals, faults, retries and the full Inbox on disposable MySQL.
 
+Three focused receiver tests passed, including a held, then failed commit.
+The first HTTPS run verified rollback, concurrent retries and a replay after
+restart. It stopped at an Inbox locator because the list puts quotation marks
+around the text. Corrected the list assertion and kept the exact unquoted
+thread assertion. Full rerun including shared-phone and opt-out checks pending.
+
 ## Model draft rehearsal · draft #52
 
 Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check
