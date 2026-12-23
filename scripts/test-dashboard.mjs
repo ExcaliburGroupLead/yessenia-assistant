@@ -167,7 +167,7 @@ export async function testDashboard({
         if (origin === base && ["/api/auth/google", "/api/auth/google/callback", "/account", "/settings", "/login"].includes(pathname))
           flow.push(pathname + " " + response.status());
       });
-      await ctx.route("**/*", r => {
+      await ctx.route("**/*", async r => {
         // Playwright may only intercept the first URL in a redirect chain.
         // Fetch the actual sign-in response once, retain its state cookie and
         // substitute the consent result before leaving the loopback origin.
