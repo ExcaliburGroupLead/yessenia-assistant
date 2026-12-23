@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Source-loss rehearsal · draft #59
+
+Start on `codex/yessenia-retained-inbox` from `70c60e0`. Build and test
+local-only encrypted recovery with ordered commits, independent storage
+and a protected sequence. Verify failure before acknowledgment, duplicate
+STOP and removal/expiry against an empty isolated target after source loss.
+Keep hosted intake closed. No approved policy duration, hosted provisioning,
+spending or live traffic. Current proof is a memory-only model.
+
 ## Retained inbox deployment decision · draft #59
 
 On `codex/yessenia-retained-inbox` from `ad302b6`, use the
