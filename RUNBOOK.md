@@ -244,8 +244,68 @@ provider suppressions were imported.
 
 ### Retained inbox release checklist
 
-**Hold intake.** The test-data reset waiver excludes real texts. This is a
-proposal for review. No storage, privileges, spending or activation approved.
+**Approved synthetic pilot only.** Stay on Hobby with a $3 total
+incremental ceiling for the first month, including the private worker,
+storage, disposable source and separate restore. No renewal. Do not use
+existing databases, open a public listener, change the site or Twilio,
+or collect real messages. The disposable trial waiver excludes real texts.
+
+#### Budget preflight
+
+**Blocked before provisioning on December 23, 2026.** No resources created,
+staged or charged. The workspace has no compute spending limit. The separate
+agent limit does not cover this pilot. [Railway's compute limit](https://docs.railway.com/pricing/cost-control)
+resets with the billing cycle and stops all workspace workloads. The
+[documented CLI minimum](https://docs.railway.com/cli/usage) for a positive
+workspace ceiling is $10. Leave it unchanged. A month starting December 23
+would cross the January 8 billing reset.
+
+- Replica limits bound CPU and RAM. They do not retire a [billable volume](https://docs.railway.com/volumes/reference)
+  or enforce a combined dollar maximum. No independent pilot billing
+  ceiling or guaranteed teardown for all these resources was verified.
+  [Cron](https://docs.railway.com/cron-jobs) relies on the process exiting.
+  [Sandbox idle deletion](https://docs.railway.com/sandboxes#idle-timeout)
+  can be deferred by active commands.
+- At [published rates](https://docs.railway.com/pricing/plans), 0.125 GB
+  average RAM, 0.01 vCPU and 1 GB storage cost $1.25 + $0.20 + $0.15 =
+  **$1.60 per 30 days** before included usage. That leaves $1.40 for
+  everything else. As a sensitivity check, two temporary 1 GB RAM,
+  1 vCPU, 1 GB disk instances running 18 hours each at full utilization
+  would add about $1.51. The resulting $3.11 already exceeds approval.
+  This example is hypothetical.
+- Resume only with a verified pilot-specific ceiling or a conservative
+  maximum for all replicas, transfer, storage and restore time plus
+  independent expiry of every billable resource. Prove cleanup also works
+  if the worker fails or the operator disconnects. Do not rely on shared
+  credits, a reminder or manual cleanup. Use the [local source-loss drill](#check-the-retained-inbox-locally)
+  until this passes.
+
+#### Approval and release gates
+
+- [x] **Policy approved.** Only the designated studio owner's verified
+  Google account may read and remove texts. Delete active content at
+  30 days or earlier on removal. Encrypted recovery copies may persist
+  up to seven additional days. Never restore deleted or expired content
+  to view. Keep suppressions until verified re-consent. Separate minimal
+  keyed receipts and removal markers must cover usable backups and
+  allowed replays.
+- [ ] **Enforcement before intake.** The [trial route](server/dashboard/web.ts)
+  currently checks an admin role. Require the single verified owner
+  identity and deny other admins as well as customers and guests. Verify
+  expiry of active content and every encrypted copy. The fixture's
+  configurable restore cutoff does not schedule these deletions. Review
+  provider retention and privacy language before collecting real texts.
+- [ ] **Recovery proof.** Repeat the [source-loss drill](#how-the-source-loss-drill-works)
+  only on isolated synthetic resources after the cost gate passes. Verify
+  daily snapshots, key recovery, archive expiry and sequence custody before
+  enabling any handset test.
+- [ ] **Access.** Railway metadata cannot confirm SQL grants. Require an
+  approved private operator able to create synthetic schemas and scoped
+  users, [grant table privileges](https://dev.mysql.com/doc/refman/9.7/en/grant.html)
+  and restore to a separate empty target. Verify the gates below before
+  requesting a one-handset test.
+
+#### Existing infrastructure reference only
 
 **December 23, 2026 read-only check.** The existing Railway workspace is on
 Hobby. Standalone MySQL 9 uses about 210 of 500 MB. Its one listed backup
@@ -261,37 +321,10 @@ access before provisioning.
 | Restore limits | Whole volume within the source project and environment. Wiping a volume loses its snapshots. Only use a private **Restore into new service** with reviewed inherited variables and separate compute/storage billing. The connected volume restore action stages an in-place swap and cannot perform that drill. |
 | [MySQL point-in-time recovery](https://docs.railway.com/volumes/point-in-time-recovery) | Requires a database redeploy and bucket, covers the whole instance for seven days and can lag about a minute. A recent STOP or removal can fall in that gap. |
 
-**Recommended pilot on Hobby.** Keep the $5 monthly base with $5 included
-usage. Build the inbox-only drill locally first at no extra hosting cost.
-For hosted recovery, propose one [private](https://docs.railway.com/networking/private-networking)
-worker with its own [volume](https://docs.railway.com/volumes/reference)
-and no public listener. At [published rates](https://docs.railway.com/pricing/plans),
-averaging 0.125 GB RAM, 0.01 vCPU and 1 GB used costs $1.25 + $0.20 +
-$0.15 = **$1.60/month** before included usage. This is an example.
-Propose a $3 incremental first-month budget including an isolated restore
-drill. Confirm limits and projected usage before provisioning. Twilio is
-separate. This protects against losing MySQL. Losing the entire project
-would still require an independently approved off-project copy.
-
-- [ ] **Owner policy.** Confirm the existing Google owners who may read and
-  remove texts and who handles failed intake. Propose automatic deletion
-  of active content at 30 days or earlier on owner removal. Allow encrypted
-  copies up to seven further days. Never re-expose deleted or expired texts.
-  Keep keyed receipts and removal markers through every allowed replay and
-  restore window. Keep sender suppressions separately until verified
-  re-consent. Review provider retention and privacy wording separately.
-  Automatic expiry and reversal are absent today.
-- [ ] **Recovery proof.** Repeat the [source-loss drill](#how-the-source-loss-drill-works)
-  under the proposed hosting controls. Verify daily snapshot scheduling,
-  key recovery, archive expiry and independent sequence custody before
-  enabling any handset test.
-- [ ] **Access.** Railway metadata cannot confirm SQL grants. Require an
-  approved private operator able to create the sibling schema and scoped
-  users, [grant table privileges](https://dev.mysql.com/doc/refman/9.7/en/grant.html)
-  and restore to a separate empty target. Verify the gates below before
-  requesting a one-handset test.
-
 ### Access and recovery gates
+
+For this pilot use only disposable, isolated synthetic MySQL. Steps 4–5
+require separate consent. No operational database changes are authorized.
 
 1. Use a separate, short-lived provisioning identity. Apply
    [schema.sql](server/inbox/schema.sql) only to a fresh private
@@ -331,7 +364,7 @@ would still require an independently approved off-project copy.
    Keep sign-in, public browsing and the existing destination unchanged.
    Keep automatic responses, AI, forwarding, campaigns and jobs off. Never
    mount the ordinary AI webhook or run trial bootstrap against the inbox.
-5. After pilot approval, send one neutral inbound text from the designated
+5. After separate handset approval, send one neutral inbound text from the designated
    handset. Verify one unassigned row after owner reload, guest and customer
    denial, no app reply, then STOP once and check line suppression. Confirm
    removal survives recovery and failures alert the owner. Obtain separate

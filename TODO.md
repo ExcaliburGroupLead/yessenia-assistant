@@ -2,11 +2,20 @@
 
 ## Hosted recovery cost gate · draft #59
 
-On `codex/yessenia-retained-inbox` from `a6bb892`, check the approved
-Hobby pilot ceiling of $3 incremental in month one, including restore,
-with no renewal. Before creating any resource verify a reliable maximum
-and teardown. Record the approved retention and access policy. Keep the
-live app, existing databases, SMS routing and handset testing untouched.
+On `codex/yessenia-retained-inbox` from `a6bb892`, the
+[release checklist](RUNBOOK.md#retained-inbox-release-checklist) records
+approval for the private synthetic pilot and owner-only retention policy.
+
+- [x] Checked Hobby and verified the workspace has no compute cap. The
+  published positive minimum is $10 across the workspace. No pilot-only
+  $3 limit or guaranteed expiry of the worker, storage and restore was
+  verified. No provisioning, staging, billing changes or pilot costs.
+- [ ] Resume only after the [budget gate](RUNBOOK.md#budget-preflight)
+  passes, including teardown on failure. Keep the existing site, databases
+  and SMS routing untouched. The pilot excludes handset and real traffic.
+- [ ] Before real intake verify the single owner restriction, 30-day
+  deletion, seven-day maximum additional encrypted-copy window and
+  suppression until verified re-consent. Current fixtures are local only.
 
 ## Source-loss rehearsal · draft #59
 
@@ -28,7 +37,7 @@ only. No hosted changes, spending, policy adoption or provider traffic.
   reader and SELECT/INSERT importer passed positive and negative controls.
   A failed import rolled back. Retrying with a longer fixture duration
   preserved all removals and the same counts above. No real provider calls.
-- [ ] Keep intake closed pending owner budget and retention decisions.
+- [ ] Keep intake closed pending hosted recovery and policy enforcement.
   Next verify independent key and sequence custody, scoped SQL grants,
   private transport, single-writer fencing, archive expiry and hosted
   recovery in an authorized pilot. The local SQLite files share one host.
@@ -53,8 +62,8 @@ no current backup, schedule or PITR. No hosted changes, copies or charges.
   redeploy available. No staged patch. Recheck eligibility at release.
   Keep the legacy path until reviewed. Block the root migration launcher.
 - [x] Rehearsed the archive writer and a clean restore after source loss
-  on disposable fixtures. Before provisioning, require owner policy,
-  budget, SQL grants, private access and key custody. A controlled handset
+  on disposable fixtures. See the current cost gate above. Scoped SQL grants,
+  private access and key custody still need verification. A controlled handset
   test and general traffic each need separate authorization.
 
 ## Retained owner SMS inbox · draft #59
@@ -84,9 +93,8 @@ client-linking fixture below are historical and superseded here.
   passed. [GitHub checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51448462431)
   passed. Local Chromium, HTTPS and MySQL 9 exercised signed fixtures and
   stubbed identities. No hosted login, provider or real handset was used.
-- [ ] Before provisioning, approve storage and recovery scope, reader and
-  removal permissions, monitoring, and retention periods. Verify hosting
-  grants, cost, encryption and independent backup/restore. No live changes.
+- [ ] Before pilot provisioning, verify the cost limit, monitoring,
+  grants and encryption. Prove independent hosted recovery before intake. No live changes.
 - [ ] A separately reviewed activation change and approved tester are
   required. The adapter pins the existing business destination and restricts
   the proposed pilot to one sender. The hosted launcher cannot enable it.
