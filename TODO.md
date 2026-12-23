@@ -30,7 +30,16 @@ trial, use /terms and its Privacy Policy link or open /privacy directly.
 Both 375 px touch checks passed with no horizontal overflow. The first
 full run passed the new contact checks but left the original guest on
 Privacy for the later Services price test. Split the checks into separate
-guest contexts. Full rerun pending.
+guest contexts. Full rerun passed with disposable MySQL and local HTTPS.
+Verified signed-out denial and distinct synthetic Google roles, six
+Settings tabs, mock AI limits, one sale and invoice, package credits
+2 → 1 → 0 with retries, a mock signed duplicate receipt, and the dated
+receipt after restart. Outbound traffic remained blocked. No real login,
+delivery or provider exercise. The running service still reports
+`7cd3672`. Nothing merged or deployed. Next review #56 against that
+pinned release. Address the missing trial footer links separately if
+the navigation change is wanted. Recheck the running revision before
+any separately approved publication.
 
 ## Model draft rehearsal · draft #52
 
