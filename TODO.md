@@ -1,5 +1,18 @@
 # Delivery baseline and development handoff
 
+## SMS readiness and isolated inbox rehearsal · draft #52
+
+From `6cb90fc` on `codex/yessenia-delivery-foundations`. Railway still
+serves `7cd3672`. Separate the public text composer, sender capability,
+registration, inbound route and real delivery. Inspect only authorized
+metadata. Exercise the ordinary inbound receiver with a synthetic signed
+reply and verify owner inbox visibility, role isolation and absent
+delivery actions on the disposable trial. Document the controlled
+outbound check separately. No real sends, routing changes, forwarding,
+deployment or real customer data. The provider credential values are
+withheld and the current deployment checks cover the text link only.
+No designated recipient. Rehearsal and sender evidence pending.
+
 ## Private Calendar rehearsal · draft #52
 
 From `46d2d23` on `codex/yessenia-delivery-foundations`. The recorded
