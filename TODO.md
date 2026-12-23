@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Private inbox transport · draft #59
+
+From `93a076b` on `codex/yessenia-retained-inbox`, prepare separate
+receiver and worker artifacts with mutually authenticated, role-limited
+requests. Prove replay, caller, timeout, restart and durable failure handling
+through signed synthetic intake and the owner path. Check storage purge
+and key custody requirements before an isolated hosted rehearsal. Only
+local fixtures and existing CI are authorized. No hosting, recurring spend,
+real messages, public launcher edits or activation.
+
 ## Private inbox recovery worker · draft #59
 
 On `codex/yessenia-retained-inbox` from `a6c2f72`, prepare a local
