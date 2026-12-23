@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { expect } from "@playwright/test";
 import twilio from "twilio";
+import { supervisor } from "./test-sms-recovery.mjs";
 import { provision } from "./retained-sms-fixture.mjs";
 
 export async function testTrialSms({
@@ -68,7 +69,9 @@ export async function testTrialSms({
   // sender. Deliberately different profile and consent states.
   const db = await provision(options.TEST_MYSQL_PORT, form.To);
   const env = { ...options, ...db.options, LOCAL_SMS_FIXTURE_KEY: key };
-  const start = () => run(entry, env, ["--owner-trial"]);
+  const archive = await supervisor(db);
+  let sealed = false;
+  const start = () => run(entry, env, ["--owner-trial"], archive.request);
   const finish = async () => {
     await stop();
     noJobs();
@@ -265,7 +268,8 @@ export async function testTrialSms({
       Body: "Separate number",
     };
     await deliver(other);
-    const backup = await db.snapshot();
+    await archive.base();
+    const baseline = archive.sequence();
     const stopForm = {
       ...form,
       MessageSid: sid(),
@@ -277,7 +281,26 @@ export async function testTrialSms({
     assert.equal(await count("sms_opt_out"), 0);
     assert.equal(await count("sms_receipts"), 2);
     await heal();
+    archive.fault("afterSQL");
+    await deliver(stopForm, 503);
+    assert.equal(await count("sms_opt_out"), 1);
+    assert.throws(() => archive.sequence());
+    await finish();
+    archive.restart();
+    await start();
+    assert.equal((await owner.request.get(api)).status(), 503);
+    await deliver(other, 503);
+    archive.fault("afterArchive");
+    await deliver(stopForm, 503);
+    assert.equal(archive.sequence(), baseline + 1);
+    await finish();
+    archive.restart();
+    await start();
     await Promise.all([deliver(stopForm), deliver(stopForm)]);
+    assert.equal(archive.sequence(), baseline + 1);
+    console.log(
+      "PASS SQL commit before archive and lost archive acknowledgment across restarts, pending reads and unrelated work denied, one durable STOP"
+    );
     assert.equal(await count("sms_opt_out"), 1);
     assert.equal(await count("sms_receipts"), 3);
     const [otherItem, stopped] = await page();
@@ -371,12 +394,14 @@ export async function testTrialSms({
     console.log(
       "PASS private pagination and failed-read recovery without extra writes"
     );
+    const canary = "Last synthetic retained canary";
+    await deliver({ ...form, MessageSid: sid(), Body: canary });
     await finish();
-    await db.restoreCheck(backup);
-    console.log(
-      "PASS confirmed deletion, rollback, duplicate safety and isolated recovery with deletion and STOP catch-up"
-    );
+    const recovery = await archive.seal(canary, first.ref);
+    sealed = true;
+    return recovery;
   } finally {
+    if (!sealed) archive.discard();
     await db.close();
   }
 }

@@ -31,11 +31,16 @@ const provider = {
   account: form.AccountSid,
   synthetic: true,
 };
+const fixtureGate = {
+  ready: async () => {},
+  write: async <T>(_change: unknown, run: () => Promise<T>) => run(),
+};
 const pool = { getConnection } as unknown as mysql.Pool;
 const inbox = retainedInbox(
   { rx: pool, review: pool },
   randomBytes(32),
-  form.To
+  form.To,
+  fixtureGate
 );
 signedSmsWebhook(provider, inbox.receive)(app);
 let server: ReturnType<typeof app.listen>;
@@ -193,7 +198,12 @@ test("a stop is specific to the line and sender and stays suppressed after anoth
     getConnection: async () => db,
   } as unknown as mysql.Pool;
   const store = (line: string) =>
-    retainedInbox({ rx: connection, review: connection }, master, line);
+    retainedInbox(
+      { rx: connection, review: connection },
+      master,
+      line,
+      fixtureGate
+    );
   const source = store(form.To);
   for (const letter of ["b", "c"])
     await source.receive({
@@ -206,4 +216,40 @@ test("a stop is specific to the line and sender and stays suppressed after anoth
   expect(await source.suppressed(form.From)).toBe(true);
   expect(await source.suppressed("+12025550123")).toBe(false);
   expect(await store("+12025550133").suppressed(form.From)).toBe(false);
+});
+
+test("waits for independent durability after SQL commit and refuses a missing acknowledgment", async () => {
+  const committed = vi.fn();
+  getConnection.mockResolvedValueOnce({
+    query: vi.fn(),
+    execute: vi.fn().mockResolvedValue([{}]),
+    beginTransaction: vi.fn(),
+    commit: committed,
+    release: vi.fn(),
+    rollback: vi.fn(),
+  });
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const write = vi
+    .spyOn(fixtureGate, "write")
+    .mockImplementationOnce(async (_change, run) => {
+      await run();
+      await held;
+      throw Error("archive unavailable");
+    });
+  const returned = vi.fn();
+  const reply = submit().then(status => {
+    returned();
+    return status;
+  });
+  try {
+    await vi.waitFor(() => expect(committed).toHaveBeenCalledOnce());
+    expect(returned).not.toHaveBeenCalled();
+  } finally {
+    release();
+    write.mockRestore();
+  }
+  expect(await reply).toBe(503);
 });

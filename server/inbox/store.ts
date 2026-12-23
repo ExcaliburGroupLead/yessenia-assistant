@@ -5,6 +5,7 @@ import {
   hkdfSync,
   randomBytes,
 } from "node:crypto";
+import type { RecoveryGate } from "./durability";
 import type mysql from "mysql2/promise";
 
 export type Incoming = {
@@ -54,7 +55,8 @@ async function insert(db: mysql.PoolConnection, sql: string, values: Buffer[]) {
 export function retainedInbox(
   { rx, review }: { rx: mysql.Pool; review: mysql.Pool },
   master: Buffer,
-  line: string
+  line: string,
+  recovery: RecoveryGate
 ) {
   const key = Buffer.from(
     hkdfSync("sha256", master, line, "inbox-content-v1", 32)
@@ -100,39 +102,51 @@ export function retainedInbox(
         body,
         String(optOut)
       );
-      return transaction(rx, async db => {
-        // Unique insertion serializes simultaneous retries before either
-        // side effect. A retry after deletion never recreates the content.
-        if (
-          !(await insert(
-            db,
-            "INSERT INTO sms_receipts (messageKey,proof) VALUES (?,?)",
-            [message, proof]
-          ))
-        ) {
-          const [seen] = await db.execute<mysql.RowDataPacket[]>(
-            "SELECT proof FROM sms_receipts WHERE messageKey=?",
-            [message]
-          );
-          if (seen.length !== 1) throw Error();
-          return proof.equals(seen[0].proof) ? "accepted" : "conflict";
-        }
-        if (optOut) {
-          await insert(db, "INSERT INTO sms_opt_out (senderKey) VALUES (?)", [
-            phone,
-          ]);
-        } else {
-          const sealed = seal(from, body, Buffer.concat([message, phone]));
-          await db.execute(
-            "INSERT INTO sms_inquiries (messageKey,senderKey,sealed) VALUES (?,?,?)",
-            [message, phone, sealed]
-          );
-        }
-        return "accepted";
-      });
+      return recovery.write(
+        {
+          kind: optOut ? "stop" : "text",
+          ref: message.toString("hex"),
+          sender: phone.toString("hex"),
+          proof: proof.toString("hex"),
+        },
+        () =>
+          transaction<"accepted" | "conflict">(rx, async db => {
+            // Unique insertion serializes simultaneous retries before either
+            // side effect. A retry after deletion never recreates the content.
+            if (
+              !(await insert(
+                db,
+                "INSERT INTO sms_receipts (messageKey,proof) VALUES (?,?)",
+                [message, proof]
+              ))
+            ) {
+              const [seen] = await db.execute<mysql.RowDataPacket[]>(
+                "SELECT proof FROM sms_receipts WHERE messageKey=?",
+                [message]
+              );
+              if (seen.length !== 1) throw Error();
+              return proof.equals(seen[0].proof) ? "accepted" : "conflict";
+            }
+            if (optOut) {
+              await insert(
+                db,
+                "INSERT INTO sms_opt_out (senderKey) VALUES (?)",
+                [phone]
+              );
+            } else {
+              const sealed = seal(from, body, Buffer.concat([message, phone]));
+              await db.execute(
+                "INSERT INTO sms_inquiries (messageKey,senderKey,sealed) VALUES (?,?,?)",
+                [message, phone, sealed]
+              );
+            }
+            return "accepted";
+          })
+      );
     },
     // Internal check for this line only. No public phone lookup or sender.
     async suppressed(from: string) {
+      await recovery.ready();
       if (!/^\+[1-9]\d{7,14}$/.test(from))
         throw Error("Expected canonical sender");
       const [rows] = await review.execute<mysql.RowDataPacket[]>(
@@ -142,6 +156,7 @@ export function retainedInbox(
       return rows.length > 0;
     },
     async page(before?: string) {
+      await recovery.ready();
       const [rows] = await review.execute<mysql.RowDataPacket[]>(
         `SELECT CAST(i.id AS CHAR) AS cursorId,i.messageKey,i.senderKey,i.sealed,
            UNIX_TIMESTAMP(i.receivedAt) AS received, o.senderKey IS NOT NULL AS stopped
@@ -163,23 +178,26 @@ export function retainedInbox(
     },
     async remove(ref: string) {
       const message = Buffer.from(ref, "hex");
-      return transaction(review, async db => {
-        const [result] = await db.execute<mysql.ResultSetHeader>(
-          "DELETE FROM sms_inquiries WHERE messageKey=?",
-          [message]
-        );
-        if (result.affectedRows === 1) {
-          await db.execute("INSERT INTO sms_removed (messageKey) VALUES (?)", [
-            message,
-          ]);
-          return true;
-        }
-        const [seen] = await db.execute<mysql.RowDataPacket[]>(
-          "SELECT 1 FROM sms_removed WHERE messageKey=?",
-          [message]
-        );
-        return seen.length === 1;
-      });
+      return recovery.write({ kind: "remove", ref }, () =>
+        transaction(review, async db => {
+          const [result] = await db.execute<mysql.ResultSetHeader>(
+            "DELETE FROM sms_inquiries WHERE messageKey=?",
+            [message]
+          );
+          if (result.affectedRows === 1) {
+            await db.execute(
+              "INSERT INTO sms_removed (messageKey) VALUES (?)",
+              [message]
+            );
+            return true;
+          }
+          const [seen] = await db.execute<mysql.RowDataPacket[]>(
+            "SELECT 1 FROM sms_removed WHERE messageKey=?",
+            [message]
+          );
+          return seen.length === 1;
+        })
+      );
     },
   };
 }

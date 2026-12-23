@@ -1,12 +1,12 @@
 // Synthetic MySQL bootstrap. Run only on the port chosen by the existing
 // tmpfs test harness. No database URL or provider settings from the shell.
 import assert from "node:assert/strict";
-import { isDeepStrictEqual } from "node:util";
+
 import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import mysql from "mysql2/promise";
 
-const schema = readFileSync(
+export const schema = readFileSync(
   new URL("../server/inbox/schema.sql", import.meta.url),
   "utf8"
 );
@@ -70,6 +70,13 @@ export async function provision(port, line) {
       sms_removed: "INSERT,SELECT",
     });
 
+    const reader = await user("studio_sms_archive", inbox, {
+      inbox_guard: "SELECT",
+      sms_receipts: "SELECT",
+      sms_inquiries: "SELECT",
+      sms_opt_out: "SELECT",
+      sms_removed: "SELECT",
+    });
     // Pin the generated tmpfs server's public key for each synthetic
     // account's first connection, without enabling dynamic key retrieval.
     const [[{ Value: serverPublicKey }]] = await root.query(
@@ -78,6 +85,16 @@ export async function provision(port, line) {
     assert(serverPublicKey);
     // Negative controls on the actual grants, including access in reverse.
     for (const [uri, forbidden] of [
+      [
+        reader,
+        [
+          "SELECT * FROM yessie_owner_trial_v1.clients",
+          "DELETE FROM sms_inquiries WHERE 0",
+          "UPDATE sms_receipts SET proof=proof WHERE 0",
+          "DELETE FROM sms_removed WHERE 0",
+          "DELETE FROM sms_opt_out WHERE 0",
+        ],
+      ],
       [
         app,
         [
@@ -113,61 +130,16 @@ export async function provision(port, line) {
         await conn.end();
       }
     }
-    const tables = [
-      "inbox_guard",
-      "sms_receipts",
-      "sms_opt_out",
-      "sms_inquiries",
-      "sms_removed",
-    ];
-    // All rows are encrypted fixture data. Nothing leaves the tmpfs test
-    // and its local process, including the stale pre-deletion snapshot.
-    const snapshot = async (source = inbox) => {
-      const result = {};
-      await root.query("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY");
-      try {
-        for (const name of tables)
-          result[name] = await rows(
-            "SELECT * FROM " + source + "." + name + " ORDER BY 1"
-          );
-        await root.commit();
-        return result;
-      } catch (error) {
-        await root.rollback();
-        throw error;
-      }
-    };
-    async function restoreCheck(old) {
-      const current = await snapshot();
-      const restored = "restore_check";
-      await create(restored);
-      // Rehearse only on a different empty schema. Simulate the checked
-      // append-only tail from the quiesced source, including erasures.
-      for (const name of tables) {
-        for (const row of old[name])
-          await root.query("INSERT INTO " + name + " SET ?", [row]);
-      }
-      assert(isDeepStrictEqual(await snapshot(restored), old));
-      assert(old.sms_opt_out.length === 0 && old.sms_removed.length === 0);
-      assert(current.sms_opt_out.length > 0 && current.sms_removed.length > 0);
-      for (const name of tables) {
-        for (const row of current[name]) {
-          if (!old[name].some(r => isDeepStrictEqual(r, row)))
-            await root.query("INSERT INTO " + name + " SET ?", [row]);
-        }
-      }
-      await root.query(
-        "DELETE i FROM sms_inquiries i INNER JOIN sms_removed d ON d.messageKey=i.messageKey"
-      );
-      assert(
-        isDeepStrictEqual(await snapshot(restored), current),
-        "Recovered encrypted rows, STOP and deletion records must all match"
-      );
-      await root.query("USE " + inbox);
-    }
+    const archiveReader = await mysql.createConnection({
+      uri: reader,
+      serverPublicKey,
+      dateStrings: true,
+      bigNumberStrings: true,
+      supportBigNumbers: true,
+    });
     return {
-      snapshot,
-      restoreCheck,
+      archiveReader,
+      expectedBinding: binding.toString("hex"),
       options: {
         DATABASE_URL: app.replace("/" + trial, "/practice_copy"),
         SMS_INBOX_WRITER_URL: writer,
@@ -176,7 +148,7 @@ export async function provision(port, line) {
       },
       rows,
       query: async sql => (await root.query(sql))[0],
-      close: () => root.end(),
+      close: () => Promise.all([archiveReader.end(), root.end()]),
     };
   } catch {
     await root.end();

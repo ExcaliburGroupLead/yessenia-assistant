@@ -7,7 +7,17 @@ local-only encrypted recovery with ordered commits, independent storage
 and a protected sequence. Verify failure before acknowledgment, duplicate
 STOP and removal/expiry against an empty isolated target after source loss.
 Keep hosted intake closed. No approved policy duration, hosted provisioning,
-spending or live traffic. Current proof is a memory-only model.
+spending or live traffic.
+
+- [x] Added a required recovery gate for the local owner trial. A separate
+  supervisor uses an inbox-only SELECT identity, encrypted snapshot and
+  deltas, plus a separately authenticated sequence and pending marker.
+  Real traffic is refused. Typecheck, trial build, lint with warnings and
+  six focused tests passed, including a held post-commit failure.
+- [ ] Run the complete HTTPS rehearsal through destruction of the original
+  MySQL container and recovery to a new one. Verify interrupted writes,
+  witness failures, STOP, expiry and read boundaries. This is provisional
+  local test tooling. No hosted archive or retention task exists.
 
 ## Retained inbox deployment decision · draft #59
 

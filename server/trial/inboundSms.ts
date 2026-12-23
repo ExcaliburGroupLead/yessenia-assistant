@@ -123,8 +123,12 @@ export function signedSmsWebhook(
             return res.status(422).end();
           const optOut =
             form.OptOutType === "STOP" || stop.has(body.trim().toUpperCase());
+          // Recovery transport is currently local only. Never acknowledge
+          // an actual provider message through this rehearsal adapter.
+          if (!synthetic) return res.status(503).end();
           const result = await receive({ sid, from, body, optOut });
           if (result === "conflict") return res.status(409).end();
+          if (result !== "accepted") return res.status(503).end();
           return res.status(200).type("text/xml").send("<Response></Response>");
         } catch {
           // A database exception may include bound phone/text values. Only

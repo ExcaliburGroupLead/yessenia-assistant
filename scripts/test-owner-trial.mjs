@@ -596,7 +596,7 @@ export async function testTrial({
   await button("Preview draft").click();
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
   const { testTrialSms } = await import("./test-trial-sms.mjs");
-  await testTrialSms({
+  const recover = await testTrialSms({
     entry,
     options,
     rows,
@@ -617,4 +617,5 @@ export async function testTrial({
   console.log(
     "PASS dated receipt across restart, original records unchanged and outbound blocked"
   );
+  return recover;
 }

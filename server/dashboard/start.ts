@@ -97,7 +97,8 @@ async function start() {
       root,
       line
     );
-    const inbox = retainedInbox(pools, root, line);
+    const { localRecoveryGate } = await import("../inbox/durability");
+    const inbox = retainedInbox(pools, root, line, localRecoveryGate());
     sms = {
       webhook: signedSmsWebhook(
         {
