@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Exact sender metadata check · draft #52
+
+From `ce85caa` on `codex/yessenia-delivery-foundations`, prepare one
+read-only Railway verifier for the deployed trial. Use the exact public
+line, sender-filtered service membership, campaign flag and effective
+primary inbound route. Keep provider replies, identifiers, secrets and
+private URL components out of output. Check mock fixtures before native
+approval. No message records, calls, destination requests, settings,
+deployment or purchases. Individual per-number carrier status is not
+established by a service campaign flag. Execution pending.
+
 ## SMS readiness and isolated inbox rehearsal · draft #52
 
 From `6cb90fc` on `codex/yessenia-delivery-foundations`. Railway still
