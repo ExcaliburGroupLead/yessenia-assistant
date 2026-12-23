@@ -1,0 +1,608 @@
+import Stripe from "stripe";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { expect } from "@playwright/test";
+
+// Called only by the disposable MySQL + stubbed Google harness.
+export async function testTrial({
+  entry,
+  vars,
+  before,
+  snapshot,
+  rows,
+  open,
+  post,
+  run,
+  stop,
+  base,
+  noJobs,
+  logs,
+}) {
+  const options = {
+    ...vars,
+    DASHBOARD_ORIGINAL_DATABASE: "practice_copy",
+    TRIAL_DRAFT_KEY: "model-fixture",
+  };
+  const generations = () =>
+    (logs().match(/fixture generation requested/g) ?? []).length;
+  const invoke = (flag, env = options) =>
+    spawnSync(
+      process.execPath,
+      ["--import", "./scripts/restored-admin-stubs.mjs", entry, flag],
+      { env, encoding: "utf8", timeout: 45000 }
+    );
+  const prepare = () => {
+    const result = invoke("--prepare-owner-trial");
+    assert.equal(result.status, 0, result.stderr.slice(-225));
+    assert.doesNotMatch(result.stdout, /TEST |scheduler/);
+    return result.stdout;
+  };
+  assert.equal(invoke("--owner-trial").status, 1);
+  assert.equal(
+    invoke("--prepare-owner-trial", {
+      ...options,
+      DASHBOARD_ORIGINAL_DATABASE: "other",
+    }).status,
+    1
+  );
+  assert.equal(
+    invoke("--prepare-owner-trial", { ...options, RAILWAY_PROJECT_ID: "wrong" })
+      .status,
+    1
+  );
+  const schema = "yessie_owner_trial_v1";
+  assert.equal(
+    (await rows("SHOW DATABASES LIKE 'yessie_owner_trial_v1'")).length,
+    0
+  );
+  const first = prepare();
+  assert.match(first, /Fresh owner trial ready/);
+  assert.match(first, /trial.connections/);
+  assert.match(first, /test-key-required/);
+  assert.deepEqual(await snapshot(), before);
+  console.log("PASS isolated fresh schema and preserved prior database");
+  const start = () => run(entry, options, ["--owner-trial"]);
+  await start();
+  const guest = await open();
+  await guest.goto(base + "/settings");
+  await guest.waitForURL(base + "/login");
+  await guest.goto(base + "/services");
+  await expect(
+    guest.getByRole("link", { name: /Text to book/ }).first()
+  ).toHaveAttribute("href", "sms:+12025550100");
+  await expect(guest.locator("main")).toContainText("Therapeutic Massage");
+  const customer = await open("first");
+  await expect(
+    customer.getByRole("heading", { name: "My visits" })
+  ).toBeVisible();
+  for (const page of [guest, customer]) {
+    for (const op of [
+      "check",
+      "messages",
+      "checkout",
+      "verify",
+      "draft",
+      "model",
+      "model-status",
+    ]) {
+      const res = await page.request.post(base + "/api/studio/trial/" + op, {
+        headers: { Origin: base },
+      });
+      assert.equal(res.status(), 403);
+    }
+    assert.equal(
+      (await post(page, "settings.update", { agentMode: "paused" })).status(),
+      403
+    );
+    for (const path of [
+      "packages.recordSale",
+      "appointments.create",
+      "invoices.update",
+    ])
+      assert.equal((await post(page, path, {})).status(), 403);
+    assert.equal(
+      (await page.request.get(base + "/api/trpc/packages.list")).status(),
+      403
+    );
+  }
+  await customer.goto(base + "/settings");
+  await customer.waitForURL(base + "/account");
+  const owner = await open("owner");
+  await expect(owner.getByLabel("Business Name", { exact: true })).toHaveValue(
+    "Yessie's Bodywork"
+  );
+  await expect(
+    owner.getByRole("tab", { name: "Business", exact: true })
+  ).toHaveAttribute("aria-selected", "true");
+  const tab = name => owner.getByRole("tab", { name, exact: true });
+  await expect(tab("AI Agent")).toBeEnabled();
+  for (const path of [
+    "messages.sendReply",
+    "messages.forwardToOwner",
+    "messages.ingest",
+    "booking.create",
+    "campaigns.send",
+    "clients.chargeFee",
+    "seed.reset",
+    "account.payInvoice",
+  ])
+    assert.equal((await post(owner, path, {})).status(), 404);
+  console.log(
+    "PASS common homepage sign-in to Business or My visits, signed-out and customer denial"
+  );
+  for (const forbidden of [
+    { agentMode: "auto" },
+    { autoReplyThreshold: 0.5 },
+    { handOffThreshold: 0.6 },
+    { agentMode: "paused", automaticMessages: true },
+  ]) {
+    assert.equal(
+      (await post(owner, "settings.update", forbidden)).status(),
+      400
+    );
+  }
+  const draftEndpoint = base + "/api/studio/trial/draft";
+  assert.equal(
+    (
+      await owner.request.post(draftEndpoint, {
+        headers: { Origin: "https://wrong.example.test" },
+      })
+    ).status(),
+    403
+  );
+  const model = base + "/api/studio/trial/model";
+  const generate = () =>
+    owner.request.post(model, { headers: { Origin: base } });
+  assert.equal(
+    (
+      await owner.request.post(model, {
+        headers: { Origin: "https://wrong.example.test" },
+      })
+    ).status(),
+    403
+  );
+  assert.equal(
+    (
+      await owner.request.post(model, {
+        headers: { Origin: base },
+        data: { message: "Do not use" },
+      })
+    ).status(),
+    400
+  );
+  assert.equal(
+    (
+      await owner.request.post(model + "?text=anything", {
+        headers: { Origin: base },
+      })
+    ).status(),
+    400
+  );
+  assert.equal((await generate()).status(), 422);
+  assert.equal(generations(), 0);
+  const failed = [];
+  owner.on("response", r => {
+    if (r.url().includes("/api/trpc") && r.status() >= 400)
+      failed.push(new URL(r.url()).pathname);
+  });
+  const go = async name => {
+    await expect(tab(name)).toBeEnabled();
+    await tab(name).click();
+    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+    await expect(
+      owner.getByRole("tabpanel", { name, exact: true })
+    ).toBeVisible();
+  };
+  const button = name => owner.getByRole("button", { name, exact: true });
+  const save = async () => {
+    const saved = owner.waitForResponse(
+      r =>
+        r.url().includes("settings.update") && r.request().method() === "POST"
+    );
+    await button("Save Changes").click();
+    assert.equal((await saved).status(), 200);
+    await owner.reload();
+  };
+  const names = [
+    "Business",
+    "AI Agent",
+    "Hours",
+    "Services",
+    "Packages",
+    "Integrations",
+  ];
+  const width = owner.viewportSize();
+  await owner.setViewportSize({ width: 375, height: 812 });
+  await expect(owner.getByRole("tab")).toHaveCount(6);
+  for (const name of names) {
+    await go(name);
+    const bounds = await tab(name).boundingBox();
+    assert(
+      bounds.x >= 0 && bounds.x + bounds.width <= 375,
+      name + " is clipped"
+    );
+    // No silent disabled actions. The saved mode button needs a change
+    // first and explains the current selection in its status text.
+    const panel = owner.getByRole("tabpanel", { name, exact: true });
+    const disabled = panel.locator("button:visible:disabled");
+    if (name === "AI Agent") {
+      await expect(disabled).toHaveCount(1);
+      await expect(disabled).toHaveText("Save test mode");
+      await expect(
+        panel.getByRole("status").filter({ hasText: "Saved mode" })
+      ).toContainText("Saved mode · Draft for review");
+    } else await expect(disabled).toHaveCount(0);
+    if (name === "Integrations") {
+      await expect(panel).toContainText("separate test calendar");
+      await expect(panel).toContainText("controlled recipient");
+    }
+  }
+  await go("Business");
+  await owner
+    .getByLabel("Business Name", { exact: true })
+    .fill("Synthetic Studio");
+  await save();
+  await expect(owner.getByLabel("Business Name", { exact: true })).toHaveValue(
+    "Synthetic Studio"
+  );
+  await go("AI Agent");
+  await expect(owner.getByText(/Saved mode · Draft for review/)).toBeVisible();
+  await expect(owner.getByText(/built-in template/)).toBeVisible();
+  await expect(owner.getByText(/Check Services for one/)).toBeVisible();
+  await button("Preview draft").click();
+  const draft = owner.getByLabel("Draft for review", { exact: true });
+  await expect(draft).toHaveValue(/Synthetic Studio/);
+  await expect(
+    owner.getByRole("button", { name: /^(Send|Forward|Approve)/ })
+  ).toHaveCount(0);
+  await expect(draft).toHaveValue(/Assisted Stretching/);
+  const edited = "Private example edit";
+  await draft.fill(edited);
+  await button("Discard draft").click();
+  await expect(draft).toHaveCount(0);
+  await owner.getByRole("radio", { name: /Paused/ }).check();
+  await button("Save test mode").click();
+  await expect(owner.getByText("Saved mode · Paused")).toBeVisible();
+  await owner.reload();
+  await go("AI Agent");
+  await expect(owner.getByRole("radio", { name: /Paused/ })).toBeChecked();
+  await expect(button("Preview draft")).toHaveCount(0);
+  await expect(button("Generate AI draft")).toHaveCount(0);
+  assert.equal((await generate()).status(), 409);
+  assert.equal(generations(), 0);
+  assert.equal(
+    (
+      await owner.request.post(draftEndpoint, { headers: { Origin: base } })
+    ).status(),
+    409
+  );
+  await owner.getByRole("radio", { name: /Draft for review/ }).check();
+  await button("Save test mode").click();
+  await expect(button("Preview draft")).toBeVisible();
+  await go("Hours");
+  const opening = owner.getByLabel("monday opening time", { exact: true });
+  await opening.fill("08:30");
+  await save();
+  await go("Hours");
+  await expect(opening).toHaveValue("08:30");
+  await owner.setViewportSize(width);
+  await go("Services");
+  const price = owner.getByLabel(/Assisted Stretching price, slot/).first();
+  await price.fill("51");
+  await price.blur();
+  await save();
+  await go("Services");
+  await expect(price).toHaveValue("51");
+  await expect(
+    owner.getByRole("link", { name: /Manage in Shop/ })
+  ).toHaveAttribute("href", "/products");
+  await go("AI Agent");
+  await button("Preview draft").click();
+  await expect(draft).toHaveValue(/Assisted Stretching .*51/);
+  await expect(draft).not.toHaveValue(new RegExp(edited));
+  await expect(owner.getByText(/remaining: 3 of 3/)).toBeVisible();
+  // Also check pause when every other prerequisite is satisfied.
+  await owner.getByRole("radio", { name: /Paused/ }).check();
+  await button("Save test mode").click();
+  await expect(owner.getByText("Saved mode · Paused")).toBeVisible();
+  assert.equal((await generate()).status(), 409);
+  await owner.getByRole("radio", { name: /Draft for review/ }).check();
+  await button("Save test mode").click();
+  await expect(owner.getByText(/remaining: 3 of 3/)).toBeVisible();
+  assert.equal(generations(), 0);
+  await button("Generate AI draft").click();
+  const reply = owner.getByLabel("AI draft for review", { exact: true });
+  await expect(reply).toHaveValue(
+    /30-minute Assisted Stretching.*[$]51.*Monday.*8:30 AM to 6:00 PM Central/
+  );
+  await expect(
+    owner.getByRole("button", { name: /^(Send|Forward|Approve)/ })
+  ).toHaveCount(0);
+  await expect(owner.getByText(/remaining: 2 of 3/)).toBeVisible();
+  await reply.fill("Private example edit");
+  await button("Discard AI draft").click();
+  await expect(reply).toHaveCount(0);
+  await button("Generate AI draft").click();
+  await expect(owner.getByText(/No verified draft came back/)).toBeVisible();
+  await expect(owner.getByText(/private provider detail/)).toHaveCount(0);
+  await expect(reply).toHaveCount(0);
+  assert.equal(generations(), 2);
+  const results = await Promise.all([generate(), generate(), generate()]);
+  assert.deepEqual(results.map(r => r.status()).sort(), [200, 429, 429]);
+  assert.equal(generations(), 3);
+  await owner.reload();
+  await go("AI Agent");
+  await expect(owner.getByText(/used all three/)).toBeVisible();
+  await expect(button("Generate AI draft")).toHaveCount(0);
+  await button("Preview draft").click();
+  await expect(draft).toHaveValue(/Assisted Stretching .*51/);
+  const markers = await rows(
+    "SELECT input,output,rawResponse,draftToYessenia,clientId,messageId FROM " +
+      schema +
+      ".audit_log WHERE intent='trial_ai_sample'"
+  );
+  assert.equal(markers.length, 3);
+  assert(
+    markers.every(row => Object.values(row).every(value => value === null))
+  );
+  assert.doesNotMatch(
+    logs(),
+    /Private example edit|model-fixture|private provider detail/
+  );
+  console.log(
+    "PASS isolated model stub, editable review, provider error, no spend on mount, pause or customer access, concurrent trial limit"
+  );
+  await guest.reload();
+  await expect(guest.locator("main")).toContainText("$50");
+  await go("Packages");
+  console.log(
+    "PASS all six Settings tabs at phone width, saved Business, Hours, Services, agent mode and catalog draft, private access enforced"
+  );
+  await owner.getByRole("button", { name: "Add package" }).click();
+  const form = owner.locator("#package-management form");
+  await form.getByLabel("Name", { exact: true }).fill("Test pair");
+  await form.getByLabel("Price (USD)", { exact: true }).fill("100");
+  await form.getByLabel("Number of sessions").fill("2");
+  await form.getByRole("button", { name: "Save package" }).click();
+  await expect(owner.getByRole("heading", { name: "Test pair" })).toBeVisible();
+  await owner.goto(base + "/clients");
+  await owner.getByRole("button", { name: "Add Client" }).click();
+  const box = owner.getByRole("dialog");
+  await box.getByPlaceholder("Full name").fill("Test Client");
+  await box.getByPlaceholder("email@example.com").fill("test@example.test");
+  await box.getByRole("button", { name: "Add Client" }).click();
+  await owner.getByRole("link", { name: /Test Client/ }).click();
+  const profile = owner.url();
+  await owner.getByRole("button", { name: "Record package sale" }).click();
+  const offers = owner.getByLabel("Offer purchased");
+  const option = offers.getByRole("option").filter({ hasText: "Test pair" });
+  await offers.selectOption(await option.getAttribute("value"));
+  await owner.getByLabel(/I received/).check();
+  const saved = owner.waitForRequest(r =>
+    r.url().includes("packages.recordSale")
+  );
+  await owner.getByRole("button", { name: "Save paid purchase" }).click();
+  await expect(owner.getByText("2 of 2 sessions remaining")).toBeVisible();
+  const replay = async request => {
+    const r = await request;
+    const res = await owner.request.post(r.url(), {
+      headers: { Origin: base },
+      data: r.postDataJSON(),
+    });
+    assert.equal(res.status(), 200);
+  };
+  await replay(saved);
+  const query = async fields =>
+    rows("SELECT " + fields.replaceAll("$schema", schema));
+  assert.equal(
+    (await query("id FROM $schema.invoices WHERE status='paid'")).length,
+    1
+  );
+  const purchases = await query("id FROM $schema.client_packages");
+  assert.equal(purchases.length, 1);
+  console.log("PASS one sale, one invoice after replay");
+  for (const n of [1, 2]) {
+    await owner.goto(base + "/calendar");
+    await owner
+      .getByRole("button", { name: "New Appointment", exact: true })
+      .click();
+    await box.getByRole("combobox").nth(0).click();
+    await owner
+      .getByRole("option", { name: "Test Client", exact: true })
+      .click();
+    await box.getByRole("combobox").nth(1).click();
+    await owner
+      .getByRole("option", { name: /Deep Tissue Massage.*60 Min/ })
+      .first()
+      .click();
+    await box
+      .locator("input[type=date]")
+      .fill(
+        new Date(Date.now() + (n + 14) * 86400000).toISOString().slice(0, 10)
+      );
+    await box.locator("input[type=time]").fill("12:00");
+    await box
+      .getByLabel("Use a package session")
+      .selectOption(String(purchases[0].id));
+    await expect(box.getByLabel("Price ($)")).toHaveValue("0");
+    const save = owner.waitForRequest(r =>
+      r.url().includes("appointments.create")
+    );
+    await box
+      .getByRole("button", { name: "Schedule Appointment", exact: true })
+      .click();
+    await expect(box).not.toBeVisible();
+    await replay(save);
+    await owner.goto(profile);
+    await expect(
+      owner.getByText(
+        n === 1 ? "1 of 2 sessions remaining" : "0 sessions remaining"
+      )
+    ).toBeVisible();
+    assert.equal((await query("id FROM $schema.appointments")).length, n);
+  }
+  assert.deepEqual(
+    await query("sessionsUsed,status FROM $schema.client_packages"),
+    [{ sessionsUsed: 2, status: "completed" }]
+  );
+  console.log("PASS Calendar deductions 2 to 1 to 0 with retries");
+  assert.equal((await generate()).status(), 429);
+  assert.equal(generations(), 3);
+  await owner.goto(base + "/settings");
+  await owner.getByRole("tab", { name: "Integrations" }).click();
+  await owner.getByRole("button", { name: "Check connections" }).click();
+  await expect(
+    owner.getByText("A Stripe sandbox key is required. Live keys are excluded.")
+  ).toBeVisible();
+  await expect(
+    owner.getByText("Choose a specific studio calendar before testing.")
+  ).toBeVisible();
+  for (const label of [
+    "Booking text",
+    "Reminder text",
+    "Booking email",
+    "Reminder email",
+  ]) {
+    const summary = owner.locator("summary").filter({ hasText: label });
+    await summary.click();
+    await expect(summary.locator("..")).toContainText("Deep Tissue Massage");
+  }
+  await expect(owner.getByText("Open Stripe test checkout")).toHaveCount(0);
+  assert.equal(
+    (
+      await owner.request.post(base + "/api/studio/trial/checkout", {
+        headers: { Origin: base },
+      })
+    ).status(),
+    503
+  );
+  console.log(
+    "PASS owner-only readiness, four previews and blocked checkout without sandbox access"
+  );
+  await owner.goto(base + "/invoices");
+  await owner.getByRole("button", { name: "New Invoice" }).click();
+  await box.getByRole("combobox").click();
+  await owner.getByRole("option", { name: "Test Client", exact: true }).click();
+  await box.getByLabel("Invoice date").fill("2024-12-23");
+  await box.getByLabel("Service / Description").fill("Earlier visit");
+  await box.getByLabel("Amount").fill("94.25");
+  await box
+    .getByRole("button", { name: "Create Invoice", exact: true })
+    .click();
+  const card = owner
+    .locator('[data-slot="card"]')
+    .filter({ hasText: "2024-12-23" });
+  await card.getByRole("combobox").click();
+  await owner.getByRole("option", { name: "Paid", exact: true }).click();
+  await box.getByLabel(/Payment received on/).fill("2025-01-01");
+  await box.getByRole("button", { name: "Confirm received payment" }).click();
+  await expect(card).toContainText("Paid 2025-01-01 CT");
+  await stop();
+  noJobs();
+  const stripeEnv = { ...options, TRIAL_STRIPE_KEY: "sk_test_fixture" };
+  const installed = invoke("--prepare-owner-receipts", stripeEnv);
+  assert.equal(installed.status, 0, installed.stderr.slice(-170));
+  assert.match(installed.stdout, /installed/);
+  const sealed = await query(
+    "LOCATE('whsec_',sealed) AS exposed FROM $schema.studio_trial_endpoint"
+  );
+  assert.deepEqual(sealed, [{ exposed: 0 }]);
+  const verified = invoke("--prepare-owner-receipts", {
+    ...stripeEnv,
+    FIXTURE_ENDPOINT: "installed",
+  });
+  assert.equal(verified.status, 0);
+  assert.match(verified.stdout, /verified/);
+  const repeat = prepare();
+  assert.match(repeat, /Existing owner trial verified/);
+  assert.doesNotMatch(repeat, /trial.connections/);
+  await run(entry, stripeEnv, ["--owner-trial"]);
+  assert.equal((await generate()).status(), 429);
+  assert.equal(generations(), 0);
+  const stripe = new Stripe("sk_test_fixture");
+  const webhook = base + "/api/webhooks/stripe";
+  const send = async (obj, live = false, secret = "whsec_fixture") => {
+    const payload = JSON.stringify({
+      type:
+        obj.object === "checkout.session"
+          ? "checkout.session.completed"
+          : "payment_intent.succeeded",
+      livemode: live,
+      data: { object: obj },
+    });
+    const sig = stripe.webhooks.generateTestHeaderString({ payload, secret });
+    const res = await guest.request.post(webhook, {
+      headers: { "content-type": "application/json", "stripe-signature": sig },
+      data: payload,
+    });
+    return res.status();
+  };
+  const intent = {
+    object: "payment_intent",
+    id: "pi_fixture",
+    livemode: false,
+    currency: "usd",
+    metadata: { purpose: "studio_sandbox_only" },
+  };
+  const session = {
+    ...intent,
+    object: "checkout.session",
+    id: "cs_test_demo",
+    amount_total: 100,
+    status: "complete",
+    payment_status: "paid",
+    payment_intent: intent.id,
+  };
+  assert.equal(await send(intent, false, "wrong"), 400);
+  assert.equal(await send(intent, true), 400);
+  assert.equal(await send({ ...session, amount_total: 101 }), 400);
+  assert.equal(await send({ ...intent, metadata: {} }), 204);
+  assert.deepEqual(
+    await query("intent FROM $schema.studio_trial_receipts"),
+    []
+  );
+  assert.deepEqual(
+    await Promise.all([send(intent), send(session), send(intent)]),
+    [204, 204, 204]
+  );
+  assert.deepEqual(await query("intent FROM $schema.studio_trial_receipts"), [
+    { intent: intent.id },
+  ]);
+  await owner.goto(base + "/settings");
+  await owner.getByRole("tab", { name: "Integrations" }).click();
+  await owner.getByRole("button", { name: "Check connections" }).click();
+  await expect(
+    owner.getByText(/Verified .* sandbox receipts: 1/)
+  ).toBeVisible();
+  await expect(
+    owner.getByRole("button", { name: "Open Stripe test checkout" })
+  ).toBeVisible();
+  console.log(
+    "PASS sandbox setup and signed duplicate receipt via HTTPS, no live or unrelated events"
+  );
+  await owner.goto(base + "/invoices");
+  await owner.reload();
+  await owner.getByRole("button", { name: /^Closed/ }).click();
+  await owner.getByLabel(/Payment year/).selectOption("2025");
+  await expect(card).toContainText("Paid 2025-01-01 CT");
+  assert.deepEqual(failed, []);
+  assert.equal((await query("id FROM $schema.notification_log")).length, 0);
+  assert.deepEqual(await snapshot(), before);
+  await stop();
+  noJobs();
+  await run(entry, { ...stripeEnv, TRIAL_DRAFT_KEY: "" }, ["--owner-trial"]);
+  await owner.goto(base + "/settings");
+  await go("AI Agent");
+  await expect(owner.getByText(/needs an OpenAI connection/)).toBeVisible();
+  assert.equal((await generate()).status(), 503);
+  await button("Preview draft").click();
+  await expect(draft).toHaveValue(/Assisted Stretching .*51/);
+  const { testSmsInbox } = await import("./test-sms-inbox.mjs");
+  await testSmsInbox({ owner, guest, customer, base, vars, query, rows });
+  assert.deepEqual(await snapshot(), before);
+  await stop();
+  noJobs();
+  console.log(
+    "PASS dated receipt across restart, original records unchanged and outbound blocked"
+  );
+}

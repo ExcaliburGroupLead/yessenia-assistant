@@ -88,3 +88,40 @@ describe("expandTimeBlocks", () => {
     expect(month).toHaveLength(4);
   });
 });
+
+describe("weekly block DST precision and established recurrence semantics", () => {
+  it("preserves the authoritative later-fold first occurrence and sub-minute precision", () => {
+    const b = block({ startTime: new Date("2026-11-01T07:30:12.345Z"), endTime: new Date("2026-11-01T08:30:12.345Z"), recurrence: "weekly" });
+    const instances = expandTimeBlocks([b], new Date("2026-11-01T00:00:00Z"), new Date("2026-11-09T00:00:00Z"));
+    expect(instances.map(i => i.startTime.toISOString())).toEqual(["2026-11-01T07:30:12.345Z", "2026-11-08T07:30:12.345Z"]);
+    expect(instances.every(i => i.endTime.getTime() - i.startTime.getTime() === 3600000)).toBe(true);
+  });
+
+  it("keeps noon Central through spring forward without changing elapsed duration", () => {
+    const b = block({ startTime: new Date("2026-03-01T18:00:00Z"), endTime: new Date("2026-03-01T19:00:00Z"), recurrence: "weekly" });
+    const instances = expandTimeBlocks([b], new Date("2026-03-08T00:00:00Z"), new Date("2026-03-09T00:00:00Z"));
+    expect(instances.map(i => [i.startTime.toISOString(), i.endTime.toISOString()])).toEqual([["2026-03-08T17:00:00.000Z", "2026-03-08T18:00:00.000Z"]]);
+  });
+
+  it("documents existing future spring-gap resolution without changing recurrence policy", () => {
+    const b = block({ startTime: new Date("2026-03-01T08:30:00Z"), endTime: new Date("2026-03-01T09:30:00Z"), recurrence: "weekly" });
+    const [instance] = expandTimeBlocks([b], new Date("2026-03-08T00:00:00Z"), new Date("2026-03-09T00:00:00Z"));
+    // 02:30 is nonexistent this week; established TZDate behavior shifts to 03:30.
+    expect(instance.startTime.toISOString()).toBe("2026-03-08T08:30:00.000Z");
+    expect(instance.endTime.getTime() - instance.startTime.getTime()).toBe(3600000);
+  });
+
+  it("documents existing future repeated-hour resolution while preserving elapsed duration", () => {
+    const b = block({ startTime: new Date("2026-10-25T06:30:00Z"), endTime: new Date("2026-10-25T07:30:00Z"), recurrence: "weekly" });
+    const [instance] = expandTimeBlocks([b], new Date("2026-11-01T00:00:00Z"), new Date("2026-11-02T00:00:00Z"));
+    expect(instance.startTime.toISOString()).toBe("2026-11-01T06:30:00.000Z"); // Earlier 01:30 CDT.
+    expect(instance.endTime.toISOString()).toBe("2026-11-01T07:30:00.000Z"); // Later 01:30 CST.
+  });
+
+  it("includes the tail of the final recurrence across Central midnight", () => {
+    const b = block({ startTime: new Date("2026-03-02T05:30:00Z"), endTime: new Date("2026-03-02T07:30:00Z"), recurrence: "weekly", recurrenceUntil: new Date("2026-03-09T04:59:59Z") });
+    const instances = expandTimeBlocks([b], new Date("2026-03-09T05:00:00Z"), new Date("2026-03-09T07:00:00Z"));
+    expect(instances.map(i => [i.startTime.toISOString(), i.endTime.toISOString()])).toEqual([["2026-03-09T04:30:00.000Z", "2026-03-09T06:30:00.000Z"]]);
+    expect(expandTimeBlocks([b], new Date("2026-03-09T06:30:00Z"), new Date("2026-03-09T07:00:00Z"))).toEqual([]);
+  });
+});

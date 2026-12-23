@@ -1,4 +1,8 @@
-import { and, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
+import { completionForAppointment, intakeNeedsOwnerReview } from "./intakeCompletion";
+import { activeWaitlistEntries } from "./waitlistDisplay";
+import { businessDate, parseBusinessDateTime } from "../shared/businessTime";
+import { recordAppointmentEffects, appointmentLifecycleChanged } from "./appointmentEffects";
+import { and, desc, eq, gt, gte, isNull, lt, lte, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   Appointment,
@@ -58,6 +62,10 @@ import {
 import { ENV } from "./_core/env";
 import { isOwnerIdentity, ownerAllowlistConfigured } from "./_core/authz";
 import { normalizePhone, phoneTail } from "./phone";
+import { randomUUID } from "node:crypto";
+import { lockSchedule } from "./scheduling";
+import type { PackageTransaction } from "./packageTransactions";
+import { applyPackageStatusTransition, consumeLockedPackage, findLockedPackageReplay, lockOwnedPackage, packageBookingRequestHash, requirePackageBookingRequestId, type BookingData } from "./packageTransactions";
 
 /**
  * Extract the auto-increment id from a drizzle/mysql2 insert result, whatever
@@ -154,10 +162,13 @@ export async function updateUserRole(userId: number, role: "user" | "admin") {
 export async function ensureUserClientLink(user: User): Promise<number | null> {
   if (user.clientId) return user.clientId;
   if (!user.email) return null;
-  const client = await findClientByEmailOrPhone(user.email);
-  if (!client) return null;
   const db = await getDb();
   if (!db) return null;
+  // Never pick a profile by row order when several records share an email.
+  const matches = await db.select({id:clients.id}).from(clients)
+    .where(eq(clients.email, user.email.trim())).limit(2);
+  if (matches.length !== 1) return null;
+  const [client] = matches;
   await db.update(users).set({ clientId: client.id }).where(eq(users.id, user.id));
   return client.id;
 }
@@ -191,6 +202,12 @@ export function canSendSmsTo(client: Pick<Client, "status" | "smsOptOutAt">): bo
 export async function updateClient(id: number, data: Partial<Client>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
+  // An opt-out always clears promotional consent. Never transfer it to another number.
+  if (data.smsOptOutAt || data.smsConsent === false || data.status === "blocked" || data.channel === "email" ||
+      (data.phone !== undefined && data.marketingSmsAt === undefined &&
+       normalizePhone(data.phone) !== normalizePhone((await getClientById(id))?.phone))) {
+    data = {...data,marketingSmsAt:null,marketingSmsPhone:null};
+  }
   await db.update(clients).set(data).where(eq(clients.id, id));
 }
 
@@ -292,13 +309,14 @@ export async function getAppointmentsForDate(date: Date): Promise<Appointment[]>
 export async function getClientNotes(clientId: number): Promise<ClientNote[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(clientNotes).where(eq(clientNotes.clientId, clientId)).orderBy(desc(clientNotes.createdAt));
+  return db.select().from(clientNotes).where(and(eq(clientNotes.clientId, clientId), isNull(clientNotes.deletedAt))).orderBy(desc(clientNotes.createdAt), desc(clientNotes.id));
 }
 
-export async function addClientNote(clientId: number, note: string, createdBy: "yessenia" | "ai" = "yessenia") {
+export async function addClientNote(clientId: number, note: string, createdBy: "yessenia" | "ai" = "yessenia", sharedWithClient = false) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.insert(clientNotes).values({ clientId, note, createdBy });
+  if (!await getClientById(clientId)) throw new Error("Client not found.");
+  await db.insert(clientNotes).values({ clientId, note, createdBy, sharedWithClient });
 }
 
 // ─── Messages ─────────────────────────────────────────────────────────────────
@@ -390,6 +408,26 @@ export async function listAppointments(filter?: { from?: Date; to?: Date; client
   return query;
 }
 
+/** Full Central-calendar-year aggregate of explicitly recorded completed visits.
+ * Independent of the account history's display limit; no attendance inference. */
+export async function getClientAnnualAppointmentSummary(clientId: number, now = new Date()): Promise<{
+  year: number; completedVisits: number; scheduledMinutes: number;
+}> {
+  const db = await getDb();
+  if (!db) throw new Error("Appointment summary is unavailable. Please try again.");
+  const year = businessDate(now).getFullYear();
+  const from = parseBusinessDateTime(`${year}-01-01`, "00:00");
+  const to = parseBusinessDateTime(`${year + 1}-01-01`, "00:00");
+  const [summary] = await db.select({
+    completedVisits: sql<number>`COUNT(*)`,
+    scheduledMinutes: sql<number>`COALESCE(SUM(${appointments.durationMinutes}), 0)`,
+  }).from(appointments).where(and(
+    eq(appointments.clientId, clientId), eq(appointments.status, "completed"),
+    gte(appointments.startTime, from), lt(appointments.startTime, to),
+  ));
+  return { year, completedVisits: Number(summary.completedVisits), scheduledMinutes: Number(summary.scheduledMinutes) };
+}
+
 export async function getAppointmentById(id: number): Promise<Appointment | undefined> {
   const db = await getDb();
   if (!db) return undefined;
@@ -402,6 +440,39 @@ export async function createAppointment(data: typeof appointments.$inferInsert) 
   if (!db) throw new Error("DB unavailable");
   const result = await db.insert(appointments).values(data);
   return result[0];
+}
+
+type ReminderObservation = Pick<Appointment, "id" | "clientId" | "startTime" | "endTime" | "effectRevision">;
+
+function currentReminderPredicate(observed: ReminderObservation) {
+  return and(
+    eq(appointments.id, observed.id),
+    eq(appointments.clientId, observed.clientId),
+    eq(appointments.startTime, observed.startTime),
+    eq(appointments.endTime, observed.endTime),
+    eq(appointments.effectRevision, observed.effectRevision),
+    sql`${appointments.status} NOT IN ('cancelled', 'no_show')`,
+  );
+}
+
+/** Recheck the observed schedule before each channel; an SMS marker must not skip email. */
+export async function isAppointmentReminderCurrent(observed: ReminderObservation): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const rows = await db.select({ id: appointments.id }).from(appointments)
+    .where(currentReminderPredicate(observed)).limit(1);
+  return rows.length === 1;
+}
+
+/** Atomically mark only this unchanged schedule, once. Revision fences A→B→A moves. */
+export async function markAppointmentReminderSent(observed: ReminderObservation, sentAt: Date): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db.update(appointments).set({ reminderSentAt: sentAt }).where(and(
+    currentReminderPredicate(observed),
+    sql`${appointments.reminderSentAt} IS NULL`,
+  ));
+  return result.affectedRows === 1;
 }
 
 /** Find an appointment by its Stripe Checkout session id (deposit webhook). */
@@ -456,11 +527,11 @@ function isLockContention(err: unknown): boolean {
  */
 export async function createAppointmentChecked(
   data: typeof appointments.$inferInsert,
-): Promise<{ insertId: number }> {
+): Promise<{ insertId: number; replayed?: boolean }> {
   try {
     return await attemptCreateAppointmentChecked(data);
   } catch (err) {
-    if (!isLockContention(err)) throw err;
+    if (!isLockContention(err) && !(data.clientPackageId && isPackageRequestDuplicate(err))) throw err;
     // Deadlock victim of a simultaneous booking: the winner has committed, so
     // one retry sees their row and produces a clean SlotTakenError instead of
     // leaking a raw driver error to the client.
@@ -473,42 +544,221 @@ export async function createAppointmentChecked(
   }
 }
 
+function isPackageRequestDuplicate(err: unknown): boolean {
+  let error = err as { code?: string; message?: string; cause?: unknown } | undefined;
+  for (let depth = 0; error && depth < 4; depth++) {
+    if (error.code === "ER_DUP_ENTRY" && error.message?.includes("idx_appointments_booking_request")) return true;
+    error = error.cause as typeof error;
+  }
+  return false;
+}
+
 async function attemptCreateAppointmentChecked(
   data: typeof appointments.$inferInsert,
-): Promise<{ insertId: number }> {
+): Promise<{ insertId: number; replayed?: boolean }> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
+  if (data.clientPackageId) requirePackageBookingRequestId(data);
   const start = data.startTime instanceof Date ? data.startTime : new Date(data.startTime as any);
   const end = data.endTime instanceof Date ? data.endTime : new Date(data.endTime as any);
-  // Bound the locked range: any appointment overlapping [start,end) must start
-  // within 6h before `start` (longer than any service), so this is sufficient.
-  const lookbackStart = new Date(start.getTime() - 6 * 60 * 60 * 1000);
 
   return db.transaction(async (tx) => {
-    const conflicts = await tx
-      .select({ id: appointments.id })
-      .from(appointments)
-      .where(
-        and(
-          gte(appointments.startTime, lookbackStart),
-          lt(appointments.startTime, end),
-          gt(appointments.endTime, start),
-          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
-        ),
-      )
-      .for("update");
+    await lockSchedule(tx);
+    const pkg = data.clientPackageId
+      ? await lockOwnedPackage(tx, data.clientPackageId, data.clientId)
+      : null;
+    if (pkg) {
+      const replay = await findLockedPackageReplay(tx, data);
+      if (replay) return { insertId: replay.id, replayed: true };
+    }
+    await assertScheduleSlotFree(tx, start, end);
 
-    if (conflicts.length > 0) throw new SlotTakenError();
+    if (pkg) await consumeLockedPackage(tx, pkg);
+    const res = await tx.insert(appointments).values({
+      ...data,
+      bookingRequestHash: pkg ? packageBookingRequestHash(data) : null,
+      bookingRequestId: pkg ? data.bookingRequestId : null,
+    } as any);
+    const insertId = insertIdOf(res);
+    const [created] = await tx.select().from(appointments).where(eq(appointments.id, insertId));
+    await recordAppointmentEffects(tx, null, created, "created");
+    return { insertId };
+  });
+}
 
-    const res = await tx.insert(appointments).values(data as any);
-    return { insertId: insertIdOf(res) };
+/** Caller holds schedule_guard; boundaries match generateDaySlots exactly. */
+export async function assertScheduleSlotFree(tx: PackageTransaction, start: Date, end: Date, excludeId?: number) {
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+    throw new Error("The end time must be after the start time.");
+  }
+  const [settings] = await tx.select().from(businessSettings).limit(1);
+  const buffer = (settings?.bookingBufferMinutes ?? 15) * 60_000;
+  const conflicts = await tx.select({ id: appointments.id }).from(appointments).where(and(
+    lt(appointments.startTime, new Date(end.getTime() + buffer)),
+    gt(appointments.endTime, new Date(start.getTime() - buffer)),
+    sql`${appointments.status} != 'cancelled'`,
+    excludeId === undefined ? undefined : sql`${appointments.id} != ${excludeId}`,
+  )).for("update");
+  if (conflicts.length) throw new SlotTakenError();
+}
+
+/** Gate checks may race cancellation; confirmation must never reactivate it. */
+export async function confirmAppointmentIfScheduled(id: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return db.transaction(async tx => {
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (!current || current.status !== "scheduled") return false;
+    await tx.update(appointments).set({ status: "confirmed" }).where(eq(appointments.id, id));
+    await recordAppointmentEffects(tx, current, { ...current, status: "confirmed" }, "confirmed");
+    return true;
   });
 }
 
 export async function updateAppointment(id: number, data: Partial<Appointment>) {
+  if ("bookingRequestId" in data || "bookingRequestHash" in data || "effectRevision" in data) {
+    throw new Error("Booking request identity is immutable.");
+  }
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
+  if (data.status || data.startTime || data.endTime || data.serviceType || data.durationMinutes) {
+    await withPackageTransactionRetry(async () => db.transaction(async (tx) => {
+      await lockSchedule(tx);
+      const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+      if (!current) throw new Error("Appointment not found.");
+      if (data.startTime || data.endTime || (current.status === "cancelled" && data.status && data.status !== "cancelled")) {
+        const start = data.startTime ?? current.startTime;
+        const end = data.endTime ?? current.endTime;
+        await assertScheduleSlotFree(tx, start, end, id);
+      }
+      const packageSessionReturnedAt = data.status ? await applyPackageStatusTransition(tx, current, data.status) : current.packageSessionReturnedAt;
+      await tx.update(appointments).set({ ...data, packageSessionReturnedAt })
+        .where(eq(appointments.id, id));
+      const next = { ...current, ...data, packageSessionReturnedAt };
+      if (appointmentLifecycleChanged(current, next)) await recordAppointmentEffects(tx, current, next, "admin_changed");
+    }));
+    return;
+  }
   await db.update(appointments).set(data as any).where(eq(appointments.id, id));
+}
+
+export type AdminAppointmentPatch = Partial<Pick<Appointment,
+  "status" | "startTime" | "endTime" | "notes" | "homework" | "serviceType" | "price"
+>>;
+
+/** Admin hours overrides remain allowed; accounting and the whole edit commit together. */
+export async function updateAppointmentAsAdmin(id: number, input: AdminAppointmentPatch) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [snapshot] = await db.select({ clientId: appointments.clientId }).from(appointments).where(eq(appointments.id, id));
+  if (!snapshot) throw new Error("Appointment not found.");
+  const data = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)) as AdminAppointmentPatch;
+  return withPackageTransactionRetry(() => db.transaction(async tx => {
+    // Match intake/cancellation's client-before-appointment order. The schedule
+    // guard also serializes these edits with bookings and customer moves.
+    const [client] = await tx.select().from(clients).where(eq(clients.id, snapshot.clientId)).for("update");
+    if (!client) throw new Error("Client not found.");
+    await lockSchedule(tx);
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (!current || current.clientId !== snapshot.clientId) throw new Error("Appointment changed. Please refresh and try again.");
+    const editsTime = data.startTime !== undefined || data.endTime !== undefined;
+    const startTime = data.startTime ?? current.startTime;
+    const endTime = data.endTime ?? (data.startTime
+      ? new Date(startTime.getTime() + current.endTime.getTime() - current.startTime.getTime())
+      : current.endTime);
+    if (editsTime || (current.status === "cancelled" && data.status && data.status !== "cancelled")) {
+      await assertScheduleSlotFree(tx, startTime, endTime, id);
+    }
+    const packageSessionReturnedAt = data.status
+      ? await applyPackageStatusTransition(tx, current, data.status)
+      : current.packageSessionReturnedAt;
+    const timesChanged = startTime.getTime() !== current.startTime.getTime() || endTime.getTime() !== current.endTime.getTime();
+    const patch = { ...data, startTime, endTime, packageSessionReturnedAt,
+      ...(timesChanged ? { reminderSentAt: null } : {}),
+    };
+    await tx.update(appointments).set(patch).where(eq(appointments.id, id));
+    if (data.status === "no_show" && current.status !== "no_show") {
+      await tx.update(clients).set({ noShowCount: client.noShowCount + 1 }).where(eq(clients.id, client.id));
+    }
+    const next = { ...current, ...patch };
+    if (appointmentLifecycleChanged(current, next)) {
+      next.effectRevision = await recordAppointmentEffects(tx, current, next, "admin_changed");
+    }
+    return { previousAppointment: current, appointment: next, timesChanged };
+  }));
+}
+
+async function withPackageTransactionRetry<T>(operation: () => Promise<T>): Promise<T> {
+  try { return await operation(); }
+  catch (err) {
+    if (!isLockContention(err)) throw err;
+    return operation();
+  }
+}
+
+/** Check an exact package retry before availability rejects its occupied slot. */
+export async function findPackageBookingReplay(data: BookingData): Promise<Appointment | undefined> {
+  if (!data.clientPackageId) return undefined;
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return withPackageTransactionRetry(() => db.transaction(async (tx) => {
+    await lockOwnedPackage(tx, data.clientPackageId!, data.clientId);
+    return findLockedPackageReplay(tx, data);
+  }));
+}
+
+export async function getAppointmentIntakePath(appointmentId: number): Promise<string | null> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return withPackageTransactionRetry(() => db.transaction(async (tx) => {
+    const [appointment] = await tx.select().from(appointments)
+      .where(eq(appointments.id, appointmentId)).for("update");
+    if (!appointment || !["scheduled", "confirmed"].includes(appointment.status)) return null;
+    const templates = await tx.select({ id: intakeFormTemplates.id, recurrence: intakeFormTemplates.recurrence, role: intakeFormTemplates.role, isActive: intakeFormTemplates.isActive }).from(intakeFormTemplates);
+    const completed = await tx.select({ templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses }).from(intakeSubmissions)
+      .where(eq(intakeSubmissions.clientId, appointment.clientId));
+    if (!intakeNeedsOwnerReview(templates, completed, appointmentId) && templates.filter(t => t.isActive).every((t) => completionForAppointment(t, templates, completed, appointmentId))) return null;
+    const [existing] = await tx.select().from(intakeTokens).where(and(
+      eq(intakeTokens.appointmentId, appointmentId),
+      sql`${intakeTokens.usedAt} IS NULL`,
+      gt(intakeTokens.expiresAt, new Date()),
+    )).orderBy(desc(intakeTokens.id)).limit(1);
+    if (existing) return `/intake/${existing.token}`;
+    const token = randomUUID().replace(/-/g, "");
+    await tx.insert(intakeTokens).values({
+      token, appointmentId, clientId: appointment.clientId,
+      expiresAt: new Date(Date.now() + 7 * 86_400_000),
+    });
+    return `/intake/${token}`;
+  }));
+}
+
+/** Own-account cancellation: exactly one balance return and status transition. */
+export async function cancelAppointmentWithPackageReturn(id: number, clientId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  return withPackageTransactionRetry(() => db.transaction(async (tx) => {
+    const [client] = await tx.select().from(clients).where(eq(clients.id, clientId)).for("update");
+    if (!client) throw new Error("Client not found");
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (!current || current.clientId !== clientId) throw new Error("Appointment not found");
+    if (current.status === "cancelled") return { cancelled: false, appointment: current };
+    if (current.status === "completed" || current.status === "no_show" || current.startTime <= new Date()) {
+      throw new Error("This appointment can no longer be cancelled online.");
+    }
+    const packageSessionReturnedAt = await applyPackageStatusTransition(tx, current, "cancelled");
+    const occurredAt = new Date();
+    const withinFreeWindow = current.startTime.getTime() - occurredAt.getTime() >= 48 * 3_600_000;
+    const cancellationCount = client.cancellationCount + 1;
+    const lateCancellationCount = client.lateCancellationCount + (withinFreeWindow ? 0 : 1);
+    const flag = !client.isFlagged && lateCancellationCount + client.noShowCount >= AUTO_FLAG_STRIKES;
+    await tx.update(clients).set({ cancellationCount, lateCancellationCount,
+      ...(flag ? { isFlagged: true, flagReason: `Auto-flagged: ${lateCancellationCount} late cancellation(s) + ${client.noShowCount} no-show(s)` } : {}),
+    }).where(eq(clients.id, clientId));
+    await tx.update(appointments).set({ status: "cancelled", packageSessionReturnedAt }).where(eq(appointments.id, id));
+    await recordAppointmentEffects(tx, current, { ...current, status: "cancelled", packageSessionReturnedAt }, "customer_cancelled", occurredAt);
+    return { cancelled: true, appointment: current, withinFreeWindow };
+  }));
 }
 
 // ─── Business Settings ────────────────────────────────────────────────────────
@@ -517,7 +767,7 @@ export async function updateAppointment(id: number, data: Partial<Appointment>) 
  * (where JSON is an alias for LONGTEXT). Normalize so callers always get
  * real objects regardless of which server backs DATABASE_URL.
  */
-function parseJsonColumn<T>(value: T | string | null | undefined): T | null {
+export function parseJsonColumn<T>(value: T | string | null | undefined): T | null {
   if (value == null) return null;
   if (typeof value !== "string") return value;
   try {
@@ -543,12 +793,12 @@ export async function getBusinessSettings(): Promise<BusinessSettings | undefine
 export async function upsertBusinessSettings(data: Partial<BusinessSettings>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const existing = await getBusinessSettings();
-  if (existing) {
-    await db.update(businessSettings).set(data as any).where(eq(businessSettings.id, existing.id));
-  } else {
-    await db.insert(businessSettings).values(data as any);
-  }
+  await db.transaction(async (tx) => {
+    await lockSchedule(tx);
+    const [existing] = await tx.select().from(businessSettings).limit(1);
+    if (existing) await tx.update(businessSettings).set(data as any).where(eq(businessSettings.id, existing.id));
+    else await tx.insert(businessSettings).values(data as any);
+  });
 }
 
 // ─── Notification Log ─────────────────────────────────────────────────────────
@@ -721,13 +971,28 @@ export async function createIntakeTemplate(data: Omit<InsertIntakeFormTemplate, 
 export async function updateIntakeTemplate(id: number, data: Partial<IntakeFormTemplate>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.update(intakeFormTemplates).set(data as any).where(eq(intakeFormTemplates.id, id));
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(intakeFormTemplates).where(eq(intakeFormTemplates.id, id)).for("update");
+    if (!current) throw new Error("Form not found");
+    if (data.role && data.role !== current.role && [data.role, current.role].includes("visit_checkin")) {
+      const [submission] = await tx.select({ id: intakeSubmissions.id }).from(intakeSubmissions).where(eq(intakeSubmissions.templateId, id)).limit(1);
+      if (submission) throw new Error("A form with saved submissions cannot change to or from Short visit check-in. Retire this form and create a separate form with the new purpose; saved visit requirements are preserved.");
+    }
+    await tx.update(intakeFormTemplates).set(data as any).where(eq(intakeFormTemplates.id, id));
+  }, { isolationLevel: "read committed" });
 }
 
 export async function deleteIntakeTemplate(id: number) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.delete(intakeFormTemplates).where(eq(intakeFormTemplates.id, id));
+  await db.transaction(async tx => {
+    const [current] = await tx.select().from(intakeFormTemplates).where(eq(intakeFormTemplates.id, id)).for("update");
+    if (current?.role === "visit_checkin") {
+      const [submission] = await tx.select({ id: intakeSubmissions.id }).from(intakeSubmissions).where(eq(intakeSubmissions.templateId, id)).limit(1);
+      if (submission) throw new Error("A check-in with saved submissions cannot be deleted. Retire it instead; saved visit requirements are preserved.");
+    }
+    await tx.delete(intakeFormTemplates).where(eq(intakeFormTemplates.id, id));
+  }, { isolationLevel: "read committed" });
 }
 
 // ─── Intake Submissions ──────────────────────────────────────────────────────
@@ -739,6 +1004,7 @@ export async function listClientSubmissions(clientId: number): Promise<(IntakeSu
       id: intakeSubmissions.id,
       clientId: intakeSubmissions.clientId,
       templateId: intakeSubmissions.templateId,
+      appointmentId: intakeSubmissions.appointmentId,
       responses: intakeSubmissions.responses,
       signedAt: intakeSubmissions.signedAt,
       ipAddress: intakeSubmissions.ipAddress,
@@ -753,17 +1019,15 @@ export async function listClientSubmissions(clientId: number): Promise<(IntakeSu
   return rows as any;
 }
 
-export async function createIntakeSubmission(data: {
-  clientId: number;
-  templateId: number;
-  responses: Record<string, unknown>;
-  signedAt?: Date;
-  ipAddress?: string;
-}) {
+/** Treatment readiness, separate from the historical booking confirmation gate. */
+export async function hasCompletedIntakeForAppointment(clientId: number, templateId: number, appointmentId?: number | null): Promise<boolean> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const result = await db.insert(intakeSubmissions).values(data as any);
-  return result[0];
+  const template = await getIntakeTemplate(templateId);
+  if (!template) return false;
+  const submissions = await db.select({ templateId: intakeSubmissions.templateId, appointmentId: intakeSubmissions.appointmentId, responses: intakeSubmissions.responses })
+    .from(intakeSubmissions).where(eq(intakeSubmissions.clientId, clientId));
+  return completionForAppointment(template, await listIntakeTemplates(false), submissions, appointmentId);
 }
 
 export async function hasClientCompletedTemplate(clientId: number, templateId: number): Promise<boolean> {
@@ -798,12 +1062,6 @@ export async function getIntakeToken(token: string): Promise<IntakeToken | undef
   if (!db) return undefined;
   const result = await db.select().from(intakeTokens).where(eq(intakeTokens.token, token)).limit(1);
   return result[0];
-}
-
-export async function markIntakeTokenUsed(token: string) {
-  const db = await getDb();
-  if (!db) return;
-  await db.update(intakeTokens).set({ usedAt: new Date() }).where(eq(intakeTokens.token, token));
 }
 
 // ─── Reviews ─────────────────────────────────────────────────────────────────
@@ -960,6 +1218,7 @@ export async function listInvoices(filter?: { status?: string; clientId?: number
   const rows = await db
     .select({
       id: invoices.id, clientId: invoices.clientId, appointmentId: invoices.appointmentId,
+      clientPackageId: invoices.clientPackageId, invoiceDate: invoices.invoiceDate,
       invoiceNumber: invoices.invoiceNumber, lineItems: invoices.lineItems, subtotal: invoices.subtotal,
       tax: invoices.tax, discount: invoices.discount, total: invoices.total, status: invoices.status,
       stripePaymentIntentId: invoices.stripePaymentIntentId, paidAt: invoices.paidAt, sentAt: invoices.sentAt,
@@ -988,9 +1247,10 @@ export async function updateInvoice(id: number, data: Partial<Invoice>) {
 export async function getNextInvoiceNumber(): Promise<string> {
   const db = await getDb();
   if (!db) return "INV-0001";
-  const [last] = await db.select({ num: sql<string>`MAX(invoiceNumber)` }).from(invoices);
+  const [last] = await db.select({ num: sql<number>`MAX(CAST(SUBSTRING(invoiceNumber,5) AS UNSIGNED))` })
+    .from(invoices).where(sql`invoiceNumber REGEXP '^INV-[0-9]+$'`);
   if (!last?.num) return "INV-0001";
-  const n = parseInt(last.num.replace("INV-", ""), 10);
+  const n = Number(last.num);
   return `INV-${String(n + 1).padStart(4, "0")}`;
 }
 
@@ -1120,7 +1380,7 @@ export async function listWaitlistEntries(activeOnly = false): Promise<WaitlistE
   if (!db) return [];
   const q = db.select().from(waitlistEntries).orderBy(desc(waitlistEntries.createdAt));
   if (activeOnly) {
-    return q.where(sql`${waitlistEntries.status} IN ('waiting','notified')`);
+    return activeWaitlistEntries(await q.where(sql`${waitlistEntries.status} IN ('waiting','notified')`));
   }
   return q;
 }
@@ -1154,8 +1414,9 @@ export async function listWaitingForDate(dateKey: string): Promise<WaitlistEntry
     .orderBy(waitlistEntries.createdAt);
 }
 
-/** Mark this client's open waitlist entries for a date as booked (loop closed). */
-export async function markWaitlistBooked(clientId: number, dateKey: string, appointmentId: number) {
+/** Close only new, confidently matched requests; null legacy keys stay open. */
+export async function markWaitlistBooked(clientId: number, dateKey: string, appointmentId: number, selectionKey: string | null) {
+  if (!selectionKey) return;
   const db = await getDb();
   if (!db) return;
   await db
@@ -1164,6 +1425,7 @@ export async function markWaitlistBooked(clientId: number, dateKey: string, appo
     .where(
       and(
         eq(waitlistEntries.clientId, clientId),
+        eq(waitlistEntries.selectionKey, selectionKey),
         sql`${waitlistEntries.status} IN ('waiting','notified')`,
         sql`(${waitlistEntries.preferredDate} = ${dateKey} OR ${waitlistEntries.preferredDate} IS NULL)`
       )
@@ -1181,6 +1443,22 @@ export async function createCampaign(data: Partial<Campaign>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   return db.insert(campaigns).values(data as any);
+}
+
+export async function claimCampaign(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db.update(campaigns).set({status:"sending"})
+    .where(and(eq(campaigns.id,id),sql`${campaigns.status} IN ('draft','scheduled')`));
+  return result.affectedRows === 1;
+}
+
+export async function editPendingCampaign(id: number, changes: Partial<Campaign>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const [result] = await db.update(campaigns).set(changes)
+    .where(and(eq(campaigns.id,id),sql`${campaigns.status} IN ('draft','scheduled')`));
+  if (!result.affectedRows) throw new Error("Only pending campaigns can be edited.");
 }
 
 export async function updateCampaign(id: number, data: Partial<Campaign>) {
@@ -1207,7 +1485,10 @@ export async function listDueCampaigns(now: Date = new Date()): Promise<Campaign
 }
 
 // ─── Personal time blocks ────────────────────────────────────────────────────
-/** Block rows that could produce an instance inside [from, to). */
+/** Block rows that could produce an instance inside [from, to).
+ * A final weekly occurrence can start before its cutoff yet extend into the
+ * requested day. Include the stored elapsed duration in this coarse filter;
+ * expandTimeBlocks applies the precise occurrence/cutoff bounds. */
 export async function listTimeBlocksForRange(from: Date, to: Date): Promise<TimeBlock[]> {
   const db = await getDb();
   if (!db) return [];
@@ -1215,7 +1496,7 @@ export async function listTimeBlocksForRange(from: Date, to: Date): Promise<Time
     .select()
     .from(timeBlocks)
     .where(
-      sql`(${timeBlocks.recurrence} = 'weekly' AND ${timeBlocks.startTime} < ${to} AND (${timeBlocks.recurrenceUntil} IS NULL OR ${timeBlocks.recurrenceUntil} >= ${from}))
+      sql`(${timeBlocks.recurrence} = 'weekly' AND ${timeBlocks.startTime} < ${to} AND (${timeBlocks.recurrenceUntil} IS NULL OR DATE_ADD(${timeBlocks.recurrenceUntil}, INTERVAL TIMESTAMPDIFF(SECOND, ${timeBlocks.startTime}, ${timeBlocks.endTime}) SECOND) > ${from}))
         OR (${timeBlocks.recurrence} = 'none' AND ${timeBlocks.endTime} > ${from} AND ${timeBlocks.startTime} < ${to})`,
     );
 }
@@ -1223,8 +1504,11 @@ export async function listTimeBlocksForRange(from: Date, to: Date): Promise<Time
 export async function createTimeBlock(data: InsertTimeBlock): Promise<{ insertId: number }> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const res = await db.insert(timeBlocks).values(data);
-  return { insertId: insertIdOf(res) };
+  return db.transaction(async (tx) => {
+    await lockSchedule(tx);
+    const res = await tx.insert(timeBlocks).values(data);
+    return { insertId: insertIdOf(res) };
+  });
 }
 
 export async function getTimeBlockById(id: number): Promise<TimeBlock | undefined> {
@@ -1237,13 +1521,19 @@ export async function getTimeBlockById(id: number): Promise<TimeBlock | undefine
 export async function updateTimeBlock(id: number, data: Partial<TimeBlock>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.update(timeBlocks).set(data as any).where(eq(timeBlocks.id, id));
+  await db.transaction(async (tx) => {
+    await lockSchedule(tx);
+    await tx.update(timeBlocks).set(data as any).where(eq(timeBlocks.id, id));
+  });
 }
 
 export async function deleteTimeBlock(id: number) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.delete(timeBlocks).where(eq(timeBlocks.id, id));
+  await db.transaction(async (tx) => {
+    await lockSchedule(tx);
+    await tx.delete(timeBlocks).where(eq(timeBlocks.id, id));
+  });
 }
 
 // ─── Media uploads ───────────────────────────────────────────────────────────
@@ -1370,44 +1660,6 @@ export async function updateClientPackage(id: number, data: Partial<ClientPackag
 }
 
 /**
- * Atomically draw one session from an active package with sessions left.
- * Returns true when the draw succeeded; flips status to completed on the last
- * session. The WHERE guard makes concurrent double-draws impossible.
- */
-export async function drawPackageSession(id: number): Promise<boolean> {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  const [result] = await db
-    .update(clientPackages)
-    .set({ sessionsUsed: sql`sessionsUsed + 1` })
-    .where(
-      and(
-        eq(clientPackages.id, id),
-        eq(clientPackages.status, "active"),
-        sql`sessionsUsed < sessionsTotal`
-      )
-    );
-  const drew = ((result as any)?.affectedRows ?? 0) > 0;
-  if (drew) {
-    await db
-      .update(clientPackages)
-      .set({ status: "completed" })
-      .where(and(eq(clientPackages.id, id), sql`sessionsUsed >= sessionsTotal`));
-  }
-  return drew;
-}
-
-/** Give a drawn session back (booking cancelled). Reactivates if needed. */
-export async function returnPackageSession(id: number) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  await db
-    .update(clientPackages)
-    .set({ sessionsUsed: sql`GREATEST(sessionsUsed - 1, 0)`, status: "active" })
-    .where(and(eq(clientPackages.id, id), sql`sessionsUsed > 0`));
-}
-
-/**
  * Atomically move an appointment to a new slot with the same overlap guard as
  * createAppointmentChecked (excluding the appointment itself). Resets the
  * reminder so the new time gets its own reminder pass.
@@ -1438,26 +1690,17 @@ async function attemptRescheduleChecked(
 ): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const lookbackStart = new Date(start.getTime() - 6 * 60 * 60 * 1000);
   await db.transaction(async (tx) => {
-    const conflicts = await tx
-      .select({ id: appointments.id })
-      .from(appointments)
-      .where(
-        and(
-          gte(appointments.startTime, lookbackStart),
-          lt(appointments.startTime, end),
-          gt(appointments.endTime, start),
-          sql`${appointments.status} NOT IN ('cancelled','no_show')`,
-          sql`${appointments.id} != ${id}`,
-        ),
-      )
-      .for("update");
-    if (conflicts.length > 0) throw new SlotTakenError();
+    await lockSchedule(tx);
+    const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
+    if (!current) throw new Error("Appointment not found");
+    await assertScheduleSlotFree(tx, start, end, id);
     await tx
       .update(appointments)
       .set({ startTime: start, endTime: end, reminderSentAt: null })
       .where(eq(appointments.id, id));
+    const next = { ...current, startTime: start, endTime: end };
+    if (appointmentLifecycleChanged(current, next)) await recordAppointmentEffects(tx, current, next, "admin_changed");
   });
 }
 
@@ -1582,4 +1825,11 @@ export async function deleteClientCascade(clientId: number): Promise<void> {
   await db.update(users).set({ clientId: null }).where(eq(users.clientId, clientId));
   await db.update(referrals).set({ referredClientId: null }).where(eq(referrals.referredClientId, clientId));
   await db.delete(clients).where(eq(clients.id, clientId));
+}
+
+export async function appointmentIntakeNeedsReview(clientId: number, appointmentId?: number | null) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const submissions = await db.select().from(intakeSubmissions).where(eq(intakeSubmissions.clientId, clientId));
+  return intakeNeedsOwnerReview(await listIntakeTemplates(false), submissions, appointmentId);
 }

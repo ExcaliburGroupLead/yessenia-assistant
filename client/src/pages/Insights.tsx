@@ -35,10 +35,10 @@ function StatCard({
   detail?: string | null;
 }) {
   return (
-    <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
+    <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6">
       <p className="microlabel mb-3">{label}</p>
       <p className="text-[30px] font-medium text-white leading-none">{value}</p>
-      {detail && <p className="text-[13px] text-white/45 mt-2.5 leading-relaxed">{detail}</p>}
+      {detail && <p className="text-[13px] text-muted-foreground mt-2.5 leading-relaxed">{detail}</p>}
     </div>
   );
 }
@@ -93,7 +93,7 @@ export default function Insights() {
                     "h-9 px-4 rounded-full text-[13px] border transition-colors",
                     range === r.key
                       ? "bg-white text-black border-white"
-                      : "border-white/[0.18] text-white/70 hover:border-white/35 hover:text-white"
+                      : "border-primary text-white/70 hover:border-primary hover:text-white"
                   )}
                 >
                   {r.label}
@@ -102,18 +102,18 @@ export default function Insights() {
             </div>
             {range === "custom" && (
               <div className="flex items-center gap-2">
-                <input
+                <input aria-label="Start date"
                   type="date"
                   value={customFrom}
                   onChange={(e) => setCustomFrom(e.target.value)}
-                  className="h-9 px-3 rounded-full text-[13px] border border-white/[0.18] bg-transparent text-white/85 [color-scheme:dark]"
+                  className="h-9 px-3 rounded-full text-[13px] border border-primary bg-transparent text-white/85 [color-scheme:dark]"
                 />
-                <span className="text-white/40 text-sm">to</span>
-                <input
+                <span className="text-muted-foreground text-sm">to</span>
+                <input aria-label="End date"
                   type="date"
                   value={customTo}
                   onChange={(e) => setCustomTo(e.target.value)}
-                  className="h-9 px-3 rounded-full text-[13px] border border-white/[0.18] bg-transparent text-white/85 [color-scheme:dark]"
+                  className="h-9 px-3 rounded-full text-[13px] border border-primary bg-transparent text-white/85 [color-scheme:dark]"
                 />
               </div>
             )}
@@ -132,15 +132,15 @@ export default function Insights() {
           <>
             {/* Revenue + service mix */}
             <div className="grid gap-5 lg:grid-cols-3 mt-8">
-              <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
+              <div className="lg:col-span-2 rounded-2xl border border-border bg-card backdrop-blur-xl p-6">
                 <div className="flex items-center justify-between mb-4">
                   <p className="microlabel">Revenue</p>
-                  <p className="text-[12.5px] text-white/40">{rangeLabel}</p>
+                  <p className="text-[12.5px] text-muted-foreground">{rangeLabel}</p>
                 </div>
                 <p className="text-[38px] font-medium text-white leading-none">
                   ${Math.round(data.revenue).toLocaleString()}
                 </p>
-                <p className="text-[13px] text-white/45 mt-2">
+                <p className="text-[13px] text-muted-foreground mt-2">
                   {data.revenueDelta === 0
                     ? "Even with the prior period"
                     : `$${Math.abs(Math.round(data.revenueDelta)).toLocaleString()} ${data.revenueDelta > 0 ? "ahead of" : "behind"} the prior ${weeks === 1 ? "week" : "period"}`}
@@ -163,21 +163,21 @@ export default function Insights() {
                             <div className="w-full bg-white/90" style={{ flexGrow: completedShare || 0.0001 }} />
                           </div>
                         )}
-                        <span className="text-[11px] uppercase tracking-wide text-white/35">
+                        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
                           {DAY_LETTERS[i]}
                         </span>
                       </div>
                     );
                   })}
                 </div>
-                <p className="text-[12px] text-white/35 mt-3">Faint bars are booked, not yet completed.</p>
+                <p className="text-[12px] text-muted-foreground mt-3">Faint bars are booked, not yet completed.</p>
               </div>
 
-              <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
+              <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 flex flex-col">
                 <p className="microlabel mb-5">Service mix</p>
                 <div className="space-y-5 flex-1">
                   {data.serviceMix.length === 0 && (
-                    <p className="text-sm text-white/45">No sessions in this range.</p>
+                    <p className="text-sm text-muted-foreground">No sessions in this range.</p>
                   )}
                   {data.serviceMix.map((m) => (
                     <div key={m.name}>
@@ -191,7 +191,7 @@ export default function Insights() {
                     </div>
                   ))}
                 </div>
-                <p className="text-[12px] text-white/35 mt-4">Share of session revenue</p>
+                <p className="text-[12px] text-muted-foreground mt-4">Share of session revenue</p>
               </div>
             </div>
 

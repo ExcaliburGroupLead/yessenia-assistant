@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import { Button } from "@/components/ui/button";
 import { NavLink, PublicFooter, PublicNav , AuthNavButton } from "@/components/PublicShell";
 import { Star } from "lucide-react";
@@ -10,7 +11,7 @@ import { Star } from "lucide-react";
 
 function PhotoSlot({ src, className, wash }: { src: string; className?: string; wash: string }) {
   return (
-    <div className={`relative overflow-hidden rounded-2xl border border-white/10 ${className ?? ""}`}>
+    <div className={`relative overflow-hidden rounded-2xl border border-border ${className ?? ""}`}>
       <div className="absolute inset-0" style={{ background: wash }} />
       <img
         src={src}
@@ -81,9 +82,9 @@ export default function MeetYessie() {
           {/* Hero */}
           <section className="grid gap-10 lg:grid-cols-2 lg:items-center">
             <PhotoSlot
-              src="/meet/portrait.jpg"
+              src={dashboardOnly ? "/landing/recover.jpg" : "/meet/portrait.jpg"}
               className="aspect-[4/3] lg:order-1"
-              wash="radial-gradient(ellipse 120% 90% at 40% 30%, rgb(38 122 84 / 0.4), rgb(13 24 18) 75%)"
+              wash="radial-gradient(ellipse 120% 90% at 40% 30%, var(--color-olive), var(--secondary) 75%)"
             />
             <div className="lg:order-2">
               <p className="eyebrow mb-4">The Therapist</p>
@@ -132,7 +133,7 @@ export default function MeetYessie() {
                 describe what's going on, you won't have to translate.
               </p>
               <p className="microlabel mt-6">Boxer &nbsp;·&nbsp; Weightlifter &nbsp;·&nbsp; Always in Training</p>
-              <div className="border-l-2 border-white/15 pl-5 mt-6 space-y-1.5">
+              <div className="border-l-2 border-border pl-5 mt-6 space-y-1.5">
                 <p className="microlabel mb-2">Sound familiar?</p>
                 {[
                   "Shoulders wrecked from bag work",
@@ -144,9 +145,9 @@ export default function MeetYessie() {
               </div>
             </div>
             <PhotoSlot
-              src="/meet/training.jpg"
+              src={dashboardOnly ? "/landing/perform.jpg" : "/meet/training.jpg"}
               className="aspect-[4/3] lg:mt-10"
-              wash="radial-gradient(ellipse 110% 90% at 60% 55%, rgb(30 104 72 / 0.4), rgb(13 24 18) 75%)"
+              wash="radial-gradient(ellipse 110% 90% at 60% 55%, var(--color-olive), var(--secondary) 75%)"
             />
           </section>
 
@@ -157,7 +158,7 @@ export default function MeetYessie() {
               {HOW_I_WORK.map((card) => (
                 <div
                   key={card.title}
-                  className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6"
+                  className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6"
                 >
                   <h3 className="text-[15.5px] font-medium text-white">{card.title}</h3>
                   <p className="text-[13.5px] text-white/60 mt-2.5 leading-relaxed">{card.body}</p>
@@ -167,13 +168,13 @@ export default function MeetYessie() {
           </section>
 
           {/* Testimonials */}
-          <section>
+          {!dashboardOnly && <section>
             <p className="eyebrow mb-6">From the Table</p>
             <div className="grid gap-5 md:grid-cols-3">
               {TESTIMONIALS.map((t) => (
                 <div
                   key={t.name}
-                  className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col"
+                  className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 flex flex-col"
                 >
                   <div className="flex gap-1 mb-4">
                     {Array.from({ length: 5 }).map((_, i) => (
@@ -182,18 +183,18 @@ export default function MeetYessie() {
                   </div>
                   <p className="text-[13.5px] text-white/75 leading-relaxed flex-1">"{t.quote}"</p>
                   <p className="text-sm font-medium text-white mt-4">{t.name}</p>
-                  <p className="text-xs text-white/45 mt-0.5">{t.role}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{t.role}</p>
                 </div>
               ))}
             </div>
-          </section>
+          </section>}
 
           {/* The studio */}
           <section className="grid gap-10 lg:grid-cols-2 lg:items-center">
             <PhotoSlot
-              src="/meet/studio.jpg"
+              src={dashboardOnly ? "/landing/restore.jpg" : "/meet/studio.jpg"}
               className="aspect-[16/10]"
-              wash="radial-gradient(ellipse 120% 90% at 45% 45%, rgb(44 130 92 / 0.35), rgb(13 24 18) 78%)"
+              wash="radial-gradient(ellipse 120% 90% at 45% 45%, var(--color-olive), var(--secondary) 78%)"
             />
             <div>
               <p className="eyebrow mb-4">The Studio</p>
@@ -204,7 +205,7 @@ export default function MeetYessie() {
                 A private studio — no spa soundtrack, no rush, full attention on the table from
                 the minute you walk in.
               </p>
-              <p className="text-[13px] text-white/45 mt-4">
+              <p className="text-[13px] text-muted-foreground mt-4">
                 Houston, TX — exact address shared with your booking confirmation.
               </p>
             </div>

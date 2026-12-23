@@ -296,7 +296,7 @@ export default function ComponentsShowcase() {
                       <p className="text-sm text-muted-foreground mb-1">
                         Destructive
                       </p>
-                      <p className="text-destructive text-lg font-medium">
+                      <p className="text-danger text-lg font-medium">
                         Error or destructive action text
                       </p>
                     </div>
@@ -420,9 +420,9 @@ export default function ComponentsShowcase() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Select</Label>
+                  <Label htmlFor="componentshowcase-select">Select</Label>
                   <Select>
-                    <SelectTrigger>
+                    <SelectTrigger id="componentshowcase-select">
                       <SelectValue placeholder="Select a fruit" />
                     </SelectTrigger>
                     <SelectContent>
@@ -501,7 +501,7 @@ export default function ComponentsShowcase() {
                             Time
                           </Label>
                           <div className="flex gap-2">
-                            <Input
+                            <Input aria-label="Time"
                               type="time"
                               value={
                                 datePickerDate

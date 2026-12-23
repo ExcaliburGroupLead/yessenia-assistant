@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import ImageUploadField from "@/components/ImageUploadField";
 import { Button } from "@/components/ui/button";
@@ -190,7 +191,7 @@ export default function ShopAdmin() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        className="h-8 w-8 text-danger hover:text-danger"
                         onClick={() => {
                           if (confirm(`Remove "${p.name}" from the shop? Past orders keep their records.`)) {
                             deleteMutation.mutate({ id: p.id });
@@ -242,12 +243,12 @@ export default function ShopAdmin() {
                           ${(o.amountCents / 100).toFixed(2)}
                         </span>
                         <Select
-                          value={o.status}
+                          disabled={dashboardOnly} value={o.status}
                           onValueChange={(v) =>
                             orderStatusMutation.mutate({ id: o.id, status: v as (typeof ORDER_STATUSES)[number] })
                           }
                         >
-                          <SelectTrigger
+                          <SelectTrigger aria-label={"Status for order " + o.id}
                             className={`h-7 w-[120px] text-xs capitalize ${ORDER_STATUS_STYLES[o.status] ?? ""}`}
                           >
                             <SelectValue />

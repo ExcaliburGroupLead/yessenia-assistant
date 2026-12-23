@@ -102,13 +102,14 @@ describe("Twilio — buildConfirmationSms", () => {
 });
 
 describe("Twilio — buildReminderSms", () => {
-  it("includes client name, service, and tomorrow language", () => {
-    const apptTime = new Date("2026-04-16T10:00:00");
+  it("includes client name, service, and actual appointment date", () => {
+    const apptTime = new Date("2026-04-16T15:00:00Z");
     const msg = buildReminderSms("Marcus", "Deep Tissue Massage", apptTime, "Serenity Studio");
 
     expect(msg).toContain("Marcus");
     expect(msg).toContain("Deep Tissue Massage");
-    expect(msg).toContain("tomorrow");
+    expect(msg).toContain("Thursday, April 16");
+    expect(msg).not.toContain("tomorrow");
   });
 });
 
@@ -210,8 +211,8 @@ describe("Gmail — buildConfirmationEmail", () => {
 });
 
 describe("Gmail — buildReminderEmail", () => {
-  it("returns subject with 'tomorrow' language and correct client name", () => {
-    const apptTime = new Date("2026-04-16T10:00:00");
+  it("returns subject with appointment date/time and correct client name", () => {
+    const apptTime = new Date("2026-04-16T15:00:00Z");
     const { subject, body } = buildReminderEmail(
       "Derek",
       "Sports Massage",
@@ -221,7 +222,8 @@ describe("Gmail — buildReminderEmail", () => {
       null
     );
 
-    expect(subject).toContain("tomorrow");
+    expect(subject).toContain("Thursday, April 16");
+    expect(subject).not.toContain("tomorrow");
     expect(subject).toContain("Sports Massage");
     expect(body).toContain("Derek");
     expect(body).toContain("75 min");
@@ -233,7 +235,7 @@ describe("Gmail — getGmailAuthUrl", () => {
     process.env.GOOGLE_CLIENT_ID = "test-client-id.apps.googleusercontent.com";
     process.env.GOOGLE_CLIENT_SECRET = "test-secret";
 
-    const url = getGmailAuthUrl("https://myapp.example.com");
+    const url = getGmailAuthUrl("https://myapp.example.com", "synthetic-state-0123456789abcdef0123456789abcdef");
 
     expect(url).toContain("accounts.google.com");
     expect(url).toContain("gmail");
@@ -276,23 +278,21 @@ describe("integrations.status (tRPC)", () => {
     const ctx = createAuthContext();
     const caller = appRouter.createCaller(ctx);
 
+    const db = await import("./db");
+    const gmail = await import("./gmailState");
+    const settings = vi.spyOn(db, "getBusinessSettings").mockResolvedValue(undefined);
+    const sync = vi.spyOn(gmail, "getGmailSyncStatus").mockResolvedValue(undefined);
     try {
       const status = await caller.integrations.status();
       expect(status).toHaveProperty("twilio");
       expect(status).toHaveProperty("gmail");
       expect(typeof status.twilio.configured).toBe("boolean");
       expect(typeof status.gmail.configured).toBe("boolean");
-      expect(typeof status.gmail.connected).toBe("boolean");
-    } catch (err: unknown) {
-      // DB may not be available in test env — that's acceptable
-      const message = err instanceof Error ? err.message : String(err);
-      expect(
-        message.includes("DB") ||
-        message.includes("database") ||
-        message.includes("ECONNREFUSED") ||
-        message.includes("doesn't exist") ||
-        message.includes("unavailable")
-      ).toBe(true);
+      expect(status.gmail.connected).toBe(false);
+      expect(status.gmail.syncStatus).toBe("inactive");
+    } finally {
+      settings.mockRestore();
+      sync.mockRestore();
     }
   });
 });

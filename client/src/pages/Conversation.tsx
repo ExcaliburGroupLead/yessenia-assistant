@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,7 +73,7 @@ export default function Conversation() {
   });
 
   const handleSendReply = (body: string, originalMessageId?: number) => {
-    if (!body.trim()) return;
+    if (!body.trim() || sendReplyMutation.isPending) return;
     sendReplyMutation.mutate({
       clientId: id,
       body: body.trim(),
@@ -200,7 +201,7 @@ export default function Conversation() {
                             </CardHeader>
                             <CardContent className="px-3 pb-3 space-y-2">
                               {editingDraft?.messageId === msg.id ? (
-                                <Textarea
+                                <Textarea disabled={dashboardOnly} aria-label="Edit draft reply"
                                   value={editingDraft.draft}
                                   onChange={(e) => setEditingDraft({ messageId: msg.id, draft: e.target.value })}
                                   className="text-xs min-h-[80px] resize-none"
@@ -244,7 +245,7 @@ export default function Conversation() {
                                       size="sm"
                                       className="flex-1 h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700"
                                       onClick={() => handleApproveDraft(msg)}
-                                      disabled={sendReplyMutation.isPending}
+                                      disabled={dashboardOnly || sendReplyMutation.isPending}
                                     >
                                       <Zap className="h-3 w-3" />
                                       Approve & Send
@@ -274,7 +275,7 @@ export default function Conversation() {
             {/* Reply Box */}
             <div className="px-6 py-4 border-t bg-background shrink-0">
               <div className="flex gap-2 items-end">
-                <Textarea
+                <Textarea disabled={dashboardOnly} aria-label="Reply to client"
                   placeholder={`Reply to ${client?.name ?? "client"} via ${client?.channel === "email" ? "email" : "SMS"}...`}
                   value={replyBody}
                   onChange={(e) => setReplyBody(e.target.value)}
@@ -288,8 +289,10 @@ export default function Conversation() {
                 <div className="flex flex-col gap-2">
                   <Button
                     size="icon"
+                    aria-label="Send reply"
+                    title="Send reply"
                     onClick={() => handleSendReply(replyBody)}
-                    disabled={!replyBody.trim() || sendReplyMutation.isPending}
+                    disabled={dashboardOnly || !replyBody.trim() || sendReplyMutation.isPending}
                     className="h-10 w-10"
                   >
                     <Send className="h-4 w-4" />
@@ -307,7 +310,7 @@ export default function Conversation() {
                       });
                       setReplyBody("");
                     }}
-                    disabled={!replyBody.trim() || ingestMutation.isPending}
+                    disabled={dashboardOnly || !replyBody.trim() || ingestMutation.isPending}
                     title="Process with AI"
                     className="h-10 w-10"
                   >
@@ -316,7 +319,7 @@ export default function Conversation() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground mt-1.5">
-                Press ⌘+Enter to send · Click <Sparkles className="h-3 w-3 inline" /> to process with AI
+                Press Ctrl+Enter or ⌘+Enter to send · Click <Sparkles className="h-3 w-3 inline" /> to process as an incoming client message
               </p>
             </div>
           </div>

@@ -1,7 +1,7 @@
+import { missingBodyworkOptions } from "../shared/bodywork";
 import { getDb } from "./db";
 import { eq, sql } from "drizzle-orm";
 import {
-  auditLog,
   appointments,
   businessSettings,
   campaigns,
@@ -130,33 +130,7 @@ async function normalizeLegacyLiveData() {
     if (fixed > 0) console.log(`[Bootstrap] Normalized ${fixed} client phone number(s).`);
   }
 
-  // One-time: move the AI from launch-safe review-everything to confidence-
-  // gated auto-replies (owner request). Guarded by an audit_log marker so a
-  // deliberate later switch back to handoff_all is never overridden.
-  {
-    const MARKER = "agent_mode_auto_migration";
-    const [settingsRow] = await db.select().from(businessSettings).limit(1);
-    if (settingsRow?.agentMode === "handoff_all") {
-      const marked = await db
-        .select()
-        .from(auditLog)
-        .where(eq(auditLog.intent, MARKER))
-        .limit(1);
-      if (marked.length === 0) {
-        await db
-          .update(businessSettings)
-          .set({ agentMode: "auto" })
-          .where(eq(businessSettings.id, settingsRow.id));
-        await db.insert(auditLog).values({
-          agentMode: "auto",
-          input: "boot migration",
-          intent: MARKER,
-          reasoning: "One-time default change: handoff_all → auto (confidence-gated).",
-        } as any);
-        console.log("[Bootstrap] Agent mode switched to auto (confidence-gated replies).");
-      }
-    }
-  }
+  // Never change the owner’s selected messaging mode on boot.
 
   const catalog = await db.select().from(products);
   const balm = catalog.find((pr) => pr.name === "Hemp Muscle Balm");
@@ -204,17 +178,7 @@ export async function seedBusinessEssentials() {
       sunday: { open: "14:30", close: "18:00", enabled: true },
     },
     services: [
-      // ── Pre/Post Event Assisted Stretching (3 options) ──
-      { name: "Pre/Post Event Assisted Stretching — 30 Min", durationMinutes: 30, price: 50, description: "Pre-event focuses on warming up the muscles, improving flexibility & by preparing the body for physical activity. Post-event aids in cooling down the body, reducing muscle tightness & promoting recovery." },
-      { name: "Pre/Post Event Assisted Stretching — 60 Min", durationMinutes: 60, price: 95, description: "Pre-event focuses on warming up the muscles, improving flexibility & by preparing the body for physical activity. Post-event aids in cooling down the body, reducing muscle tightness & promoting recovery." },
-      { name: "Pre/Post Event Assisted Stretching — 90 Min", durationMinutes: 90, price: 140, description: "Pre-event focuses on warming up the muscles, improving flexibility & by preparing the body for physical activity. Post-event aids in cooling down the body, reducing muscle tightness & promoting recovery." },
-      // ── Deep Tissue Massage (3 options) ──
-      { name: "Deep Tissue Massage — 60 Min", durationMinutes: 60, price: 115, description: "Intense massage technique targeting deep layers of muscles and connective tissue to relieve tension and chronic muscle pain for overall relaxation and improved mobility." },
-      { name: "Deep Tissue Massage — 90 Min", durationMinutes: 90, price: 170, description: "Intense massage technique targeting deep layers of muscles and connective tissue to relieve tension and chronic muscle pain for overall relaxation and improved mobility." },
-      { name: "Deep Tissue Massage — 120 Min", durationMinutes: 120, price: 230, description: "Intense massage technique targeting deep layers of muscles and connective tissue to relieve tension and chronic muscle pain for overall relaxation and improved mobility." },
-      // ── Sports Massage (2 options) ──
-      { name: "Sports Massage — 90 Min", durationMinutes: 90, price: 190, description: "Ideal for athletes & active individuals who are preparing or recovering from competitions. It utilizes techniques such as deep tissue work, stretching, joint mobilization, as well as cupping and scraping methods." },
-      { name: "Sports Massage — 120 Min", durationMinutes: 120, price: 250, description: "Ideal for athletes & active individuals who are preparing or recovering from competitions. It utilizes techniques such as deep tissue work, stretching, joint mobilization, as well as cupping and scraping methods." },
+      ...missingBodyworkOptions([]),
       // ── Single-option services ──
       { name: "Scraping/Cupping Therapy", durationMinutes: 60, price: 125, description: "Cupping and scraping are manual therapies that reduce pain, inflammation, and muscle tension by improving circulation and breaking down scar tissue—cupping uses suction, while scraping mobilizes soft tissues." },
       // ── Add-ons ──
@@ -233,8 +197,12 @@ export async function seedBusinessEssentials() {
   if (!templateRow) {
   // ─── Intake Form Templates ────────────────────────────────────────────────
   await db.insert(intakeFormTemplates).values([
+    { name: "Visit check-in", category: "medical", recurrence: "per_appointment", role: "visit_checkin", sortOrder: 0,
+      fields: [{ id: "newIssues", type: "radio", label: "Do you have new health issues or changes since your last full intake?", required: true, options: ["yes", "no"] }] },
     {
       name: "Medical History & Health Intake",
+      recurrence: "once",
+      role: "full_intake",
       description: "Help us understand your health background so we can provide safe, effective treatment.",
       category: "medical",
       sortOrder: 1,
@@ -348,7 +316,9 @@ export async function seedBusinessEssentials() {
     console.log("[Bootstrap] Shop products created.");
   }
 
-  await normalizeLegacyLiveData();
+  // Production startup must never merge or delete clients. Legacy cleanup
+  // belongs in a separately reviewed migration on a restored copy.
+  if (process.env.NODE_ENV !== "production") await normalizeLegacyLiveData();
 }
 
 /**
@@ -362,6 +332,7 @@ export async function seedDatabase() {
 
 
 export async function resetAndReseed() {
+  if (process.env.NODE_ENV === "production") throw new Error("Reset is disabled in production");
   const db = await getDb();
   if (!db) {
     console.warn("[Seed] DB unavailable");

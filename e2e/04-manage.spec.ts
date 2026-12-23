@@ -45,7 +45,21 @@ test.describe("reschedule", () => {
         .first();
       await expect(slot).toBeVisible();
       await slot.click();
+      const attempts: Array<{ requestId: string; expectedStartTime: string }> = [];
+      await page.route("**/api/trpc/account.reschedule?*", async route => {
+        const body = route.request().postDataJSON();
+        attempts.push(body.json ?? body["0"].json);
+        if (attempts.length === 1) return route.abort("failed");
+        return route.continue();
+      });
       await page.getByRole("button", { name: "Confirm new time" }).click();
+      await expect.poll(() => attempts.length).toBe(1);
+      await expect(page.getByRole("button", { name: "Confirm new time" })).toBeEnabled();
+      await page.getByRole("button", { name: "Confirm new time" }).click();
+      await expect.poll(() => attempts.length).toBe(2);
+      expect(attempts[0].requestId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(attempts[1]).toEqual(attempts[0]);
+      expect(attempts[0].expectedStartTime).toBe(original.start.toISOString());
 
       await expect(page.getByText("Appointment moved — see you then!")).toBeVisible();
 

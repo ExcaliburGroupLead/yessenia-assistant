@@ -1,6 +1,7 @@
+import { automaticMessagesEnabled } from "./automation";
 import { ENV } from "./_core/env";
 import { invokeLLM } from "./_core/llm";
-import { BusinessSettings, Client } from "../drizzle/schema";
+import type { BusinessSettings } from "../drizzle/schema";
 
 export type AgentMode = "auto" | "handoff_all" | "paused";
 
@@ -10,6 +11,7 @@ export type AgentMode = "auto" | "handoff_all" | "paused";
  * Defaults to the launch posture, handoff_all.
  */
 export function getEffectiveAgentMode(settingsMode: AgentMode | null | undefined): AgentMode {
+  if (!automaticMessagesEnabled()) return "paused";
   const override = process.env.AGENT_MODE_OVERRIDE;
   if (override === "paused" || override === "handoff_all" || override === "auto") return override;
   return settingsMode ?? "handoff_all";
@@ -243,25 +245,7 @@ Return ONLY the JSON object, no markdown, no explanation.`;
     );
     // Fallback draft composed from real business data, so even a failed LLM
     // call produces a useful, sendable reply instead of an empty platitude.
-    const seenBases = new Set<string>();
-    const topServices = (input.systemInfo?.services ?? [])
-      .filter((sv) => sv.durationMinutes > 15)
-      .filter((sv) => {
-        const base = sv.name.replace(/\s+—\s+\d+\s*Min$/i, "");
-        if (seenBases.has(base)) return false;
-        seenBases.add(base);
-        return true;
-      })
-      .slice(0, 4)
-      .map((sv) => `${sv.name.replace(/\s+—\s+\d+\s*Min$/i, "")} (from $${sv.price})`)
-      .join(", ");
-    const fallbackReply = [
-      `Hi! Thanks for texting ${input.systemInfo?.businessName ?? "us"}.`,
-      topServices ? `We offer ${topServices}, and more.` : "",
-      "You can book online anytime — or reply here with the service and day you're hoping for and we'll get you set up.",
-    ]
-      .filter(Boolean)
-      .join(" ");
+    const fallbackReply = offlineReply(input.systemInfo);
     return {
       intent: "other",
       service_name: null,
@@ -314,4 +298,36 @@ export function buildSystemInfo(settings: BusinessSettings) {
     bookingBufferMinutes: settings.bookingBufferMinutes ?? 15,
     businessHours: settings.businessHours as any,
   };
+}
+
+// A sample can use the same catalog draft without invoking a paid model,
+// ingesting a message or entering any of the delivery paths.
+export function offlineReply(info: AgentInput["systemInfo"], sample = false) {
+  const seenBases = new Set<string>();
+  const services = info?.services ?? [];
+  // Only the trial sorts the catalog. Keep the ordinary fallback unchanged.
+  const topServices = (
+    sample ? [...services].sort((a, b) => a.price - b.price) : services
+  )
+    .filter(sv => sv.durationMinutes > 15)
+    .filter(sv => {
+      const base = sv.name.replace(/\s+—\s+\d+\s*Min$/i, "");
+      if (seenBases.has(base)) return false;
+      seenBases.add(base);
+      return true;
+    })
+    .slice(0, 4)
+    .map(
+      sv => `${sv.name.replace(/\s+—\s+\d+\s*Min$/i, "")} (from $${sv.price})`
+    )
+    .join(", ");
+  return [
+    `Hi! Thanks for texting ${info?.businessName ?? "us"}.`,
+    topServices ? `We offer ${topServices}${sample ? "." : ", and more."}` : "",
+    sample
+      ? "Which service and day are you interested in?"
+      : "You can book online anytime — or reply here with the service and day you're hoping for and we'll get you set up.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

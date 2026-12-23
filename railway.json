@@ -5,7 +5,7 @@
     "buildCommand": "pnpm build"
   },
   "deploy": {
-    "startCommand": "node dist/reconcile.js && pnpm drizzle-kit push --force && pnpm start",
+    "startCommand": "node dist/migrate.js && pnpm start",
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",

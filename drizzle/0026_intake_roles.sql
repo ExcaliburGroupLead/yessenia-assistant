@@ -1,0 +1,1 @@
+ALTER TABLE `intake_form_templates` ADD `role` enum('general','full_intake','visit_checkin') DEFAULT 'general' NOT NULL;

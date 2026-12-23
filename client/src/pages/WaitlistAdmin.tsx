@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,8 +45,8 @@ export default function WaitlistAdmin() {
       utils.waitlist.list.invalidate();
       toast.success(
         res.notified > 0
-          ? `Notified ${res.notified} ${res.notified === 1 ? "person" : "people"}`
-          : "No one is waiting for that date"
+          ? `Provider accepted notifications for ${res.notified} ${res.notified === 1 ? "person" : "people"}. Delivery is not confirmed.`
+          : "No notifications were accepted by a provider. Entries without an accepted notification remain waiting."
       );
     },
     onError: () => toast.error("Failed to notify"),
@@ -65,7 +66,7 @@ export default function WaitlistAdmin() {
                 Waitlist
               </h1>
               <p className="text-sm text-muted-foreground mt-0.5">
-                Clients waiting for a spot. Cancellations notify them automatically.
+                Clients waiting for a spot. Cancellations attempt notifications through eligible channels. Provider acceptance does not confirm delivery.
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={() => setShowAll((v) => !v)}>
@@ -76,11 +77,11 @@ export default function WaitlistAdmin() {
           {/* Manual notify for a date */}
           <div className="flex items-end gap-2 mt-4">
             <div>
-              <label className="text-xs text-muted-foreground flex items-center gap-1 mb-1">
+              <label htmlFor="waitlistadmin-offer-date" className="text-xs text-muted-foreground flex items-center gap-1 mb-1">
                 <CalendarClock className="h-3 w-3" />
                 Offer a specific date to everyone waiting
               </label>
-              <Input
+              <Input id="waitlistadmin-offer-date"
                 type="date"
                 value={notifyDateValue}
                 onChange={(e) => setNotifyDateValue(e.target.value)}
@@ -90,7 +91,7 @@ export default function WaitlistAdmin() {
             <Button
               size="sm"
               className="gap-1.5"
-              disabled={!notifyDateValue || notifyMutation.isPending}
+              disabled={dashboardOnly || !notifyDateValue || notifyMutation.isPending}
               onClick={() => notifyMutation.mutate({ date: notifyDateValue })}
             >
               <Send className="h-3.5 w-3.5" />
@@ -151,8 +152,8 @@ export default function WaitlistAdmin() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive shrink-0"
-                        onClick={() => removeMutation.mutate({ id: e.id })}
+                        className="h-8 w-8 text-danger hover:text-danger shrink-0"
+                        disabled={dashboardOnly} onClick={() => removeMutation.mutate({ id: e.id })}
                         title="Remove from waitlist"
                       >
                         <Trash2 className="h-3.5 w-3.5" />

@@ -11,8 +11,12 @@
  * The refresh token is stored in the business_settings table after OAuth consent.
  */
 
-import { google } from "googleapis";
-import { formatCentralDate, formatCentralDateLong, formatCentralTime } from "../_core/time";
+import { google, type gmail_v1 } from "googleapis";
+import {
+  formatCentralDate,
+  formatCentralDateLong,
+  formatCentralTime,
+} from "../_core/time";
 import { isMessagingMocked, mockSend } from "./mock";
 // OAuth2Client type is inferred from googleapis
 
@@ -37,11 +41,14 @@ export function isGoogleConfigured(): boolean {
  * The user is redirected here to grant Gmail access.
  * `origin` is the frontend origin used to build the callback URL.
  */
-export function getGmailAuthUrl(origin: string): string {
+export function getGmailAuthUrl(origin: string, state: string): string {
+  if (!/^[A-Za-z0-9_-]{32,256}$/.test(state))
+    throw new Error("Invalid OAuth state");
   const redirectUri = `${origin}/api/oauth/google/callback`;
   const oauth2Client = createOAuth2Client(redirectUri);
 
   return oauth2Client.generateAuthUrl({
+    state,
     access_type: "offline",
     prompt: "consent", // force refresh_token to be returned every time
     scope: [
@@ -74,23 +81,24 @@ export async function exchangeCodeForTokens(
   const redirectUri = `${origin}/api/oauth/google/callback`;
   const oauth2Client = createOAuth2Client(redirectUri);
 
-  const { tokens } = await oauth2Client.getToken(code);
-  if (!tokens.refresh_token) {
-    throw new Error("No refresh token returned — user may have already granted access. Revoke and retry.");
+  try {
+    const { tokens } = await oauth2Client.getToken(code);
+    if (!tokens.refresh_token || !tokens.access_token)
+      throw new Error("Missing tokens");
+    oauth2Client.setCredentials(tokens);
+    const profile = await google
+      .gmail({ version: "v1", auth: oauth2Client })
+      .users.getProfile({ userId: "me" });
+    const email = validMailbox(profile.data.emailAddress);
+    return {
+      refreshToken: tokens.refresh_token,
+      accessToken: tokens.access_token,
+      email,
+    };
+  } catch {
+    // Token/provider failures can contain credentials; expose a fixed code only.
+    throw new Error("GOOGLE_TOKEN_EXCHANGE_FAILED");
   }
-
-  oauth2Client.setCredentials(tokens);
-
-  // Get the Gmail address for this token
-  const oauth2 = google.oauth2({ version: "v2", auth: oauth2Client });
-  const userInfo = await oauth2.userinfo.get();
-  const email = userInfo.data.email ?? "";
-
-  return {
-    refreshToken: tokens.refresh_token,
-    accessToken: tokens.access_token ?? "",
-    email,
-  };
 }
 
 // ─── Authenticated Gmail client ───────────────────────────────────────────────
@@ -109,9 +117,9 @@ export function createGmailClient(refreshToken: string) {
 export interface SendEmailOptions {
   to: string;
   subject: string;
-  body: string;          // Plain text body
-  htmlBody?: string;     // Optional HTML body
-  threadId?: string;     // Reply to an existing Gmail thread
+  body: string; // Plain text body
+  htmlBody?: string; // Optional HTML body
+  threadId?: string; // Reply to an existing Gmail thread
   refreshToken: string;
 }
 
@@ -125,9 +133,25 @@ export interface SendEmailResult {
 /**
  * Sends an email via the Gmail API using the stored OAuth refresh token.
  */
-export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult> {
+export async function sendEmail(
+  opts: SendEmailOptions
+): Promise<SendEmailResult> {
+  // Header data must never inject extra RFC2822 recipients/headers, even in mocks.
+  if (
+    typeof opts.to !== "string" ||
+    typeof opts.subject !== "string" ||
+    /[\r\n\0]/.test(opts.to + opts.subject) ||
+    opts.to.length > 320 ||
+    opts.subject.length > 998
+  ) {
+    return { success: false, error: "INVALID_EMAIL_HEADERS" };
+  }
   if (isMessagingMocked()) {
-    const id = mockSend("email", opts.to, `Subject: ${opts.subject}\n\n${opts.body}`);
+    const id = mockSend(
+      "email",
+      opts.to,
+      `Subject: ${opts.subject}\n\n${opts.body}`
+    );
     return { success: true, messageId: id, threadId: opts.threadId };
   }
 
@@ -148,7 +172,9 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
 
     let rawBody: string;
     if (opts.htmlBody) {
-      mimeLines.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
+      mimeLines.push(
+        `Content-Type: multipart/alternative; boundary="${boundary}"`
+      );
       rawBody = [
         ...mimeLines,
         "",
@@ -183,16 +209,15 @@ export async function sendEmail(opts: SendEmailOptions): Promise<SendEmailResult
       },
     });
 
-    console.log(`[Gmail] Email sent to ${opts.to} — ID: ${res.data.id}`);
+    console.log("[Gmail] Email delivery accepted");
     return {
       success: true,
       messageId: res.data.id ?? undefined,
       threadId: res.data.threadId ?? undefined,
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("[Gmail] Failed to send email:", message);
-    return { success: false, error: message };
+    console.error("[Gmail] Email delivery failed");
+    return { success: false, error: "GMAIL_SEND_FAILED" };
   }
 }
 
@@ -208,21 +233,36 @@ export async function setupGmailWatch(
   refreshToken: string,
   topicName: string
 ): Promise<{ historyId: string; expiration: string }> {
-  const gmail = createGmailClient(refreshToken);
-
-  const res = await gmail.users.watch({
-    userId: "me",
-    requestBody: {
-      topicName,
-      labelIds: ["INBOX"],
-      labelFilterBehavior: "INCLUDE",
-    },
-  });
-
-  return {
-    historyId: res.data.historyId ?? "",
-    expiration: res.data.expiration ?? "",
-  };
+  if (
+    !/^projects\/[A-Za-z0-9._:-]+\/topics\/[A-Za-z][A-Za-z0-9._~+%-]{2,254}$/.test(
+      topicName
+    )
+  ) {
+    throw new Error("INVALID_GMAIL_TOPIC");
+  }
+  try {
+    const gmail = createGmailClient(refreshToken);
+    const res = await gmail.users.watch({
+      userId: "me",
+      requestBody: {
+        topicName,
+        labelIds: ["INBOX"],
+        labelFilterBehavior: "INCLUDE",
+      },
+    });
+    const historyId = validHistoryId(res.data.historyId);
+    const expiration = res.data.expiration;
+    if (
+      typeof expiration !== "string" ||
+      !/^[0-9]{1,16}$/.test(expiration) ||
+      !Number.isFinite(new Date(Number(expiration)).getTime()) ||
+      Number(expiration) <= Date.now()
+    )
+      throw new Error("Invalid watch expiry");
+    return { historyId, expiration };
+  } catch {
+    throw new Error("GMAIL_WATCH_FAILED");
+  }
 }
 
 /**
@@ -246,11 +286,27 @@ export interface GmailPushPayload {
 export function decodeGmailPushNotification(
   pubsubData: string
 ): GmailPushPayload {
-  const decoded = Buffer.from(pubsubData, "base64").toString("utf-8");
-  return JSON.parse(decoded) as GmailPushPayload;
+  if (
+    typeof pubsubData !== "string" ||
+    pubsubData.length > 4096 ||
+    !pubsubData.length ||
+    !/^[A-Za-z0-9+/_-]+={0,2}$/.test(pubsubData) ||
+    pubsubData.length % 4 === 1
+  ) {
+    throw new Error("INVALID_GMAIL_PUSH");
+  }
+  try {
+    const decoded = JSON.parse(
+      Buffer.from(pubsubData, "base64").toString("utf8")
+    );
+    return {
+      emailAddress: validMailbox(decoded?.emailAddress),
+      historyId: validHistoryId(decoded?.historyId),
+    };
+  } catch {
+    throw new Error("INVALID_GMAIL_PUSH");
+  }
 }
-
-// ─── Fetch new messages since a historyId ────────────────────────────────────
 
 export interface InboundEmail {
   messageId: string;
@@ -261,91 +317,196 @@ export interface InboundEmail {
   body: string;
   date: Date;
 }
+export type GmailHistoryErrorCode =
+  | "HISTORY_EXPIRED"
+  | "HISTORY_FETCH_FAILED"
+  | "INVALID_HISTORY_RESPONSE";
+export class GmailHistoryError extends Error {
+  constructor(public readonly code: GmailHistoryErrorCode) {
+    super(code);
+    this.name = "GmailHistoryError";
+  }
+}
+export function validHistoryId(value: unknown): string {
+  if (typeof value !== "string" || !/^[1-9][0-9]{0,39}$/.test(value))
+    throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+  return value;
+}
+function validMailbox(value: unknown): string {
+  if (
+    typeof value !== "string" ||
+    value.length > 254 ||
+    !/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value)
+  )
+    throw new Error("INVALID_MAILBOX");
+  return value.toLowerCase();
+}
+function validMessageId(value: unknown): string {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value))
+    throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+  return value;
+}
+function textBody(root: gmail_v1.Schema$MessagePart | undefined): string {
+  let nodes = 0,
+    bytes = 0;
+  const walk = (
+    part: gmail_v1.Schema$MessagePart | undefined,
+    depth: number
+  ): string[] => {
+    if (!part) return [];
+    if (++nodes > 200 || depth > 20)
+      throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+    if (part.filename) return []; // Do not ingest attachments as instructions.
+    const output: string[] = [];
+    if (part.mimeType === "text/plain" && part.body?.data) {
+      if (part.body.data.length > 1_400_000)
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      const decoded = Buffer.from(part.body.data, "base64");
+      bytes += decoded.length;
+      if (bytes > 1_000_000)
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      output.push(decoded.toString("utf8"));
+    }
+    if (part.parts != null && !Array.isArray(part.parts))
+      throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+    for (const child of part.parts ?? [])
+      output.push(...walk(child, depth + 1));
+    return output;
+  };
+  return walk(root, 0).join("\n").trim();
+}
 
-/**
- * Uses Gmail history API to fetch messages added since the last known historyId.
- * Returns parsed InboundEmail objects for each new inbound message.
- */
+/** Fetch all pages from the persisted cursor, not the incoming push watermark.
+ * Return a cursor only after every referenced message has been safely retrieved.
+ * Expired history requires explicit resync; errors never become empty success. */
+export async function fetchGmailHistory(
+  refreshToken: string,
+  startHistoryId: string
+): Promise<{ messages: InboundEmail[]; historyId: string }> {
+  validHistoryId(startHistoryId);
+  const gmail = createGmailClient(refreshToken);
+  const ids = new Set<string>(),
+    pages = new Set<string>();
+  let pageToken: string | undefined,
+    historyId = startHistoryId;
+  do {
+    let response;
+    try {
+      response = await gmail.users.history.list({
+        userId: "me",
+        startHistoryId,
+        historyTypes: ["messageAdded"],
+        labelId: "INBOX",
+        maxResults: 500,
+        pageToken,
+      });
+    } catch (error) {
+      const status =
+        (error as { code?: unknown; response?: { status?: unknown } })?.response
+          ?.status ?? (error as { code?: unknown })?.code;
+      throw new GmailHistoryError(
+        Number(status) === 404 ? "HISTORY_EXPIRED" : "HISTORY_FETCH_FAILED"
+      );
+    }
+    const data = response.data;
+    const pageHistoryId = validHistoryId(data?.historyId);
+    if (BigInt(pageHistoryId) < BigInt(historyId))
+      throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+    historyId = pageHistoryId;
+    if (
+      BigInt(historyId) < BigInt(startHistoryId) ||
+      (data.history != null && !Array.isArray(data.history))
+    )
+      throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+    for (const history of data.history ?? []) {
+      if (
+        !history ||
+        BigInt(validHistoryId(history.id)) > BigInt(historyId) ||
+        (history.messagesAdded != null && !Array.isArray(history.messagesAdded))
+      )
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      for (const added of history.messagesAdded ?? [])
+        ids.add(validMessageId(added.message?.id));
+      if (ids.size > 5000)
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+    }
+    const next = data.nextPageToken;
+    if (
+      next != null &&
+      (typeof next !== "string" ||
+        !next ||
+        next.length > 4096 ||
+        pages.has(next) ||
+        pages.size >= 100)
+    )
+      throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+    pageToken = next ?? undefined;
+    if (pageToken) pages.add(pageToken);
+  } while (pageToken);
+  const messages: InboundEmail[] = [];
+  for (const id of Array.from(ids)) {
+    let msg;
+    try {
+      msg = (
+        await gmail.users.messages.get({ userId: "me", id, format: "full" })
+      ).data;
+    } catch {
+      throw new GmailHistoryError("HISTORY_FETCH_FAILED");
+    }
+    try {
+      if (validMessageId(msg.id) !== id)
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      if (!Array.isArray(msg.labelIds))
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      if (msg.labelIds.includes("SENT") || msg.labelIds.includes("DRAFT"))
+        continue;
+      const headers = msg.payload?.headers ?? [];
+      if (!Array.isArray(headers))
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      const header = (key: string) => {
+        const value =
+          headers.find(h => h.name?.toLowerCase() === key.toLowerCase())
+            ?.value ?? "";
+        if (
+          typeof value !== "string" ||
+          value.length > 10000 ||
+          /[\r\n\0]/.test(value)
+        )
+          throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+        return value;
+      };
+      const from = header("From");
+      const fromEmail = validMailbox(
+        (from.match(/^[^<>]*<([^<>]+)>$/) ?? [])[1] ?? from
+      );
+      const timestamp = msg.internalDate;
+      if (typeof timestamp !== "string" || !/^[0-9]{1,16}$/.test(timestamp))
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      const date = new Date(Number(timestamp));
+      if (!Number.isFinite(date.getTime()))
+        throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      messages.push({
+        messageId: id,
+        threadId: validMessageId(msg.threadId),
+        from,
+        fromEmail,
+        subject: header("Subject"),
+        body: textBody(msg.payload),
+        date,
+      });
+    } catch {
+      throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+    }
+  }
+  return { messages, historyId };
+}
+
+/** Compatibility wrapper: callers must not interpret failure as no new messages. */
 export async function fetchNewMessages(
   refreshToken: string,
   startHistoryId: string
 ): Promise<InboundEmail[]> {
-  const gmail = createGmailClient(refreshToken);
-
-  let historyRes;
-  try {
-    historyRes = await gmail.users.history.list({
-      userId: "me",
-      startHistoryId,
-      historyTypes: ["messageAdded"],
-      labelId: "INBOX",
-    });
-  } catch (err: unknown) {
-    // historyId expired — caller should do a full sync
-    const message = err instanceof Error ? err.message : String(err);
-    console.warn("[Gmail] History fetch failed (historyId may be stale):", message);
-    return [];
-  }
-
-  const history = historyRes.data.history ?? [];
-  const messageIds = new Set<string>();
-
-  for (const h of history) {
-    for (const ma of h.messagesAdded ?? []) {
-      if (ma.message?.id) messageIds.add(ma.message.id);
-    }
-  }
-
-  const results: InboundEmail[] = [];
-
-  for (const id of Array.from(messageIds)) {
-    try {
-      const msgRes = await gmail.users.messages.get({
-        userId: "me",
-        id,
-        format: "full",
-      });
-
-      const msg = msgRes.data;
-      const headers = msg.payload?.headers ?? [];
-
-      const getHeader = (name: string) =>
-        headers.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value ?? "";
-
-      const fromRaw = getHeader("From");
-      const fromEmail = (fromRaw.match(/<(.+?)>/) ?? [])[1] ?? fromRaw;
-      const subject = getHeader("Subject");
-      const dateStr = getHeader("Date");
-
-      // Extract plain text body
-      let body = "";
-      const parts = msg.payload?.parts ?? [];
-      const textPart = parts.find((p) => p.mimeType === "text/plain");
-      if (textPart?.body?.data) {
-        body = Buffer.from(textPart.body.data, "base64").toString("utf-8");
-      } else if (msg.payload?.body?.data) {
-        body = Buffer.from(msg.payload.body.data, "base64").toString("utf-8");
-      }
-
-      // Skip sent messages (SENT label present)
-      const labels = msg.labelIds ?? [];
-      if (labels.includes("SENT")) continue;
-
-      results.push({
-        messageId: id,
-        threadId: msg.threadId ?? "",
-        from: fromRaw,
-        fromEmail,
-        subject,
-        body: body.trim(),
-        date: dateStr ? new Date(dateStr) : new Date(),
-      });
-    } catch (err) {
-      console.warn(`[Gmail] Failed to fetch message ${id}:`, err);
-    }
-  }
-
-  return results;
+  return (await fetchGmailHistory(refreshToken, startHistoryId)).messages;
 }
 
 // ─── Email templates ──────────────────────────────────────────────────────────
@@ -358,20 +519,24 @@ export function buildConfirmationEmail(
   price: number | null,
   businessName: string,
   businessPhone: string | null,
-  cancellationPolicy?: string
+  cancellationPolicy?: string,
+  confirmationState: "confirmed" | "saved" = "confirmed"
 ): { subject: string; body: string; htmlBody: string } {
-  const policy = cancellationPolicy?.trim() || "24-hour cancellation notice required.";
+  const policy =
+    cancellationPolicy?.trim() || "24-hour cancellation notice required.";
   const dateStr = formatCentralDateLong(startTime);
   const timeStr = formatCentralTime(startTime);
   const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
   const endTimeStr = formatCentralTime(endTime);
 
-  const subject = `Appointment Confirmed — ${serviceType} on ${dateStr}`;
+  const title = confirmationState === "confirmed" ? "Appointment Confirmed" : "Booking Saved";
+  const statusText = confirmationState === "confirmed" ? "Your appointment has been confirmed." : "Your booking is saved. Check your account for any remaining forms or payment steps.";
+  const subject = `${title} — ${serviceType} on ${dateStr}`;
 
   const body = [
     `Hi ${clientName},`,
     "",
-    `Your appointment has been confirmed! Here are the details:`,
+    `${statusText} Here are the details:`,
     "",
     `  Service: ${serviceType}`,
     `  Date: ${dateStr}`,
@@ -386,16 +551,16 @@ export function buildConfirmationEmail(
     `Warm regards,`,
     businessName,
   ]
-    .filter((l) => l !== null)
+    .filter(l => l !== null)
     .join("\n");
 
   const htmlBody = `
     <div style="font-family: Georgia, serif; max-width: 560px; margin: 0 auto; color: #2c2c2c;">
       <h2 style="color: #5c4a3a; border-bottom: 1px solid #e8e0d5; padding-bottom: 12px;">
-        Appointment Confirmed ✓
+        ${title}
       </h2>
       <p>Hi <strong>${clientName}</strong>,</p>
-      <p>Your appointment has been confirmed. Here are the details:</p>
+      <p>${statusText} Here are the details:</p>
       <table style="width:100%; border-collapse: collapse; margin: 16px 0; background: #faf8f5; border-radius: 8px;">
         <tr><td style="padding: 10px 16px; font-weight: bold; width: 40%;">Service</td><td style="padding: 10px 16px;">${serviceType}</td></tr>
         <tr style="background:#f3ede6"><td style="padding: 10px 16px; font-weight: bold;">Date</td><td style="padding: 10px 16px;">${dateStr}</td></tr>
@@ -423,20 +588,21 @@ export function buildReminderEmail(
   businessPhone: string | null,
   cancellationPolicy?: string
 ): { subject: string; body: string; htmlBody: string } {
-  const policy = cancellationPolicy?.trim() || "24-hour cancellation notice required.";
+  const policy =
+    cancellationPolicy?.trim() || "24-hour cancellation notice required.";
   const dateStr = formatCentralDate(startTime);
   const timeStr = formatCentralTime(startTime);
 
-  const subject = `Reminder: Your ${serviceType} appointment is tomorrow`;
+  const subject = `Reminder: Your ${serviceType} appointment: ${dateStr} at ${timeStr}`;
 
   const body = [
     `Hi ${clientName},`,
     "",
-    `This is a friendly reminder that your ${serviceType} appointment is tomorrow, ${dateStr} at ${timeStr} (${durationMinutes} min).`,
+    `This is a friendly reminder that your ${serviceType} appointment is on ${dateStr} at ${timeStr} (${durationMinutes} min).`,
     "",
     `If you need to cancel, please let us know as soon as possible. ${policy}`,
     "",
-    `See you tomorrow!`,
+    `See you then!`,
     "",
     `Warm regards,`,
     businessName,
@@ -449,14 +615,14 @@ export function buildReminderEmail(
       </h2>
       <p>Hi <strong>${clientName}</strong>,</p>
       <p>
-        This is a friendly reminder that your <strong>${serviceType}</strong> appointment is 
-        <strong>tomorrow, ${dateStr} at ${timeStr}</strong> (${durationMinutes} min).
+        This is a friendly reminder that your <strong>${serviceType}</strong> appointment is on
+        <strong>${dateStr} at ${timeStr}</strong> (${durationMinutes} min).
       </p>
       <p style="font-size: 0.9em; color: #7a6a5a;">
         If you need to cancel, please let us know as soon as possible. ${policy}
         ${businessPhone ? ` Call/text ${businessPhone}.` : ""}
       </p>
-      <p>See you tomorrow!</p>
+      <p>See you then!</p>
       <p style="color: #5c4a3a; font-style: italic;">Warm regards,<br/><strong>${businessName}</strong></p>
     </div>
   `;

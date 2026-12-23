@@ -146,7 +146,7 @@ export default function BlogAdmin() {
                       <Pencil className="h-3 w-3" /> Edit
                     </Button>
                     <Button
-                      variant="ghost" size="sm" className="h-7 px-2 text-destructive hover:text-destructive"
+                      variant="ghost" size="sm" className="h-7 px-2 text-danger hover:text-danger"
                       onClick={() => {
                         if (window.confirm(`Delete "${p.title}"? This can't be undone.`)) {
                           deleteMutation.mutate({ id: p.id });
@@ -170,8 +170,8 @@ export default function BlogAdmin() {
             {draft && (
               <div className="space-y-4 pt-2">
                 <div>
-                  <Label className="text-sm">Title</Label>
-                  <Input
+                  <Label htmlFor="blogadmin-title" className="text-sm">Title</Label>
+                  <Input id="blogadmin-title"
                     className="mt-1.5"
                     value={draft.title}
                     onChange={(e) => setDraft({ ...draft, title: e.target.value })}
@@ -188,8 +188,8 @@ export default function BlogAdmin() {
                   </div>
                 </div>
                 <div>
-                  <Label className="text-sm">Short teaser (optional — shown on the blog list)</Label>
-                  <Input
+                  <Label htmlFor="blogadmin-teaser" className="text-sm">Short teaser (optional — shown on the blog list)</Label>
+                  <Input id="blogadmin-teaser"
                     className="mt-1.5"
                     value={draft.excerpt}
                     onChange={(e) => setDraft({ ...draft, excerpt: e.target.value })}
@@ -197,8 +197,8 @@ export default function BlogAdmin() {
                   />
                 </div>
                 <div>
-                  <Label className="text-sm">Post</Label>
-                  <Textarea
+                  <Label htmlFor="blogadmin-post" className="text-sm">Post</Label>
+                  <Textarea id="blogadmin-post"
                     className="mt-1.5 min-h-[280px]"
                     value={draft.content}
                     onChange={(e) => setDraft({ ...draft, content: e.target.value })}
@@ -210,7 +210,7 @@ export default function BlogAdmin() {
                     <p className="text-sm font-medium">Publish to the website</p>
                     <p className="text-xs text-muted-foreground">Off = private draft only you can see.</p>
                   </div>
-                  <Switch
+                  <Switch aria-label="Publish post"
                     checked={draft.published}
                     onCheckedChange={(v) => setDraft({ ...draft, published: v })}
                   />

@@ -50,8 +50,10 @@ export default function IntakePage() {
   const [responses, setResponses] = useState<Record<string, unknown>>({});
   const [completedIds, setCompletedIds] = useState<Set<number>>(new Set());
 
+  const utils = trpc.useUtils();
   const submitMutation = trpc.intakePublic.submit.useMutation({
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
+      if (!result.allCompleted) await utils.intakePublic.load.invalidate({ token });
       if (activeTemplate !== null) {
         setCompletedIds((prev) => new Set([...Array.from(prev), activeTemplate]));
       }
@@ -70,7 +72,7 @@ export default function IntakePage() {
   );
 
   const allDone =
-    data?.templates.every((t) => isCompleted(t.id)) ?? false;
+    !data?.intakeReviewRequired && (data?.templates.every((t) => isCompleted(t.id)) ?? false);
 
   const currentTemplate = data?.templates.find((t) => t.id === activeTemplate);
 
@@ -95,7 +97,7 @@ export default function IntakePage() {
       <IntakeShell>
         <div className="flex flex-col items-center justify-center py-16 text-center gap-4">
           <div className="h-14 w-14 rounded-full bg-destructive/10 flex items-center justify-center">
-            <AlertCircle className="h-7 w-7 text-destructive" />
+            <AlertCircle className="h-7 w-7 text-danger" />
           </div>
           <h2 className="text-xl font-medium text-white">Link unavailable</h2>
           <p className="text-sm text-muted-foreground max-w-sm">
@@ -108,6 +110,7 @@ export default function IntakePage() {
 
   return (
     <IntakeShell>
+      {data.intakeReviewRequired && <div role="alert" className="mb-6 rounded-xl border border-amber-400/40 p-4">Your saved check-in requires a full intake, but the form is unavailable. <a className="underline" href="/contact">Contact the practice before this visit.</a></div>}
       <AnimatePresence mode="wait">
         {/* ─── All Done ─────────────────────────────────────────────── */}
         {allDone && !activeTemplate && (
@@ -121,13 +124,13 @@ export default function IntakePage() {
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
               transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
-              className="mx-auto h-16 w-16 rounded-full bg-white/10 border border-white/15 flex items-center justify-center mb-6"
+              className="mx-auto h-16 w-16 rounded-full bg-white/10 border border-border flex items-center justify-center mb-6"
             >
               <Check className="h-8 w-8 text-white" />
             </motion.div>
-            <h2 className="text-2xl font-medium text-white mb-3">All forms completed.</h2>
+            <h2 className="text-2xl font-medium text-white mb-3">Forms for this link completed.</h2>
             <p className="text-muted-foreground text-sm max-w-sm mx-auto">
-              Thank you, {data.clientName}. We have everything we need for your upcoming appointment. See you soon!
+              Thank you, {data.clientName}. These forms are saved. Check your account for each visit’s forms, appointment status and any remaining payment steps.
             </p>
             <div className="mt-8 flex items-center justify-center gap-3">
               <a href="/account" className="btn-pill-light text-[13px] px-6 py-2.5">
@@ -156,7 +159,7 @@ export default function IntakePage() {
                 Welcome, {data.clientName}
               </h2>
               <p className="text-muted-foreground text-sm">
-                Please complete the following forms before your first visit
+                Please complete the pending forms before your visit.
               </p>
             </div>
 
@@ -177,8 +180,8 @@ export default function IntakePage() {
                       "w-full text-left p-4 rounded-2xl border transition-all duration-200 backdrop-blur-xl",
                       "flex items-center gap-4",
                       done
-                        ? "border-white/20 bg-white/5 cursor-default"
-                        : "border-white/12 bg-card hover:border-white/30 active:scale-[0.99]"
+                        ? "border-primary bg-white/5 cursor-default"
+                        : "border-border bg-card hover:border-primary active:scale-[0.99]"
                     )}
                   >
                     <div
@@ -248,7 +251,7 @@ export default function IntakePage() {
               {currentTemplate.fields.map((field) => {
                 if (field.type === "heading") {
                   return (
-                    <h3 key={field.id} className="text-sm font-medium text-white pt-3 border-t border-white/[0.08] mt-2">
+                    <h3 key={field.id} className="text-sm font-medium text-white pt-3 border-t border-border mt-2">
                       {field.label}
                     </h3>
                   );
@@ -273,7 +276,7 @@ export default function IntakePage() {
                       />
                       <Label htmlFor={field.id} className="text-sm leading-relaxed cursor-pointer">
                         {field.label}
-                        {field.required && <span className="text-destructive ml-0.5">*</span>}
+                        {field.required && <span className="text-danger ml-0.5">*</span>}
                       </Label>
                     </div>
                   );
@@ -281,20 +284,22 @@ export default function IntakePage() {
                 if (field.type === "select" || field.type === "radio") {
                   return (
                     <div key={field.id}>
-                      <Label className="text-sm font-medium mb-1.5 block">
+                      <p id={field.id} className="text-sm font-medium mb-1.5 block">
                         {field.label}
-                        {field.required && <span className="text-destructive ml-0.5">*</span>}
-                      </Label>
-                      <div className="flex flex-wrap gap-2">
+                        {field.required && <span className="text-danger ml-0.5">*</span>}
+                      </p>
+                      <div role="group" aria-labelledby={field.id} className="flex flex-wrap gap-2">
                         {field.options?.map((opt) => (
                           <button
                             key={opt}
+                            type="button"
+                            aria-pressed={responses[field.id] === opt}
                             onClick={() => setResponses({ ...responses, [field.id]: opt })}
                             className={cn(
                               "px-3.5 py-1.5 rounded-full text-sm border transition-all",
                               responses[field.id] === opt
                                 ? "border-white bg-white text-black font-medium"
-                                : "border-white/[0.18] text-white/80 hover:border-white/35 hover:text-white"
+                                : "border-primary text-white/80 hover:border-primary hover:text-white"
                             )}
                           >
                             {opt}
@@ -309,7 +314,7 @@ export default function IntakePage() {
                     <div key={field.id}>
                       <Label htmlFor={field.id} className="text-sm font-medium mb-1.5 block">
                         {field.label}
-                        {field.required && <span className="text-destructive ml-0.5">*</span>}
+                        {field.required && <span className="text-danger ml-0.5">*</span>}
                       </Label>
                       <Textarea
                         id={field.id}
@@ -323,12 +328,13 @@ export default function IntakePage() {
                 }
                 if (field.type === "signature") {
                   return (
-                    <div key={field.id} className="bg-white/[0.05] border border-white/10 rounded-2xl p-4">
-                      <Label className="text-sm font-medium mb-2 block">
+                    <div key={field.id} className="bg-white/[0.05] border border-border rounded-2xl p-4">
+                      <Label htmlFor={field.id} className="text-sm font-medium mb-2 block">
                         {field.label}
-                        {field.required && <span className="text-destructive ml-0.5">*</span>}
+                        {field.required && <span className="text-danger ml-0.5">*</span>}
                       </Label>
                       <Input
+                        id={field.id}
                         placeholder="Type your full legal name as signature"
                         value={(responses[field.id] as string) ?? ""}
                         onChange={(e) => setResponses({ ...responses, [field.id]: e.target.value })}
@@ -345,7 +351,7 @@ export default function IntakePage() {
                   <div key={field.id}>
                     <Label htmlFor={field.id} className="text-sm font-medium mb-1.5 block">
                       {field.label}
-                      {field.required && <span className="text-destructive ml-0.5">*</span>}
+                      {field.required && <span className="text-danger ml-0.5">*</span>}
                     </Label>
                     <Input
                       id={field.id}
@@ -364,7 +370,7 @@ export default function IntakePage() {
                 every scroll position in a long medical form. The spacer
                 keeps the last field clear of the bar. */}
             <div className="h-28" aria-hidden="true" />
-            <div className="fixed inset-x-0 bottom-0 z-30 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-[rgb(12_20_15/0.92)] backdrop-blur-xl border-t border-white/[0.1] [&>*]:max-w-lg [&>*]:mx-auto">
+            <div className="fixed inset-x-0 bottom-0 z-30 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-secondary backdrop-blur-xl border-t border-border [&>*]:max-w-lg [&>*]:mx-auto">
               <Button
                 onClick={() => {
                   submitMutation.mutate({
@@ -390,8 +396,8 @@ export default function IntakePage() {
                 )}
               </Button>
               {submitMutation.isError && (
-                <p className="text-destructive text-sm text-center mt-3">
-                  Something went wrong. Please try again.
+                <p role="alert" className="text-danger text-sm text-center mt-3">
+                  {submitMutation.error.message || "Something went wrong. Please try again."}
                 </p>
               )}
             </div>
@@ -407,7 +413,7 @@ export default function IntakePage() {
 function IntakeShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
+      <header className="frost border-b border-border sticky top-0 z-40">
         <div className="max-w-lg mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
             Yessie's Bodywork
@@ -421,8 +427,8 @@ function IntakeShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <div className="max-w-lg mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 flex-1">{children}</div>
-      <footer className="border-t border-white/[0.08] mt-auto">
-        <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 flex items-center justify-between text-xs text-white/40">
+      <footer className="border-t border-border mt-auto">
+        <div className="max-w-lg mx-auto px-4 sm:px-6 py-6 flex items-center justify-between text-xs text-muted-foreground">
           <p>© {new Date().getFullYear()} Yessie's Bodywork</p>
           <p>Private &amp; secure</p>
         </div>

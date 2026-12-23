@@ -8,7 +8,7 @@
  * UTC timestamp.
  */
 import type { TimeBlock } from "../drizzle/schema";
-import { centralWallClock } from "./_core/time";
+import { compatibleBusinessDateTime } from "../shared/businessTime";
 
 export type BlockInstance = {
   blockId: number;
@@ -20,7 +20,7 @@ export type BlockInstance = {
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-function centralParts(d: Date): { y: number; m: number; d: number; h: number; min: number } {
+function centralParts(d: Date): { y: number; m: number; d: number; h: number; min: number; sec: number; ms: number } {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Chicago",
     year: "numeric",
@@ -28,10 +28,11 @@ function centralParts(d: Date): { y: number; m: number; d: number; h: number; mi
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
     hour12: false,
   }).formatToParts(d);
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  return { y: get("year"), m: get("month"), d: get("day"), h: get("hour") % 24, min: get("minute") };
+  return { y: get("year"), m: get("month"), d: get("day"), h: get("hour") % 24, min: get("minute"), sec: get("second"), ms: d.getUTCMilliseconds() };
 }
 
 /** Concrete block instances overlapping [from, to). */
@@ -56,12 +57,13 @@ export function expandTimeBlocks(blocks: TimeBlock[], from: Date, to: Date): Blo
     for (let guard = 0; guard < 500; guard++, k++) {
       // UTC-noon anchor makes the +7k-days date math immune to DST rollovers.
       const anchor = new Date(Date.UTC(p.y, p.m - 1, p.d + 7 * k, 12));
-      const start = centralWallClock(
-        anchor.getUTCFullYear(),
-        anchor.getUTCMonth() + 1,
-        anchor.getUTCDate(),
-        p.h,
-        p.min,
+      // Preserve occurrence zero exactly. Future repeats use the established
+      // UTC-server behavior deterministically: spring gaps shift forward and
+      // fall folds select the earlier instant, regardless of the host timezone.
+      const date = anchor.toISOString().slice(0, 10);
+      const time = `${String(p.h).padStart(2, "0")}:${String(p.min).padStart(2, "0")}`;
+      const start = k === 0 ? new Date(b.startTime.getTime()) : new Date(
+        compatibleBusinessDateTime(date, time).getTime() + p.sec * 1000 + p.ms,
       );
       const end = new Date(start.getTime() + durMs);
       if (start.getTime() >= to.getTime()) break;

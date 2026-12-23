@@ -64,18 +64,18 @@ export default function Referrals() {
               <DialogHeader><DialogTitle>Create Referral</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
                 <div>
-                  <Label className="text-sm">Referring Client</Label>
+                  <Label htmlFor="referrals-client" className="text-sm">Referring Client</Label>
                   <Select onValueChange={(v) => setForm({ ...form, referrerId: parseInt(v) })}>
-                    <SelectTrigger><SelectValue placeholder="Select client" /></SelectTrigger>
+                    <SelectTrigger id="referrals-client"><SelectValue placeholder="Select client" /></SelectTrigger>
                     <SelectContent>
                       {clients?.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
-                <div><Label className="text-sm">Referred Person's Name</Label><Input value={form.referredName} onChange={(e) => setForm({ ...form, referredName: e.target.value })} placeholder="Name of the person being referred" /></div>
-                <div><Label className="text-sm">Phone (optional)</Label><Input value={form.referredPhone} onChange={(e) => setForm({ ...form, referredPhone: e.target.value })} placeholder="(555) 123-4567" /></div>
-                <div><Label className="text-sm">Email (optional)</Label><Input value={form.referredEmail} onChange={(e) => setForm({ ...form, referredEmail: e.target.value })} placeholder="email@example.com" /></div>
-                <div><Label className="text-sm">Reward</Label><Input value={form.rewardDescription} onChange={(e) => setForm({ ...form, rewardDescription: e.target.value })} /></div>
+                <div><Label htmlFor="referrals-name" className="text-sm">Referred Person's Name</Label><Input id="referrals-name" value={form.referredName} onChange={(e) => setForm({ ...form, referredName: e.target.value })} placeholder="Name of the person being referred" /></div>
+                <div><Label htmlFor="referrals-phone" className="text-sm">Phone (optional)</Label><Input id="referrals-phone" value={form.referredPhone} onChange={(e) => setForm({ ...form, referredPhone: e.target.value })} placeholder="(555) 123-4567" /></div>
+                <div><Label htmlFor="referrals-email" className="text-sm">Email (optional)</Label><Input id="referrals-email" value={form.referredEmail} onChange={(e) => setForm({ ...form, referredEmail: e.target.value })} placeholder="email@example.com" /></div>
+                <div><Label htmlFor="referrals-reward" className="text-sm">Reward</Label><Input id="referrals-reward" value={form.rewardDescription} onChange={(e) => setForm({ ...form, rewardDescription: e.target.value })} /></div>
                 <Button className="w-full" disabled={!form.referrerId || !form.referredName || createMutation.isPending} onClick={() => createMutation.mutate(form)}>
                   {createMutation.isPending ? "Creating..." : "Create & Copy Code"}
                 </Button>
@@ -111,7 +111,7 @@ export default function Referrals() {
                     <div className="flex items-center gap-2">
                       {ref.rewardDescription && <span className="text-xs text-muted-foreground">{ref.rewardDescription}</span>}
                       <Select value={ref.status} onValueChange={(v) => updateMutation.mutate({ id: ref.id, status: v as any })}>
-                        <SelectTrigger className="h-7 text-xs w-[110px]"><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label={"Referral status for " + ref.referredName} className="h-7 text-xs w-[110px]"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {Object.entries(STATUS_CONFIG).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
                         </SelectContent>

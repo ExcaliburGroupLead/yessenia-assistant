@@ -1,3 +1,4 @@
+import { dashboardOnly } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -118,29 +119,29 @@ export default function Overview() {
 
         {/* Row 1: schedule + needs attention */}
         <div className="grid gap-5 lg:grid-cols-3 mt-8">
-          <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
+          <div className="lg:col-span-2 rounded-2xl border border-border bg-card backdrop-blur-xl p-6">
             <div className="flex items-center justify-between mb-5">
               <p className="microlabel">Today's schedule</p>
-              <p className="text-[12.5px] text-white/40">
+              <p className="text-[12.5px] text-muted-foreground">
                 {data ? `${data.schedule.length} booked${gap ? " · 1 gap" : ""}` : ""}
               </p>
             </div>
             {isLoading ? (
               <Skeleton className="h-40 bg-white/[0.06]" />
             ) : (data?.schedule.length ?? 0) === 0 ? (
-              <p className="text-sm text-white/45 py-6">No sessions today.</p>
+              <p className="text-sm text-muted-foreground py-6">No sessions today.</p>
             ) : (
               <div className="space-y-0">
                 {data!.schedule.map((a, i) => (
                   <div key={a.id}>
                     <div className="flex items-center gap-4 py-3.5">
-                      <p className="text-[13px] text-white/45 w-20 shrink-0">{fmtTime(a.startTime)}</p>
+                      <p className="text-[13px] text-muted-foreground w-20 shrink-0">{fmtTime(a.startTime)}</p>
                       <div className="flex-1 min-w-0">
                         <p className="text-[14.5px] font-medium text-white truncate">
                           {a.clientName.split(" ")[0]} {a.clientName.split(" ")[1]?.[0] ?? ""}
                           {a.clientName.split(" ")[1] ? "." : ""} — {a.serviceType.split(" · ")[0]}
                         </p>
-                        <p className="text-[12.5px] text-white/40 truncate mt-0.5">
+                        <p className="text-[12.5px] text-muted-foreground truncate mt-0.5">
                           {a.packageNote ??
                             (a.serviceType.includes(" · ") ? a.serviceType.split(" · ").slice(1).join(" · ") : null) ??
                             a.notes ??
@@ -155,7 +156,7 @@ export default function Overview() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={confirmMutation.isPending}
+                            disabled={dashboardOnly || confirmMutation.isPending}
                             onClick={() => confirmMutation.mutate({ id: a.id, status: "confirmed" })}
                           >
                             Confirm
@@ -170,11 +171,11 @@ export default function Overview() {
                   <>
                     <div className="h-px bg-white/[0.06]" />
                     <div className="flex items-center gap-4 py-3.5">
-                      <p className="text-[13px] text-white/35 w-20 shrink-0">{fmtTime(gap.at)}</p>
-                      <p className="flex-1 text-[13px] text-white/35 border-t border-dashed border-white/15 pt-0.5">
+                      <p className="text-[13px] text-muted-foreground w-20 shrink-0">{fmtTime(gap.at)}</p>
+                      <p className="flex-1 text-[13px] text-muted-foreground border-t border-dashed border-border pt-0.5">
                         {gap.minutes}-min gap — lunch, or one more {gap.minutes >= 75 ? "60" : "30"}
                       </p>
-                      <p className="text-[12.5px] text-white/30">Open</p>
+                      <p className="text-[12.5px] text-muted-foreground">Open</p>
                     </div>
                   </>
                 )}
@@ -183,7 +184,7 @@ export default function Overview() {
           </div>
 
           {/* Needs attention */}
-          <div className="rounded-2xl border border-[#5a4326]/50 bg-[rgb(35_29_22/0.6)] backdrop-blur-xl p-6">
+          <div className="rounded-2xl border border-[#5a4326]/50 bg-card backdrop-blur-xl p-6">
             <div className="flex items-center justify-between mb-5">
               <p className="microlabel">Needs attention</p>
               {(data?.attention.length ?? 0) > 0 && (
@@ -195,14 +196,14 @@ export default function Overview() {
             {isLoading ? (
               <Skeleton className="h-40 bg-white/[0.06]" />
             ) : (data?.attention.length ?? 0) === 0 ? (
-              <p className="text-sm text-white/45">Nothing needs your attention. Enjoy the calm.</p>
+              <p className="text-sm text-muted-foreground">Nothing needs your attention. Enjoy the calm.</p>
             ) : (
               <div className="space-y-0">
                 {data!.attention.map((item, i) => (
                   <div key={i}>
                     <div className="py-3.5">
                       <p className="text-[14px] font-medium text-white leading-snug">{item.title}</p>
-                      <p className="text-[12.5px] text-white/45 mt-1 leading-relaxed">{item.detail}</p>
+                      <p className="text-[12.5px] text-muted-foreground mt-1 leading-relaxed">{item.detail}</p>
                       <button
                         onClick={() => setLocation(item.href)}
                         className="text-[13px] text-white underline underline-offset-4 hover:text-white/75 mt-1.5"
@@ -224,7 +225,7 @@ export default function Overview() {
 
         {/* Row 2: inbox preview + this week */}
         <div className="grid gap-5 lg:grid-cols-3 mt-5">
-          <div className="lg:col-span-2 rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6">
+          <div className="lg:col-span-2 rounded-2xl border border-border bg-card backdrop-blur-xl p-6">
             <div className="flex items-center justify-between mb-5">
               <p className="microlabel">Inbox</p>
               {draftsWaiting.length > 0 && <Badge variant="amber">{draftsWaiting.length} waiting</Badge>}
@@ -234,9 +235,9 @@ export default function Overview() {
                 <div className="py-3 flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <p className="text-[14px] font-medium text-white">{m.clientName ?? "Client"}</p>
-                    <p className="text-[13px] text-white/50 truncate mt-0.5">"{m.body}"</p>
+                    <p className="text-[13px] text-muted-foreground truncate mt-0.5">"{m.body}"</p>
                   </div>
-                  <p className="text-[12px] text-white/35 shrink-0 pt-0.5">
+                  <p className="text-[12px] text-muted-foreground shrink-0 pt-0.5">
                     {m.status === "pending_review" || m.status === "new"
                       ? "Draft ready"
                       : m.status === "ai_replied" || m.status === "sent"
@@ -248,17 +249,17 @@ export default function Overview() {
               </div>
             ))}
             {(inbox ?? []).length === 0 && (
-              <p className="text-sm text-white/45 py-4">No messages yet.</p>
+              <p className="text-sm text-muted-foreground py-4">No messages yet.</p>
             )}
             <Button variant="outline" size="sm" className="mt-4" onClick={() => setLocation("/inbox")}>
               Review Drafts
             </Button>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 flex flex-col">
+          <div className="rounded-2xl border border-border bg-card backdrop-blur-xl p-6 flex flex-col">
             <div className="flex items-center justify-between mb-5">
               <p className="microlabel">This week</p>
-              <p className="text-[12.5px] text-white/40">
+              <p className="text-[12.5px] text-muted-foreground">
                 {data &&
                   `${new Date(data.week.start).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: BUSINESS_TIMEZONE })} – ${new Date(new Date(data.week.start).getTime() + 6 * 86_400_000).toLocaleDateString("en-US", { day: "numeric", timeZone: BUSINESS_TIMEZONE })}`}
               </p>
@@ -266,7 +267,7 @@ export default function Overview() {
             <p className="text-[34px] font-medium text-white">
               ${Math.round(data?.week.revenue ?? 0).toLocaleString()}
             </p>
-            <p className="text-[13px] text-white/45 mt-1 flex-1">
+            <p className="text-[13px] text-muted-foreground mt-1 flex-1">
               {data?.week.sessions ?? 0} sessions
               {data && data.week.delta !== 0 &&
                 ` · $${Math.abs(Math.round(data.week.delta)).toLocaleString()} ${data.week.delta > 0 ? "ahead of" : "behind"} last week`}

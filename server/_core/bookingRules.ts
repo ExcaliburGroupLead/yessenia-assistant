@@ -4,6 +4,10 @@
  * webhooks.maybeConfirmAppointment() applies it against the DB.
  */
 export interface ConfirmableArgs {
+  /** Zelle is collected at the visit, so it never requires an online deposit. */
+  paymentMode: "stripe" | "zelle";
+  /** The booking already consumed a session from a purchased package. */
+  coveredByPackage: boolean;
   /** Settings toggle: deposit must be paid before confirming. */
   requireDeposit: boolean;
   /** Deposit gating only applies while Stripe is actually configured. */
@@ -18,7 +22,11 @@ export interface ConfirmableArgs {
 
 export function isBookingConfirmable(args: ConfirmableArgs): boolean {
   const depositOk =
-    !args.requireDeposit || !args.stripeConfigured || args.depositStatus === "paid";
+    args.paymentMode === "zelle" ||
+    args.coveredByPackage ||
+    !args.requireDeposit ||
+    !args.stripeConfigured ||
+    args.depositStatus === "paid";
   const intakeOk = !args.requireIntakeSigned || args.intakeComplete;
   return depositOk && intakeOk;
 }
