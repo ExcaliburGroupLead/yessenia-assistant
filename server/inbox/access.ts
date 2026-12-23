@@ -85,57 +85,61 @@ export async function openStorage(
     await checkGrants(app, {
       "yessie_owner_trial_v1.*": "DELETE,INSERT,SELECT,UPDATE",
     });
-    const binding = createHmac("sha256", master)
-      .update("studio-inbox-v1/" + line)
-      .digest();
-    for (const [db, role] of [
-      [rx, "studio_sms_rx"],
-      [review, "studio_sms_owner"],
-    ] as const) {
-      const required = Object.entries(grants[role]);
-      await checkGrants(
-        db,
-        Object.fromEntries(
-          required.map(([name, rights]) => [schema + "." + name, rights])
-        )
-      );
-      const [guard] = await db.query<mysql.RowDataPacket[]>(
-        "SELECT version,binding FROM inbox_guard"
-      );
-      if (
-        guard.length !== 1 ||
-        guard[0].version !== 1 ||
-        !binding.equals(guard[0].binding)
-      )
-        throw Error("Wrong inbox key or line");
-      const [tables] = await db.query<mysql.RowDataPacket[]>(
-        "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND ENGINE='InnoDB'"
-      );
-      if (
-        !required.every(([name]) => tables.some(row => row.TABLE_NAME === name))
-      )
-        throw Error("Nontransactional inbox");
-      const [indexes] = await db.query<mysql.RowDataPacket[]>(
-        "SELECT TABLE_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS cols FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND SUB_PART IS NULL GROUP BY TABLE_NAME,INDEX_NAME"
-      );
-      for (const [table] of required) {
-        const column =
-          table === "inbox_guard"
-            ? "version"
-            : table === "sms_opt_out"
-              ? "senderKey"
-              : "messageKey";
-        if (
-          !indexes.some(row => row.TABLE_NAME === table && row.cols === column)
-        )
-          throw Error("Missing unique inbox key");
-      }
-    }
+    await checkInboxRole(rx, "studio_sms_rx", master, line);
+    await checkInboxRole(review, "studio_sms_owner", master, line);
     return { rx, review };
   } catch {
     await Promise.allSettled([rx.end(), review.end()]);
     throw Error("Retained inbox preflight failed");
   } finally {
     await app.end();
+  }
+}
+
+// A dedicated receiver must be able to verify its own grants and binding
+// without having either owner access or a trial database credential.
+export async function checkInboxRole(
+  db: mysql.Pool,
+  role: keyof typeof grants,
+  master: Buffer,
+  line: string
+) {
+  if (master.length !== 32) throw Error("Invalid inbox key");
+  const binding = createHmac("sha256", master)
+    .update("studio-inbox-v1/" + line)
+    .digest();
+  const required = Object.entries(grants[role]);
+  await checkGrants(
+    db,
+    Object.fromEntries(
+      required.map(([name, rights]) => [schema + "." + name, rights])
+    )
+  );
+  const [guard] = await db.query<mysql.RowDataPacket[]>(
+    "SELECT version,binding FROM inbox_guard"
+  );
+  if (
+    guard.length !== 1 ||
+    guard[0].version !== 1 ||
+    !binding.equals(guard[0].binding)
+  )
+    throw Error("Wrong inbox key or line");
+  const [tables] = await db.query<mysql.RowDataPacket[]>(
+    "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND ENGINE='InnoDB'"
+  );
+  if (!required.every(([name]) => tables.some(row => row.TABLE_NAME === name)))
+    throw Error("Nontransactional inbox");
+  const [indexes] = await db.query<mysql.RowDataPacket[]>(
+    "SELECT TABLE_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) AS cols FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND NON_UNIQUE=0 AND SUB_PART IS NULL GROUP BY TABLE_NAME,INDEX_NAME"
+  );
+  for (const [table] of required) {
+    const column =
+      table === "inbox_guard"
+        ? "version"
+        : table === "sms_opt_out"
+          ? "senderKey"
+          : "messageKey";
+    if (!indexes.some(row => row.TABLE_NAME === table && row.cols === column))
+      throw Error("Missing unique inbox key");
   }
 }

@@ -26,6 +26,7 @@ import { retainedInbox } from "../server/inbox/store.ts";
 import { serialRecoveryGate } from "../server/inbox/durability.ts";
 import { signedSmsWebhook } from "../server/trial/inboundSms.ts";
 import { privateWorker } from "./sms-private-worker.mjs";
+import { exerciseServices } from "./test-sms-services.mjs";
 import { provision, schema } from "./retained-sms-fixture.mjs";
 
 assert(
@@ -326,7 +327,27 @@ try {
   const expectedBinding = db.expectedBinding;
   setup = { files, keyFiles, expectedBinding, reader, expiry, anchor };
   await dateForNext(source.sql, fixtureTime);
-  await start(true);
+  const pool = uri =>
+    mysql.createPool({
+      uri,
+      serverPublicKey: source.serverPublicKey,
+      connectionLimit: 1,
+    });
+  rx = pool(db.options.SMS_INBOX_WRITER_URL);
+  review = pool(db.options.SMS_INBOX_OWNER_URL);
+  const master = Buffer.from(db.options.SMS_INBOX_MASTER_KEY, "hex");
+  const text = fields("fictional body");
+  await exerciseServices({
+    temp,
+    setup,
+    db,
+    ledger,
+    rows: () => count(source.sql, "sms_receipts"),
+    review,
+    token,
+    form: text,
+  });
+  await start();
   await start(false, setup, true); // second worker cannot acquire the lease
   for (const operation of [
     "reset",
@@ -344,15 +365,6 @@ try {
       change: { kind: "remove", ref: secret(), expired: true },
     })
   );
-  const pool = uri =>
-    mysql.createPool({
-      uri,
-      serverPublicKey: source.serverPublicKey,
-      connectionLimit: 1,
-    });
-  rx = pool(db.options.SMS_INBOX_WRITER_URL);
-  review = pool(db.options.SMS_INBOX_OWNER_URL);
-  const master = Buffer.from(db.options.SMS_INBOX_MASTER_KEY, "hex");
   const inbox = retainedInbox({ rx, review }, master, line, gate);
   const app = express();
   app.set("trust proxy", "loopback");
@@ -365,7 +377,6 @@ try {
   console.log(
     "PASS scoped grants, expiry-only procedure, private IPC and second writer denial"
   );
-  const text = fields("fictional body");
   const stopForm = fields("STOP");
   const fresh = fields("fictional survivor");
   const aged = fields("fictional aged");
@@ -376,7 +387,8 @@ try {
   const allow = () => ledger.query("DROP TRIGGER fault");
   await deny();
   await deliver(text, 503);
-  assert.equal(await count(source.sql, "sms_receipts"), 0);
+  assert.equal(await count(source.sql, "sms_receipts"), 1);
+  assert.equal(await count(source.sql, "sms_opt_out"), 0);
   await allow();
   await Promise.all([deliver(text), deliver(text)]);
   assert.equal(await count(source.sql, "sms_receipts"), 1);
@@ -535,7 +547,7 @@ try {
   console.error(
     "Private rehearsal failed",
     String(error.stack).match(
-      /(?:test-private-sms|sms-private-worker|sms-recovery)\.mjs:\d+/g
+      /(?:test-private-sms|test-sms-services|sms-private-worker|sms-recovery)\.mjs:\d+/g
     )
   );
   process.exitCode = 1;

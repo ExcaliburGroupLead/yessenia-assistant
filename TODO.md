@@ -14,7 +14,17 @@ real messages, public launcher edits or activation.
   server refusal, cross-connection and restart replay, dropped or malformed
   replies and a timeout. Only the worker can confirm a durable operation.
   The browser supervisor now forwards its synthetic requests over this
-  bridge. Browser rerun and separate artifact checks are pending.
+  bridge. Browser and application CI passed on `cc247c9`.
+- [x] Built distinct synthetic receiver and worker bundles. Local nonroot
+  Docker images refused missing configuration. Running the actual bundles
+  as separate Node processes against disposable MySQL passed signed HTTPS,
+  authorization failures, failed commits before and after SQL, 503 retries,
+  restart and owner read. An initial process-kill test targeted the Map entry
+  instead of its child handle. Corrected it and reran through destruction and
+  separate restore with five receipts, one readable item, three removals and
+  one STOP. Lint (existing warnings) and typecheck passed. CI pending.
+- [ ] Finish private hosted drill procedure and custody/purge review.
+  Do not provision, connect a real sender or change the public profile.
 
 ## Private inbox recovery worker · draft #59
 
