@@ -9,7 +9,17 @@ primary inbound route. Keep provider replies, identifiers, secrets and
 private URL components out of output. Check mock fixtures before native
 approval. No message records, calls, destination requests, settings,
 deployment or purchases. Individual per-number carrier status is not
-established by a service campaign flag. Execution pending.
+established by a service campaign flag. The owner trial is unchanged.
+The single-file script in `scripts/verify-sms-metadata.mjs` uses only the
+three existing Twilio variable names inside Railway. With the public line
+pinned by the trial, it filters by exact number, uses
+[SenderSidQuery](https://www.twilio.com/docs/messaging/api/service-resource)
+and independently checks [sender membership](https://www.twilio.com/docs/messaging/api/phonenumber-resource).
+It follows the configuration precedence for Messaging Service, SMS
+application or direct number. It never invokes the destination.
+`node scripts/test-sms-metadata.mjs` passed 11 synthetic scenarios
+including permission denial, wrong line, missing membership and URL
+redaction. Focused lint passed. Hosted result pending.
 
 ## SMS readiness and isolated inbox rehearsal · draft #52
 
