@@ -16,7 +16,16 @@ focused lint passed. A local Chromium check using Home → Explore Services
 and each footer link passed all four mobile taps and four desktop clicks
 without any write requests. Both contact blocks and the exact unsent
 deletion link passed. The new `pnpm test:trial` regression uses the
-disposable HTTPS and MySQL rehearsal. Full rehearsal and CI pending.
+disposable HTTPS and MySQL rehearsal. It passed on the built trial,
+including all four links at each width, common sign-in with simulated
+Google roles, signed-out and customer denial, all six Settings tabs,
+AI limits, package credit retries and dated receipts. The setup build
+and trial server bundle matched #56 byte for byte.
+[Application CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51342677949)
+passed on `b531a84`. Review [draft #57](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/57)
+above #56. Retest through Home → Explore Services → footer on any
+subsequently approved release. No live sign-in, deployment or provider
+testing was performed.
 
 ## Model draft rehearsal · draft #52
 
