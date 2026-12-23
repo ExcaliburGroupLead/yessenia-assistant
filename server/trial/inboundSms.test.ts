@@ -32,7 +32,7 @@ const provider = {
   synthetic: true,
 };
 const fixtureGate = {
-  ready: async () => {},
+  read: async <T>(select: () => Promise<T>) => select(),
   write: async <T>(_change: unknown, run: () => Promise<T>) => run(),
 };
 const pool = { getConnection } as unknown as mysql.Pool;

@@ -11,7 +11,7 @@ export interface RecoveryGate {
     change: Change,
     commit: () => Promise<T>
   ): Promise<T>;
-  ready(): Promise<void>;
+  read<T>(select: () => Promise<T>): Promise<T>;
 }
 
 // The hosted launcher has no recovery transport. This is a single-writer
@@ -56,7 +56,11 @@ export function localRecoveryGate(): RecoveryGate {
   }
 
   return {
-    ready: () => serial(() => request("check")),
+    read: select =>
+      serial(async () => {
+        await request("check");
+        return select();
+      }),
     write: (change, commit) =>
       serial(async () => {
         // The durable intent survives a lost SQL response or process exit.

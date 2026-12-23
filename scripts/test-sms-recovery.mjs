@@ -10,6 +10,7 @@ import {
   mkdirSync,
 } from "node:fs";
 import { join } from "node:path";
+import mysql from "mysql2/promise";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { journal, snapshot, restore } from "./sms-recovery.mjs";
@@ -38,6 +39,18 @@ export async function supervisor(db) {
     fault(where) {
       failure = where;
     },
+    blockArchive(blocked) {
+      const db = new DatabaseSync(files.archive);
+      try {
+        db.exec(
+          blocked
+            ? "CREATE TRIGGER block_frame BEFORE INSERT ON frames BEGIN SELECT RAISE(ABORT,'fixture'); END"
+            : "DROP TRIGGER block_frame"
+        );
+      } finally {
+        db.close();
+      }
+    },
     sequence() {
       return store.recover().sequence;
     },
@@ -49,7 +62,7 @@ export async function supervisor(db) {
       if (operation === "check")
         return isDeepStrictEqual(store.recover().state, await read());
       if (operation === "begin") {
-        store.begin(change);
+        store.begin(change, await read());
         return true;
       }
       if (operation !== "finish") return false;
@@ -120,8 +133,8 @@ function independentRecovery(
   canary,
   removed
 ) {
-  return async target => {
-    let store;
+  return async (bootstrap, port) => {
+    let store, target;
     try {
       negativeChecks(files, dir);
       console.log(
@@ -133,10 +146,49 @@ function independentRecovery(
       assert(state.sms_removed[removed] && !state.sms_inquiries[removed]);
       assert.equal(Object.keys(state.sms_inquiries).length, 27);
       assert.equal(Object.keys(state.sms_receipts).length, 31);
-      await target.query("CREATE DATABASE isolated_restore");
-      await target.query("USE isolated_restore");
+      await bootstrap.query("CREATE DATABASE isolated_restore");
+      await bootstrap.query("USE isolated_restore");
       for (const statement of schema.trim().split(";"))
-        if (statement.trim()) await target.query(statement);
+        if (statement.trim()) await bootstrap.query(statement);
+      const user = "studio_sms_import";
+      const password = randomBytes(32).toString("hex");
+      await bootstrap.query("CREATE USER ?@'%' IDENTIFIED BY ?", [
+        user,
+        password,
+      ]);
+      for (const name of [
+        "inbox_guard",
+        "sms_receipts",
+        "sms_inquiries",
+        "sms_removed",
+        "sms_opt_out",
+      ])
+        await bootstrap.query(
+          "GRANT SELECT,INSERT ON isolated_restore." + name + " TO ?@'%' ",
+          [user]
+        );
+      const [[{ Value: serverPublicKey }]] = await bootstrap.query(
+        "SHOW STATUS LIKE 'Caching_sha2_password_rsa_public_key'"
+      );
+      target = await mysql.createConnection({
+        host: "127.0.0.1",
+        port: Number(port),
+        user,
+        password,
+        database: "isolated_restore",
+        dateStrings: true,
+        supportBigNumbers: true,
+        bigNumberStrings: true,
+        serverPublicKey,
+      });
+      for (const denied of [
+        "DELETE FROM sms_inquiries WHERE 0",
+        "CREATE TABLE forbidden(id INT)",
+        "SELECT 1 FROM mysql.user WHERE 0",
+      ])
+        await assert.rejects(target.query(denied), {
+          code: "ER_TABLEACCESS_DENIED_ERROR",
+        });
       // Choose the exact expiry boundary of the next-oldest synthetic
       // text. No duration becomes a product default.
       const times = Object.values(state.sms_inquiries)
@@ -154,7 +206,7 @@ function independentRecovery(
       await assert.rejects(
         restore(target, store, { ...policy, expectedBinding: "wrong" })
       );
-      await target.query(
+      await bootstrap.query(
         "CREATE TRIGGER restore_fault BEFORE INSERT ON sms_removed FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fault'"
       );
       await assert.rejects(restore(target, store, policy));
@@ -163,7 +215,7 @@ function independentRecovery(
           rows => !Object.keys(rows).length
         )
       );
-      await target.query("DROP TRIGGER restore_fault");
+      await bootstrap.query("DROP TRIGGER restore_fault");
       store.close();
       store = journal(files);
       assert.equal(store.recover().sequence, sequence + 26);
@@ -205,6 +257,7 @@ function independentRecovery(
         "PASS source container removed, empty second MySQL 9, failed import rolled back, 31 receipts, 1 STOP, 1 deletion + 26 expiries, 1 readable canary"
       );
     } finally {
+      await target?.end();
       store?.close();
       rmSync(dir, { recursive: true, force: true });
     }

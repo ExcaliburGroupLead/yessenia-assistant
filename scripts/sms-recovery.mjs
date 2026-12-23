@@ -270,11 +270,23 @@ export function journal({ archive, witness, archiveKey, witnessKey }, initial) {
         }
         return verify().state;
       }),
-    begin: change =>
+    begin: (change, current) =>
       atomic(() => {
-        const { head } = verify();
+        const { head, state } = verify();
         const token = mac(witnessKey, ["pending", change]);
-        ensure(head.pending === null || head.pending === token);
+        if (head.pending === null) ensure(isDeepStrictEqual(state, current));
+        else {
+          ensure(head.pending === token);
+          // A retry can observe the same pre-state or exactly its own
+          // committed change. Reject drift before allowing another SQL call.
+          if (!isDeepStrictEqual(state, current))
+            delta(
+              state,
+              current,
+              change,
+              change.kind === "remove" ? true : "accepted"
+            );
+        }
         checkpoint(head.seq, head.link, token);
       }),
     finish: (change, result, current) =>

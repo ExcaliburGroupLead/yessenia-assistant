@@ -144,12 +144,12 @@ changes are part of this branch.
 
 ### Check the retained inbox locally
 
-Use Node 22, the pinned pnpm with frozen dependencies, local Docker with
+Use Node 22.24.0, the pinned pnpm with frozen dependencies, Docker with
 `mysql:9` already present and Chromium. Leave hosted, database and provider
 variables unset. The harness provides new synthetic credentials.
 
 ```sh
-pnpm exec vitest run server/trial/inboundSms.test.ts
+pnpm exec vitest run server/trial/inboundSms.test.ts server/inbox/recovery.test.ts
 pnpm build:trial
 pnpm test:trial
 ```
@@ -175,18 +175,57 @@ these steps without contacting Twilio or anyone's phone.
    Cancel **Remove text**, then confirm it. Faults must roll back. Removal
    deletes the active sender and body for that message. A replay must not
    recreate them. The receipt, removal marker and opt-out survive.
-4. Restore an older synthetic snapshot into an empty third schema. Reconcile
-   later messages, suppressions and removals before comparing all five
-   tables to the stopped source. Never run this harness on hosted storage.
+4. Block an archive insert after the SQL commit. The original and duplicate
+   must both return 503. Recover the same request once. Interrupt a STOP
+   between commits, then lose the success response after archival. Restart
+   and check that an identical retry succeeds without another record.
+5. Stop and remove the source container before starting the second MySQL 9
+   instance. Reject wrong keys, stale or incomplete archives and an invalid
+   sequence. Restore into empty tables. Inject a failed import, check zero
+   partial rows and retry with a longer test duration. Expect 31 receipts,
+   one suppression, one owner removal, 26 persistent synthetic expiries and
+   one decryptable canary. The test chooses a boundary between fixture rows.
+   Missing duration is an error and no production lifetime is set.
+
+### How the source-loss drill works
+
+The [local gate](server/inbox/durability.ts) serializes reads and writes.
+Before SQL, the [separate supervisor](scripts/test-sms-recovery.mjs) records
+a keyed pending operation. It reads all five tables with SELECT only in a
+consistent transaction, validates the exact change against the previous
+state and writes an [encrypted snapshot and ordered changes](scripts/sms-recovery.mjs).
+A separate key authenticates the sequence, pending operation and last
+record digest. The archive and sequence files commit together using
+[SQLite attached databases](https://www.sqlite.org/lang_attach.html)
+with rollback journals. A different identity imports with only SELECT
+and INSERT on those five empty tables. Only the disposable bootstrap
+creates tables and users.
+
+**Failure rule.** An unsettled write blocks reads, unrelated operations,
+snapshot replacement and restore. Only the identical request can settle it
+against an intact source. If the source also disappears while a write is
+pending, quarantine the archive and keep intake, owner reads and sends
+closed. Never clear the marker or assume a missing STOP or deletion.
+There is no promise of provider redelivery.
+
+**Limits.** The local harness keeps two files on one host and keys in
+memory. It models independent sequence custody. Rolling back both files
+together or losing the keys is outside its protection. The harness uses
+Node's experimental SQLite module, one app writer, full-table verification
+and manually triggered snapshots. Before hosting, isolate the sequence
+from archive rollback, protect keys independently, fence overlapping
+writers, test power loss and latency, and prove expiry of every retained
+copy under the approved policy. No archive job or hosted transport exists.
 
 ### What the receiver does
 
 The [signature check](https://www.twilio.com/docs/usage/webhooks/webhooks-security)
 pins the exact configured HTTPS URL and every form field. It accepts plain
 SMS only. A unique keyed [MessageSid](https://www.twilio.com/docs/messaging/guides/webhook-request)
-receipt and the inquiry or suppression commit together before empty TwiML.
-An identical retry returns a successful acknowledgment. Conflicting content
-returns 409. An uncertain commit returns 503. Check the keyed receipt privately and
+receipt and the inquiry or suppression commit together. The synthetic
+route returns empty TwiML only after the archive confirms durability.
+An identical retry must pass the same check. Conflicting content returns
+409 when healthy. An uncertain commit returns 503. Check the keyed receipt privately and
 do not promise automatic redelivery. Twilio's [default retry policy](https://www.twilio.com/docs/usage/webhooks/webhooks-connection-overrides)
 covers connection timeouts. Use counts, status and request IDs for monitoring.
 Never log headers, phone numbers, provider IDs, bodies or raw database errors.
@@ -242,13 +281,10 @@ would still require an independently approved off-project copy.
   restore window. Keep sender suppressions separately until verified
   re-consent. Review provider retention and privacy wording separately.
   Automatic expiry and reversal are absent today.
-- [ ] **Recovery proof.** Before spending, implement and test a consistent
-  daily encrypted snapshot of the five inbox tables plus ordered records
-  of subsequent commits. Protect the last confirmed sequence separately.
-  Require recoverable receipts, STOPs and removals before acknowledging
-  success, including retries. Test loss of the source and failed archival
-  between commit and acknowledgment. Fail closed on any gap. Keep the
-  archive key separate from the inbox key. Give the worker read-only SQL access.
+- [ ] **Recovery proof.** Repeat the [source-loss drill](#how-the-source-loss-drill-works)
+  under the proposed hosting controls. Verify daily snapshot scheduling,
+  key recovery, archive expiry and independent sequence custody before
+  enabling any handset test.
 - [ ] **Access.** Railway metadata cannot confirm SQL grants. Require an
   approved private operator able to create the sibling schema and scoped
   users, [grant table privileges](https://dev.mysql.com/doc/refman/9.7/en/grant.html)
@@ -282,10 +318,9 @@ would still require an independently approved off-project copy.
    reconcile subsequent receipts, inquiries, STOPs and removal markers,
    reapply removal markers and age limits before exposing any data, check
    aggregate equality and prove owner decryption with a synthetic canary.
-   If the latest state cannot be established,
-   keep access and sends closed. The local drill simulates catch-up from
-   the intact paused source. It cannot prove [point-in-time recovery](https://dev.mysql.com/doc/refman/8.4/en/point-in-time-recovery.html)
-   after loss of that source.
+   If the latest state cannot be established, keep access and sends closed.
+   The local drill covers source loss at a verified commit boundary. Hosted
+   recovery remains unverified.
 4. Check the [website preflight](#public-website-maintenance-and-rollback).
    Designate a controlled handset and approve a separate restricted test.
    The hosted shell does not pass the inbox credentials. The app only mounts

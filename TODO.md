@@ -2,22 +2,21 @@
 
 ## Source-loss rehearsal · draft #59
 
-Start on `codex/yessenia-retained-inbox` from `70c60e0`. Build and test
-local-only encrypted recovery with ordered commits, independent storage
-and a protected sequence. Verify failure before acknowledgment, duplicate
-STOP and removal/expiry against an empty isolated target after source loss.
-Keep hosted intake closed. No approved policy duration, hosted provisioning,
-spending or live traffic.
+On `codex/yessenia-retained-inbox` from `70c60e0`, use the
+[release checklist](RUNBOOK.md#retained-inbox-release-checklist) and
+[local drill](RUNBOOK.md#check-the-retained-inbox-locally). Preparation
+only. No hosted changes, spending, policy adoption or provider traffic.
 
-- [x] Added a required recovery gate for the local owner trial. A separate
-  supervisor uses an inbox-only SELECT identity, encrypted snapshot and
-  deltas, plus a separately authenticated sequence and pending marker.
-  Real traffic is refused. Typecheck, trial build, lint with warnings and
-  six focused tests passed, including a held post-commit failure.
-- [ ] Run the complete HTTPS rehearsal through destruction of the original
-  MySQL container and recovery to a new one. Verify interrupted writes,
-  witness failures, STOP, expiry and read boundaries. This is provisional
-  local test tooling. No hosted archive or retention task exists.
+- [x] At `1e94767` the first local trial recovered after removing the
+  original MySQL container. Confirmed 31 receipts, one sender suppression,
+  one owner removal, 26 synthetic expiries and one readable canary.
+- [x] Added serialized reads, pre-write state comparison, restricted import
+  credentials, a failed archive INSERT and three recovery regression tests.
+  Typecheck, trial build, lint with existing warnings and 521 tests passed.
+- [ ] Confirm the expanded two-container browser drill. Keep intake closed
+  pending policy and budget decisions. Hosting also needs separate key and
+  sequence custody, verified grants, private transport and recovery controls.
+  Source loss with an unresolved write blocks restore. Never reset its marker.
 
 ## Retained inbox deployment decision · draft #59
 
@@ -36,8 +35,8 @@ no current backup, schedule or PITR. No hosted changes, copies or charges.
   receipt preparation. Live deployment `e149c8f2` reported rollback and
   redeploy available. No staged patch. Recheck eligibility at release.
   Keep the legacy path until reviewed. Block the root migration launcher.
-- [ ] Next rehearse the actual archive writer and clean restore with source
-  loss on disposable fixtures. Before provisioning, require owner policy,
+- [x] Rehearsed the archive writer and a clean restore after source loss
+  on disposable fixtures. Before provisioning, require owner policy,
   budget, SQL grants, private access and key custody. A controlled handset
   test and general traffic each need separate authorization.
 

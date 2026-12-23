@@ -176,7 +176,18 @@ export async function testTrialSms({
     assert.equal(await count("sms_receipts"), 0);
     assert.equal(await count("sms_inquiries"), 0);
     await heal();
+    archive.blockArchive(true);
+    await deliver(form, 503);
+    assert.equal(await count("sms_receipts"), 1);
+    assert.equal(await count("sms_inquiries"), 1);
+    assert.throws(() => archive.sequence());
+    await deliver(form, 503);
+    archive.blockArchive(false);
     await Promise.all([deliver(form), deliver(form), deliver(form)]);
+    assert.equal(archive.sequence(), 1);
+    console.log(
+      "PASS archive insert failure after SQL commit and duplicate refusal, recovery on identical retry"
+    );
     const [first] = await page();
     assert.equal(first.body, form.Body);
     assert.equal(first.from, form.From);

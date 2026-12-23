@@ -146,35 +146,40 @@ export function retainedInbox(
     },
     // Internal check for this line only. No public phone lookup or sender.
     async suppressed(from: string) {
-      await recovery.ready();
-      if (!/^\+[1-9]\d{7,14}$/.test(from))
-        throw Error("Expected canonical sender");
-      const [rows] = await review.execute<mysql.RowDataPacket[]>(
-        "SELECT 1 FROM sms_opt_out WHERE senderKey=?",
-        [sender(from)]
-      );
-      return rows.length > 0;
+      return recovery.read(async () => {
+        if (!/^\+[1-9]\d{7,14}$/.test(from))
+          throw Error("Expected canonical sender");
+        const [rows] = await review.execute<mysql.RowDataPacket[]>(
+          "SELECT 1 FROM sms_opt_out WHERE senderKey=?",
+          [sender(from)]
+        );
+        return rows.length > 0;
+      });
     },
     async page(before?: string) {
-      await recovery.ready();
-      const [rows] = await review.execute<mysql.RowDataPacket[]>(
-        `SELECT CAST(i.id AS CHAR) AS cursorId,i.messageKey,i.senderKey,i.sealed,
+      return recovery.read(async () => {
+        const [rows] = await review.execute<mysql.RowDataPacket[]>(
+          `SELECT CAST(i.id AS CHAR) AS cursorId,i.messageKey,i.senderKey,i.sealed,
            UNIX_TIMESTAMP(i.receivedAt) AS received, o.senderKey IS NOT NULL AS stopped
          FROM sms_inquiries i LEFT JOIN sms_opt_out o ON i.senderKey=o.senderKey
          LEFT JOIN sms_removed d ON i.messageKey=d.messageKey
          WHERE d.messageKey IS NULL ${before ? "AND i.id < CAST(? AS UNSIGNED)" : ""}
          ORDER BY i.id DESC LIMIT 26`,
-        before ? [before] : []
-      );
-      return {
-        items: rows.slice(0, 25).map(row => ({
-          ref: row.messageKey.toString("hex") as string,
-          receivedAt: Math.floor(Number(row.received) * 1000),
-          stopped: Boolean(row.stopped),
-          ...unseal(row.sealed, Buffer.concat([row.messageKey, row.senderKey])),
-        })),
-        next: rows.length > 25 ? (rows[24].cursorId as string) : null,
-      };
+          before ? [before] : []
+        );
+        return {
+          items: rows.slice(0, 25).map(row => ({
+            ref: row.messageKey.toString("hex") as string,
+            receivedAt: Math.floor(Number(row.received) * 1000),
+            stopped: Boolean(row.stopped),
+            ...unseal(
+              row.sealed,
+              Buffer.concat([row.messageKey, row.senderKey])
+            ),
+          })),
+          next: rows.length > 25 ? (rows[24].cursorId as string) : null,
+        };
+      });
     },
     async remove(ref: string) {
       const message = Buffer.from(ref, "hex");

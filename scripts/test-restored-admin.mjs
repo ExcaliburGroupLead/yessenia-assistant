@@ -517,8 +517,9 @@ if (process.argv.includes("--trial")) {
   let target;
   try {
     assert.notEqual(next, id);
-    target = (await database(next, true)).conn;
-    await recover(target);
+    const { conn, binding } = await database(next, true);
+    target = conn;
+    await recover(target, binding.HostPort);
   } finally {
     await target?.end();
     docker("stop", "--timeout", "8", next);
