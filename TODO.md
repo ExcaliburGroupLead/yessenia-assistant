@@ -16,6 +16,14 @@ separate database roles. Preflight checks the pinned schema, keys and grants.
 Typecheck passed. No runtime wiring yet. Next, replace the old synthetic
 trial-profile writes and test real transactional behavior on disposable MySQL.
 
+The signed callback now uses the retained store with zero profile writes.
+Owner-only read and explicit content removal use the same Google role gate.
+The hosted launcher cannot enable these paths. Typecheck and four focused
+tests passed. A local MySQL 9 probe confirmed restricted grants, concurrent
+deduplication, suppression and removal after pinning the disposable server
+key during initial fixture authentication. The previous browser script still
+expects profile writes and must be replaced before running the full trial.
+
 ## Receive-only SMS rehearsal · draft #58
 
 `codex/yessenia-trial-sms-receiver` starts at the verified trial release

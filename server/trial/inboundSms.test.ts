@@ -4,14 +4,11 @@ import { randomBytes } from "node:crypto";
 import express from "express";
 import twilio from "twilio";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { localSmsReceiver } from "./inboundSms";
+import { signedSmsWebhook } from "./inboundSms";
+import { retainedInbox } from "../inbox/store";
+import type mysql from "mysql2/promise";
 
-const getConnection = vi.hoisted(() => vi.fn());
-vi.mock("mysql2/promise", () => ({
-  default: { createPool: () => ({ getConnection }) },
-}));
-
-const target = new URL("mysql://127.0.0.1/yessie_owner_trial_v1");
+const getConnection = vi.fn();
 const key = randomBytes(32).toString("hex");
 const path = "/api/webhooks/twilio/inbound";
 const host = "localhost:8443";
@@ -27,7 +24,20 @@ const form = {
 
 const app = express();
 app.set("trust proxy", 1);
-localSmsReceiver(target, origin, form.To, key)(app);
+const provider = {
+  origin,
+  line: form.To,
+  token: key,
+  account: form.AccountSid,
+  synthetic: true,
+};
+const pool = { getConnection } as unknown as mysql.Pool;
+const inbox = retainedInbox(
+  { rx: pool, review: pool },
+  randomBytes(32),
+  form.To
+);
+signedSmsWebhook(provider, inbox.receive)(app);
 let server: ReturnType<typeof app.listen>;
 beforeAll(async () => {
   server = app.listen(0, "127.0.0.1");
@@ -76,28 +86,16 @@ function submit({
   });
 }
 
-test("refuses non-fixture configuration", () => {
-  expect(() =>
-    localSmsReceiver(
-      new URL("mysql://db.example.test/yessie_owner_trial_v1"),
-      origin,
-      form.To,
-      key
-    )
-  ).toThrow();
-  expect(() =>
-    localSmsReceiver(
-      new URL("mysql://127.0.0.1/practice_copy"),
-      origin,
-      form.To,
-      key
-    )
-  ).toThrow();
-  expect(() =>
-    localSmsReceiver(target, "https://example.test", form.To, key)
-  ).toThrow();
-  expect(() => localSmsReceiver(target, origin, form.From, key)).toThrow();
-  expect(() => localSmsReceiver(target, origin, form.To, "")).toThrow();
+test("refuses non-fixture destinations, accounts and keys", () => {
+  for (const change of [
+    { origin: "https://other.example.test" },
+    { line: form.From },
+    { token: "" },
+    { account: "AC" + "1".repeat(32) },
+  ])
+    expect(() =>
+      signedSmsWebhook({ ...provider, ...change }, inbox.receive)
+    ).toThrow();
 });
 
 test("requires exact HTTPS host, port, signed path and one unambiguous bounded form before touching storage", async () => {
@@ -132,13 +130,8 @@ test("an uncertain commit gets a failure response and never an early acknowledgm
     throw Error("lost commit response");
   });
   getConnection.mockResolvedValueOnce({
-    query: vi.fn().mockResolvedValue([[{ version: 1 }]]),
-    execute: vi
-      .fn()
-      .mockResolvedValueOnce([[]])
-      .mockResolvedValueOnce([[{ id: 1 }]])
-      .mockResolvedValueOnce([{ insertId: 2 }])
-      .mockResolvedValueOnce([{}]),
+    query: vi.fn(),
+    execute: vi.fn().mockResolvedValue([{}]),
     beginTransaction: vi.fn(),
     commit,
     rollback,
@@ -157,4 +150,45 @@ test("an uncertain commit gets a failure response and never an early acknowledgm
   }
   expect(await response).toBe(503);
   expect(rollback).toHaveBeenCalledOnce();
+});
+
+test("a stop is specific to the line and sender and stays suppressed after another STOP", async () => {
+  const master = randomBytes(32);
+  const muted = new Set<string>();
+  const db = {
+    query: vi.fn(),
+    beginTransaction: vi.fn(),
+    commit: vi.fn(),
+    release: vi.fn(),
+    rollback: vi.fn(),
+    execute: async (sql: string, params: Buffer[]) => {
+      const key = params[0].toString("hex");
+      if (sql.startsWith("INSERT INTO sms_opt_out")) {
+        if (muted.has(key))
+          throw Object.assign(Error(), { code: "ER_DUP_ENTRY" });
+        muted.add(key);
+      } else if (sql.startsWith("SELECT 1 FROM sms_opt_out"))
+        return [muted.has(key) ? [{}] : []];
+      else if (!sql.startsWith("INSERT INTO sms_receipts")) throw Error();
+      return [{}];
+    },
+  };
+  const connection = {
+    ...db,
+    getConnection: async () => db,
+  } as unknown as mysql.Pool;
+  const store = (line: string) =>
+    retainedInbox({ rx: connection, review: connection }, master, line);
+  const source = store(form.To);
+  for (const letter of ["b", "c"])
+    await source.receive({
+      from: form.From,
+      sid: "SM" + letter.repeat(32),
+      body: "STOP",
+      optOut: true,
+    });
+  expect(muted.size).toBe(1);
+  expect(await source.suppressed(form.From)).toBe(true);
+  expect(await source.suppressed("+12025550123")).toBe(false);
+  expect(await store("+12025550133").suppressed(form.From)).toBe(false);
 });

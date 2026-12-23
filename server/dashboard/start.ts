@@ -66,23 +66,53 @@ async function start() {
         env.DASHBOARD_ORIGINAL_DATABASE
       )
     : db;
-  // A fresh synthetic key is supplied only by the local trial harness.
-  // Never infer inbound authorization from the provider check credentials.
-  const smsKey = env.LOCAL_SMS_FIXTURE_KEY;
+  // Retained intake is not a side effect of configuring the Twilio check.
+  // The hosted shell passes none of these inputs. No hosted activation here.
+  let sms: import("../trial/inboundSms").SmsReceiver | undefined;
+  const token = env.LOCAL_SMS_FIXTURE_KEY;
+  const master = env.SMS_INBOX_MASTER_KEY;
   if (
-    smsKey !== undefined &&
-    (!local || !trial || preparing || env.RESTORED_FIXTURE !== "local-only")
-  )
-    throw Error();
-  const sms =
-    smsKey === undefined
-      ? undefined
-      : (await import("../trial/inboundSms")).localSmsReceiver(
-          target,
-          origin!,
+    token !== undefined ||
+    Object.keys(env).some(k => k.startsWith("SMS_INBOX_"))
+  ) {
+    if (
+      !local ||
+      !trial ||
+      preparing ||
+      env.RESTORED_FIXTURE !== "local-only" ||
+      !token ||
+      !master ||
+      master === token ||
+      master === env.JWT_SECRET ||
+      !/^[a-f0-9]{64}$/.test(master)
+    )
+      throw Error();
+    const { openStorage } = await import("../inbox/access");
+    const { retainedInbox } = await import("../inbox/store");
+    const { signedSmsWebhook } = await import("../trial/inboundSms");
+    const root = Buffer.from(master, "hex");
+    const pools = await openStorage(
+      target,
+      new URL(env.SMS_INBOX_WRITER_URL ?? ""),
+      new URL(env.SMS_INBOX_OWNER_URL ?? ""),
+      root,
+      line
+    );
+    const inbox = retainedInbox(pools, root, line);
+    sms = {
+      webhook: signedSmsWebhook(
+        {
+          origin: origin!,
           line,
-          smsKey
-        );
+          account: "AC" + "0".repeat(32),
+          token,
+          synthetic: true,
+        },
+        inbox.receive
+      ),
+      owner: { page: inbox.page, remove: inbox.remove },
+    };
+  }
   // Same Google-only allowlist and session namespace as the public release.
   const isolated = {
     NODE_ENV: "production",
