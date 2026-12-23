@@ -88,21 +88,31 @@ delivery, or routing into the studio Inbox.
 The trial launcher does not register the ordinary Twilio inbound, delivery
 status or voice handlers. The trial Inbox can show stored conversations and
 update their review status. The API omits send, forward and ingest actions.
-**Do not point Twilio at this trial.** No call or text forwarding behavior
-has been approved.
 
-**Read-only provider handoff.** An authorized operator can check the one
-public studio line in Twilio Console. Return only the line type, SMS
-capability, individual [A2P number registration status](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc/troubleshooting-a2p-brands/troubleshooting-a2p-phone-number-registration-issues)
-and effective inbound method and host/path, or “unconfigured.” Inspect
-the [number](https://www.twilio.com/docs/phone-numbers/api/incomingphonenumber-resource),
-any assigned SMS application and any linked
-[Messaging Service's inbound handling](https://www.twilio.com/docs/messaging/api/service-resource).
-The service may override the number's URL. An approved campaign alone
-does not prove this number is registered. Redact URL credentials, queries,
-fragments, IDs, tokens and private path segments. Never attach message logs,
-whole-account reports, phone lists, credentials or screenshots of secrets.
-Do not change configuration or register anything during this check.
+**Routing mismatch confirmed.** The read-only Railway check
+`studio-sms-routing` returned VERIFIED (exit 0) against the active
+`7cd3672` trial using [the pinned verifier](https://github.com/ExcaliburGroupLead/yessenia-assistant/blob/064ec4bcb66c1fef1ad3908fb16a2651b5c673dd/scripts/verify-sms-metadata.mjs).
+The exact studio line is SMS-capable and local. It belongs to a
+Messaging Service reporting a registered US A2P campaign. Its effective
+primary inbound method and destination are
+`POST https://yessenia-assistant-production.up.railway.app/api/webhooks/twilio/inbound`.
+The app at that destination lacks this receiver. Source and the local
+trial run below establish rejection. The verifier did not invoke that
+route or inspect any real traffic. This says nothing about any particular
+message or any provider-side fallback. Do not rely on the trial inbox for
+incoming texts. No route, deployment, forwarding or provider setting changed.
+
+**What remains.** Before any authorized inbound test, resolve the app-side
+receiver and privacy gates below. Do not repoint the number or enable
+ordinary automation. The verifier uses the exact phone number, the
+[Messaging Service sender filter](https://www.twilio.com/docs/messaging/api/service-resource),
+a second membership check and, if applicable, the linked SMS application.
+Its campaign flag does not establish individual carrier registration.
+For an outbound pilot, verify only that number's
+[A2P registration status](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc/troubleshooting-a2p-brands/troubleshooting-a2p-phone-number-registration-issues)
+privately. Record the status alone. Do not attach a full report, credentials,
+IDs, phone numbers, private URLs or message records. No call or text
+forwarding behavior has been approved.
 
 **Local signed reply test.** With the local Docker, MySQL 9 image and
 Chromium prerequisites, use `pnpm build:trial` then `pnpm test:trial`.

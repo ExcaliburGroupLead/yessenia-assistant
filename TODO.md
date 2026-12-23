@@ -19,7 +19,15 @@ It follows the configuration precedence for Messaging Service, SMS
 application or direct number. It never invokes the destination.
 `node scripts/test-sms-metadata.mjs` passed 11 synthetic scenarios
 including permission denial, wrong line, missing membership and URL
-redaction. Focused lint passed. Hosted result pending.
+redaction. Focused lint passed. Railway accepted the native verifier
+using the three existing names and returned VERIFIED (exit 0) on the
+active `7cd3672` deployment. The exact local line supports SMS. Service
+membership and the registered campaign flag matched. The effective
+primary POST points to this trial's absent inbound handler. See the
+[routing mismatch](RUNBOOK.md#sms-readiness-and-inbox-rehearsal).
+No real messages, route changes or sends. The next inbound step is a
+separately reviewed receiver with privacy and durability controls.
+Individual carrier approval and delivery remain unverified.
 
 ## SMS readiness and isolated inbox rehearsal · draft #52
 
@@ -30,8 +38,7 @@ metadata. Exercise the ordinary inbound receiver with a synthetic signed
 reply and verify owner inbox visibility, role isolation and absent
 delivery actions on the disposable trial. Document the controlled
 outbound check separately. No real sends, routing changes, forwarding,
-deployment or real customer data. The provider credential values are
-withheld and the current deployment checks cover the text link only.
+deployment or real customer data. The initial deployment check covered the text link only.
 No designated recipient. Trial build and synthetic `pnpm test:trial` passed.
 The local trial denied the two Twilio callbacks (403) and had no send,
 forward or ingest mutation (404). In a separate loopback process the
@@ -39,19 +46,14 @@ ordinary signed receiver rejected the invalid request. One accepted
 synthetic reply reached the owner Inbox and matching thread. Signed-out
 and customer reads were denied. No external traffic, model call for
 the reply or delivery occurred. This rehearsal does not connect the two
-HTTP services. Current provider registration and routing are unverified.
+HTTP services. Provider metadata was verified separately above.
 [Separate checks](RUNBOOK.md#sms-readiness-and-inbox-rehearsal) cover
 the private metadata and [future controlled delivery](RUNBOOK.md#controlled-outbound-sms-acceptance).
 Focused lint, typecheck and 33 local tests passed, including wrong-number,
-missing, denied and capability-only provider fixtures. The saved Railway
-browser proof records a public SMS link. No separate Twilio connection
-or previously authorized sender metadata result was available. The
-Railway connector only lists variable names and a new provider verifier
-would need permission to use credentials. No new grant was requested.
-Next obtain only the redacted single-line provider check from an authorized
-operator. Review duplicate handling, privacy, receipt and delivery evidence
-before any separate activation. No live messages or settings were accessed
-or changed beyond read-only hosting metadata.
+missing, denied and capability-only provider fixtures. The first Railway browser
+check verified the link only. The subsequent hosted metadata result
+above supersedes the initial access limitation. No real customer
+records were accessed.
 
 ## Private Calendar rehearsal · draft #52
 
