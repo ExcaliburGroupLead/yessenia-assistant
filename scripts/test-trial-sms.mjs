@@ -19,6 +19,7 @@ export async function testTrialSms({
   noJobs,
   logs,
   owner,
+  open,
   guest,
   customer,
   post,
@@ -72,7 +73,13 @@ export async function testTrialSms({
     ? newFixture()
     : undefined;
   const db = await provision(options.TEST_MYSQL_PORT, form.To, fixture);
-  const env = { ...options, ...db.options, LOCAL_SMS_FIXTURE_KEY: key };
+  const env = {
+    ...options,
+    ...db.options,
+    LOCAL_SMS_FIXTURE_KEY: key,
+    OWNER_EMAIL: options.OWNER_EMAIL + ",delegate@example.test",
+    SMS_INBOX_OWNER_SUBJECT: "google_owner",
+  };
   const archive = await supervisor(db, fixture);
   let sealed = false;
   const start = () => run(entry, env, ["--owner-trial"], archive.request);
@@ -113,6 +120,8 @@ export async function testTrialSms({
     who.request.delete(api, { headers: { Origin: origin }, data: { ref } });
   try {
     for (const patch of [
+      { SMS_INBOX_OWNER_SUBJECT: "" },
+      { SMS_INBOX_OWNER_SUBJECT: "google_owner,google_delegate" },
       { DATABASE_URL: options.DATABASE_URL },
       { SMS_INBOX_MASTER_KEY: randomBytes(32).toString("hex") },
       { SMS_INBOX_OWNER_URL: env.SMS_INBOX_WRITER_URL },
@@ -216,6 +225,14 @@ export async function testTrialSms({
     console.log(
       "PASS signed exact HTTPS destination, rollback, concurrent duplicate and replay across restart"
     );
+    const delegate = await open("delegate");
+    await expect(
+      delegate.getByRole("tab", { name: "Business", exact: true })
+    ).toBeVisible();
+    assert.equal((await delegate.request.get(api)).status(), 403);
+    assert.equal((await remove(delegate, first.ref)).status(), 403);
+    await delegate.context().close();
+    console.log("PASS second managed admin has Settings but cannot read or delete the owner's retained SMS");
     for (const who of [guest, customer]) {
       for (const route of [
         api,

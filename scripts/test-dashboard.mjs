@@ -208,7 +208,7 @@ export async function testDashboard({
         await page.getByRole("button", { name: "Sign in with Google" }).click();
         const fail = ["unverified", "unmanaged", "invalid"].includes(who);
         const expected = fail ? "/login?error=auth_failed"
-          : who === "owner" ? "/settings" : "/account";
+          : ["owner", "delegate"].includes(who) ? "/settings" : "/account";
         try {
           await page.waitForURL(base + expected, { waitUntil: "commit" });
         } catch {

@@ -16,6 +16,7 @@ const stop = new Set([
   "OPTOUT",
 ]);
 export type SmsReceiver = {
+  ownerSubject: string;
   webhook: (app: express.Express) => void;
   owner: Pick<Inbox, "page" | "remove">;
 };

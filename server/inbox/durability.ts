@@ -59,7 +59,10 @@ export function localRecoveryGate(): RecoveryGate {
     read: select =>
       serial(async () => {
         await request("check");
-        return select();
+        const value = await select();
+        // Refuse a stale result if the source changed during the query.
+        await request("check");
+        return value;
       }),
     write: (change, commit) =>
       serial(async () => {

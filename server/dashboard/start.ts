@@ -86,6 +86,9 @@ async function start() {
       !/^[a-f0-9]{64}$/.test(master)
     )
       throw Error();
+    const ownerSubject = env.SMS_INBOX_OWNER_SUBJECT;
+    if (!ownerSubject || !/^google_[A-Za-z0-9_-]{1,128}$/.test(ownerSubject))
+      throw Error();
     const { openStorage } = await import("../inbox/access");
     const { retainedInbox } = await import("../inbox/store");
     const { signedSmsWebhook } = await import("../trial/inboundSms");
@@ -100,6 +103,7 @@ async function start() {
     const { localRecoveryGate } = await import("../inbox/durability");
     const inbox = retainedInbox(pools, root, line, localRecoveryGate());
     sms = {
+      ownerSubject,
       webhook: signedSmsWebhook(
         {
           origin: origin!,

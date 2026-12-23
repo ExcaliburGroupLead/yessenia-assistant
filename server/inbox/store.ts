@@ -163,7 +163,8 @@ export function retainedInbox(
            UNIX_TIMESTAMP(i.receivedAt) AS received, o.senderKey IS NOT NULL AS stopped
          FROM sms_inquiries i LEFT JOIN sms_opt_out o ON i.senderKey=o.senderKey
          LEFT JOIN sms_removed d ON i.messageKey=d.messageKey
-         WHERE d.messageKey IS NULL ${before ? "AND i.id < CAST(? AS UNSIGNED)" : ""}
+         WHERE d.messageKey IS NULL
+           AND UNIX_TIMESTAMP(i.receivedAt) > UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6)) - 2592000 ${before ? "AND i.id < CAST(? AS UNSIGNED)" : ""}
          ORDER BY i.id DESC LIMIT 26`,
           before ? [before] : []
         );

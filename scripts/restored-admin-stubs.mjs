@@ -94,6 +94,7 @@ if (process.env.DASHBOARD_MODE === "local-synthetic") {
     if (
       ![
         "owner",
+        "delegate",
         "first",
         "second",
         "unlinked",
@@ -113,7 +114,7 @@ if (process.env.DASHBOARD_MODE === "local-synthetic") {
       getPayload: () => ({
         sub: idToken,
         email: idToken + "@example.test",
-        hd: idToken === "owner" ? "example.test" : undefined,
+        hd: ["owner", "delegate"].includes(idToken) ? "example.test" : undefined,
         email_verified: idToken !== "unverified",
         name: idToken,
       }),

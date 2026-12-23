@@ -131,6 +131,7 @@ export async function testTrial({
       noJobs,
       logs,
       owner,
+      open,
       guest,
       customer,
       post,

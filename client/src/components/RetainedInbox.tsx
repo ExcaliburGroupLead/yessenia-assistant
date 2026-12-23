@@ -3,6 +3,7 @@ import { BUSINESS_TIMEZONE } from "@shared/const";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, RefreshCw } from "lucide-react";
 
+const activeMs = 30 * 86400000;
 const endpoint = "/api/studio/inbox/sms";
 const when = new Intl.DateTimeFormat("en-US", {
   timeZone: BUSINESS_TIMEZONE,
@@ -73,6 +74,34 @@ export default function RetainedInbox({ fallback }: { fallback: ReactNode }) {
     setConfirm("");
     setRequest({ before });
   }
+  // Clear open cards at expiry even on a page left open overnight.
+  // The database clock independently gates every read.
+  useEffect(() => {
+    if (!page || typeof page === "string" || !page.items.length) return;
+    const next =
+      Math.min(...page.items.map(item => item.receivedAt)) + activeMs;
+    const prune = () => {
+      const now = Date.now();
+      if (next <= now) {
+        setConfirm("");
+        setPage(current =>
+          current === page
+            ? {
+                ...page,
+                items: page.items.filter(
+                  item => item.receivedAt > now - activeMs
+                ),
+              }
+            : current
+        );
+      } else {
+        timeout = window.setTimeout(prune, Math.min(86400000, next - now));
+      }
+    };
+    let timeout: number;
+    prune();
+    return () => window.clearTimeout(timeout);
+  }, [page]);
   async function remove() {
     if (!confirm || removing) return;
     setRemoving(true);
