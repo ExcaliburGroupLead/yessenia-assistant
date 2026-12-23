@@ -58,7 +58,8 @@ export async function serveStudio(
   routes: AnyRouter,
   profile: "dashboard" | "setup",
   checks?: import("../trial/connections").TrialChecks,
-  receipts?: import("../trial/receipts").Receiver
+  receipts?: import("../trial/receipts").Receiver,
+  sms?: import("../trial/inboundSms").SmsReceiver
 ) {
   const app = express();
   app.set("trust proxy", 1);
@@ -69,6 +70,8 @@ export async function serveStudio(
     const {mountReceiver}=await import("../trial/receipts");
     mountReceiver(app,origin,receipts);
   }
+  // Only this exact signed POST may bypass the browser Origin check.
+  if (profile === "dashboard" && checks && bind === "127.0.0.1") sms?.(app);
   app.use((req, res, next) => {
     res.setHeader("Cache-Control", "private, no-store");
     if (

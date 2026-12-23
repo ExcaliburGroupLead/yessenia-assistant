@@ -139,6 +139,92 @@ delete receipts or rotate service keys. For a full rollback pin the previous set
 settings. Recheck Home and Sign In. This leaves test transactions in the
 separate schema. Do not run a database push or restore.
 
+## Inbound SMS rehearsal and release decision
+
+**The hosted trial does not accept messages.** Text to Book opens the phone's
+composer. The configured inbound POST points to a route the trial rejects.
+Neither a composer nor an SMS-capable sender proves a message reached Inbox.
+A staff member should not rely on it for booking requests yet.
+
+### Reproduce locally
+
+From this branch on Node 22, use the pinned pnpm with frozen dependencies,
+local Docker with `mysql:9` already present and Chromium. Leave database,
+hosted runtime and provider variables unset.
+
+```sh
+pnpm exec vitest run server/trial/inboundSms.test.ts
+pnpm build:trial
+pnpm test:trial
+```
+
+The last command creates its own temporary MySQL data directory and a
+loopback HTTPS proxy. It verifies the default denial, then installs a
+fixture-only receipt table and starts the trial with a random local key.
+The service starts without schema changes. Neither the hosted launcher nor
+the ordinary app accepts this fixture configuration. The customer and owner
+use the same **Home → Sign In → Sign in with Google** path with synthetic
+Google identities. Check the following in the test output.
+
+1. A signed plain SMS reaches the HTTPS trial itself. Reject wrong URLs,
+   bodies, accounts, numbers, duplicate fields and unsupported media.
+   A database fault returns 503 with no partial client, message or receipt.
+   Repeat the request concurrently and after restart. One inbound message
+   and one receipt survive. Reusing its SID for different content returns 409.
+2. The owner opens **Inbox → SMS contact** and sees one **New** message with
+   the exact text. No draft, reply, AI processing, forwarding or sent status.
+   Signed-out and customer sessions cannot open the page or query its data.
+3. A signed STOP indicator or opt-out keyword suppresses SMS atomically.
+   No appointment changes on CANCEL. START cannot restore consent in this
+   rehearsal. Shared numbers require review before assigning a thread.
+   Verify that a failed suppression rolls back and its retry succeeds.
+
+The [signature check](https://www.twilio.com/docs/usage/webhooks/webhooks-security)
+uses the exact configured HTTPS URL and all form fields. The receiver returns
+empty TwiML only after committing the message or suppression and its unique
+[MessageSid](https://www.twilio.com/docs/messaging/guides/webhook-request)
+receipt. A retry with the same content receives the same acknowledgment.
+This is an intake acknowledgment only. The app never replies. Twilio may
+handle [opt-out confirmations](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out)
+itself. Treat every 5xx as a possible missed message. Twilio's default
+[retry policy](https://www.twilio.com/docs/usage/webhooks/webhooks-connection-overrides)
+covers connection timeouts. Confirm the effective retry and failure monitoring
+plan separately before relying on redelivery.
+
+### Before accepting any real text
+
+**Decision required.** Does the practice approve a separate retained, owner-only
+inbox for the business line? Specify who monitors failures, how long to keep
+sender numbers, bodies, SID receipts and backups, and how to retain minimum
+opt-out evidence independently of message deletion. Without approval, leave
+receiving closed. Permission to reset trial data does not cover real texts.
+
+- A real message could contain sensitive information. This rehearsal uses
+  disposable client and message rows and a keyed receipt. A reset would lose
+  the conversation, deduplication history and suppression. Never mix real
+  messages with the trial, copy them into its client profiles or let a reset
+  clear real opt-outs. Review the privacy notice, provider-side storage,
+  access, deletion requests and backup expiry with the practice.
+- After approval, provision a separate private retained store with restricted
+  credentials, encryption and a tested private restore. Implement the reviewed
+  lifecycle, contact matching, opt-out enforcement, and an owner-only read
+  path independent of trial client IDs. Keep the receipt key stable across
+  deployments with a rotation plan. Verify transactional tables and unique
+  SID constraints before accepting traffic. No startup DDL or history replay.
+- Ship a separately reviewed, initially disabled receiver using the exact
+  approved account, business line and trusted HTTPS origin plus
+  `/api/webhooks/twilio/inbound`. Do not route through the ordinary AI handler
+  or point hosted settings at this local harness. Keep status callbacks,
+  outgoing sends, AI processing, jobs and forwarding off. Alert on errors
+  using counts and request IDs only. Confirm logs and traces omit request
+  bodies, headers, phone numbers, message IDs and database exception text.
+- Before general release, authorize a restricted handset test from a designated
+  tester. Verify one stored message after a reload, access denial for others,
+  no app reply, opt-out handling and a monitored failure path. This requires
+  separate approval. On failure close intake with a non-success response,
+  return to the previous pinned app if needed and preserve the retained store
+  and receipts. Do not mark rejected requests received or assume retries.
+
 ## Public website maintenance and rollback
 
 For the next authorized **website-only** release, pin the active Railway

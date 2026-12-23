@@ -595,8 +595,11 @@ export async function testTrial({
   assert.equal((await generate()).status(), 503);
   await button("Preview draft").click();
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
-  await stop();
-  noJobs();
+  const { testTrialSms } = await import("./test-trial-sms.mjs");
+  await testTrialSms({
+    entry, options, rows, query, base, run, stop, noJobs, logs, owner, guest, customer, post,
+  });
+  assert.deepEqual(await snapshot(), before);
   console.log(
     "PASS dated receipt across restart, original records unchanged and outbound blocked"
   );

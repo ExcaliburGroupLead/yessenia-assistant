@@ -1,4 +1,4 @@
-import { dashboardOnly } from "@/dashboardMode";
+import { dashboardOnly, ownerTrial } from "@/dashboardMode";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -319,7 +319,9 @@ export default function Conversation() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground mt-1.5">
-                Press Ctrl+Enter or ⌘+Enter to send · Click <Sparkles className="h-3 w-3 inline" /> to process as an incoming client message
+                {ownerTrial
+                  ? "Read only. This trial can’t send replies or process messages with AI."
+                  : <>Press Ctrl+Enter or ⌘+Enter to send · Click <Sparkles className="h-3 w-3 inline" /> to process as an incoming client message</>}
               </p>
             </div>
           </div>

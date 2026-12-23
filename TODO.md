@@ -1,5 +1,39 @@
 # Delivery baseline and development handoff
 
+## Receive-only SMS rehearsal · draft #58
+
+`codex/yessenia-trial-sms-receiver` starts at the verified trial release
+`7cd3672`. Rehearse signed synthetic inbound SMS, committed deduplication,
+opt-out, failure recovery and owner Inbox access on disposable local MySQL.
+Keep the hosted route closed and the existing trial unchanged. No live
+messages, history, outbound actions, deployment or configuration changes.
+Real inbound SMS needs explicit approval of retained storage outside the resettable
+trial, retention rules and a separate release.
+
+The local-only trial now checks the exact signed HTTPS form and fixture
+identity. One transaction records the client and message or suppression,
+plus a unique SID receipt. Startup performs no DDL. The trial Inbox no
+longer suggests writing a reply. Replaced two unsupported iterators after
+the first typecheck. `pnpm check` and `pnpm build:trial` passed.
+
+Three focused receiver tests passed, including a held, then failed commit.
+The first HTTPS run verified rollback, concurrent retries and a replay after
+restart. It stopped at an Inbox locator because the list puts quotation marks
+around the text. Corrected the list assertion and kept the exact unquoted
+thread assertion. The corrected `pnpm test:trial` passed all 14 groups on
+`43ae11c`. Disposable MySQL 9 and Chromium exercised the real local HTTPS
+handler and UI, with synthetic signatures and stubbed Google sign-in. Three
+concurrent retries and a restart replay left one new message. Conflicting
+content was rejected. Both message and opt-out writes rolled back on receipt
+failure. Shared phones, status restrictions, owner-only access and negative
+log checks passed. The existing package, dated receipt and provider-stub
+checks also passed. No real Twilio event, handset, hosted login or delivery
+was tested. The hosted release is unchanged.
+
+Restart from the [inbound SMS runbook](RUNBOOK.md#inbound-sms-rehearsal-and-release-decision).
+The next step is a decision on retained storage, access, monitoring and
+retention periods. Do not enable the hosted route or import text history.
+
 ## Model draft rehearsal · draft #52
 
 Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check

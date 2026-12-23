@@ -5,7 +5,7 @@ import { studioPublic, serveStudio } from "./web";
 
 // Positive allowlist only. Never spread a router that could gain new actions.
 // All selected admin procedures also enforce the normal role check.
-function dashboard(line: string, trial: boolean) {
+function dashboard(line: string, trial: boolean, receiveOnly: boolean) {
   return router({
     ...studioPublic(line),
     settings: router({
@@ -90,7 +90,7 @@ function dashboard(line: string, trial: boolean) {
       inbox: a.messages.inbox,
       thread: a.messages.thread,
       get: a.messages.get,
-      updateStatus: a.messages.updateStatus,
+      ...(receiveOnly ? {} : { updateStatus: a.messages.updateStatus }),
     }),
     clients: router({
       list: a.clients.list,
@@ -157,14 +157,15 @@ export async function listen(
   origin: string,
   line: string,
   checks?: import("../trial/connections").TrialChecks,
-  receipts?: import("../trial/receipts").Receiver
+  receipts?: import("../trial/receipts").Receiver,
+  sms?: import("../trial/inboundSms").SmsReceiver
 ) {
   await serveStudio(
     port,
     bind,
     origin,
-    dashboard(line, Boolean(checks)),
+    dashboard(line, Boolean(checks), Boolean(sms)),
     "dashboard",
-    checks, receipts
+    checks, receipts, sms
   );
 }
