@@ -289,9 +289,42 @@ storage, disposable source and separate restore. No renewal. Do not use
 existing databases, open a public listener, change the site or Twilio,
 or collect real messages. The disposable trial waiver excludes real texts.
 
+#### Temporary private bucket rehearsal
+
+The monitored exception covers **one synthetic run**. Check workspace
+billing and the empty environment diff immediately before staging.
+Stop at $2 incremental or unclear costs within the $3 authorization.
+Leave workspace limits alone. The [bucket rate](https://docs.railway.com/storage-buckets/billing)
+is $0.015 per rounded GB-month across the workspace. At
+[service rates](https://docs.railway.com/pricing/plans), two minutes
+at 0.5 vCPU and 0.5 GB RAM plus 1 MB egress add under $0.001.
+This is an estimate. Usage reporting can lag.
+
+1. Run `node scripts/test-inbox-bucket.mjs` on Node 22.24.0.
+   Bundle with `pnpm exec esbuild scripts/inbox-bucket-once.mjs --bundle --platform=node --format=esm --external:bun:sqlite --outfile=dist/inbox-bucket-once.mjs`.
+2. Review only a new private bucket named `inbox-drill-<eight hex digits>`
+   and a single Function with the same name plus `-once`. Use the bundle
+   unchanged. No domain, server, cron, volume, app variables or restart.
+   Set only PILOT_NAME to that bucket label and PILOT_BUCKET, PILOT_REGION,
+   PILOT_ENDPOINT, PILOT_ACCESS and PILOT_SECRET as references to the new
+   bucket's BUCKET, REGION, ENDPOINT, ACCESS_KEY_ID and SECRET_ACCESS_KEY.
+   Verify the staged resource IDs, references, replica and resource limits.
+3. The 45-second script caps uploads at 32 KiB, seven single-attempt PUTs,
+   32 reads and seven deletes. Require the final pass marker and an empty
+   bucket listing. Remove only these two temporary resources immediately,
+   including after failure. Verify the original inventory, deployments,
+   pending changes and bill again.
+4. This isolates two in-memory SQLite databases in a single process.
+   The authenticated sequence and random keys are held off-bucket in the
+   supervisor. The negative checks cover a pending write, tampered head
+   and missing object. An intact old witness replayed with old objects
+   remains unsafe. No immutable storage, crash-proof external witness,
+   real 30-day scheduler or seven-day purge guarantee follows from this.
+   Keep customer intake closed.
+
 #### Budget preflight
 
-**Blocked before provisioning on December 23, 2026.** No resources created,
+**Original persistent-worker plan blocked before provisioning.** No resources created,
 staged or charged. The workspace has no compute spending limit. The separate
 agent limit does not cover this pilot. [Railway's compute limit](https://docs.railway.com/pricing/cost-control)
 resets with the billing cycle and stops all workspace workloads. The

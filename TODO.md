@@ -7,7 +7,14 @@ is one short synthetic private bucket rehearsal under a monitored $3
 budget, stopping at $2 or unclear usage. This supersedes the earlier
 hard-limit requirement for this exercise alone.
 
-- [ ] Check scope, baseline costs, cleanup and isolation. Exercise the
+- [x] No pending environment changes, shared variables or existing buckets
+  on initial check. Billing visible at workspace granularity. Added the
+  [single-run fixture](RUNBOOK.md#temporary-private-bucket-rehearsal).
+  Passed four Node storage controls, three existing journal tests, focused
+  lint, formatting, missing config refusal and Bun loopback transport
+  (7 writes, 17 reads, 7 deletes, 1,531 bytes, empty afterward). Corrected
+  a second cleanup attempt after an inconclusive gap probe.
+- [ ] Verify the hosted path separately. Exercise the
   encrypted journal against a fresh private bucket with synthetic source
   loss, an independent sequence check, removal, expiry and suppression.
 - [ ] Verify cleanup and costs. Leave real intake off pending independent
@@ -37,7 +44,7 @@ cover a synthetic source loss and separate restore on GitHub.
 - [ ] Keep real intake closed. Synthetic outputs appear encoded in public
   logs. The keys can be reproduced and must never protect real records.
   Independent pre-ack storage, owner restriction, custody and retention
-  enforcement remain separate gates below. The pilot budget is unspent.
+  enforcement remain separate gates below. The pilot budget was unspent at that checkpoint.
 
 ## Hosted recovery cost gate · draft #59
 
@@ -49,7 +56,7 @@ approval for the private synthetic pilot and owner-only retention policy.
   published positive minimum is $10 across the workspace. No pilot-only
   $3 limit or guaranteed expiry of the worker, storage and restore was
   verified. No provisioning, staging, billing changes or pilot costs.
-- [ ] Resume only after the [budget gate](RUNBOOK.md#budget-preflight)
+- [ ] For an always-on worker, resume only after the [budget gate](RUNBOOK.md#budget-preflight)
   passes, including teardown on failure. Keep the existing site, databases
   and SMS routing untouched. The pilot excludes handset and real traffic.
 - [ ] Before real intake verify the single owner restriction, 30-day
