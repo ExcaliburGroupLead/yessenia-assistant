@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Receive-only SMS rehearsal
+
+`codex/yessenia-trial-sms-receiver` starts at the verified trial release
+`7cd3672`. Rehearse signed synthetic inbound SMS, committed deduplication,
+opt-out, failure recovery and owner Inbox access on disposable local MySQL.
+Keep the hosted route closed and the existing trial unchanged. No live
+messages, history, outbound actions, deployment or configuration changes.
+Real intake needs explicit approval of retained storage outside the resettable
+trial, retention rules and a separate release. Implementation and tests pending.
+
 ## Model draft rehearsal · draft #52
 
 Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check
