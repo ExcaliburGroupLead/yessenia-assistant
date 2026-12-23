@@ -1,5 +1,32 @@
 # Delivery baseline and development handoff
 
+## Trial footer navigation · stacked on draft #56
+
+Start `codex/yessenia-trial-footer` at #56 head `6651d48`. The trial
+Services footer offers Education only. Restore Contact, Privacy and
+Terms on the public trial footer while keeping Education and existing
+destinations intact. Keep admin navigation, policy text, the contact
+patch, providers, and other build modes unchanged. Exercise the four
+links through signed-out narrow and desktop layouts, then verify role
+isolation with local synthetic accounts. No release or sends.
+On #56 the signed-out Services footer was missing all three links at
+375 and 1366 px. Added the trial mode to the existing public-only link
+condition and retained the Education condition. The trial build and
+focused lint passed. A local Chromium check using Home → Explore Services
+and each footer link passed all four mobile taps and four desktop clicks
+without any write requests. Both contact blocks and the exact unsent
+deletion link passed. The new `pnpm test:trial` regression uses the
+disposable HTTPS and MySQL rehearsal. It passed on the built trial,
+including all four links at each width, common sign-in with simulated
+Google roles, signed-out and customer denial, all six Settings tabs,
+AI limits, package credit retries and dated receipts. The setup build
+and trial server bundle matched #56 byte for byte.
+[Application CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51342677949)
+passed on `b531a84`. Review [draft #57](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/57)
+above #56. Retest through Home → Explore Services → footer on any
+subsequently approved release. No live sign-in, deployment or provider
+testing was performed.
+
 ## Model draft rehearsal · draft #52
 
 Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check
