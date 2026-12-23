@@ -2,6 +2,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { restrictHttp } from "./outbound";
 import { preflight } from "../restored/preflight";
+import { studioDestination } from "../inbox/destination";
 import { studioTextLine } from "../visitPayment";
 
 async function start() {
@@ -55,9 +56,7 @@ async function start() {
         !/^https:\/\/localhost:\d+$/.test(origin ?? "") ||
         line !== "+12025550100"
       : db.hostname !== "mysql.railway.internal" ||
-        origin !== "https://yessenia-assistant-production.up.railway.app" ||
-        createHash("sha256").update(line).digest("hex") !==
-          "dadd8e305c2c487d02d456c1b1e3f52b17eeac148e374b8ad7958325f230f3cd")
+        !studioDestination(origin, line))
   )
     throw Error();
   const target = trial
@@ -66,23 +65,58 @@ async function start() {
         env.DASHBOARD_ORIGINAL_DATABASE
       )
     : db;
-  // A fresh synthetic key is supplied only by the local trial harness.
-  // Never infer inbound authorization from the provider check credentials.
-  const smsKey = env.LOCAL_SMS_FIXTURE_KEY;
+  // Retained intake is not a side effect of configuring the Twilio check.
+  // The hosted shell passes none of these inputs. No hosted activation here.
+  let sms: import("../trial/inboundSms").SmsReceiver | undefined;
+  const token = env.LOCAL_SMS_FIXTURE_KEY;
+  const master = env.SMS_INBOX_MASTER_KEY;
   if (
-    smsKey !== undefined &&
-    (!local || !trial || preparing || env.RESTORED_FIXTURE !== "local-only")
-  )
-    throw Error();
-  const sms =
-    smsKey === undefined
-      ? undefined
-      : (await import("../trial/inboundSms")).localSmsReceiver(
-          target,
-          origin!,
+    token !== undefined ||
+    Object.keys(env).some(k => k.startsWith("SMS_INBOX_"))
+  ) {
+    if (
+      !local ||
+      !trial ||
+      preparing ||
+      env.RESTORED_FIXTURE !== "local-only" ||
+      !token ||
+      !master ||
+      master === token ||
+      master === env.JWT_SECRET ||
+      !/^[a-f0-9]{64}$/.test(master)
+    )
+      throw Error();
+    const ownerSubject = env.SMS_INBOX_OWNER_SUBJECT;
+    if (!ownerSubject || !/^google_[A-Za-z0-9_-]{1,128}$/.test(ownerSubject))
+      throw Error();
+    const { openStorage } = await import("../inbox/access");
+    const { retainedInbox } = await import("../inbox/store");
+    const { signedSmsWebhook } = await import("../trial/inboundSms");
+    const root = Buffer.from(master, "hex");
+    const pools = await openStorage(
+      target,
+      new URL(env.SMS_INBOX_WRITER_URL ?? ""),
+      new URL(env.SMS_INBOX_OWNER_URL ?? ""),
+      root,
+      line
+    );
+    const { localRecoveryGate } = await import("../inbox/durability");
+    const inbox = retainedInbox(pools, root, line, localRecoveryGate());
+    sms = {
+      ownerSubject,
+      webhook: signedSmsWebhook(
+        {
+          origin: origin!,
           line,
-          smsKey
-        );
+          account: "AC" + "0".repeat(32),
+          token,
+          synthetic: true,
+        },
+        inbox.receive
+      ),
+      owner: { page: inbox.page, remove: inbox.remove },
+    };
+  }
   // Same Google-only allowlist and session namespace as the public release.
   const isolated = {
     NODE_ENV: "production",

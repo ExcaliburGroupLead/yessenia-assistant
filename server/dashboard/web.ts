@@ -71,7 +71,7 @@ export async function serveStudio(
     mountReceiver(app,origin,receipts);
   }
   // Only this exact signed POST may bypass the browser Origin check.
-  if (profile === "dashboard" && checks && bind === "127.0.0.1") sms?.(app);
+  if (profile === "dashboard" && checks && bind === "127.0.0.1") sms?.webhook(app);
   app.use((req, res, next) => {
     res.setHeader("Cache-Control", "private, no-store");
     if (
@@ -85,6 +85,13 @@ export async function serveStudio(
   app.get("/api/auth/google", limitSignIn());
   registerOAuthRoutes(app, true);
   if (profile === "dashboard" && checks) {
+    const { mountOwnerInbox } = await import("../trial/inboundSms");
+    mountOwnerInbox(app, async req => {
+      const user = await principal(req);
+      // Keep the disabled-profile response for existing admins. Active
+      // retained data requires the pinned, verified Google subject as well.
+      return user?.role === "admin" && (!sms || user.openId === sms.ownerSubject);
+    }, sms?.owner);
     const { registerTrial } = await import("../trial/routes");
     registerTrial(app, checks, async req => (await principal(req))?.role === "admin", origin, receipts);
   }

@@ -77,7 +77,7 @@ export async function testDashboard({
     const vars = {
       ...env,
       DASHBOARD_MODE: "local-synthetic",
-      OWNER_EMAIL: "owner@gmail.com,unmanaged@example.test",
+      OWNER_EMAIL: "owner@example.test,unmanaged@example.test",
       DATABASE_URL: target,
       PUBLIC_BASE_URL: base,
     };
@@ -152,17 +152,32 @@ export async function testDashboard({
         "SELECT LOWER(SUBSTRING_INDEX(TRIM(CONVERT(argument USING utf8mb4)),' ',1)) AS op FROM mysql.general_log WHERE command_type IN ('Query','Execute') AND TRIM(CONVERT(argument USING utf8mb4)) REGEXP '^(insert|delete|update|replace|alter|drop|create|truncate|rename)[[:space:]]' ORDER BY event_time"
       );
     browser = await chromium.launch({
-      executablePath:
-        process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium",
+      executablePath: process.argv.includes("--inbox-source")
+        ? undefined
+        : process.env.PLAYWRIGHT_CHROMIUM_PATH || "/usr/bin/chromium",
+      args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
     });
     const open = async who => {
       const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
       const page = await ctx.newPage();
       page.setDefaultTimeout(8500);
-      await ctx.route("**/*", r => {
-        const url = new URL(r.request().url());
-        if (url.origin === base) return r.continue();
-        if (url.origin === "https://accounts.google.com" && who) {
+      const flow = [];
+      page.on("response", response => {
+        const { origin, pathname } = new URL(response.url());
+        if (origin === base && ["/api/auth/google", "/api/auth/google/callback", "/account", "/settings", "/login"].includes(pathname))
+          flow.push(pathname + " " + response.status());
+      });
+      await ctx.route("**/*", async r => {
+        // Playwright may only intercept the first URL in a redirect chain.
+        // Fetch the actual sign-in response once, retain its state cookie and
+        // substitute the consent result before leaving the loopback origin.
+        if (r.request().url() === base + "/api/auth/google" && who) {
+          const redirect = await r.fetch({ maxRedirects: 0 });
+          assert.equal(redirect.status(), 302);
+          const url = new URL(redirect.headers().location);
+          assert.equal(url.origin, "https://identity.example.test");
+          assert(redirect.headers()["set-cookie"]?.startsWith("__Host-google_login_state="));
+          flow.push("fixture consent");
           assert.equal(
             url.searchParams.get("redirect_uri"),
             base + "/api/auth/google/callback"
@@ -171,8 +186,9 @@ export async function testDashboard({
           const state = url.searchParams.get("state");
           assert.match(state, /^[a-f0-9]{64}$/);
           return r.fulfill({
-            status: 302,
+            response: redirect,
             headers: {
+              ...redirect.headers(),
               location:
                 base +
                 "/api/auth/google/callback?state=" +
@@ -182,6 +198,7 @@ export async function testDashboard({
             },
           });
         }
+        if (new URL(r.request().url()).origin === base) return r.continue();
         return r.abort();
       });
       if (who) {
@@ -190,14 +207,13 @@ export async function testDashboard({
         await page.waitForURL(base + "/login");
         await page.getByRole("button", { name: "Sign in with Google" }).click();
         const fail = ["unverified", "unmanaged", "invalid"].includes(who);
-        await page.waitForURL(
-          base +
-            (fail
-              ? "/login?error=auth_failed"
-              : who === "owner"
-                ? "/settings"
-                : "/account")
-        );
+        const expected = fail ? "/login?error=auth_failed"
+          : ["owner", "delegate"].includes(who) ? "/settings" : "/account";
+        try {
+          await page.waitForURL(base + expected, { waitUntil: "commit" });
+        } catch {
+          throw Error("Synthetic sign-in failed for " + who + " at " + flow.join(", "));
+        }
       }
       return page;
     };

@@ -1,4 +1,5 @@
 import { dashboardOnly, ownerTrial } from "@/dashboardMode";
+import RetainedInbox from "@/components/RetainedInbox";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,14 @@ const FILTER_LABELS: Record<StatusFilter, string> = {
 };
 
 export default function Inbox() {
+  return (
+    <DashboardLayout>
+      {ownerTrial ? <RetainedInbox fallback={<ProfileInbox />} /> : <ProfileInbox />}
+    </DashboardLayout>
+  );
+}
+
+function ProfileInbox() {
   const [, setLocation] = useLocation();
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
@@ -77,7 +86,6 @@ export default function Inbox() {
   };
 
   return (
-    <DashboardLayout>
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
         {/* Header */}
         <p className="eyebrow mb-3">Inbox</p>
@@ -239,6 +247,5 @@ export default function Inbox() {
           )}
         </div>
       </div>
-    </DashboardLayout>
   );
 }

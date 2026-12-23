@@ -1,6 +1,7 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import express from "express";
-import mysql from "mysql2/promise";
+import { studioDestination } from "../inbox/destination";
+import type { Inbox } from "../inbox/store";
 import twilio from "twilio";
 
 const path = "/api/webhooks/twilio/inbound";
@@ -14,33 +15,51 @@ const stop = new Set([
   "REVOKE",
   "OPTOUT",
 ]);
-type Incoming = { sid: string; from: string; body: string; optOut: boolean };
-type Result = "accepted" | "conflict";
+export type SmsReceiver = {
+  ownerSubject: string;
+  webhook: (app: express.Express) => void;
+  owner: Pick<Inbox, "page" | "remove">;
+};
 
-export type SmsReceiver = (app: express.Express) => void;
-
-// No real sender or provider credential can be configured here. The hosted
-// trial can be reset. It must never become a destination for customer texts.
-export function localSmsReceiver(
-  target: URL,
-  origin: string,
-  line: string,
-  key: string
-): SmsReceiver {
+// The production binding must come from the verified business line and
+// canonical origin. Only the synthetic caller is wired in this branch.
+export function signedSmsWebhook(
+  {
+    origin,
+    line,
+    account,
+    token,
+    synthetic,
+    tester,
+  }: {
+    origin: string;
+    line: string;
+    account: string;
+    token: string;
+    synthetic: boolean;
+    tester?: string;
+  },
+  receive: Inbox["receive"]
+): SmsReceiver["webhook"] {
   if (
-    target.hostname !== "127.0.0.1" ||
-    target.pathname !== "/yessie_owner_trial_v1" ||
-    !/^https:\/\/localhost:\d+$/.test(origin) ||
-    line !== "+12025550100" ||
-    !/^[a-f0-9]{64}$/.test(key)
+    !/^AC[0-9a-f]{32}$/i.test(account) ||
+    !/^\+[1-9]\d{7,14}$/.test(line) ||
+    !token ||
+    !origin.startsWith("https://") ||
+    new URL(origin).origin !== origin ||
+    (!synthetic &&
+      (!studioDestination(origin, line) ||
+        !tester ||
+        tester === line ||
+        !/^\+[1-9]\d{7,14}$/.test(tester) ||
+        account === "AC" + "0".repeat(32))) ||
+    (synthetic &&
+      (!/^https:\/\/localhost:\d+$/.test(origin) ||
+        line !== "+12025550100" ||
+        account !== "AC" + "0".repeat(32) ||
+        !/^[0-9a-f]{64}$/.test(token)))
   )
-    throw Error("Invalid SMS fixture");
-
-  const pool = mysql.createPool({
-    uri: target.href,
-    connectionLimit: 4,
-    queueLimit: 8,
-  });
+    throw Error("Invalid SMS binding");
   return app => {
     const parse = express.raw({
       type: "application/x-www-form-urlencoded",
@@ -74,14 +93,15 @@ export function localSmsReceiver(
           // The SDK's validateRequest also tries alternate ports. Pin the
           // one exact configured HTTPS URL, independent of forwarded hosts.
           const expected = Buffer.from(
-            twilio.getExpectedTwilioSignature(key, origin + path, form)
+            twilio.getExpectedTwilioSignature(token, origin + path, form)
           );
           const given = Buffer.from(signature);
           if (
             expected.length !== given.length ||
             !timingSafeEqual(expected, given) ||
-            form.AccountSid !== "AC" + "0".repeat(32) ||
-            form.To !== line
+            form.AccountSid !== account ||
+            form.To !== line ||
+            (!synthetic && form.From !== tester)
           )
             return res.status(403).end();
 
@@ -91,7 +111,8 @@ export function localSmsReceiver(
             [form.SmsSid, form.SmsMessageSid].some(
               alias => alias !== undefined && alias !== sid
             ) ||
-            !/^\+120255501\d{2}$/.test(from) ||
+            !/^\+[1-9]\d{7,14}$/.test(from) ||
+            (synthetic && !/^\+120255501\d{2}$/.test(from)) ||
             from === line ||
             !body?.trim() ||
             Array.from(body).length > 1600 ||
@@ -103,8 +124,12 @@ export function localSmsReceiver(
             return res.status(422).end();
           const optOut =
             form.OptOutType === "STOP" || stop.has(body.trim().toUpperCase());
-          const result = await persist(pool, key, { sid, from, body, optOut });
+          // Recovery transport is currently local only. Never acknowledge
+          // an actual provider message through this rehearsal adapter.
+          if (!synthetic) return res.status(503).end();
+          const result = await receive({ sid, from, body, optOut });
           if (result === "conflict") return res.status(409).end();
+          if (result !== "accepted") return res.status(503).end();
           return res.status(200).type("text/xml").send("<Response></Response>");
         } catch {
           // A database exception may include bound phone/text values. Only
@@ -116,82 +141,48 @@ export function localSmsReceiver(
   };
 }
 
-async function persist(
-  pool: mysql.Pool,
-  key: string,
-  sms: Incoming
-): Promise<Result> {
-  // Do not keep a second plaintext copy of the message in the receipt.
-  const tag = createHmac("sha256", key)
-    .update("inbound-sms-v1\0")
-    .update(JSON.stringify(sms))
-    .digest();
-  const db = await pool.getConnection();
-  try {
-    await db.query("SET SESSION innodb_lock_wait_timeout=3");
-    await db.beginTransaction();
-    // Serialise the short inbound transactions across workers, including
-    // distinct first messages from one sender without a unique client phone.
-    const [guard] = await db.query<mysql.RowDataPacket[]>(
-      "SELECT version FROM studio_trial_guard WHERE version=1 FOR UPDATE"
-    );
-    if (guard.length !== 1) throw Error();
-    const [seen] = await db.execute<mysql.RowDataPacket[]>(
-      "SELECT tag FROM studio_sms_receipts WHERE sid=? FOR UPDATE",
-      [sms.sid]
-    );
-    if (seen.length) {
-      await db.commit();
-      return tag.equals(seen[0].tag) ? "accepted" : "conflict";
-    }
-
-    // The synthetic trial accepts US SMS fixtures only. Never choose the
-    // first of several accounts sharing a phone or match a foreign suffix.
-    const [matches] = await db.execute<mysql.RowDataPacket[]>(
-      "SELECT id FROM clients WHERE REGEXP_REPLACE(phone, '[^0-9]', '') IN (?,?) FOR UPDATE",
-      [sms.from.slice(1), sms.from.slice(2)]
-    );
-    const ids: number[] = matches.map(row => row.id);
-    if (!ids.length) {
-      const [created] = await db.execute<mysql.ResultSetHeader>(
-        "INSERT INTO clients (name,phone,channel,humanOnly) VALUES ('SMS contact',?,'sms',1)",
-        [sms.from]
-      );
-      ids.push(created.insertId);
-    }
-
-    let messageId: number | null = null;
-    if (sms.optOut) {
-      for (const id of ids) {
-        await db.execute(
-          "UPDATE clients SET status='blocked', smsConsent=0, smsOptOutAt=COALESCE(smsOptOutAt,NOW()), marketingSmsAt=NULL, marketingSmsPhone=NULL WHERE id=?",
-          [id]
-        );
-      }
-    } else {
-      if (ids.length !== 1) throw Error();
-      // START/HELP may reach the owner, but never grant consent, clear a
-      // block, dispatch an automatic response or invoke the agent.
-      const [message] = await db.execute<mysql.ResultSetHeader>(
-        "INSERT INTO messages (clientId,direction,channel,body,senderType,status,action) VALUES (?,'inbound','sms',?,'client','new','hand_off')",
-        [ids[0], sms.body]
-      );
-      messageId = message.insertId;
-    }
-    await db.execute(
-      "INSERT INTO studio_sms_receipts (sid,tag,messageId) VALUES (?,?,?)",
-      [sms.sid, tag, messageId]
-    );
-    await db.commit();
-    return "accepted";
-  } catch {
+// Mounted after the dashboard's HTTPS, host and same-origin write checks.
+// Never expose retained data through customer, trial profile or AI routes.
+export function mountOwnerInbox(
+  app: express.Express,
+  authorized: (req: express.Request) => Promise<boolean>,
+  inbox?: SmsReceiver["owner"]
+) {
+  const url = "/api/studio/inbox/sms";
+  app.get(url, async (req, res) => {
     try {
-      await db.rollback();
+      if (!(await authorized(req))) return res.status(403).end();
+      if (!inbox) return res.status(204).end();
+      const before = req.query.before;
+      if (
+        before !== undefined &&
+        (typeof before !== "string" || !/^[1-9]\d{0,18}$/.test(before))
+      )
+        return res.status(400).end();
+      return res.json(await inbox.page(before));
     } catch {
-      db.destroy();
+      return res.status(503).end();
     }
-    throw Error("SMS receipt unavailable");
-  } finally {
-    db.release();
-  }
+  });
+  if (!inbox) return;
+  const parse = express.json({ limit: "1kb", inflate: false });
+  app.delete(url, async (req, res) => {
+    if (!(await authorized(req).catch(() => false)))
+      return res.status(403).end();
+    parse(req, res, async error => {
+      const ref = req.body?.ref;
+      if (
+        error ||
+        typeof ref !== "string" ||
+        !/^[0-9a-f]{64}$/.test(ref) ||
+        Object.keys(req.body).length !== 1
+      )
+        return res.status(400).end();
+      try {
+        return res.status((await inbox.remove(ref)) ? 204 : 404).end();
+      } catch {
+        return res.status(503).end();
+      }
+    });
+  });
 }

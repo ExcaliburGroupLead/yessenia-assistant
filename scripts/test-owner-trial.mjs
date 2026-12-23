@@ -21,7 +21,9 @@ export async function testTrial({
   const options = {
     ...vars,
     DASHBOARD_ORIGINAL_DATABASE: "practice_copy",
-    TRIAL_DRAFT_KEY: "model-fixture",
+    TRIAL_DRAFT_KEY: process.argv.includes("--inbox-source")
+      ? ""
+      : "model-fixture",
   };
   const generations = () =>
     (logs().match(/fixture generation requested/g) ?? []).length;
@@ -114,6 +116,36 @@ export async function testTrial({
   await expect(
     owner.getByRole("tab", { name: "Business", exact: true })
   ).toHaveAttribute("aria-selected", "true");
+  const query = async fields =>
+    rows("SELECT " + fields.replaceAll("$schema", schema));
+  const inbox = async () => {
+    const { testTrialSms } = await import("./test-trial-sms.mjs");
+    const recover = await testTrialSms({
+      entry,
+      options,
+      rows,
+      query,
+      base,
+      run,
+      stop,
+      noJobs,
+      logs,
+      owner,
+      open,
+      guest,
+      customer,
+      post,
+      invoke,
+      prepare,
+    });
+    assert.deepEqual(await snapshot(), before);
+    return recover;
+  };
+  if (process.argv.includes("--inbox-source")) {
+    await open("unverified");
+    await open("unmanaged");
+    return inbox();
+  }
   const tab = name => owner.getByRole("tab", { name, exact: true });
   await expect(tab("AI Agent")).toBeEnabled();
   for (const path of [
@@ -390,8 +422,6 @@ export async function testTrial({
     assert.equal(res.status(), 200);
   };
   await replay(saved);
-  const query = async fields =>
-    rows("SELECT " + fields.replaceAll("$schema", schema));
   assert.equal(
     (await query("id FROM $schema.invoices WHERE status='paid'")).length,
     1
@@ -595,12 +625,9 @@ export async function testTrial({
   assert.equal((await generate()).status(), 503);
   await button("Preview draft").click();
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
-  const { testTrialSms } = await import("./test-trial-sms.mjs");
-  await testTrialSms({
-    entry, options, rows, query, base, run, stop, noJobs, logs, owner, guest, customer, post,
-  });
-  assert.deepEqual(await snapshot(), before);
+  const recover = await inbox();
   console.log(
     "PASS dated receipt across restart, original records unchanged and outbound blocked"
   );
+  return recover;
 }

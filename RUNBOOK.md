@@ -4,6 +4,9 @@ For the independent, opt-in disposable Stripe payment rehearsal, see
 [local sandbox testing](docs/STRIPE_LOCAL_SANDBOX_TEST.md). Synthetic evidence does
 not establish a real Stripe connection.
 
+For the active owner trial, start with the
+[website preflight](#public-website-maintenance-and-rollback) and
+[owner retest](#owner-transaction-retest).
 For the prior setup release `13550f2`, start with the
 [owner walkthrough](#short-owner-review-sequence--client-requested-release-candidate).
 The [setup guide](docs/STUDIO_DASHBOARD.md#owner-settings-on-the-original-layout)
@@ -98,21 +101,19 @@ button **Preview draft** is always independent of OpenAI.
    count after reloading. If generation fails, use the separate template.
    Do not delete markers or change credentials to repeat the test.
 
-**After separate release approval**, pin only the website to the tested
-draft-enabled revision, keeping the existing trial Dockerfile, launcher,
-receipt predeploy, DB binding and variables. No migration, key rotation
-or job activation. Verify existing trial and sandbox receipt checks,
-Home → Sign In, and denial of signed-out POSTs to both
-`/api/studio/trial/model-status` and `/api/studio/trial/model`. Owners must
-pass the steps above. Customers must land on My visits with no studio
-access. For rollback pin the same website back to `c02e609` with the
-unchanged trial commands. Leave the database, markers and receipts in place.
+For the next authorized release use the
+[trial preflight and rollback](#public-website-maintenance-and-rollback).
+Verify signed-out POST denial at both `/api/studio/trial/model-status` and
+`/api/studio/trial/model`. Preserve existing markers and receipts.
 
-### Release and recovery for this test
+### Original trial setup history
+
+The initial release used the following steps. Use the current preflight
+for the next release. A fresh schema is unexpected on the running site.
 
 Rebuild the pinned revision with `pnpm build:trial`. Run `pnpm test:trial`
 with local disposable MySQL, Chromium and mocked roles. Pin only the app
-to the verified commit with `/trial/railway.json` and `trial/Dockerfile`.
+to the verified commit using the current preflight.
 Predeploy runs `/bin/sh /app/trial.sh --prepare-owner-receipts` against the
 original service. It creates a fresh, separate schema with no previous
 settings, users or appointments. First preparation checks provider access
@@ -130,127 +131,606 @@ Start with `/bin/sh /app/trial.sh --owner-trial`, check `/api/health` within
 and the fixed public menu stay in place. The test has no customer online
 checkout, background jobs, automatic sends or Google event writes.
 
-For a receipt-only rollback pin the owner trial build `cc26003` with its
-original `--prepare-owner-trial` command. Disable only the dedicated test
-destination in Stripe as part of that rollback to avoid retries. Do not
-delete receipts or rotate service keys. For a full rollback pin the previous setup artifact at `13550f2` with
-`/setup/railway.json`, `setup/Dockerfile`, empty predeploy and
-`/bin/sh /app/setup.sh`. Keep the original database binding and existing
-settings. Recheck Home and Sign In. This leaves test transactions in the
-separate schema. Do not run a database push or restore.
+Do not revert to the earlier setup or receipt-only releases, change the
+sandbox endpoint, rotate keys or restore a database as a website rollback.
 
 ## Inbound SMS rehearsal and release decision
 
-**The hosted trial does not accept messages.** Text to Book opens the phone's
-composer. The configured inbound POST points to a route the trial rejects.
-Neither a composer nor an SMS-capable sender proves a message reached Inbox.
-A staff member should not rely on it for booking requests yet.
+**Preparation only.** Text to Book opens a phone composer. The last verified
+provider destination is the website's inbound POST. The hosted trial still
+rejects it. Do not rely on Inbox for real bookings or tell anyone to text
+a test yet. No provider setting, credential, route, payment or live data
+changes are part of this branch.
 
-### Reproduce locally
+### Check the retained inbox locally
 
-From this branch on Node 22, use the pinned pnpm with frozen dependencies,
-local Docker with `mysql:9` already present and Chromium. Leave database,
-hosted runtime and provider variables unset.
+Use Node 22.24.0, OpenSSL 3, the pinned pnpm with frozen dependencies,
+Docker with `mysql:9` already present and Chromium. Leave hosted, database and provider
+variables unset. The harness provides new synthetic credentials.
 
 ```sh
-pnpm exec vitest run server/trial/inboundSms.test.ts
+pnpm exec vitest run server/trial/inboundSms.test.ts server/inbox/recovery.test.ts
 pnpm build:trial
 pnpm test:trial
 ```
 
-The last command creates its own temporary MySQL data directory and a
-loopback HTTPS proxy. It verifies the default denial, then installs a
-fixture-only receipt table and starts the trial with a random local key.
-The service starts without schema changes. Neither the hosted launcher nor
-the ordinary app accepts this fixture configuration. The customer and owner
-use the same **Home → Sign In → Sign in with Google** path with synthetic
-Google identities. Check the following in the test output.
+This runs a temporary MySQL instance on loopback with its data directory in
+memory. The fixture creates the schemas explicitly. The app starts without
+DDL. Chromium opens **Home → Sign In → Sign in with Google** with synthetic
+identities. The harness posts signed forms to an HTTPS proxy and exercises
+these steps without contacting Twilio or anyone's phone.
 
-1. A signed plain SMS reaches the HTTPS trial itself. Reject wrong URLs,
-   bodies, accounts, numbers, duplicate fields and unsupported media.
-   A database fault returns 503 with no partial client, message or receipt.
-   Repeat the request concurrently and after restart. One inbound message
-   and one receipt survive. Reusing its SID for different content returns 409.
-2. The owner opens **Inbox → SMS contact** and sees one **New** message with
-   the exact text. No draft, reply, AI processing, forwarding or sent status.
-   Signed-out and customer sessions cannot open the page or query its data.
-3. A signed STOP indicator or opt-out keyword suppresses SMS atomically.
-   No appointment changes on CANCEL. START cannot restore consent in this
-   rehearsal. Shared numbers require review before assigning a thread.
-   Verify that a failed suppression rolls back and its retry succeeds.
+1. As the owner, open **Inbox → Unassigned texts**. Expand the masked number
+   to see its sender, Central timestamp and text. Two clients share this
+   number but have distinct emails. No message is assigned to either one.
+   The same rule applies even if only one profile currently matches. Guest
+   and customer page, API and removal attempts must fail.
+2. Inject a failed write, retry concurrently, restart and replay the same
+   SID. Expect one message, one receipt and no generated or sent reply.
+   A signed STOP must suppress the sender on that business line once.
+   Leave global profile status, consent fields, email eligibility, visits
+   and all trial tables intact. Test another number as a negative control.
+3. Drop and recreate **only the temporary trial schema** in the harness.
+   Reopen Inbox at phone width. The message and SMS suppression must remain.
+   Cancel **Remove text**, then confirm it. Faults must roll back. Removal
+   deletes the active sender and body for that message. A replay must not
+   recreate them. The receipt, removal marker and opt-out survive.
+4. Block an archive insert after the SQL commit. The original and duplicate
+   must both return 503. Recover the same request once. Interrupt a STOP
+   between commits, then lose the success response after archival. Restart
+   and check that an identical retry succeeds without another record.
+5. Stop and remove the source container before starting the second MySQL 9
+   instance. Reject wrong keys, stale or incomplete archives and an invalid
+   sequence. Restore into empty tables. Inject a failed import, check zero
+   partial rows and retry with a longer test duration. Expect 31 receipts,
+   one suppression, one owner removal, 26 persistent synthetic expiries and
+   one decryptable canary. The test chooses a boundary between fixture rows.
+   Missing duration is an error and no production lifetime is set.
+
+### How the source-loss drill works
+
+The [local gate](server/inbox/durability.ts) serializes reads and writes.
+The local browser harness relays each request from the trial child over
+IPC and then [mutual TLS](scripts/sms-bridge.mjs). Before SQL the
+[separate supervisor](scripts/test-sms-recovery.mjs) records
+a keyed pending operation. It reads all five tables with SELECT only in a
+consistent transaction, validates the exact change against the previous
+state and writes an [encrypted snapshot and ordered changes](scripts/sms-recovery.mjs).
+A separate key authenticates the sequence, pending operation and last
+record digest. The archive and sequence files commit together using
+[SQLite attached databases](https://www.sqlite.org/lang_attach.html)
+with rollback journals. A different identity imports with only SELECT
+and INSERT on those five empty tables. Only the disposable bootstrap
+creates tables and users.
+
+**Failure rule.** An unsettled write blocks reads, unrelated operations,
+snapshot replacement and restore. Only the identical request can settle it
+against an intact source. If the source also disappears while a write is
+pending, quarantine the archive and keep intake, owner reads and sends
+closed. Never clear the marker or assume a missing STOP or deletion.
+There is no promise of provider redelivery.
+
+**Limits.** The local harness keeps two files on one host and keys in
+memory. It models independent sequence custody. Rolling back both files
+together or losing the keys is outside its protection. The harness uses
+Node's experimental SQLite module, one app writer, full-table verification
+and manually triggered snapshots. Before hosting, isolate the sequence
+from archive rollback, protect keys independently, fence overlapping
+writers, test power loss and latency, and prove expiry of every retained
+copy under the approved policy. The [private worker rehearsal](#private-worker-rehearsal)
+adds a separate authority and process. Neither launcher enables real traffic.
+
+### Cross-VM synthetic inbox check
+
+The [two-job recovery workflow](.github/workflows/synthetic-inbox.yml)
+runs on changes to its listed paths on the retained-inbox branch. Keep
+the public-repository guard and standard GitHub-hosted Ubuntu runners.
+The source and restore jobs have 12- and 8-minute deadlines. Use **Re-run
+all jobs** for a fresh attempt. The handoff is attempt-specific, so
+rerunning only the restore must fail closed.
+
+1. **Source** builds the trial, opens the studio from Home with stubbed
+   sign-in, checks a managed fictional owner and denies unverified users,
+   an unmanaged owner, a guest and a customer. It exercises the signed
+   webhook and Inbox checks above and removes its loopback MySQL container
+   and tmpfs before publishing two bounded job outputs.
+2. **Restore** depends on the completed source job. It requires a different
+   Linux boot and an empty MySQL 9 instance. Only encrypted journal frames
+   and the sequence witness with test controls cross the job boundary.
+   Require the missing-sequence, damaged-frame and import rollback checks,
+   the counts above and cleanup of the target.
+3. Inspect both jobs and require no uploaded artifacts. No storage service,
+   paid runner, cache, send, hosted application or provider access is needed.
+
+GitHub prints the encoded synthetic outputs in the restore step's
+environment log. Treat that log and all inputs as public. The [fixture keys](scripts/sms-drill-transfer.mjs)
+are reproducible from the run, attempt and a fresh nonce. They protect no
+private data. Never supply a real archive, identity or credential. This
+checks replay on a different VM after the source job ends. It does not
+establish independent custody of keys or sequence, physical host placement,
+off-machine durability before each acknowledgment or retention enforcement.
+The [release checklist](#retained-inbox-release-checklist) still applies.
+
+**Verified run** [51458345146](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458345146)
+used `946b850` in both jobs. On December 23, 2026 the
+[source log](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458345146/job/159017102787)
+ended at 22:58:40 UTC. The [restore log](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458345146/job/159018020168)
+started at 22:58:44 UTC. All source and recovery checks passed, including
+the separate boot, empty database, 31 receipts, one suppression, 27 removal
+markers and one readable canary. GitHub listed zero uploaded artifacts.
+
+### What the receiver does
 
 The [signature check](https://www.twilio.com/docs/usage/webhooks/webhooks-security)
-uses the exact configured HTTPS URL and all form fields. The receiver returns
-empty TwiML only after committing the message or suppression and its unique
-[MessageSid](https://www.twilio.com/docs/messaging/guides/webhook-request)
-receipt. A retry with the same content receives the same acknowledgment.
-This is an intake acknowledgment only. The app never replies. Twilio may
-handle [opt-out confirmations](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out)
-itself. Treat every 5xx as a possible missed message. Twilio's default
-[retry policy](https://www.twilio.com/docs/usage/webhooks/webhooks-connection-overrides)
-covers connection timeouts. Confirm the effective retry and failure monitoring
-plan separately before relying on redelivery.
+pins the exact configured HTTPS URL and every form field. It accepts plain
+SMS only. A unique keyed [MessageSid](https://www.twilio.com/docs/messaging/guides/webhook-request)
+receipt and the inquiry or suppression commit together. The synthetic
+route returns empty TwiML only after the archive confirms durability.
+An identical retry must pass the same check. Conflicting content returns
+409 when healthy. An uncertain commit returns 503. Check the keyed receipt privately and
+do not promise automatic redelivery. Twilio's [default retry policy](https://www.twilio.com/docs/usage/webhooks/webhooks-connection-overrides)
+covers connection timeouts. Use counts, status and request IDs for monitoring.
+Never log headers, phone numbers, provider IDs, bodies or raw database errors.
 
-### Before accepting any real text
+The app records only the suppression and receipt for STOP, including a
+signed STOP indicator or the standard English opt-out keywords. CANCEL
+never changes an appointment. START and HELP go to review without granting
+permission. [Twilio may handle confirmations](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out)
+independently. This branch has no sending path for retained messages.
+Existing senders in the ordinary app do **not** consult the new store.
+Before any outbound activation require every sender, including campaigns,
+manual replies, reminders and unlinked numbers, to check both the retained
+line/sender suppression and existing consent gates. Missing or unavailable
+suppression data must prevent sending. No historical messages or previous
+provider suppressions were imported.
 
-**Decision required.** Does the practice approve a separate retained, owner-only
-inbox for the business line? Specify who monitors failures, how long to keep
-sender numbers, bodies, SID receipts and backups, and how to retain minimum
-opt-out evidence independently of message deletion. Without approval, leave
-receiving closed. Permission to reset trial data does not cover real texts.
+### Retained inbox release checklist
 
-- A real message could contain sensitive information. This rehearsal uses
-  disposable client and message rows and a keyed receipt. A reset would lose
-  the conversation, deduplication history and suppression. Never mix real
-  messages with the trial, copy them into its client profiles or let a reset
-  clear real opt-outs. Review the privacy notice, provider-side storage,
-  access, deletion requests and backup expiry with the practice.
-- After approval, provision a separate private retained store with restricted
-  credentials, encryption and a tested private restore. Implement the reviewed
-  lifecycle, contact matching, opt-out enforcement, and an owner-only read
-  path independent of trial client IDs. Keep the receipt key stable across
-  deployments with a rotation plan. Verify transactional tables and unique
-  SID constraints before accepting traffic. No startup DDL or history replay.
-- Ship a separately reviewed, initially disabled receiver using the exact
-  approved account, business line and trusted HTTPS origin plus
-  `/api/webhooks/twilio/inbound`. Do not route through the ordinary AI handler
-  or point hosted settings at this local harness. Keep status callbacks,
-  outgoing sends, AI processing, jobs and forwarding off. Alert on errors
-  using counts and request IDs only. Confirm logs and traces omit request
-  bodies, headers, phone numbers, message IDs and database exception text.
-- Before general release, authorize a restricted handset test from a designated
-  tester. Verify one stored message after a reload, access denial for others,
-  no app reply, opt-out handling and a monitored failure path. This requires
-  separate approval. On failure close intake with a non-success response,
-  return to the previous pinned app if needed and preserve the retained store
-  and receipts. Do not mark rejected requests received or assume retries.
+**Intake stays closed.** The one-time synthetic bucket budget is finished.
+The owner approved the retention policy. Neither recurring infrastructure
+nor live receiving was authorized. Use this checklist for production.
+The later pilot and cost notes are historical.
+
+| Component | Assumed average usage per month | Incremental estimate |
+| --- | --- | ---: |
+| Private worker and its journal | 0.125 GB RAM, 0.01 vCPU, 0.5 GB disk | $1.53 |
+| Independent MySQL sequence instance | 0.50 GB RAM, 0.02 vCPU, 0.5 GB disk | $5.48 |
+| Combined before rounding the components | 0.625 GB RAM, 0.03 vCPU, 1 GB disk | **$7.00** |
+
+These are planning assumptions at [Railway list rates](https://docs.railway.com/pricing/plans)
+of $10/GB RAM, $20/vCPU and $0.15/GB disk per month. Add $0.05/GB
+billed egress. Price separately any additional source storage, external
+custody, secure transport, monitoring, provider charges and restore space.
+The $7 estimate covers only recovery. Running a separate always-on receiver
+at the same illustrative RAM and CPU usage as the worker adds $1.45/month
+before network and other costs. Confirm the actual architecture and price
+before provisioning. There is no hard cap. The prior $3 trial does not renew.
+
+#### Approval and release gates
+
+1. **Choose the failure boundary and approve recurring usage.**
+   Run one recovery worker with a private volume, one independent sequence
+   database and a retained schema separate from the disposable trial.
+   A second MySQL instance protects against losing the message instance or
+   rolling back both worker files. Losing or rolling back the entire
+   project including the authority remains outside this guarantee.
+   [Railway private networking](https://docs.railway.com/networking/private-networking)
+   is environment-scoped. [Volume restores](https://docs.railway.com/volumes/backups)
+   stay in the same project and environment. For project-loss protection
+   require separately administered immutable checkpoints, encrypted copies,
+   private transport and an independent recovery drill before claiming it.
+   Never expose SQL publicly or use a public CI artifact as an archive.
+
+2. **Provision with a separate operator.** Apply [schema.sql](server/inbox/schema.sql)
+   to an empty private `yessie_sms_v1` with the line/key binding from
+   [the disposable fixture](scripts/retained-sms-fixture.mjs). Never reset
+   this schema with the trial. Use [scoped application grants](server/inbox/access.ts)
+   and authenticated private connections. The trial identity has no inbox
+   grants. The receiver can insert inquiries, receipts and suppressions,
+   read guard/receipts and never read message bodies. The owner role reads
+   the guard, inquiries, suppressions and removals, deletes inquiries and
+   inserts removals. No profile joins, global grants or application DDL.
+
+   - On the retained instance the worker reader has SELECT on the five
+     tables only. Install [expiry.sql](server/inbox/expiry.sql) with a
+     locked, dedicated definer with SELECT/DELETE on inquiries, INSERT on
+     removals and EXECUTE on that procedure. Never use a root definer.
+     The worker maintenance user has only EXECUTE on that procedure.
+   - On a **different server UUID**, create `inbox_authority` with
+     [sequence.sql](server/inbox/sequence.sql). Grant only SELECT/INSERT
+     there on `sms_sequence` to the worker. Verify InnoDB, durable commit
+     flushing, autocommit and the [session lock](https://dev.mysql.com/doc/refman/8.4/en/locking-functions.html).
+     No pool, automatic reconnect, update, delete or web credentials.
+     A second worker must fail startup.
+
+3. **Isolate keys and transport.** Protect the line-bound content key
+   separately from the worker. The worker reads three distinct 32-byte
+   files for frame encryption, local checkpoint authentication and external
+   sequence authentication. Use read-only mounts, a dedicated UID, mode
+   0600 or stricter and independent recovery escrow. Never put these files,
+   client data, connection strings or real identifiers in logs or source.
+   Test recovery and coordinated rotation before accepting data. Replacing
+   the content key in isolation loses receipt matching and STOP identity.
+
+   [The private bridge](scripts/sms-bridge.mjs) requires TLS 1.3, a trusted
+   issuer, pinned leaf certificates, a matching worker DNS name and a new
+   connection per request. [Node TLS](https://nodejs.org/docs/latest-v22.x/api/tls.html)
+   binds the packet and acknowledgment to the completed handshake. Clients
+   have a four-second deadline. A lost reply is an uncertain commit. Retry
+   only the exact operation. The receiver can begin and finish text and STOP
+   writes. The owner adapter can check reads and begin and finish removals.
+   Neither can initialize, sweep or restore. The prior [IPC worker](scripts/sms-worker-process.mjs)
+   is a local failure fixture. No public launcher mounts the new transport.
+
+4. **Prove durability, privacy and retention.** Run the
+   [private worker drill](#private-worker-rehearsal) on synthetic inputs
+   with the intended storage, network and role boundaries. Require a
+   durable pending checkpoint before SQL and a verified final checkpoint
+   before acknowledgment. Alert on rejected confirmations, stuck pending
+   writes, lost locks, clock drift, storage or sweep failures and latency.
+   Review counts and status only. An unresolved operation blocks reads,
+   unrelated writes and restore. Match the exact retry against the source.
+   If the source vanished while pending, quarantine the archive. Never clear
+   a marker, rewrite the sequence, or assume a missing opt-out or removal.
+
+   - Bind retained reads/removals to the approved Google **subject** plus
+     verified admin access. Deny other admins, guests and customers.
+     Confirm public menus and unrelated Settings remain available.
+   - At 30 elapsed days, exclude active content from reads. The worker
+     sweeps on startup and each minute. Physical deletion can lag the
+     visibility cutoff. Owner deletion removes the inquiry immediately.
+     Each removal compacts the worker archive, retaining its keyed marker,
+     receipt and any suppression. Verify monitoring and remediation if
+     pending work or downtime prevents a sweep.
+   - Prove every other encrypted copy is purged within **seven days of
+     removal or expiry**, including earlier owner deletion. Review storage
+     snapshots, MySQL logs, operator copies and provider retention. Verify
+     privacy disclosures and incident handling. No longer-lived snapshot
+     is approved. Keep the line/sender suppression until verified re-consent.
+     START, general profile edits and account resets do not release it.
+     No re-consent or outbound route is implemented in this receiver.
+     See the [copy and key gates](#copy-and-key-gates) below.
+
+5. **Rehearse isolated recovery.** Stop writers. Recover mounted keys
+   independently. Check the latest authenticated commitment against the
+   surviving sequence instance before import. Use a separate, empty private
+   target with SELECT/INSERT on the five tables only, the expected binding
+   and a trusted UTC clock. Commit new expiry markers before import.
+   Verify counts, one synthetic canary, removal and STOP persistence,
+   rollback of a failed import and refusal of stale archives. No automatic
+   repointing or in-place restore. Revoke the importer afterward. Test
+   service restart, storage failure and peak webhook latency before promotion.
+
+6. **Authorize a single handset separately.** Check the
+   [website preflight and rollback](#public-website-maintenance-and-rollback).
+   Require a reviewed activation patch, verified sender readiness, the
+   existing signed HTTPS destination and a designated test handset only.
+   Check one neutral inbound text, owner-only unassigned display, no reply,
+   STOP once, removal and recovery. No AI, forwarding, campaigns, normal
+   scheduler or outbound messages. Keep general intake closed until
+   separately approved. On failure return non-success, disable intake and
+   revert only the app if needed. Preserve keys, authority, suppression,
+   tombstones and receipts. Continue approved expiry maintenance.
+
+#### Private worker rehearsal
+
+Use the [browser prerequisites](#check-the-retained-inbox-locally) and
+the pinned Node image. Build in a clean checkout with a local frozen
+dependency install. A symlink to another checkout's node_modules changes
+the paths embedded by esbuild. Verify all three bundle hashes against the
+[reviewed build](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51467760438/job/159048897449)
+before any authorized rehearsal.
+
+```sh
+node scripts/test-sms-bridge.mjs
+node scripts/build-sms-services.mjs
+docker pull "$(awk '/^FROM / {print $2}' inbox/Dockerfile)"
+bash scripts/test-sms-images.sh
+node --import tsx scripts/test-private-sms.mjs
+pnpm build:trial
+pnpm test:trial
+```
+
+The image smoke test runs offline, rejects missing inputs and prepares
+an empty in-memory volume once. The MySQL drill launches the actual Node
+bundles as separate processes on loopback. It uses disposable SQL, a local
+CA and a signed synthetic POST over HTTPS. It exercises unique receipt
+and final append failure, restarts, retry and a direct owner read over the
+bridge. Subsequent crash, deletion, expiry and restore tests use the same
+stores with the IPC worker. The separate Chromium drill uses stubbed
+Google sessions and its own fixture supervisor. None of these tests uses
+hosted service configuration, a real handset or the public site.
+
+#### Isolated hosted verification after approval
+
+1. Record the reviewed revision, bundle hashes, exact temporary resources,
+   spend limit, cleanup operator and deadline first. Require a new **empty**
+   `isolated-inbox-fixture` environment with no shared credentials, cloned
+   data, domains, TCP proxies, schedules, auto-deploy or unrelated staged
+   changes. Only private DNS is allowed. Do not run this on the website.
+   Use fresh synthetic MySQL services named `inbox-fixture-source` and
+   `inbox-fixture-authority` with the restricted grants above. Verify
+   different server UUIDs and authenticated SQL before any request.
+2. Use only the [prepared](scripts/build-sms-services.mjs) Docker contexts
+   `dist/inbox-services/worker`, `receiver` and `probe` respectively.
+   Name each service `inbox-fixture-<role>`. One replica, no predeploy,
+   no public health URL, no inherited commands. Disable automatic restarts
+   during the drill. Use the image command and user `node` except during
+   the single empty-volume operation below.
+3. Mount a dedicated worker volume at `/journal`. [Railway mounts volumes
+   as root at runtime](https://docs.railway.com/volumes). Before adding
+   any config, run only `node /app/prepare-volume.cjs` as UID 0 once.
+   This [helper](inbox/prepare-volume.cjs) creates a new private 0700
+   directory for UID/GID 1000. It refuses reuse. Remove the command and
+   UID override. Check the worker sees the separate mount and tmpfs at
+   `/dev/shm`. Never run the worker itself as root.
+4. Give each role only its own [sealed](https://docs.railway.com/variables)
+   `INBOX_FIXTURE` JSON with `profile` set to `synthetic-only-v1`,
+   its exact `role` and the fields below. Use new, independent fictional
+   material only. No CLI arguments, build inputs, saved JSON or log dumps.
+   [Configuration](scripts/sms-service-config.mjs) rejects public or
+   inherited application settings. Omit all local-only options.
+
+   | Role | Additional fields and operation |
+   | --- | --- |
+   | [worker](scripts/sms-worker-service.mjs) | `tls` contains `identity`, `receiverPin` and `ownerPin`. Supply `keys` with distinct `archiveKey`, `witnessKey`, `anchorKey`, the line/key `binding`, SQL `reader` (sms_audit), `expiry` (sms_expirer), `anchor` (custody). Set `initialize` true once on empty stores, then restart with false before any probe. Private port 9443. |
+   | [receiver](scripts/sms-receiver-service.mjs) | `tls` for inbound HTTPS, `driverPin`, separate `bridge` identity, `workerPin`, `workerPort` 9443, SQL `writer` (studio_sms_rx), `master` and synthetic `token`. Private port 8443. No owner grants. |
+   | [probe](scripts/sms-probe-service.mjs) | One shot with client `tls`, `receiverPin`, `receiverPort` 8443, same synthetic `token`, fresh 32-hex `sid` suffix and `kind` text or stop. No SQL. Two identical attempts at most in 12 seconds with a fixed fictional sender, destination and body. |
+
+   Each identity has PEM `ca`, `cert` and `key`. Use independent
+   server/client leaves with correct usage and private DNS SANs. Pins
+   are lowercase SHA-256 leaf fingerprints without separators. Each
+   symmetric key, token and binding is 64 lowercase hex characters. Compute the
+   binding as in the [fixture](scripts/retained-sms-fixture.mjs) using
+   only the fictional line. For SQL supply `host` (full private DNS),
+   `port` 3306, `user`, `password` (unique, at least 24 characters),
+   `database` and PEM `ca`. Use server-name verification. No root URLs.
+5. Run the probe with a wrong pin first. Require nonzero exit and zero
+   writes. Then test text, STOP with a distinct SID and both retries
+   after a cold restart. The signed Host stays `localhost:8443` inside
+   the private TLS link. Require two unique receipts, one unassigned
+   inquiry, one suppression, no messages sent and no sensitive logs.
+   A successful probe proves acknowledgments only. Check counts with
+   the separate operator. Reproduce the [failed final append](scripts/test-sms-services.mjs)
+   on disposable SQL only. Require non-success through restart until
+   repaired and exactly one effect on retry. Stop the worker and confirm
+   failure without a new receipt. Repeat the release checklist's offline
+   restore and owner checks separately. No hosted owner adapter ships here.
+6. Stop probes and writers, remove only the approved temporary resources
+   and fixture secrets, verify cleanup, outstanding deletion windows and
+   actual spend. Leave the public website and provider routes unchanged.
+
+#### Copy and key gates
+
+**The seven-day limit is unproven on hosted storage.** Start the 168-hour
+clock at the earlier of owner removal and the 30-day active cutoff. A
+restore or delayed sweep never restarts it. Exercise an early deletion
+and a timed expiry on fictional records. Check active rows, worker
+compaction and stale restore denial immediately. Inventory every prior
+copy and prove its removal by the original deadline.
+
+- [Scheduled backups](https://docs.railway.com/volumes/backups) keep daily
+  copies six days, weekly 27 and monthly 89. Only daily could fit and only
+  with verified purge timing and no stale content in later snapshots.
+  Include manual copies, restored and unmounted volumes. [Volume deletion](https://docs.railway.com/volumes/reference)
+  can itself take 48 hours. Initiate any such cleanup with that margin.
+- [MySQL PITR](https://docs.railway.com/volumes/point-in-time-recovery)
+  keeps the last necessary base backup and can retain local binary logs
+  during upload failure. A seven-day restore horizon gives no erasure
+  deadline. Check logs, snapshots and encryption separately. Avoid
+  retaining content on a shared SQL instance if its existing backup or
+  log rules cannot meet this bound. Never change them for this test.
+- [Twilio redaction](https://www.twilio.com/docs/messaging/guides/privacy-message-redaction)
+  describes separate compliance storage for inbound data. Verify provider
+  scope and disclosures independently. Redaction alone cannot demonstrate
+  erasure. No provider configuration was inspected or altered for this drill.
+- The sealed single-role input is for synthetic deployment only. Require
+  separate protected custody and independently tested recovery of the
+  content/receipt key and all three worker keys outside the service, plus
+  operator access controls, certificate renewal, pin rotation, revocation
+  and a restore drill with old credentials denied. Keep issuer signing
+  keys off services. Loss of both archive and authority or rollback of the
+  entire project remains outside this proof. Keep real receiving closed.
+
+#### Historical worker evidence
+
+At `e249793` the new drill rejected unauthorized operations, a competing
+writer, key reuse, unsafe permissions and a rollback of both local files.
+It withheld acknowledgment for a blocked final checkpoint and its duplicate.
+A worker killed after SQL and a lost confirmation recovered via identical
+retries. One STOP persisted. The last microsecond before 30 days was
+visible. At the cutoff it was hidden, then swept after correcting a missing
+definer privilege. The test destroyed the original MySQL instance. After an
+import failure and an earlier clock on retry, the clean target held five
+receipts, three tombstones, one suppression and only one readable canary.
+
+[The worker](scripts/sms-private-worker.mjs) stores an authenticated local
+commitment in the same [atomic SQLite transaction](https://www.sqlite.org/lang_attach.html)
+as the encrypted journal. The independent append-only table records revision,
+predecessor and keyed commitment. Only an exact next commitment can settle
+an interrupted append. [Secure deletion](https://sqlite.org/pragma.html#pragma_secure_delete)
+and immediate compaction cover logical files only. No host media erasure,
+external snapshot purge, off-project key escrow or live provider test is
+implied. Monitor stalled writes and full-table verification cost at scale.
+
+#### Temporary private bucket rehearsal
+
+These are the reproduction steps. A repeat needs separate authorization.
+Check workspace
+billing and the empty environment diff immediately before staging.
+Stop at $2 incremental or unclear costs within the $3 authorization.
+Leave workspace limits alone. The [bucket rate](https://docs.railway.com/storage-buckets/billing)
+is $0.015 per rounded GB-month across the workspace. At
+[service rates](https://docs.railway.com/pricing/plans), two minutes
+at the full Hobby allowance of 48 vCPU and 48 GB RAM plus 1 MB egress
+and one rounded GB-month cost under $0.09. This is a conservative
+estimate. Usage reporting can lag.
+
+1. Run `node scripts/test-inbox-bucket.mjs` on Node 22.24.0.
+   Bundle with `pnpm exec esbuild scripts/inbox-bucket-once.mjs --bundle --platform=node --format=esm --external:bun:sqlite --outfile=dist/inbox-bucket-once.mjs`.
+2. Review only a new private bucket named `inbox-drill-<eight hex digits>`
+   and a single Function with the same name plus `-once`. Use the bundle
+   unchanged. No domain, server, cron, volume, app variables or restart.
+   Set only PILOT_NAME to that bucket label and PILOT_BUCKET, PILOT_REGION,
+   PILOT_ENDPOINT, PILOT_ACCESS and PILOT_SECRET as references to the new
+   bucket's BUCKET, REGION, ENDPOINT, ACCESS_KEY_ID and SECRET_ACCESS_KEY.
+   Verify the staged resource IDs, references, replica and resource limits.
+3. The 45-second script caps uploads at 32 KiB, seven single-attempt PUTs,
+   32 reads and seven deletes. Require the final pass marker and an empty
+   bucket listing. Remove only these two temporary resources immediately,
+   including after failure. Verify the original inventory, deployments,
+   pending changes and bill again.
+4. This isolates two in-memory SQLite databases in a single process.
+   The authenticated sequence and random keys are held off-bucket in the
+   supervisor. The negative checks cover a pending write, tampered head
+   and missing object. An intact old witness replayed with old objects
+   remains unsafe. No immutable storage, crash-proof external witness,
+   real 30-day scheduler or seven-day purge guarantee follows from this.
+   Keep customer intake closed.
+
+#### Private bucket run receipt
+
+On December 23, 2026 the isolated Railway Function ran the `631a8ab`
+bundle on Bun 1.4.4. The bundle SHA-256 was
+`a559f92be48c1315bed1f9e6e06a0640450d3a7d4b728172dd51415c0ea48ca1`.
+Only the private temporary bucket and one Function were staged.
+Railway could not apply a custom CPU or memory limit before the service
+instance existed. We checked the full plan estimate above, one replica,
+restart disabled and the script timeout before applying. No public domain,
+TCP proxy, scheduled job, attached volume or existing service reference.
+
+- The hosted pass marker reported **7 PUTs, 17 GETs, 7 DELETEs and 1,531
+  ciphertext bytes**. This included a snapshot and six ordered changes.
+  After closing the synthetic source, a fresh SQLite target recovered four
+  receipts, one suppression, one surviving inquiry and two tombstones.
+  A duplicate STOP added no frame. The fixed clock expired a record at
+  exactly 30 days and preserved one a millisecond younger.
+- A simulated pending STOP blocked recovery until read-back. An altered
+  witness failed. Deleting a real intermediate fixture object made the
+  next restore fail with a missing object. Local fault injection also
+  rejected a lost PUT response, corrupt read and inconclusive gap probe.
+- The bucket browser confirmed zero files and folders. Both temporary
+  resources were removed within a minute. The three original deployments
+  and both volumes remained unchanged, with no staged changes. The
+  service transfer counter reported 25,004 bytes. The displayed workspace
+  usage delta was $0.00 at cleanup. The final incremental bill is unknown.
+- The [separate two-VM test](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51460938258)
+  verified MySQL source loss and restore using the shared frame codec.
+  Neither run proved durable custody after losing both the source and
+  supervisor. Keep intake closed until a separately protected sequence
+  survives that loss, a rollback of both head and frames is detected,
+  key recovery works and every copy is purged within the approved window.
+
+#### Budget preflight
+
+**Original persistent-worker plan blocked before provisioning.** No resources created,
+staged or charged. The workspace has no compute spending limit. The separate
+agent limit does not cover this pilot. [Railway's compute limit](https://docs.railway.com/pricing/cost-control)
+resets with the billing cycle and stops all workspace workloads. The
+[documented CLI minimum](https://docs.railway.com/cli/usage) for a positive
+workspace ceiling is $10. Leave it unchanged. A month starting December 23
+would cross the January 8 billing reset.
+
+- Replica limits bound CPU and RAM. They do not retire a [billable volume](https://docs.railway.com/volumes/reference)
+  or enforce a combined dollar maximum. No independent pilot billing
+  ceiling or guaranteed teardown for all these resources was verified.
+  [Cron](https://docs.railway.com/cron-jobs) relies on the process exiting.
+  [Sandbox idle deletion](https://docs.railway.com/sandboxes#idle-timeout)
+  can be deferred by active commands.
+- At [published rates](https://docs.railway.com/pricing/plans), 0.125 GB
+  average RAM, 0.01 vCPU and 1 GB storage cost $1.25 + $0.20 + $0.15 =
+  **$1.60 per 30 days** before included usage. That leaves $1.40 for
+  everything else. As a sensitivity check, two temporary 1 GB RAM,
+  1 vCPU, 1 GB disk instances running 18 hours each at full utilization
+  would add about $1.51. The resulting $3.11 already exceeds approval.
+  This example is hypothetical.
+- Resume only with a verified pilot-specific ceiling or a conservative
+  maximum for all replicas, transfer, storage and restore time plus
+  independent expiry of every billable resource. Prove cleanup also works
+  if the worker fails or the operator disconnects. Do not rely on shared
+  credits, a reminder or manual cleanup. Use the [local drill](#check-the-retained-inbox-locally) and the
+  [synthetic VM check](#cross-vm-synthetic-inbox-check) until this passes.
+
+#### Existing infrastructure reference only
+
+**December 23, 2026 read-only check.** The existing Railway workspace is on
+Hobby. Standalone MySQL 9 uses about 210 of 500 MB. Its one listed backup
+expired December 14. There is no schedule or point-in-time recovery.
+The environment has no bucket. Neither database volume is a backup target.
+One TCP proxy exists. Never use it for this work.
+Review its dependencies and restrict inbox identities to verified private
+access before provisioning.
+
+| Railway option | Cost and limits |
+| --- | --- |
+| [Volume backups](https://docs.railway.com/volumes/backups) | Railway marks creation and scheduling as Pro features. [Pro](https://docs.railway.com/pricing/plans) is $20/month with $20 of usage included. Upgrading leaves existing schedules unchanged. Daily, weekly and monthly copies last 6, 27 and 89 days respectively. Manual copies have a 50% capacity limit (250 MB here) and share 10 slots with locked copies. Both kinds bill exclusive incremental storage at $0.15/GB-month, about $0.032 for 0.21 GB held a month. Actual changes determine usage. |
+| Restore limits | Whole volume within the source project and environment. Wiping a volume loses its snapshots. Only use a private **Restore into new service** with reviewed inherited variables and separate compute/storage billing. The connected volume restore action stages an in-place swap and cannot perform that drill. |
+| [MySQL point-in-time recovery](https://docs.railway.com/volumes/point-in-time-recovery) | Requires a database redeploy and bucket, covers the whole instance for seven days and can lag about a minute. A recent STOP or removal can fall in that gap. |
+
+### Access and recovery gates
+
+Use the [single retained inbox checklist](#retained-inbox-release-checklist)
+above for all future decisions.
 
 ## Public website maintenance and rollback
 
-For the next authorized **website-only** release, pin the active Railway
-deployment that runs [the verified setup commit](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/13550f2d5c2a3d2ea05e18e8389f2e29a2d1a81a).
-Record its exact deployment ID in private release notes and confirm it is
-available to restore before replacing it. The earlier public
-build at `83fee0d` lacks editable Settings. Exclude the private review
-build from public rollback options. Never roll back by position.
+**Before any deployment**, match the December 23 read-only baseline or
+stop and revalidate. The live `yessenia-assistant` deployment `e149c8f2`
+reported SUCCESS on [owner trial 7cd3672](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/7cd36729c7578598aedf7b4b2b056156880db88a).
+No change was staged. The earlier setup build `13550f2` and the private
+review launcher are historical. Neither is a fallback for this trial.
 
-Compare effective Railway settings with [setup/railway.json](setup/railway.json).
-Expect `setup/Dockerfile`, start command `/bin/sh /app/setup.sh`, no predeploy
-step, `/api/health` with a 120-second timeout and one replica. [Railway stops reading legacy config on new deployments
-on January 1, 2027](https://docs.railway.com/infrastructure-as-code#iac-vs-config-as-code);
-this does not itself stop the running site. If adopting IaC, review a named
-partial for this website only. Stop if the plan touches a database, a volume,
-variables, the source branch, or another service. Do not apply a whole-project
-plan for this release.
+- [ ] Match project, environment, website, public domain and full deployed
+  commit. Record the full deployment ID privately. Verify no pending changes.
+  Compare **both** the stored service fields and effective candidate against
+  [trial/railway.json](trial/railway.json) and [trial/Dockerfile](trial/Dockerfile).
 
-After release or authorized rollback, check health, public Home and Services
-without a password, the studio Text to book link opening a draft without
-sending, and signed-out Account routing to Google sign-in. These are website
-checks only. Keep online booking, payments, sync and messaging off.
+  | Field | Preserve |
+  | --- | --- |
+  | Stored legacy path | `/trial/railway.json` until reviewed cutover |
+  | Build | `DOCKERFILE`, `trial/Dockerfile`, no build command override |
+  | Predeploy | `/bin/sh /app/trial.sh --prepare-owner-receipts` |
+  | Start | `/bin/sh /app/trial.sh --owner-trial` |
+  | Health | `/api/health`, 120 seconds |
+  | Region | One replica in `us-west2` |
+  | Restart | Confirm `ON_FAILURE` from the trial file and three retries |
+
+- [ ] Preserve the test profile, existing DB binding, provider gates and
+  receipt state. Check for an existing initialized trial and sandbox receipt
+  binding before predeploy. [Preparation](server/dashboard/start.ts) can
+  initialize a fresh schema and [register a sandbox endpoint](server/trial/receipts.ts).
+  Stop on an unexpected fresh target. Never run these as inspection commands.
+- [ ] Railway [stops reading legacy files on January 1, 2027](https://docs.railway.com/config-as-code).
+  The running site continues. For the next authorized release ensure all
+  fields above stand on their own. Before cutoff keep the custom path
+  unless separately reviewed. The [root file](railway.json) would select
+  Nixpacks and run `node dist/migrate.js && pnpm start`. Block any fallback.
+  After cutoff verify effective settings even if the path is still displayed.
+- [ ] If adopting [Railway IaC](https://docs.railway.com/infrastructure-as-code#migrating-from-config-as-code),
+  review only a named `yessenia-assistant` partial. Preview with
+  `railway config migrate --service yessenia-assistant`. A stored path
+  blocks planning. Clearing it is a separate approved change and can
+  expose root auto-detection before cutoff. Preserve the prior path and
+  verify the partial declares only this service before cutover. Then
+  inspect `railway config plan`. Reject any unrelated change including
+  source, variable, database, volume or other service changes. No
+  whole-project apply.
+- [ ] Both rollback and redeploy were available for `e149c8f2` at review.
+  Recheck the exact ID and [rollback eligibility](https://docs.railway.com/deployments/deployment-actions#rollback)
+  immediately before and after switching. Rollback can restore old custom
+  variables with the image. Review their bindings privately. If unavailable
+  or unsafe, stop for an approved rebuild of the pinned trial with the
+  verified settings. Never select a deployment by position. An app rollback
+  cannot recover MySQL, erase a provider change or undo a receipt.
+- [ ] After release or rollback verify health, Home, Services, Text to Book
+  without sending, signed-out denial and **Home → Sign In** routing to
+  owner Settings or customer My visits. Verify existing receipts and draft
+  limits survive. Keep provider actions unchanged and inbound SMS closed
+  unless specifically approved for a controlled pilot.
 
 ## Short owner review sequence — client-requested release candidate
 
-### On the public site · setup release 13550f2
+### Historical walkthrough · setup release 13550f2
 
 1. Open [Sign in](https://yessenia-assistant-production.up.railway.app/login),
    choose **Sign in with Google** and select your approved business Google

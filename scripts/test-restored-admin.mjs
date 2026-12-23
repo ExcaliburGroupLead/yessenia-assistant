@@ -30,21 +30,31 @@ const port = String(temporary.address().port);
 await new Promise(resolve => temporary.close(resolve));
 const origin = "http://127.0.0.1:" + port;
 const secret = randomBytes(48).toString("hex");
-const id = docker(
-  "run",
-  "--rm",
-  "-d",
-  "--tmpfs",
-  "/var/lib/mysql:rw,nosuid",
-  "-p",
-  "127.0.0.1::3306",
-  "-e",
-  "MYSQL_ALLOW_EMPTY_PASSWORD=yes",
-  "--pull=never",
-  "mysql:9",
-  "--event-scheduler=OFF"
-);
-let browser, db, child;
+const newMysql = () =>
+  docker(
+    "run",
+    "--rm",
+    "-d",
+    "--tmpfs",
+    "/var/lib/mysql:rw,nosuid",
+    "-p",
+    "127.0.0.1::3306",
+    "-e",
+    "MYSQL_ALLOW_EMPTY_PASSWORD=yes",
+    "--pull=never",
+    "mysql:9",
+    "--event-scheduler=OFF"
+  );
+const sourceOnly = process.argv.includes("--inbox-source");
+const restoreOnly = process.argv.includes("--inbox-restore");
+if (sourceOnly || restoreOnly) {
+  assert.equal(process.argv.length, 3);
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
+  assert.equal(process.env.RUNNER_OS, "Linux");
+}
+const id = newMysql();
+let browser, db, child, recover;
 let output = "";
 const stop = async () => {
   if (child && child.exitCode === null && !child.signalCode) {
@@ -53,7 +63,7 @@ const stop = async () => {
     await closed;
   }
 };
-try {
+async function database(id, restore = false) {
   const [binding] = JSON.parse(
     docker(
       "inspect",
@@ -66,13 +76,26 @@ try {
   const dbURL = "mysql://root@127.0.0.1:" + binding.HostPort + "/";
   for (let n = 0; n < 120; n++) {
     try {
-      db = await mysql.createConnection(dbURL);
-      break;
+      const conn = await mysql.createConnection(
+        restore
+          ? {
+              uri: dbURL,
+              dateStrings: true,
+              bigNumberStrings: true,
+              supportBigNumbers: true,
+            }
+          : dbURL
+      );
+      return { conn, dbURL, binding };
     } catch {
       await sleep(500);
     }
   }
-  assert(db, "Disposable database did not start");
+  throw Error("Disposable database did not start");
+}
+try {
+  const { conn, dbURL, binding } = await database(id, restoreOnly);
+  db = conn;
   const rows = async sql => (await db.query(sql))[0];
   const target = "practice_copy";
   const env = {
@@ -107,7 +130,7 @@ try {
   };
   const args = ["--import", "./scripts/restored-admin-stubs.mjs"];
   const restored = "dist/restored-admin.js";
-  const trial = process.argv.includes("--trial");
+  const trial = sourceOnly || process.argv.includes("--trial");
   const setup = trial || process.argv.includes("--setup");
   const prepare = async name => {
     await rows("CREATE DATABASE " + name);
@@ -169,12 +192,26 @@ try {
     }
     return data;
   };
-  const run = async (entry, variables, flags = []) => {
+  const run = async (entry, variables, flags = [], recovery) => {
     output = "";
     child = spawn(process.execPath, [...args, entry, ...flags], {
       env: variables,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: recovery
+        ? ["ignore", "pipe", "pipe", "ipc"]
+        : ["ignore", "pipe", "pipe"],
     });
+    if (recovery) {
+      const current = child;
+      current.on("message", async packet => {
+        let ok = false;
+        try {
+          ok = await recovery(packet);
+        } catch {
+          /* never expose rows or raw errors */
+        }
+        if (current.connected) current.send({ id: packet.id, ok }, () => {});
+      });
+    }
     for (const stream of [child.stdout, child.stderr])
       stream.on("data", chunk => {
         output += chunk;
@@ -201,7 +238,14 @@ try {
     assert.match(result.stderr, /Restored admin startup refused/);
     assert.doesNotMatch(result.stdout, /TEST |listening/);
   };
-  if (setup || process.argv.includes("--dashboard")) {
+  if (restoreOnly) {
+    const { restoreHandoff } = await import("./test-sms-recovery.mjs");
+    assert.deepEqual(
+      await rows("SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','performance_schema','sys','information_schema')"),
+      []
+    );
+    await restoreHandoff(db, binding.HostPort);
+  } else if (setup || process.argv.includes("--dashboard")) {
     const { testDashboard } = await import("./test-dashboard.mjs");
     await prepare(target);
     if (setup) {
@@ -215,7 +259,7 @@ try {
         "INSERT INTO campaigns (name,body,status,scheduledAt) VALUES ('Synthetic','Hold','scheduled',NOW()-INTERVAL 1 DAY)"
       );
     }
-    await testDashboard({
+    recover = await testDashboard({
       setup,
       trial,
       run,
@@ -479,4 +523,26 @@ try {
   await browser?.close();
   await db?.end();
   docker("stop", "--timeout", "8", id);
+}
+
+if (sourceOnly || restoreOnly) {
+  assert.equal(docker("ps", "-aq", "--filter", "id=" + id), "");
+  if (sourceOnly) {
+    await recover();
+    console.log("PASS source tmpfs MySQL removed before publishing sealed fixture outputs");
+  } else console.log("PASS clean restore VM, independent boot and target cleanup");
+} else if (process.argv.includes("--trial")) {
+  // The first container and its entire tmpfs are gone before restore.
+  assert.equal(typeof recover, "function");
+  const next = newMysql();
+  let target;
+  try {
+    assert.notEqual(next, id);
+    const { conn, binding } = await database(next, true);
+    target = conn;
+    await recover(target, binding.HostPort);
+  } finally {
+    await target?.end();
+    docker("stop", "--timeout", "8", next);
+  }
 }

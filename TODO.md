@@ -1,5 +1,242 @@
 # Delivery baseline and development handoff
 
+## Private inbox transport · draft #59
+
+From `93a076b` on `codex/yessenia-retained-inbox`, prepare separate
+receiver and worker artifacts with mutually authenticated, role-limited
+requests. Prove replay, caller, timeout, restart and durable failure handling
+through signed synthetic intake and the owner path. Check storage purge
+and key custody requirements before an isolated hosted rehearsal. Only
+local fixtures and existing CI are authorized. No hosting, recurring spend,
+real messages, public launcher edits or activation.
+
+- [x] Local TLS 1.3 tests passed for separate certificate roles, caller and
+  server refusal, cross-connection and restart replay, dropped or malformed
+  replies and a timeout. Only the worker can confirm a durable operation.
+  The browser supervisor now forwards its synthetic requests over this
+  bridge. Browser and application CI passed on `cc247c9`.
+- [x] Built distinct synthetic receiver and worker bundles. Local nonroot
+  Docker images refused missing configuration. Running the actual bundles
+  as separate Node processes against disposable MySQL passed signed HTTPS,
+  authorization failures, failed commits before and after SQL, 503 retries,
+  restart and owner read. An initial process-kill test targeted the Map entry
+  instead of its child handle. Corrected it and reran through destruction and
+  separate restore with five receipts, one readable item, three removals and
+  one STOP. Lint (existing warnings) and typecheck passed. Both CI workflows
+  passed on `db07ae1`.
+- [x] Added a one-shot signed HTTPS probe with a pinned private destination,
+  plus a credential-free helper for an empty rehearsal volume. All three
+  images refused missing configuration under Docker without networking.
+  Temporary mount preparation passed once and refused reuse. The actual
+  probe bundle rejected a bad server pin and failed checkpoint, then
+  passed after restart with one receipt. The MySQL restore drill passed
+  again. At `40e3f31`, [application CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51467769428)
+  passed 521 tests in 56 files. [Both recovery jobs](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51467760438)
+  passed including the probe, image, browser and distinct-VM restore checks.
+  Local focused tests passed 9/9. A clean local rebuild matched all three
+  CI bundle hashes after avoiding a cross-worktree dependency symlink.
+- [x] Added the [isolated procedure](RUNBOOK.md#isolated-hosted-verification-after-approval)
+  and [copy and key gates](RUNBOOK.md#copy-and-key-gates). Rendered both
+  checklist tables and checked 20 internal links.
+- [ ] Hosted verification awaits separate cost and resource approval.
+  Prove private DNS, SQL TLS, mount behavior, independent key recovery and
+  removal of every retained copy within 168 hours. A seven-day restore
+  window alone cannot establish that. Keep real receiving and outbound
+  actions closed pending separate authorization and a controlled handset.
+
+## Private inbox recovery worker · draft #59
+
+On `codex/yessenia-retained-inbox` from `a6c2f72`, prepare a local
+private worker and independent durable sequence check. Keep the hosted
+launcher closed, use only synthetic fixtures and create no hosted resources.
+
+- [x] Require the retained inbox owner’s specific verified Google subject
+  in addition to admin access. Added a database age filter and browser
+  expiry timer. Typecheck passed. The local synthetic trial confirmed
+  a second managed admin can use Settings but cannot read or delete
+  retained texts. CI and the exact SQL cutoff checks are separate.
+- [x] SQL visibility and scheduled sweep logic passed one microsecond
+  before and at 30 days. Removed content is compacted out of the private
+  journal immediately. Verify the seven-day maximum for all platform,
+  operational and provider copies before activation.
+- [x] Prepared a private IPC worker with a durable encrypted journal,
+  opaque independent MySQL commitments, separate mounted keys, one
+  writer lock and a restricted expiration procedure. Three original
+  recovery tests and focused lint passed. No operational rollout.
+- [x] Node 22.24.0 with local MySQL 9 passed
+  `node --import tsx scripts/test-private-sms.mjs`. Corrected integer
+  decoding for MySQL lock results and tested missing definer EXECUTE.
+  Rejected a second writer, unauthorized verbs, wrong or exposed keys,
+  stale paired files, lost confirmations and blocked sequence writes.
+  Destroyed the source and restored five receipts, one suppression,
+  three tombstones and one readable canary on a clean target after a
+  failed import and clock reversal. Cleanup passed. Nine focused tests,
+  trial build and typecheck passed. Added the worker drill to CI.
+- [x] At `e249793` [private process and browser checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51464599397/job/159038238367)
+  passed on a standard runner, including shared-number STOP and untouched
+  trial state. [Application CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51464607736)
+  passed 521 tests across 56 files. The browser uses the synthetic
+  supervisor. The private process test independently runs signed requests.
+- [x] Consolidated the [production checklist](RUNBOOK.md#retained-inbox-release-checklist).
+  No new hosted costs, resources, live changes or sends.
+- [ ] Before activation approve recurring scope and recovery boundary,
+  verify isolated hosting and keys, confirm retention across copies and
+  arrange an explicitly approved single-handset test. Whole-project loss
+  and correlated rollback of all stores remain outside the local proof.
+
+## Monitored bucket rehearsal · draft #59
+
+On `codex/yessenia-retained-inbox` from `3b0573f`, the approved scope
+is one short synthetic private bucket rehearsal under a monitored $3
+budget, stopping at $2 or unclear usage. This supersedes the earlier
+hard-limit requirement for this exercise alone.
+
+- [x] No pending environment changes, shared variables or existing buckets
+  on initial check. Billing visible at workspace granularity. Added the
+  [single-run fixture](RUNBOOK.md#temporary-private-bucket-rehearsal).
+  Passed four Node storage controls, three existing journal tests, focused
+  lint, formatting, missing config refusal and Bun loopback transport
+  (7 writes, 17 reads, 7 deletes, 1,531 bytes, empty afterward). Corrected
+  a second cleanup attempt after an inconclusive gap probe.
+- [x] Hosted `631a8ab` passed on December 23, 2026. See the
+  [run receipt](RUNBOOK.md#private-bucket-run-receipt). The temporary
+  Function and empty bucket were removed. The three original deployments
+  and two volumes matched the baseline. No pending changes. Displayed
+  incremental usage was $0.00 at cleanup. Final billing may lag.
+- [x] [Two-VM MySQL recovery](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51460938258)
+  and [application checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51460945635)
+  passed at the same revision, including 521 tests in 56 files.
+- [ ] Keep intake closed. Prove a durable independent witness and separate
+  key recovery after losing the supervisor. Enforce the single verified
+  owner, scheduled expiry and copy purge. No ongoing hosting or live
+  receiving authorization follows from this completed rehearsal.
+
+## Two-VM synthetic recovery · draft #59
+
+On `codex/yessenia-retained-inbox` from `330279e`, the
+[reproduction steps](RUNBOOK.md#cross-vm-synthetic-inbox-check) and
+[successful run](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458345146)
+cover a synthetic source loss and separate restore on GitHub.
+
+- [x] At `946b850`, both standard Ubuntu jobs passed in sequence with
+  distinct boots. Removed source MySQL before output. The empty target
+  refused an incomplete journal, rolled back a forced import error and
+  recovered 31 receipts, one STOP, one deletion, 26 expiries and one
+  readable canary. No artifacts uploaded. No Railway activity or sends.
+- [x] Signed retries, failure before acknowledgement, owner Inbox,
+  customer/guest isolation, a shared sender and the no-action controls
+  passed. The initial mock missed a redirect on the hosted runner.
+  The corrected fixture intercepts the first hop, keeps the real 302
+  state cookie and exercises the callback with fictional identities.
+- [x] Trial build, nine focused tests and the 21-group local rehearsal
+  passed. Separate negative checks rejected missing, same-boot and
+  oversized inputs. [PR checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458351921)
+  passed including 521 tests across 56 files.
+- [ ] Keep real intake closed. Synthetic outputs appear encoded in public
+  logs. The keys can be reproduced and must never protect real records.
+  Independent pre-ack storage, owner restriction, custody and retention
+  enforcement remain separate gates below. The pilot budget was unspent at that checkpoint.
+
+## Hosted recovery cost gate · draft #59
+
+On `codex/yessenia-retained-inbox` from `a6bb892`, the
+[release checklist](RUNBOOK.md#retained-inbox-release-checklist) records
+approval for the private synthetic pilot and owner-only retention policy.
+
+- [x] Checked Hobby and verified the workspace has no compute cap. The
+  published positive minimum is $10 across the workspace. No pilot-only
+  $3 limit or guaranteed expiry of the worker, storage and restore was
+  verified. No provisioning, staging, billing changes or pilot costs.
+- [ ] For an always-on worker, resume only after the [budget gate](RUNBOOK.md#budget-preflight)
+  passes, including teardown on failure. Keep the existing site, databases
+  and SMS routing untouched. The pilot excludes handset and real traffic.
+- [ ] Before real intake verify the single owner restriction, 30-day
+  deletion, seven-day maximum additional encrypted-copy window and
+  suppression until verified re-consent. All rehearsals use fictional data.
+
+## Source-loss rehearsal · draft #59
+
+On `codex/yessenia-retained-inbox` from `70c60e0`, use the
+[release checklist](RUNBOOK.md#retained-inbox-release-checklist) and
+[local drill](RUNBOOK.md#check-the-retained-inbox-locally). Preparation
+only. No hosted changes, spending, policy adoption or provider traffic.
+
+- [x] At `1e94767` the first local trial recovered after removing the
+  original MySQL container. Confirmed 31 receipts, one sender suppression,
+  one owner removal, 26 synthetic expiries and one readable canary.
+- [x] Added serialized reads, pre-write state comparison, restricted import
+  credentials, a failed archive INSERT and three recovery regression tests.
+  Typecheck, trial build, lint with existing warnings and 521 tests passed.
+- [x] Final executable `5222de8` passed all 21 local HTTPS, browser and
+  recovery groups on Node 22.24.0 and two successive tmpfs MySQL 9 servers.
+  A blocked archive insert rejected both original and duplicate after SQL
+  commit. Restart and exact retry preserved one STOP. SELECT-only recovery
+  reader and SELECT/INSERT importer passed positive and negative controls.
+  A failed import rolled back. Retrying with a longer fixture duration
+  preserved all removals and the same counts above. No real provider calls.
+- [ ] Keep intake closed pending hosted recovery and policy enforcement.
+  Next verify independent key and sequence custody, scoped SQL grants,
+  private transport, single-writer fencing, archive expiry and hosted
+  recovery in an authorized pilot. The local SQLite files share one host.
+  Source loss with an unresolved write blocks restore. Never reset its
+  marker. Handset testing and real intake require separate approvals.
+
+## Retained inbox deployment decision · draft #59
+
+On `codex/yessenia-retained-inbox` from `ad302b6`, use the
+[release checklist](RUNBOOK.md#retained-inbox-release-checklist).
+The December 23 read-only review confirmed Hobby, about 210/500 MB,
+no current backup, schedule or PITR. No hosted changes, copies or charges.
+
+- [x] In a separate Node 22 memory-only model, recover a synthetic encrypted
+  snapshot and three sequenced changes without the source. Four receipts,
+  one STOP, one removal, one proposed expiry and one readable canary matched.
+  Wrong key, stale prefix, tamper, displaced record and truncation were
+  rejected. This assumed a trusted last sequence. No MySQL or storage I/O.
+- [x] [Trial preflight](RUNBOOK.md#public-website-maintenance-and-rollback)
+  reconciles the stored website settings with `7cd3672`, its Dockerfile and
+  receipt preparation. Live deployment `e149c8f2` reported rollback and
+  redeploy available. No staged patch. Recheck eligibility at release.
+  Keep the legacy path until reviewed. Block the root migration launcher.
+- [x] Rehearsed the archive writer and a clean restore after source loss
+  on disposable fixtures. See the current cost gate above. Scoped SQL grants,
+  private access and key custody still need verification. A controlled handset
+  test and general traffic each need separate authorization.
+
+## Retained owner SMS inbox · draft #59
+
+Branch `codex/yessenia-retained-inbox` starts from #58 `7d626db`. The
+[runbook](RUNBOOK.md#inbound-sms-rehearsal-and-release-decision) is the
+restart point. Use its synthetic checks only. The earlier receipt table and
+client-linking fixture below are historical and superseded here.
+
+- [x] Prepare a separate private MySQL schema with three scoped runtime
+  identities. Startup checks the schema, InnoDB, unique indexes, key/line
+  binding and grants without applying DDL. The initial disposable account
+  authentication required pinning its tmpfs server key in the fixture.
+- [x] Commit a keyed MessageSid receipt atomically with an encrypted inquiry
+  or a business line and sender suppression. Reject a conflicting SID.
+  Preserve receipts and opt-outs when removing active content. Keep every
+  inquiry unassigned, with no client matching, automatic replies or AI.
+- [x] Verify two profiles with distinct emails sharing a number. A duplicate
+  STOP produced one receipt for that SID and a single suppression. Neither
+  profile, email preference, appointment nor other trial data changed.
+- [x] Recreate the disposable trial, restart, verify mobile owner access,
+  page through texts and recover from a failed refresh. Test denial to
+  guests and customers. Confirm deletion survives replay and reconcile a
+  stale synthetic snapshot into a third empty schema.
+- [x] On `7f95d7b`, `pnpm build:trial`, `pnpm check`, lint with existing
+  warnings, 517 tests across 55 files and 18 `pnpm test:trial` groups
+  passed. [GitHub checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51448462431)
+  passed. Local Chromium, HTTPS and MySQL 9 exercised signed fixtures and
+  stubbed identities. No hosted login, provider or real handset was used.
+- [ ] Before pilot provisioning, verify the cost limit, monitoring,
+  grants and encryption. Prove independent hosted recovery before intake. No live changes.
+- [ ] A separately reviewed activation change and approved tester are
+  required. The adapter pins the existing business destination and restricts
+  the proposed pilot to one sender. The hosted launcher cannot enable it.
+  General intake and all outbound work remain separate decisions.
+
 ## Receive-only SMS rehearsal · draft #58
 
 `codex/yessenia-trial-sms-receiver` starts at the verified trial release
@@ -186,7 +423,7 @@ live event and incorrect total, ignored unrelated events and recorded one
 receipt across three concurrent notifications. The owner saw the count
 and test Checkout action. The endpoint registration and event provider
 were stubbed. Confirm the test destination and a real sandbox notification
-separately after release. See the [rollback steps](RUNBOOK.md#release-and-recovery-for-this-test).
+separately after release. See the [rollback steps](RUNBOOK.md#public-website-maintenance-and-rollback).
 
 ## Owner walkthrough for setup release 13550f2 · draft #52
 
