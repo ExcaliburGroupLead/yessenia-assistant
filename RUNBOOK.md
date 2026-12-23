@@ -141,16 +141,17 @@ separate schema. Do not run a database push or restore.
 
 ## Inbound SMS rehearsal and release decision
 
-**The hosted trial does not accept messages.** Text to Book opens the phone's
-composer. The configured inbound POST points to a route the trial rejects.
-Neither a composer nor an SMS-capable sender proves a message reached Inbox.
-A staff member should not rely on it for booking requests yet.
+**Preparation only.** Text to Book opens a phone composer. The last verified
+provider destination is the website's inbound POST. The hosted trial still
+rejects it. Do not rely on Inbox for real bookings or tell anyone to text
+a test yet. No provider setting, credential, route, payment or live data
+changes are part of this branch.
 
-### Reproduce locally
+### Check the retained inbox locally
 
-From this branch on Node 22, use the pinned pnpm with frozen dependencies,
-local Docker with `mysql:9` already present and Chromium. Leave database,
-hosted runtime and provider variables unset.
+Use Node 22, the pinned pnpm with frozen dependencies, local Docker with
+`mysql:9` already present and Chromium. Leave hosted, database and provider
+variables unset. The harness provides new synthetic credentials.
 
 ```sh
 pnpm exec vitest run server/trial/inboundSms.test.ts
@@ -158,72 +159,125 @@ pnpm build:trial
 pnpm test:trial
 ```
 
-The last command creates its own temporary MySQL data directory and a
-loopback HTTPS proxy. It verifies the default denial, then installs a
-fixture-only receipt table and starts the trial with a random local key.
-The service starts without schema changes. Neither the hosted launcher nor
-the ordinary app accepts this fixture configuration. The customer and owner
-use the same **Home → Sign In → Sign in with Google** path with synthetic
-Google identities. Check the following in the test output.
+This runs a temporary MySQL instance on loopback with its data directory in
+memory. The fixture creates the schemas explicitly. The app starts without
+DDL. Chromium opens **Home → Sign In → Sign in with Google** with synthetic
+identities. The harness posts signed forms to an HTTPS proxy and exercises
+these steps without contacting Twilio or anyone's phone.
 
-1. A signed plain SMS reaches the HTTPS trial itself. Reject wrong URLs,
-   bodies, accounts, numbers, duplicate fields and unsupported media.
-   A database fault returns 503 with no partial client, message or receipt.
-   Repeat the request concurrently and after restart. One inbound message
-   and one receipt survive. Reusing its SID for different content returns 409.
-2. The owner opens **Inbox → SMS contact** and sees one **New** message with
-   the exact text. No draft, reply, AI processing, forwarding or sent status.
-   Signed-out and customer sessions cannot open the page or query its data.
-3. A signed STOP indicator or opt-out keyword suppresses SMS atomically.
-   No appointment changes on CANCEL. START cannot restore consent in this
-   rehearsal. Shared numbers require review before assigning a thread.
-   Verify that a failed suppression rolls back and its retry succeeds.
+1. As the owner, open **Inbox → Unassigned texts**. Expand the masked number
+   to see its sender, Central timestamp and text. Two clients share this
+   number but have distinct emails. No message is assigned to either one.
+   The same rule applies even if only one profile currently matches. Guest
+   and customer page, API and removal attempts must fail.
+2. Inject a failed write, retry concurrently, restart and replay the same
+   SID. Expect one message, one receipt and no generated or sent reply.
+   A signed STOP must suppress the sender on that business line once.
+   Leave global profile status, consent fields, email eligibility, visits
+   and all trial tables intact. Test another number as a negative control.
+3. Drop and recreate **only the temporary trial schema** in the harness.
+   Reopen Inbox at phone width. The message and SMS suppression must remain.
+   Cancel **Remove text**, then confirm it. Faults must roll back. Removal
+   deletes the active sender and body for that message. A replay must not
+   recreate them. The receipt, removal marker and opt-out survive.
+4. Restore an older synthetic snapshot into an empty third schema. Reconcile
+   later messages, suppressions and removals before comparing all five
+   tables to the stopped source. Never run this harness on hosted storage.
+
+### What the receiver does
 
 The [signature check](https://www.twilio.com/docs/usage/webhooks/webhooks-security)
-uses the exact configured HTTPS URL and all form fields. The receiver returns
-empty TwiML only after committing the message or suppression and its unique
-[MessageSid](https://www.twilio.com/docs/messaging/guides/webhook-request)
-receipt. A retry with the same content receives the same acknowledgment.
-This is an intake acknowledgment only. The app never replies. Twilio may
-handle [opt-out confirmations](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out)
-itself. Treat every 5xx as a possible missed message. Twilio's default
-[retry policy](https://www.twilio.com/docs/usage/webhooks/webhooks-connection-overrides)
-covers connection timeouts. Confirm the effective retry and failure monitoring
-plan separately before relying on redelivery.
+pins the exact configured HTTPS URL and every form field. It accepts plain
+SMS only. A unique keyed [MessageSid](https://www.twilio.com/docs/messaging/guides/webhook-request)
+receipt and the inquiry or suppression commit together before empty TwiML.
+An identical retry returns a successful acknowledgment. Conflicting content
+returns 409. An uncertain commit returns 503. Check the keyed receipt privately and
+do not promise automatic redelivery. Twilio's [default retry policy](https://www.twilio.com/docs/usage/webhooks/webhooks-connection-overrides)
+covers connection timeouts. Use counts, status and request IDs for monitoring.
+Never log headers, phone numbers, provider IDs, bodies or raw database errors.
 
-### Before accepting any real text
+The app records only the suppression and receipt for STOP, including a
+signed STOP indicator or the standard English opt-out keywords. CANCEL
+never changes an appointment. START and HELP go to review without granting
+permission. [Twilio may handle confirmations](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out)
+independently. This branch has no sending path for retained messages.
+Existing senders in the ordinary app do **not** consult the new store.
+Before any outbound activation require every sender, including campaigns,
+manual replies, reminders and unlinked numbers, to check both the retained
+line/sender suppression and existing consent gates. Missing or unavailable
+suppression data must prevent sending. No historical messages or previous
+provider suppressions were imported.
 
-**Decision required.** Does the practice approve a separate retained, owner-only
-inbox for the business line? Specify who monitors failures, how long to keep
-sender numbers, bodies, SID receipts and backups, and how to retain minimum
-opt-out evidence independently of message deletion. Without approval, leave
-receiving closed. Permission to reset trial data does not cover real texts.
+### Decisions before provisioning
 
-- A real message could contain sensitive information. This rehearsal uses
-  disposable client and message rows and a keyed receipt. A reset would lose
-  the conversation, deduplication history and suppression. Never mix real
-  messages with the trial, copy them into its client profiles or let a reset
-  clear real opt-outs. Review the privacy notice, provider-side storage,
-  access, deletion requests and backup expiry with the practice.
-- After approval, provision a separate private retained store with restricted
-  credentials, encryption and a tested private restore. Implement the reviewed
-  lifecycle, contact matching, opt-out enforcement, and an owner-only read
-  path independent of trial client IDs. Keep the receipt key stable across
-  deployments with a rotation plan. Verify transactional tables and unique
-  SID constraints before accepting traffic. No startup DDL or history replay.
-- Ship a separately reviewed, initially disabled receiver using the exact
-  approved account, business line and trusted HTTPS origin plus
-  `/api/webhooks/twilio/inbound`. Do not route through the ordinary AI handler
-  or point hosted settings at this local harness. Keep status callbacks,
-  outgoing sends, AI processing, jobs and forwarding off. Alert on errors
-  using counts and request IDs only. Confirm logs and traces omit request
-  bodies, headers, phone numbers, message IDs and database exception text.
-- Before general release, authorize a restricted handset test from a designated
-  tester. Verify one stored message after a reload, access denial for others,
-  no app reply, opt-out handling and a monitored failure path. This requires
-  separate approval. On failure close intake with a non-success response,
-  return to the previous pinned app if needed and preserve the retained store
-  and receipts. Do not mark rejected requests received or assume retries.
+Approval covers preparation only. The following choices are proposals.
+
+- **Storage and access.** Prefer a private sibling schema on existing MySQL
+  if the host permits restricted users, encrypted connections, protected
+  recovery and enough capacity. No new service is required by the design.
+  Database, backup and Twilio usage can still cost money. No plan, quota,
+  backup entitlement or incremental price was verified. An instance loss or
+  privileged reset can affect all sibling schemas. If isolation or protected
+  recovery cannot be demonstrated, stop for separate infrastructure approval.
+- **Owners.** Confirm which existing Google owners may read and remove
+  messages, and who handles failures and privacy requests. The candidate
+  uses the existing owner allowlist. A smaller group needs a narrower check
+  before use. Incoming texts may contain sensitive information. Review the
+  privacy notice, Twilio storage and staff handling before collection.
+- **Retention.** Choose a hard content expiry or documented manual removal
+  after review with a maximum age. One option for discussion is 30 days for
+  active content and 30 days for encrypted backups. Decide how long to retain
+  keyed receipts and removal markers to cover all allowed replays and usable
+  backups. Keep minimal suppression evidence separate until an approved
+  re-consent process supersedes it. There is no automatic purge or unsubscribe
+  reversal. Implement and test the selected schedule before accepting traffic.
+  Removing a text in Inbox does not erase backup or provider copies.
+
+### Access and recovery gates
+
+1. Use a separate, short-lived provisioning identity. Apply
+   [schema.sql](server/inbox/schema.sql) only to a fresh private
+   `yessie_sms_v1`. Initialize the one version-1 binding to the verified line
+   and an independent 32-byte random key as in
+   [the fixture](scripts/retained-sms-fixture.mjs). Never copy fixture
+   credentials or its loopback-only account host pattern. Keep the key outside
+   MySQL and backups, with protected recovery and a tested rotation plan.
+   Changing it without a coordinated migration loses access to existing
+   content, receipt matching and suppression checks.
+2. Restrict runtime users to the [checked grants](server/inbox/access.ts).
+   The trial app has DML on its own trial schema only. The receiver reads
+   the guard and receipts, inserts receipts, inquiries and suppressions,
+   and cannot read content. The owner connection reads the guard, inquiries,
+   removals and suppression, deletes inquiries and inserts removal markers.
+   No cross-schema client access, DDL or global database grants. Verify the
+   private endpoint, TLS and cold authentication before rollout. Separate
+   bootstrap and restore privileges from runtime. Never use the current
+   general database credential as an inbox fallback.
+3. Back up the five InnoDB tables consistently without concurrent schema
+   changes. Require independent encrypted recovery and a protected stream
+   of subsequent commits through a known cutover point. Test a restore
+   with no public access, callbacks or workers. Verify the guard and key,
+   reconcile subsequent receipts, inquiries, STOPs and removal markers,
+   reapply deletions, check aggregate equality and prove owner decryption
+   with a synthetic canary. If the latest state cannot be established,
+   keep access and sends closed. The local drill simulates catch-up from
+   the intact paused source. It cannot prove [point-in-time recovery](https://dev.mysql.com/doc/refman/8.4/en/point-in-time-recovery.html)
+   after loss of that source.
+4. Designate a controlled handset and approve a separate restricted test.
+   The hosted shell does not pass the inbox credentials. The app only mounts
+   the fixture on loopback. A reviewed activation patch must supply the
+   scoped database identities, key and existing Twilio account in private,
+   preserve all preflight checks, and allow only that tester on the pinned
+   business line and HTTPS origin plus `/api/webhooks/twilio/inbound`.
+   Keep sign-in, public browsing and the existing destination unchanged.
+   Keep automatic responses, AI, forwarding, campaigns and jobs off. Never
+   mount the ordinary AI webhook or run trial bootstrap against the inbox.
+5. Verify a single saved test text, owner reload, customer denial, opt-out
+   and failure alerts before considering general traffic. Obtain separate
+   approval for general intake. On failure stop intake with non-success
+   responses and restore the prior verified app release if necessary.
+   Preserve the retained schema, keys, suppressions and receipts. Never
+   restore a stale database over the active store.
 
 ## Public website maintenance and rollback
 

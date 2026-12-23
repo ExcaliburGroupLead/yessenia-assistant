@@ -1,44 +1,39 @@
 # Delivery baseline and development handoff
 
-## Retained owner SMS inbox
+## Retained owner SMS inbox · draft #59
 
-`codex/yessenia-retained-inbox` starts at #58 `7d626db`. Prepare a private
-sibling schema, scoped privileges, atomic SMS receipt and per-line opt-out,
-unassigned owner review, and a synthetic reset, deletion and recovery drill.
-Use the existing trial sign-in and isolated signed fixture. Keep the live
-website, credentials, callbacks, customer history and other branches untouched.
-Implementation and validation pending. Real use needs storage, retention,
-monitoring and activation approval. No paid resources or outbound traffic.
+Branch `codex/yessenia-retained-inbox` starts from #58 `7d626db`. The
+[runbook](RUNBOOK.md#inbound-sms-rehearsal-and-release-decision) is the
+restart point. Use its synthetic checks only. The earlier receipt table and
+client-linking fixture below are historical and superseded here.
 
-The initial sibling schema and storage module use encrypted inquiry content,
-keyed SID receipts, line-scoped suppression, independent deletion records and
-separate database roles. Preflight checks the pinned schema, keys and grants.
-Typecheck passed. No runtime wiring yet. Next, replace the old synthetic
-trial-profile writes and test real transactional behavior on disposable MySQL.
-
-The signed callback now uses the retained store with zero profile writes.
-Owner-only read and explicit content removal use the same Google role gate.
-The hosted launcher cannot enable these paths. Typecheck and four focused
-tests passed. A local MySQL 9 probe confirmed restricted grants, concurrent
-deduplication, suppression and removal after pinning the disposable server
-key during initial fixture authentication. The previous browser script still
-expects profile writes and must be replaced before running the full trial.
-
-Added a separate unassigned view under Inbox. The owner can inspect a text,
-cancel removal or confirm deletion of its active content. The dashboard
-still falls back to its existing profile inbox when storage is off.
-The trial build, TypeScript, lint (existing warnings) and 516 tests passed.
-The full shared-number, reset and recovery browser rehearsal is running.
-
-The first full HTTPS rehearsal at `db77791` passed 17 groups in Chromium
-and MySQL 9. Duplicate STOP produced one receipt for that SID and one
-suppression across the two profiles sharing a handset. Their distinct
-email settings, profiles and appointments stayed unchanged. Trial reset,
-mobile review, removal, replay and stale snapshot recovery all passed.
-Shared the hosted business line and origin check with the signed adapter
-and restricted its unwired provider mode to one designated sender. Five
-focused tests and the updated build passed. Pagination, failed refresh
-and full rerun pending.
+- [x] Prepare a separate private MySQL schema with three scoped runtime
+  identities. Startup checks the schema, InnoDB, unique indexes, key/line
+  binding and grants without applying DDL. The initial disposable account
+  authentication required pinning its tmpfs server key in the fixture.
+- [x] Commit a keyed MessageSid receipt atomically with an encrypted inquiry
+  or a business line and sender suppression. Reject a conflicting SID.
+  Preserve receipts and opt-outs when removing active content. Keep every
+  inquiry unassigned, with no client matching, automatic replies or AI.
+- [x] Verify two profiles with distinct emails sharing a number. A duplicate
+  STOP produced one receipt for that SID and a single suppression. Neither
+  profile, email preference, appointment nor other trial data changed.
+- [x] Recreate the disposable trial, restart, verify mobile owner access,
+  page through texts and recover from a failed refresh. Test denial to
+  guests and customers. Confirm deletion survives replay and reconcile a
+  stale synthetic snapshot into a third empty schema.
+- [x] On `7f95d7b`, `pnpm build:trial`, `pnpm check`, lint with existing
+  warnings, 517 tests across 55 files and 18 `pnpm test:trial` groups
+  passed. [GitHub checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51448462431)
+  passed. Local Chromium, HTTPS and MySQL 9 exercised signed fixtures and
+  stubbed identities. No hosted login, provider or real handset was used.
+- [ ] Before provisioning, approve storage and recovery scope, reader and
+  removal permissions, monitoring, and retention periods. Verify hosting
+  grants, cost, encryption and independent backup/restore. No live changes.
+- [ ] A separately reviewed activation change and approved tester are
+  required. The adapter pins the existing business destination and restricts
+  the proposed pilot to one sender. The hosted launcher cannot enable it.
+  General intake and all outbound work remain separate decisions.
 
 ## Receive-only SMS rehearsal · draft #58
 
