@@ -7,9 +7,12 @@ source loss and clean recovery on successive standard public GitHub runners.
 Use fixture-only job outputs, no uploaded artifacts, caches, credentials or
 external sends. Keep the separate retained-storage pilot on hold.
 
-- [ ] Split the disposable harness, check fresh targets and reject incomplete
-  handoffs. Preserve signed retry, owner isolation, STOP, deletion and expiry
-  checks. Verify both hosted jobs independently. No hosted proof yet.
+- [x] Split the disposable harness for two public standard Linux runners.
+  Require different boots, a fresh target and a complete ordered journal.
+  Pinned Node 22 trial build and nine focused inbox tests passed locally.
+- [ ] Verify both jobs and ordinary trial regression. The run-specific
+  keys are reproducible public test vectors. No private material, paid
+  storage, provider actions or proof of real backup custody.
 
 ## Hosted recovery cost gate · draft #59
 

@@ -103,8 +103,8 @@ if (process.env.DASHBOARD_MODE === "local-synthetic") {
     return {
       getPayload: () => ({
         sub: idToken,
-        email:
-          idToken + "@" + (idToken === "owner" ? "gmail.com" : "example.test"),
+        email: idToken + "@example.test",
+        hd: idToken === "owner" ? "example.test" : undefined,
         email_verified: idToken !== "unverified",
         name: idToken,
       }),

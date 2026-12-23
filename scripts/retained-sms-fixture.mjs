@@ -13,7 +13,7 @@ export const schema = readFileSync(
 const trial = "yessie_owner_trial_v1";
 const inbox = "yessie_sms_v1";
 
-export async function provision(port, line) {
+export async function provision(port, line, fixture) {
   assert.match(port, /^\d{1,5}$/);
   assert.equal(line, "+12025550100");
   assert(
@@ -28,7 +28,7 @@ export async function provision(port, line) {
   });
   const rows = async (sql, args = []) => (await root.execute(sql, args))[0];
   const key = () => randomBytes(32).toString("hex");
-  const master = key();
+  const master = fixture?.master ?? key();
   const user = async (name, db, grants) => {
     const secret = key();
     await root.query("CREATE USER ?@'%' IDENTIFIED BY ?", [name, secret]);

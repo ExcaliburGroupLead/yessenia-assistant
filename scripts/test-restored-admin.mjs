@@ -45,6 +45,14 @@ const newMysql = () =>
     "mysql:9",
     "--event-scheduler=OFF"
   );
+const sourceOnly = process.argv.includes("--inbox-source");
+const restoreOnly = process.argv.includes("--inbox-restore");
+if (sourceOnly || restoreOnly) {
+  assert.equal(process.argv.length, 3);
+  assert.equal(process.env.GITHUB_ACTIONS, "true");
+  assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
+  assert.equal(process.env.RUNNER_OS, "Linux");
+}
 const id = newMysql();
 let browser, db, child, recover;
 let output = "";
@@ -86,7 +94,7 @@ async function database(id, restore = false) {
   throw Error("Disposable database did not start");
 }
 try {
-  const { conn, dbURL, binding } = await database(id);
+  const { conn, dbURL, binding } = await database(id, restoreOnly);
   db = conn;
   const rows = async sql => (await db.query(sql))[0];
   const target = "practice_copy";
@@ -122,7 +130,7 @@ try {
   };
   const args = ["--import", "./scripts/restored-admin-stubs.mjs"];
   const restored = "dist/restored-admin.js";
-  const trial = process.argv.includes("--trial");
+  const trial = sourceOnly || process.argv.includes("--trial");
   const setup = trial || process.argv.includes("--setup");
   const prepare = async name => {
     await rows("CREATE DATABASE " + name);
@@ -230,7 +238,14 @@ try {
     assert.match(result.stderr, /Restored admin startup refused/);
     assert.doesNotMatch(result.stdout, /TEST |listening/);
   };
-  if (setup || process.argv.includes("--dashboard")) {
+  if (restoreOnly) {
+    const { restoreHandoff } = await import("./test-sms-recovery.mjs");
+    assert.deepEqual(
+      await rows("SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','performance_schema','sys','information_schema')"),
+      []
+    );
+    await restoreHandoff(db, binding.HostPort);
+  } else if (setup || process.argv.includes("--dashboard")) {
     const { testDashboard } = await import("./test-dashboard.mjs");
     await prepare(target);
     if (setup) {
@@ -510,7 +525,13 @@ try {
   docker("stop", "--timeout", "8", id);
 }
 
-if (process.argv.includes("--trial")) {
+if (sourceOnly || restoreOnly) {
+  assert.equal(docker("ps", "-aq", "--filter", "id=" + id), "");
+  if (sourceOnly) {
+    await recover();
+    console.log("PASS source tmpfs MySQL removed before publishing sealed fixture outputs");
+  } else console.log("PASS clean restore VM, independent boot and target cleanup");
+} else if (process.argv.includes("--trial")) {
   // The first container and its entire tmpfs are gone before restore.
   assert.equal(typeof recover, "function");
   const next = newMysql();

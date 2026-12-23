@@ -1,7 +1,12 @@
 // No provider or hosted connections. Only the synthetic supervisor owns
 // the archive and witness. The app child receives neither path nor key.
 import assert from "node:assert/strict";
-import { createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import {
+  createDecipheriv,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+} from "node:crypto";
 import {
   mkdtempSync,
   rmSync,
@@ -16,7 +21,13 @@ import { isDeepStrictEqual } from "node:util";
 import { journal, snapshot, restore } from "./sms-recovery.mjs";
 import { schema } from "./retained-sms-fixture.mjs";
 
-export async function supervisor(db) {
+import {
+  canary,
+  importFixture,
+  publishFixture,
+} from "./sms-drill-transfer.mjs";
+
+export async function supervisor(db, fixture) {
   const dir = mkdtempSync("dist/inbox-drill-");
   const vault = join(dir, "archive");
   const guard = join(dir, "guard");
@@ -25,8 +36,8 @@ export async function supervisor(db) {
   const files = {
     archive: join(vault, "frames"),
     witness: join(guard, "head"),
-    archiveKey: randomBytes(32),
-    witnessKey: randomBytes(32),
+    archiveKey: fixture?.archiveKey ?? randomBytes(32),
+    witnessKey: fixture?.witnessKey ?? randomBytes(32),
   };
   const read = () => snapshot(db.archiveReader);
   let store = journal(files, await read());
@@ -81,6 +92,15 @@ export async function supervisor(db) {
       assert(isDeepStrictEqual(store.recover().state, await read()));
       store.close();
       assert(!readFileSync(files.archive).includes(canary));
+      if (fixture) {
+        return () => {
+          try {
+            publishFixture(files, fixture, removed);
+          } finally {
+            rmSync(dir, { recursive: true, force: true });
+          }
+        };
+      }
       return independentRecovery(
         files,
         dir,
@@ -95,6 +115,44 @@ export async function supervisor(db) {
       rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+// The restore job only has the two synthetic outputs. No connection or
+// generated SQL identity is transferred from the first runner.
+export async function restoreHandoff(bootstrap, port) {
+  const dir = mkdtempSync("dist/inbox-restore-");
+  try {
+    const archive = join(dir, "frames"),
+      witness = join(dir, "head");
+    const { archiveKey, witnessKey, master, removed } = importFixture(
+      archive,
+      witness
+    );
+    const binding = createHmac("sha256", Buffer.from(master, "hex"))
+      .update("studio-inbox-v1/+12025550100")
+      .digest("hex");
+    const files = { archive, witness, archiveKey, witnessKey };
+    // Reconstruct the stale-snapshot negative control without uploading an
+    // old copy. The first encrypted frame contains the last full snapshot.
+    const old = join(dir, "old");
+    copyFileSync(archive, old);
+    const db = new DatabaseSync(old);
+    try {
+      db.exec("DELETE FROM frames WHERE seq > (SELECT min(seq) FROM frames)");
+    } finally {
+      db.close();
+    }
+    await independentRecovery(
+      files,
+      dir,
+      binding,
+      master,
+      canary,
+      removed
+    )(bootstrap, port);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function negativeChecks(files, dir) {

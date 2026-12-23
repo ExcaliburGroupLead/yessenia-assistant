@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { expect } from "@playwright/test";
 import twilio from "twilio";
+import { newFixture, canary } from "./sms-drill-transfer.mjs";
 import { supervisor } from "./test-sms-recovery.mjs";
 import { provision } from "./retained-sms-fixture.mjs";
 
@@ -67,9 +68,12 @@ export async function testTrialSms({
 
   // Two contacts, two existing appointments, one canonical shared SMS
   // sender. Deliberately different profile and consent states.
-  const db = await provision(options.TEST_MYSQL_PORT, form.To);
+  const fixture = process.argv.includes("--inbox-source")
+    ? newFixture()
+    : undefined;
+  const db = await provision(options.TEST_MYSQL_PORT, form.To, fixture);
   const env = { ...options, ...db.options, LOCAL_SMS_FIXTURE_KEY: key };
-  const archive = await supervisor(db);
+  const archive = await supervisor(db, fixture);
   let sealed = false;
   const start = () => run(entry, env, ["--owner-trial"], archive.request);
   const finish = async () => {
@@ -405,8 +409,9 @@ export async function testTrialSms({
     console.log(
       "PASS private pagination and failed-read recovery without extra writes"
     );
-    const canary = "Last synthetic retained canary";
+    const beforeCanary = await state();
     await deliver({ ...form, MessageSid: sid(), Body: canary });
+    assert.deepEqual(await state(), beforeCanary);
     await finish();
     const recovery = await archive.seal(canary, first.ref);
     sealed = true;

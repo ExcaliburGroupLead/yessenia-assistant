@@ -77,7 +77,7 @@ export async function testDashboard({
     const vars = {
       ...env,
       DASHBOARD_MODE: "local-synthetic",
-      OWNER_EMAIL: "owner@gmail.com,unmanaged@example.test",
+      OWNER_EMAIL: "owner@example.test,unmanaged@example.test",
       DATABASE_URL: target,
       PUBLIC_BASE_URL: base,
     };
