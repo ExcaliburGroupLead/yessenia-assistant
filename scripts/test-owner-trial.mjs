@@ -118,6 +118,8 @@ export async function testTrial({
   await expect(tab("AI Agent")).toBeEnabled();
   for (const path of [
     "messages.sendReply",
+    "messages.forwardToOwner",
+    "messages.ingest",
     "booking.create",
     "campaigns.send",
     "clients.chargeFee",
@@ -595,6 +597,9 @@ export async function testTrial({
   assert.equal((await generate()).status(), 503);
   await button("Preview draft").click();
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
+  const { testSmsInbox } = await import("./test-sms-inbox.mjs");
+  await testSmsInbox({ owner, guest, customer, base, vars, query, rows });
+  assert.deepEqual(await snapshot(), before);
   await stop();
   noJobs();
   console.log(

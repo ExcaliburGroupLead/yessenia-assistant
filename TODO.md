@@ -11,7 +11,15 @@ delivery actions on the disposable trial. Document the controlled
 outbound check separately. No real sends, routing changes, forwarding,
 deployment or real customer data. The provider credential values are
 withheld and the current deployment checks cover the text link only.
-No designated recipient. Rehearsal and sender evidence pending.
+No designated recipient. Trial build and synthetic `pnpm test:trial` passed.
+The local trial denied the two Twilio callbacks (403) and had no send,
+forward or ingest mutation (404). In a separate loopback process the
+ordinary signed receiver rejected the invalid request. One accepted
+synthetic reply reached the owner Inbox and matching thread. Signed-out
+and customer reads were denied. No external traffic, model call for
+the reply or delivery occurred. This rehearsal does not connect the two
+HTTP services. Current provider registration and routing are unverified.
+Next document the private metadata and controlled delivery checks.
 
 ## Private Calendar rehearsal · draft #52
 
