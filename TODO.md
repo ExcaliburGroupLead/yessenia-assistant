@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Retained owner SMS inbox
+
+`codex/yessenia-retained-inbox` starts at #58 `7d626db`. Prepare a private
+sibling schema, scoped privileges, atomic SMS receipt and per-line opt-out,
+unassigned owner review, and a synthetic reset, deletion and recovery drill.
+Use the existing trial sign-in and isolated signed fixture. Keep the live
+website, credentials, callbacks, customer history and other branches untouched.
+Implementation and validation pending. Real use needs storage, retention,
+monitoring and activation approval. No paid resources or outbound traffic.
+
 ## Receive-only SMS rehearsal · draft #58
 
 `codex/yessenia-trial-sms-receiver` starts at the verified trial release
