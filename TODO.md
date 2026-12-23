@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Retained inbox deployment decision · draft #59
+
+Review the existing MySQL plan, backup cost and restore limits read-only
+on `codex/yessenia-retained-inbox` from `ad302b6`. Prepare a release
+checklist in the runbook. The workspace reports Hobby and no active
+scheduled backups. Access, recoverability and retention remain open.
+No hosted changes, copies, charges or activation.
+
 ## Retained owner SMS inbox · draft #59
 
 Branch `codex/yessenia-retained-inbox` starts from #58 `7d626db`. The
