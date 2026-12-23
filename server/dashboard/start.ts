@@ -2,6 +2,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { restrictHttp } from "./outbound";
 import { preflight } from "../restored/preflight";
+import { studioDestination } from "../inbox/destination";
 import { studioTextLine } from "../visitPayment";
 
 async function start() {
@@ -55,9 +56,7 @@ async function start() {
         !/^https:\/\/localhost:\d+$/.test(origin ?? "") ||
         line !== "+12025550100"
       : db.hostname !== "mysql.railway.internal" ||
-        origin !== "https://yessenia-assistant-production.up.railway.app" ||
-        createHash("sha256").update(line).digest("hex") !==
-          "dadd8e305c2c487d02d456c1b1e3f52b17eeac148e374b8ad7958325f230f3cd")
+        !studioDestination(origin, line))
   )
     throw Error();
   const target = trial

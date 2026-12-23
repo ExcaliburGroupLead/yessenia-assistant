@@ -345,6 +345,32 @@ export async function testTrialSms({
       OptOutType: "START",
     });
     assert((await page())[0].stopped);
+    // Exhaust the first page and verify the only oldest text. A failed
+    // refresh must hide stale data, then recover without submitting anything.
+    for (let i = 0; i < 24; i++)
+      await deliver({
+        ...form,
+        MessageSid: sid(),
+        Body: "Synthetic page " + i,
+      });
+    await button("Refresh").click();
+    await expect(owner.locator("summary")).toHaveCount(25);
+    await button("Older texts").click();
+    await expect(owner.locator("summary")).toHaveCount(1);
+    await owner.locator("summary").click();
+    await expect(owner.getByText(other.Body, { exact: true })).toBeVisible();
+    await owner.route(api, route => route.fulfill({ status: 503 }), {
+      times: 1,
+    });
+    await button("Refresh").click();
+    await expect(owner.getByText(/Texts couldn’t be loaded/)).toBeVisible();
+    await expect(owner.locator("summary")).toHaveCount(0);
+    await button("Refresh").click();
+    await expect(owner.locator("summary")).toHaveCount(25);
+    assert.equal(await count("sms_inquiries"), 26);
+    console.log(
+      "PASS private pagination and failed-read recovery without extra writes"
+    );
     await finish();
     await db.restoreCheck(backup);
     console.log(

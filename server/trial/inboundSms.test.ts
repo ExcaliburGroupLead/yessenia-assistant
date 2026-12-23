@@ -98,6 +98,21 @@ test("refuses non-fixture destinations, accounts and keys", () => {
     ).toThrow();
 });
 
+test("the fixture cannot be promoted by changing only its mode, account or URL", () => {
+  const origin = "https://yessenia-assistant-production.up.railway.app";
+  for (const change of [
+    {},
+    { origin },
+    { origin, account: "AC" + "1".repeat(32), tester: form.From },
+  ])
+    expect(() =>
+      signedSmsWebhook(
+        { ...provider, synthetic: false, ...change },
+        inbox.receive
+      )
+    ).toThrow();
+});
+
 test("requires exact HTTPS host, port, signed path and one unambiguous bounded form before touching storage", async () => {
   getConnection.mockClear();
   for (const input of [

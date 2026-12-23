@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import express from "express";
+import { studioDestination } from "../inbox/destination";
 import type { Inbox } from "../inbox/store";
 import twilio from "twilio";
 
@@ -28,12 +29,14 @@ export function signedSmsWebhook(
     account,
     token,
     synthetic,
+    tester,
   }: {
     origin: string;
     line: string;
     account: string;
     token: string;
     synthetic: boolean;
+    tester?: string;
   },
   receive: Inbox["receive"]
 ): SmsReceiver["webhook"] {
@@ -43,6 +46,12 @@ export function signedSmsWebhook(
     !token ||
     !origin.startsWith("https://") ||
     new URL(origin).origin !== origin ||
+    (!synthetic &&
+      (!studioDestination(origin, line) ||
+        !tester ||
+        tester === line ||
+        !/^\+[1-9]\d{7,14}$/.test(tester) ||
+        account === "AC" + "0".repeat(32))) ||
     (synthetic &&
       (!/^https:\/\/localhost:\d+$/.test(origin) ||
         line !== "+12025550100" ||
@@ -90,7 +99,8 @@ export function signedSmsWebhook(
             expected.length !== given.length ||
             !timingSafeEqual(expected, given) ||
             form.AccountSid !== account ||
-            form.To !== line
+            form.To !== line ||
+            (!synthetic && form.From !== tester)
           )
             return res.status(403).end();
 

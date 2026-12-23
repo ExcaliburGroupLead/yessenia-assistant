@@ -30,6 +30,16 @@ still falls back to its existing profile inbox when storage is off.
 The trial build, TypeScript, lint (existing warnings) and 516 tests passed.
 The full shared-number, reset and recovery browser rehearsal is running.
 
+The first full HTTPS rehearsal at `db77791` passed 17 groups in Chromium
+and MySQL 9. Duplicate STOP produced one receipt for that SID and one
+suppression across the two profiles sharing a handset. Their distinct
+email settings, profiles and appointments stayed unchanged. Trial reset,
+mobile review, removal, replay and stale snapshot recovery all passed.
+Shared the hosted business line and origin check with the signed adapter
+and restricted its unwired provider mode to one designated sender. Five
+focused tests and the updated build passed. Pagination, failed refresh
+and full rerun pending.
+
 ## Receive-only SMS rehearsal · draft #58
 
 `codex/yessenia-trial-sms-receiver` starts at the verified trial release
