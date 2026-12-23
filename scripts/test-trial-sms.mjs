@@ -1,6 +1,9 @@
 // Only called from test:trial, after the temporary local MySQL and mock
 // Google sessions have been created. No provider endpoints or credentials.
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { identities } from "./sms-bridge-fixture.mjs";
+import { bridgeClient, workerBridge } from "./sms-bridge.mjs";
 import { randomBytes } from "node:crypto";
 import { expect } from "@playwright/test";
 import twilio from "twilio";
@@ -82,7 +85,22 @@ export async function testTrialSms({
   };
   const archive = await supervisor(db, fixture);
   let sealed = false;
-  const start = () => run(entry, env, ["--owner-trial"], archive.request);
+  // Test adapter only. The combined local UI delegates over IPC to the
+  // synthetic harness. Each operation then traverses the same TLS boundary
+  // as the separate services, without giving the browser either identity.
+  const { service, receiver, owner: reviewer, client } = identities();
+  const bridge = workerBridge(service, archive.request).listen(0, "127.0.0.1");
+  await once(bridge, "listening");
+  const { port } = bridge.address();
+  const rx = bridgeClient(client(receiver, port));
+  const review = bridgeClient(client(reviewer, port));
+  const forward = async ({ operation, change, result }) => {
+    const rpc =
+      operation === "check" || change?.kind === "remove" ? review : rx;
+    await rpc(operation, change, result);
+    return true;
+  };
+  const start = () => run(entry, env, ["--owner-trial"], forward);
   const finish = async () => {
     await stop();
     noJobs();
@@ -232,7 +250,9 @@ export async function testTrialSms({
     assert.equal((await delegate.request.get(api)).status(), 403);
     assert.equal((await remove(delegate, first.ref)).status(), 403);
     await delegate.context().close();
-    console.log("PASS second managed admin has Settings but cannot read or delete the owner's retained SMS");
+    console.log(
+      "PASS second managed admin has Settings but cannot read or delete the owner's retained SMS"
+    );
     for (const who of [guest, customer]) {
       for (const route of [
         api,
@@ -434,6 +454,7 @@ export async function testTrialSms({
     sealed = true;
     return recovery;
   } finally {
+    await new Promise(resolve => bridge.close(resolve));
     if (!sealed) archive.discard();
     await db.close();
   }

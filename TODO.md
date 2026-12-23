@@ -10,6 +10,12 @@ and key custody requirements before an isolated hosted rehearsal. Only
 local fixtures and existing CI are authorized. No hosting, recurring spend,
 real messages, public launcher edits or activation.
 
+- [x] Local TLS 1.3 tests passed for separate certificate roles, caller and
+  server refusal, cross-connection and restart replay, dropped or malformed
+  replies and a timeout. Only the worker can confirm a durable operation.
+  The browser supervisor now forwards its synthetic requests over this
+  bridge. Browser rerun and separate artifact checks are pending.
+
 ## Private inbox recovery worker · draft #59
 
 On `codex/yessenia-retained-inbox` from `a6c2f72`, prepare a local
