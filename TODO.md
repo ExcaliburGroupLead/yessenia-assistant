@@ -28,8 +28,17 @@ launcher closed, use only synthetic fixtures and create no hosted resources.
   three tombstones and one readable canary on a clean target after a
   failed import and clock reversal. Cleanup passed. Nine focused tests,
   trial build and typecheck passed. Added the worker drill to CI.
-- [ ] Record measured checks and one production operations checklist,
-  including recurring costs and remaining custody and activation gates.
+- [x] At `e249793` [private process and browser checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51464599397/job/159038238367)
+  passed on a standard runner, including shared-number STOP and untouched
+  trial state. [Application CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51464607736)
+  passed 521 tests across 56 files. The browser uses the synthetic
+  supervisor. The private process test independently runs signed requests.
+- [x] Consolidated the [production checklist](RUNBOOK.md#retained-inbox-release-checklist).
+  No new hosted costs, resources, live changes or sends.
+- [ ] Before activation approve recurring scope and recovery boundary,
+  verify isolated hosting and keys, confirm retention across copies and
+  arrange an explicitly approved single-handset test. Whole-project loss
+  and correlated rollback of all stores remain outside the local proof.
 
 ## Monitored bucket rehearsal · draft #59
 

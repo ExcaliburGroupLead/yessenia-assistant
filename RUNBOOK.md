@@ -215,7 +215,8 @@ Node's experimental SQLite module, one app writer, full-table verification
 and manually triggered snapshots. Before hosting, isolate the sequence
 from archive rollback, protect keys independently, fence overlapping
 writers, test power loss and latency, and prove expiry of every retained
-copy under the approved policy. There is no operational archive worker or retained transport.
+copy under the approved policy. The [private worker rehearsal](#private-worker-rehearsal)
+adds a separate authority and process. Neither launcher enables real traffic.
 
 ### Cross-VM synthetic inbox check
 
@@ -283,10 +284,156 @@ provider suppressions were imported.
 
 ### Retained inbox release checklist
 
-**One monitored synthetic rehearsal completed.** The $3 budget covered
-temporary resources on Hobby. No renewal or activation. Do not use
-existing databases, open a public listener, change the site or Twilio,
-or collect real messages. The disposable trial waiver excludes real texts.
+**Intake stays closed.** The one-time synthetic bucket budget is finished.
+The owner approved the retention policy. Neither recurring infrastructure
+nor live receiving was authorized. Use this checklist for production.
+The later pilot and cost notes are historical.
+
+| Component | Assumed average usage per month | Incremental estimate |
+| --- | --- | ---: |
+| Private worker and its journal | 0.125 GB RAM, 0.01 vCPU, 0.5 GB disk | $1.53 |
+| Independent MySQL sequence instance | 0.50 GB RAM, 0.02 vCPU, 0.5 GB disk | $5.48 |
+| Combined before rounding the components | 0.625 GB RAM, 0.03 vCPU, 1 GB disk | **$7.00** |
+
+These are planning assumptions at [Railway list rates](https://docs.railway.com/pricing/plans)
+of $10/GB RAM, $20/vCPU and $0.15/GB disk per month. Add $0.05/GB
+billed egress. Price separately any additional source storage, external
+custody, secure transport, monitoring, provider charges and restore space.
+There is no hard $7 cap. The prior $3 trial does not renew.
+
+#### Approval and release gates
+
+1. **Choose the failure boundary and approve recurring usage.**
+   Run one recovery worker with a private volume, one independent sequence
+   database and a retained schema separate from the disposable trial.
+   A second MySQL instance protects against losing the message instance or
+   rolling back both worker files. Losing or rolling back the entire
+   project including the authority remains outside this guarantee.
+   [Railway private networking](https://docs.railway.com/networking/private-networking)
+   is environment-scoped. [Volume restores](https://docs.railway.com/volumes/backups)
+   stay in the same project and environment. For project-loss protection
+   require separately administered immutable checkpoints, encrypted copies,
+   private transport and an independent recovery drill before claiming it.
+   Never expose SQL publicly or use a public CI artifact as an archive.
+
+2. **Provision with a separate operator.** Apply [schema.sql](server/inbox/schema.sql)
+   to an empty private `yessie_sms_v1` with the line/key binding from
+   [the disposable fixture](scripts/retained-sms-fixture.mjs). Never reset
+   this schema with the trial. Use [scoped application grants](server/inbox/access.ts)
+   and authenticated private connections. The trial identity has no inbox
+   grants. The receiver can insert inquiries, receipts and suppressions,
+   read guard/receipts and never read message bodies. The owner role reads
+   the guard, inquiries, suppressions and removals, deletes inquiries and
+   inserts removals. No profile joins, global grants or application DDL.
+
+   - On the retained instance the worker reader has SELECT on the five
+     tables only. Install [expiry.sql](server/inbox/expiry.sql) with a
+     locked, dedicated definer with SELECT/DELETE on inquiries, INSERT on
+     removals and EXECUTE on that procedure. Never use a root definer.
+     The worker maintenance user has only EXECUTE on that procedure.
+   - On a **different server UUID**, create `inbox_authority` with
+     [sequence.sql](server/inbox/sequence.sql). Grant only SELECT/INSERT
+     there on `sms_sequence` to the worker. Verify InnoDB, durable commit
+     flushing, autocommit and the [session lock](https://dev.mysql.com/doc/refman/8.4/en/locking-functions.html).
+     No pool, automatic reconnect, update, delete or web credentials.
+     A second worker must fail startup.
+
+3. **Isolate keys and transport.** Protect the line-bound content key
+   separately from the worker. The worker reads three distinct 32-byte
+   files for frame encryption, local checkpoint authentication and external
+   sequence authentication. Use read-only mounts, a dedicated UID, mode
+   0600 or stricter and independent recovery escrow. Never put these files,
+   client data, connection strings or real identifiers in logs or source.
+   Test recovery and coordinated rotation before accepting data. Replacing
+   the content key in isolation loses receipt matching and STOP identity.
+
+   [The private process](scripts/sms-worker-process.mjs) uses a trusted
+   supervisor with a bootstrap descriptor on FD 4 and private IPC on FD 3.
+   Only the worker gets its volume and SQL and key inputs. Require separate
+   OS identities and mounts. Initialize once on empty stores and restart
+   with initialization off. The receiver gets only check, begin and finish
+   with keyed references and yes/no responses. The offline importer is a
+   different process. The local harness uses separate processes on one
+   machine. An authenticated private bridge or equivalent trusted
+   supervisor between isolated runtimes still needs hosting verification.
+   The public profile provides neither the bridge nor a live webhook.
+
+4. **Prove durability, privacy and retention.** Run the
+   [private worker drill](#private-worker-rehearsal) on synthetic inputs
+   with the intended storage, network and role boundaries. Require a
+   durable pending checkpoint before SQL and a verified final checkpoint
+   before acknowledgment. Alert on rejected confirmations, stuck pending
+   writes, lost locks, clock drift, storage or sweep failures and latency.
+   Review counts and status only. An unresolved operation blocks reads,
+   unrelated writes and restore. Match the exact retry against the source.
+   If the source vanished while pending, quarantine the archive. Never clear
+   a marker, rewrite the sequence, or assume a missing opt-out or removal.
+
+   - Bind retained reads/removals to the approved Google **subject** plus
+     verified admin access. Deny other admins, guests and customers.
+     Confirm public menus and unrelated Settings remain available.
+   - At 30 elapsed days, exclude active content from reads. The worker
+     sweeps on startup and each minute. Physical deletion can lag the
+     visibility cutoff. Owner deletion removes the inquiry immediately.
+     Each removal compacts the worker archive, retaining its keyed marker,
+     receipt and any suppression. Verify monitoring and remediation if
+     pending work or downtime prevents a sweep.
+   - Prove every other encrypted copy is purged within **seven days of
+     removal or expiry**, including earlier owner deletion. Review storage
+     snapshots, MySQL logs, operator copies and provider retention. Verify
+     privacy disclosures and incident handling. No longer-lived snapshot
+     is approved. Keep the line/sender suppression until verified re-consent.
+     START, general profile edits and account resets do not release it.
+     No re-consent or outbound route is implemented in this receiver.
+
+5. **Rehearse isolated recovery.** Stop writers. Recover mounted keys
+   independently. Check the latest authenticated commitment against the
+   surviving sequence instance before import. Use a separate, empty private
+   target with SELECT/INSERT on the five tables only, the expected binding
+   and a trusted UTC clock. Commit new expiry markers before import.
+   Verify counts, one synthetic canary, removal and STOP persistence,
+   rollback of a failed import and refusal of stale archives. No automatic
+   repointing or in-place restore. Revoke the importer afterward. Test
+   service restart, storage failure and peak webhook latency before promotion.
+
+6. **Authorize a single handset separately.** Check the
+   [website preflight and rollback](#public-website-maintenance-and-rollback).
+   Require a reviewed activation patch, verified sender readiness, the
+   existing signed HTTPS destination and a designated test handset only.
+   Check one neutral inbound text, owner-only unassigned display, no reply,
+   STOP once, removal and recovery. No AI, forwarding, campaigns, normal
+   scheduler or outbound messages. Keep general intake closed until
+   separately approved. On failure return non-success, disable intake and
+   revert only the app if needed. Preserve keys, authority, suppression,
+   tombstones and receipts. Continue approved expiry maintenance.
+
+#### Private worker rehearsal
+
+With the same local prerequisites as the [browser drill](#check-the-retained-inbox-locally),
+run `node --import tsx scripts/test-private-sms.mjs`. The synthetic test
+uses a separate Node process, loopback MySQL 9 containers, disposable keys
+and signed local HTTP requests behind a simulated HTTPS proxy. The
+separate browser drill exercises the real local TLS proxy and synthetic
+Google sign-in using the fixture supervisor.
+
+At `e249793` the new drill rejected unauthorized operations, a competing
+writer, key reuse, unsafe permissions and a rollback of both local files.
+It withheld acknowledgment for a blocked final checkpoint and its duplicate.
+A worker killed after SQL and a lost confirmation recovered via identical
+retries. One STOP persisted. The last microsecond before 30 days was
+visible. At the cutoff it was hidden, then swept after correcting a missing
+definer privilege. The test destroyed the original MySQL instance. After an
+import failure and an earlier clock on retry, the clean target held five
+receipts, three tombstones, one suppression and only one readable canary.
+
+[The worker](scripts/sms-private-worker.mjs) stores an authenticated local
+commitment in the same [atomic SQLite transaction](https://www.sqlite.org/lang_attach.html)
+as the encrypted journal. The independent append-only table records revision,
+predecessor and keyed commitment. Only an exact next commitment can settle
+an interrupted append. [Secure deletion](https://sqlite.org/pragma.html#pragma_secure_delete)
+and immediate compaction cover logical files only. No host media erasure,
+external snapshot purge, off-project key escrow or live provider test is
+implied. Monitor stalled writes and full-table verification cost at scale.
 
 #### Temporary private bucket rehearsal
 
@@ -386,31 +533,6 @@ would cross the January 8 billing reset.
   credits, a reminder or manual cleanup. Use the [local drill](#check-the-retained-inbox-locally) and the
   [synthetic VM check](#cross-vm-synthetic-inbox-check) until this passes.
 
-#### Approval and release gates
-
-- [x] **Policy approved.** Only the designated studio owner's verified
-  Google account may read and remove texts. Delete active content at
-  30 days or earlier on removal. Encrypted recovery copies may persist
-  up to seven additional days. Never restore deleted or expired content
-  to view. Keep suppressions until verified re-consent. Separate minimal
-  keyed receipts and removal markers must cover usable backups and
-  allowed replays.
-- [ ] **Enforcement before intake.** The [trial route](server/dashboard/web.ts)
-  currently checks an admin role. Require the single verified owner
-  identity and deny other admins as well as customers and guests. Verify
-  expiry of active content and every encrypted copy. The fixture's
-  configurable restore cutoff does not schedule these deletions. Review
-  provider retention and privacy language before collecting real texts.
-- [ ] **Recovery proof.** The [bucket drill](#private-bucket-run-receipt)
-  covered a temporary archive. Prove daily snapshots, separate key and
-  sequence recovery across restarts, and archive expiry on isolated
-  synthetic resources before requesting any handset test.
-- [ ] **Access.** Railway metadata cannot confirm SQL grants. Require an
-  approved private operator able to create synthetic schemas and scoped
-  users, [grant table privileges](https://dev.mysql.com/doc/refman/9.7/en/grant.html)
-  and restore to a separate empty target. Verify the gates below before
-  requesting a one-handset test.
-
 #### Existing infrastructure reference only
 
 **December 23, 2026 read-only check.** The existing Railway workspace is on
@@ -429,55 +551,8 @@ access before provisioning.
 
 ### Access and recovery gates
 
-For this pilot use only disposable, isolated synthetic MySQL. Steps 4–5
-require separate consent. No operational database changes are authorized.
-
-1. Use a separate, short-lived provisioning identity. Apply
-   [schema.sql](server/inbox/schema.sql) only to a fresh private
-   `yessie_sms_v1`. Initialize the one version-1 binding to the verified line
-   and an independent 32-byte random key as in
-   [the fixture](scripts/retained-sms-fixture.mjs). Never copy fixture
-   credentials or its loopback-only account host pattern. Keep the key outside
-   MySQL and backups, with protected recovery and a tested rotation plan.
-   Changing it without a coordinated migration loses access to existing
-   content, receipt matching and suppression checks.
-2. Restrict runtime users to the [checked grants](server/inbox/access.ts).
-   The trial app has DML on its own trial schema only. The receiver reads
-   the guard and receipts, inserts receipts, inquiries and suppressions,
-   and cannot read content. The owner connection reads the guard, inquiries,
-   removals and suppression, deletes inquiries and inserts removal markers.
-   No cross-schema client access, DDL or global database grants. Verify the
-   private endpoint, TLS and cold authentication before rollout. Separate
-   bootstrap and restore privileges from runtime. Never use the current
-   general database credential as an inbox fallback.
-3. Back up the five InnoDB tables consistently without concurrent schema
-   changes. Require independent encrypted recovery and a protected stream
-   of subsequent commits through a known cutover point. Test a restore
-   with no public access, callbacks or workers. Verify the guard and key,
-   reconcile subsequent receipts, inquiries, STOPs and removal markers,
-   reapply removal markers and age limits before exposing any data, check
-   aggregate equality and prove owner decryption with a synthetic canary.
-   If the latest state cannot be established, keep access and sends closed.
-   The local drill covers source loss at a verified commit boundary. Hosted
-   recovery remains unverified.
-4. Check the [website preflight](#public-website-maintenance-and-rollback).
-   Designate a controlled handset and approve a separate restricted test.
-   The hosted shell does not pass the inbox credentials. The app only mounts
-   the fixture on loopback. A reviewed activation patch must supply the
-   scoped database identities, key and existing Twilio account in private,
-   preserve all preflight checks, and allow only that tester on the pinned
-   business line and HTTPS origin plus `/api/webhooks/twilio/inbound`.
-   Keep sign-in, public browsing and the existing destination unchanged.
-   Keep automatic responses, AI, forwarding, campaigns and jobs off. Never
-   mount the ordinary AI webhook or run trial bootstrap against the inbox.
-5. After separate handset approval, send one neutral inbound text from the designated
-   handset. Verify one unassigned row after owner reload, guest and customer
-   denial, no app reply, then STOP once and check line suppression. Confirm
-   removal survives recovery and failures alert the owner. Obtain separate
-   approval for general intake. On failure stop intake with non-success
-   responses and restore the prior verified app release if necessary.
-   Preserve the retained schema, keys, suppressions and receipts. Never
-   restore a stale database over the active store.
+Use the [single retained inbox checklist](#retained-inbox-release-checklist)
+above for all future decisions.
 
 ## Public website maintenance and rollback
 
