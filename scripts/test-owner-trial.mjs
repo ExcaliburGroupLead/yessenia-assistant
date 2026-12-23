@@ -71,6 +71,30 @@ export async function testTrial({
     guest.getByRole("link", { name: /Text to book/ }).first()
   ).toHaveAttribute("href", "sms:+12025550100");
   await expect(guest.locator("main")).toContainText("Therapeutic Massage");
+  const viewport = guest.viewportSize();
+  const footer = guest.locator("footer");
+  for (const width of [375, 1366]) {
+    await guest.setViewportSize({ width, height: 812 });
+    await guest.goto(base + "/");
+    await guest.getByRole("link", { name: /Explore Services/ }).click();
+    await expect(guest).toHaveURL(base + "/services");
+    for (const [name, heading] of [
+      ["Contact", "Contact the studio"],
+      ["Privacy", "Privacy Policy"],
+      ["Terms", "Terms of Service"],
+      ["Education", "Learn with Yessie."],
+    ]) {
+      await footer.getByRole("link", { name, exact: true }).click();
+      await expect(guest).toHaveURL(base + "/" + name.toLowerCase());
+      await expect(
+        guest.getByRole("heading", { name: heading, exact: true })
+      ).toBeVisible();
+      await guest.goBack();
+      await expect(guest).toHaveURL(base + "/services");
+    }
+  }
+  if (viewport) await guest.setViewportSize(viewport);
+  console.log("PASS signed-out trial footer navigation at 375 and 1366 px");
   const customer = await open("first");
   await expect(
     customer.getByRole("heading", { name: "My visits" })
@@ -114,6 +138,7 @@ export async function testTrial({
   await expect(
     owner.getByRole("tab", { name: "Business", exact: true })
   ).toHaveAttribute("aria-selected", "true");
+  await expect(owner.locator('footer a[href="/privacy"]')).toHaveCount(0);
   const tab = name => owner.getByRole("tab", { name, exact: true });
   await expect(tab("AI Agent")).toBeEnabled();
   for (const path of [
