@@ -10,6 +10,12 @@ website, credentials, callbacks, customer history and other branches untouched.
 Implementation and validation pending. Real use needs storage, retention,
 monitoring and activation approval. No paid resources or outbound traffic.
 
+The initial sibling schema and storage module use encrypted inquiry content,
+keyed SID receipts, line-scoped suppression, independent deletion records and
+separate database roles. Preflight checks the pinned schema, keys and grants.
+Typecheck passed. No runtime wiring yet. Next, replace the old synthetic
+trial-profile writes and test real transactional behavior on disposable MySQL.
+
 ## Receive-only SMS rehearsal · draft #58
 
 `codex/yessenia-trial-sms-receiver` starts at the verified trial release
