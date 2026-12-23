@@ -2,26 +2,29 @@
 
 ## Two-VM synthetic recovery · draft #59
 
-On `codex/yessenia-retained-inbox` from `330279e`, rehearse a synthetic
-source loss and clean recovery on successive standard public GitHub runners.
-Use fixture-only job outputs, no uploaded artifacts, caches, credentials or
-external sends. Keep the separate retained-storage pilot on hold.
+On `codex/yessenia-retained-inbox` from `330279e`, the
+[reproduction steps](RUNBOOK.md#cross-vm-synthetic-inbox-check) and
+[successful run](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458345146)
+cover a synthetic source loss and separate restore on GitHub.
 
-- [x] Split the disposable harness for two public standard Linux runners.
-  Require different boots, a fresh target and a complete ordered journal.
-  Pinned Node 22 trial build and nine focused inbox tests passed locally.
-- [x] Local trial passed all 21 groups. PR checks passed at `b2370dd`
-  (521 tests). The first hosted source timed out waiting for the mocked
-  customer login, so the dependent target correctly skipped.
-- [x] At `296fbbd` the real start route returned 302 on GitHub's runner
-  but the second URL never reached the consent stub. All 521 unit tests
-  passed. The two-job workflow still requires a successful source job.
-- [x] Local syntax check caught the missing async route handler at `40279e4`.
-  Corrected it and checked all changed modules before the next run.
-- [ ] Recheck with first-hop interception of the actual 302 and state
-  cookie, retaining the real callback and role checks. The run-specific
-  keys are reproducible public test vectors. No private material, paid
-  storage, provider actions or proof of real backup custody.
+- [x] At `946b850`, both standard Ubuntu jobs passed in sequence with
+  distinct boots. Removed source MySQL before output. The empty target
+  refused an incomplete journal, rolled back a forced import error and
+  recovered 31 receipts, one STOP, one deletion, 26 expiries and one
+  readable canary. No artifacts uploaded. No Railway activity or sends.
+- [x] Signed retries, failure before acknowledgement, owner Inbox,
+  customer/guest isolation, a shared sender and the no-action controls
+  passed. The initial mock missed a redirect on the hosted runner.
+  The corrected fixture intercepts the first hop, keeps the real 302
+  state cookie and exercises the callback with fictional identities.
+- [x] Trial build, nine focused tests and the 21-group local rehearsal
+  passed. Separate negative checks rejected missing, same-boot and
+  oversized inputs. [PR checks](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458351921)
+  passed including 521 tests across 56 files.
+- [ ] Keep real intake closed. Synthetic outputs appear encoded in public
+  logs. The keys can be reproduced and must never protect real records.
+  Independent pre-ack storage, owner restriction, custody and retention
+  enforcement remain separate gates below. The pilot budget is unspent.
 
 ## Hosted recovery cost gate · draft #59
 
@@ -38,7 +41,7 @@ approval for the private synthetic pilot and owner-only retention policy.
   and SMS routing untouched. The pilot excludes handset and real traffic.
 - [ ] Before real intake verify the single owner restriction, 30-day
   deletion, seven-day maximum additional encrypted-copy window and
-  suppression until verified re-consent. Current fixtures are local only.
+  suppression until verified re-consent. All rehearsals use fictional data.
 
 ## Source-loss rehearsal · draft #59
 

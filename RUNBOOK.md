@@ -215,7 +215,46 @@ Node's experimental SQLite module, one app writer, full-table verification
 and manually triggered snapshots. Before hosting, isolate the sequence
 from archive rollback, protect keys independently, fence overlapping
 writers, test power loss and latency, and prove expiry of every retained
-copy under the approved policy. No archive job or hosted transport exists.
+copy under the approved policy. There is no operational archive worker or retained transport.
+
+### Cross-VM synthetic inbox check
+
+The [two-job recovery workflow](.github/workflows/synthetic-inbox.yml)
+runs on changes to its listed paths on the retained-inbox branch. Keep
+the public-repository guard and standard GitHub-hosted Ubuntu runners.
+The source and restore jobs have 12- and 8-minute deadlines. Use **Re-run
+all jobs** for a fresh attempt. The handoff is attempt-specific, so
+rerunning only the restore must fail closed.
+
+1. **Source** builds the trial, opens the studio from Home with stubbed
+   sign-in, checks a managed fictional owner and denies unverified users,
+   an unmanaged owner, a guest and a customer. It exercises the signed
+   webhook and Inbox checks above and removes its loopback MySQL container
+   and tmpfs before publishing two bounded job outputs.
+2. **Restore** depends on the completed source job. It requires a different
+   Linux boot and an empty MySQL 9 instance. Only encrypted journal frames
+   and the sequence witness with test controls cross the job boundary.
+   Require the missing-sequence, damaged-frame and import rollback checks,
+   the counts above and cleanup of the target.
+3. Inspect both jobs and require no uploaded artifacts. No storage service,
+   paid runner, cache, send, hosted application or provider access is needed.
+
+GitHub prints the encoded synthetic outputs in the restore step's
+environment log. Treat that log and all inputs as public. The [fixture keys](scripts/sms-drill-transfer.mjs)
+are reproducible from the run, attempt and a fresh nonce. They protect no
+private data. Never supply a real archive, identity or credential. This
+checks replay on a different VM after the source job ends. It does not
+establish independent custody of keys or sequence, physical host placement,
+off-machine durability before each acknowledgment or retention enforcement.
+The [release checklist](#retained-inbox-release-checklist) still applies.
+
+**Verified run** [51458345146](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458345146)
+used `946b850` in both jobs. On December 23, 2026 the
+[source log](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458345146/job/159017102787)
+ended at 22:58:40 UTC. The [restore log](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51458345146/job/159018020168)
+started at 22:58:44 UTC. All source and recovery checks passed, including
+the separate boot, empty database, 31 receipts, one suppression, 27 removal
+markers and one readable canary. GitHub listed zero uploaded artifacts.
 
 ### What the receiver does
 
@@ -277,8 +316,8 @@ would cross the January 8 billing reset.
   maximum for all replicas, transfer, storage and restore time plus
   independent expiry of every billable resource. Prove cleanup also works
   if the worker fails or the operator disconnects. Do not rely on shared
-  credits, a reminder or manual cleanup. Use the [local source-loss drill](#check-the-retained-inbox-locally)
-  until this passes.
+  credits, a reminder or manual cleanup. Use the [local drill](#check-the-retained-inbox-locally) and the
+  [synthetic VM check](#cross-vm-synthetic-inbox-check) until this passes.
 
 #### Approval and release gates
 
