@@ -71,6 +71,8 @@ export async function testTrial({
     guest.getByRole("link", { name: /Text to book/ }).first()
   ).toHaveAttribute("href", "sms:+12025550100");
   await expect(guest.locator("main")).toContainText("Therapeutic Massage");
+  const { checkPolicyInbox } = await import("./test-trial-contact.mjs");
+  await checkPolicyInbox(guest, base);
   const customer = await open("first");
   await expect(
     customer.getByRole("heading", { name: "My visits" })

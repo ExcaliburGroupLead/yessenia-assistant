@@ -10,7 +10,16 @@ trial and integrations. Keep checks and notes on this separate
 live records, emails or provider calls. Reproduce the signed-out footer
 results at 375 and 1366 px before and after, run the disposable trial,
 check the entire release diff and CI, then record the review link here.
-No blocker identified. Verification pending.
+The first local HTTPS test timed out waiting for Privacy. The trial
+Services footer renders Education only. PublicShell exposes policy links
+only in setup mode. Keep this separate navigation issue out of the three
+requested edits. At 375 and 1366 px the original built trial reproduced
+all three obsolete addresses via the signed-out Terms URL and the Terms
+link to Privacy. The trial harness now inventories the footer and records
+which paths it uses. Repeat from the trial website checkout with
+`pnpm build:trial` and `node "$CHECKS/scripts/test-restored-admin.mjs" --trial`
+where CHECKS is the absolute path to this checkout with dependencies.
+Candidate and CI checks pending.
 
 ## Model draft rehearsal · draft #52
 
