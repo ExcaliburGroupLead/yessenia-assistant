@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Two-VM synthetic recovery · draft #59
+
+On `codex/yessenia-retained-inbox` from `330279e`, rehearse a synthetic
+source loss and clean recovery on successive standard public GitHub runners.
+Use fixture-only job outputs, no uploaded artifacts, caches, credentials or
+external sends. Keep the separate retained-storage pilot on hold.
+
+- [ ] Split the disposable harness, check fresh targets and reject incomplete
+  handoffs. Preserve signed retry, owner isolation, STOP, deletion and expiry
+  checks. Verify both hosted jobs independently. No hosted proof yet.
+
 ## Hosted recovery cost gate · draft #59
 
 On `codex/yessenia-retained-inbox` from `a6bb892`, the
