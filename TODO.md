@@ -1,5 +1,18 @@
 # Delivery baseline and development handoff
 
+## Private inbox recovery worker · draft #59
+
+On `codex/yessenia-retained-inbox` from `a6c2f72`, prepare a local
+private worker and independent durable sequence check. Keep the hosted
+launcher closed, use only synthetic fixtures and create no hosted resources.
+
+- [ ] Enforce a single verified owner, the 30-day active cutoff and a
+  seven-day maximum additional copy lifetime without releasing STOPs.
+- [ ] Prove receipt ordering, restart, stale restore refusal and source
+  loss with separate recovery credentials and least-privilege interfaces.
+- [ ] Record measured checks and one production operations checklist,
+  including recurring costs and remaining custody and activation gates.
+
 ## Monitored bucket rehearsal · draft #59
 
 On `codex/yessenia-retained-inbox` from `3b0573f`, the approved scope
