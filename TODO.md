@@ -1,5 +1,18 @@
 # Delivery baseline and development handoff
 
+## Monitored bucket rehearsal · draft #59
+
+On `codex/yessenia-retained-inbox` from `3b0573f`, the approved scope
+is one short synthetic private bucket rehearsal under a monitored $3
+budget, stopping at $2 or unclear usage. This supersedes the earlier
+hard-limit requirement for this exercise alone.
+
+- [ ] Check scope, baseline costs, cleanup and isolation. Exercise the
+  encrypted journal against a fresh private bucket with synthetic source
+  loss, an independent sequence check, removal, expiry and suppression.
+- [ ] Verify cleanup and costs. Leave real intake off pending independent
+  durable custody, lifecycle enforcement and separate rollout approval.
+
 ## Two-VM synthetic recovery · draft #59
 
 On `codex/yessenia-retained-inbox` from `330279e`, the
