@@ -75,6 +75,85 @@ transactions below. Do not turn on other providers to try the sample.
 If a step fails, record the step and visible error without sending private
 details. Do not repeat a purchase as a new sale to fix a slow reload.
 
+### SMS readiness and inbox rehearsal
+
+**Current owner trial** (`7cd3672`). The Home text link opens a visitor's
+SMS composer on a supported device. Do not send a test by clicking it.
+The studio line matches the pinned US geographic number. Settings →
+Integrations → Check connections checks the exact line's SMS capability
+alongside other providers. The message examples are previews. Neither
+the link nor a positive capability result establishes sender registration,
+delivery, or routing into the studio Inbox.
+
+The trial launcher does not register the ordinary Twilio inbound, delivery
+status or voice handlers. The trial Inbox can show stored conversations and
+update their review status. The API omits send, forward and ingest actions.
+**Do not point Twilio at this trial.** No call or text forwarding behavior
+has been approved.
+
+**Read-only provider handoff.** An authorized operator can check the one
+public studio line in Twilio Console. Return only the line type, SMS
+capability, individual [A2P number registration status](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc/troubleshooting-a2p-brands/troubleshooting-a2p-phone-number-registration-issues)
+and effective inbound method and host/path, or “unconfigured.” Inspect
+the [number](https://www.twilio.com/docs/phone-numbers/api/incomingphonenumber-resource),
+any assigned SMS application and any linked
+[Messaging Service's inbound handling](https://www.twilio.com/docs/messaging/api/service-resource).
+The service may override the number's URL. An approved campaign alone
+does not prove this number is registered. Redact URL credentials, queries,
+fragments, IDs, tokens and private path segments. Never attach message logs,
+whole-account reports, phone lists, credentials or screenshots of secrets.
+Do not change configuration or register anything during this check.
+
+**Local signed reply test.** With the local Docker, MySQL 9 image and
+Chromium prerequisites, use `pnpm build:trial` then `pnpm test:trial`.
+Use only the built-in temporary fixture. No provider credentials required.
+
+1. The synthetic trial refuses inbound and status POSTs both with and
+   without the site Origin (403). Owner send, forward and ingest are
+   unavailable (404).
+2. A separate loopback-only receiver loads the ordinary webhook code
+   against the same disposable fixture, with temporary signing material,
+   automatic messaging off and provider network access blocked. An invalid
+   signature yields 403 with no message. One valid synthetic reply returns
+   empty TwiML. Wait for the asynchronous handoff to persist.
+3. With the simulated owner sign-in, click Inbox → SMS Fixture. Expect one
+   incoming SMS for the matching client in the list and thread, disabled
+   replies and no forward action. Customer and guest reads must fail.
+   This proves the local storage and UI path. It does not join the live
+   trial to the real sender or prove duplicate delivery handling.
+
+**Before any hosted inbound pilot.** The ordinary handler logs sender and
+message content, acknowledges before durable ingestion, and does not use
+MessageSid to deduplicate a replay. The paused path can also record a push
+as sent even when delivery is suppressed. Resolve these before using real
+messages. Require the intended account and destination, exact signed HTTPS
+URL, a reliable receipt before acknowledgement and a single inbox entry on
+redelivery. Keep automation, model processing and forwarding off. Independently
+verify opt-out handling, failed storage and callback handling with fixtures.
+
+### Controlled outbound SMS acceptance
+
+This is a separate future check. No sends are authorized by this document.
+
+1. Require a verified SMS-capable sender with the appropriate individual
+   registration, an explicitly authorized recipient who has opted in, and
+   approval for a single potentially billable message. Stop on any opt-out,
+   block, unknown registration or unavailable authorization. Do not select
+   a number from customer or owner records.
+2. Use an approved isolated transport that restricts the sender and exact
+   recipient. Verify the signed delivery callback and separate safe reply
+   destination before sending. No broadcasts, jobs, AI replies or forwarding.
+   Twilio [test credentials](https://www.twilio.com/docs/iam/test-credentials)
+   can simulate API calls but cannot prove handset receipt.
+3. Send one agreed synthetic phrase. Match one provider acceptance to its
+   [delivery status](https://www.twilio.com/docs/messaging/guides/outbound-message-status-in-status-callbacks)
+   privately. Record acceptance, delivery and tester confirmation separately.
+   A queued or sent state is insufficient. Stop and reconcile missing or
+   uncertain results before retrying. Keep identifiers and contents private.
+4. Only with separate inbound approval, have the tester reply once. Verify
+   the intended thread, one inbound item, restricted reads and no automatic
+   response. Keep public trial and provider settings unchanged.
+
 ### Owner model draft test
 
 On the regular site, sign in with the approved business Google account.

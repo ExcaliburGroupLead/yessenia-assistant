@@ -19,7 +19,18 @@ synthetic reply reached the owner Inbox and matching thread. Signed-out
 and customer reads were denied. No external traffic, model call for
 the reply or delivery occurred. This rehearsal does not connect the two
 HTTP services. Current provider registration and routing are unverified.
-Next document the private metadata and controlled delivery checks.
+[Separate checks](RUNBOOK.md#sms-readiness-and-inbox-rehearsal) cover
+the private metadata and [future controlled delivery](RUNBOOK.md#controlled-outbound-sms-acceptance).
+Focused lint, typecheck and 33 local tests passed, including wrong-number,
+missing, denied and capability-only provider fixtures. The saved Railway
+browser proof records a public SMS link. No separate Twilio connection
+or previously authorized sender metadata result was available. The
+Railway connector only lists variable names and a new provider verifier
+would need permission to use credentials. No new grant was requested.
+Next obtain only the redacted single-line provider check from an authorized
+operator. Review duplicate handling, privacy, receipt and delivery evidence
+before any separate activation. No live messages or settings were accessed
+or changed beyond read-only hosting metadata.
 
 ## Private Calendar rehearsal · draft #52
 

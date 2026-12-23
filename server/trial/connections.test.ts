@@ -66,6 +66,53 @@ test("calendar reads only busy time, SMS reads only the configured number, no cl
   for (const [, options] of request.mock.calls)
     expect(options.redirect).toBe("error");
 });
+test("the SMS check only reports capability for the exact line and never discloses provider routing", async () => {
+  const cfg = { ...site, sid: fixture.sid, token: fixture.token };
+  const phone = {
+    phone_number: site.line,
+    capabilities: { sms: true },
+    sms_url: "https://example.test/inbound?private=fixture",
+  };
+  const cases = [
+    [Response.json({ incoming_phone_numbers: [phone] }), "sms-capable"],
+    [
+      Response.json({
+        incoming_phone_numbers: [{ ...phone, phone_number: "+12025550101" }],
+      }),
+      "unverified",
+    ],
+    [
+      Response.json({
+        incoming_phone_numbers: [{ ...phone, capabilities: { sms: false } }],
+      }),
+      "unverified",
+    ],
+    [Response.json({ incoming_phone_numbers: [] }), "unverified"],
+    [new Response("private provider error", { status: 403 }), "unverified"],
+  ] as const;
+  for (const [response, status] of cases) {
+    const request = vi.fn(async (_url: string, _init: RequestInit) => response);
+    const result = await trialChecks(cfg, request as typeof fetch).check();
+    expect(result.sms).toBe(status);
+    expect(JSON.stringify(result)).not.toMatch(
+      /private|phone_number|sms_url|20255501/
+    );
+    expect(request).toHaveBeenCalledOnce();
+    const [url, init] = request.mock.calls[0];
+    expect(url).toBe(
+      "https://api.twilio.com/2010-04-01/Accounts/" +
+        cfg.sid +
+        "/IncomingPhoneNumbers.json?PhoneNumber=%2B12025550100&PageSize=1"
+    );
+    expect(init.method).toBe("GET");
+    expect(init.redirect).toBe("error");
+    expect(init.body).toBeUndefined();
+  }
+  const offline = vi.fn();
+  expect((await trialChecks(site, offline).check()).sms).toBe("missing");
+  expect(offline).not.toHaveBeenCalled();
+});
+
 test("a missing or denied calendar is never called clear", async () => {
   const request = vi.fn(async () =>
     Response.json({
