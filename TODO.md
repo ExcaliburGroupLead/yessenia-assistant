@@ -7,8 +7,17 @@ HTTPS trial after the two covered bookings. Move one future visit, cancel
 it, replay the cancellation and schedule a replacement. Verify the owner
 profile and linked My visits after reload at each step, with an unrelated
 customer control and the single paid package invoice intact. Check for
-unexpected payment, refund and notice effects. Browser proof is pending.
-No live records, provider activity, policy changes or deployment.
+unexpected payment, refund and notice effects. No live records, provider
+activity, policy changes or deployment.
+
+The test exercises the Calendar buttons for the specific appointment,
+accepts its confirmation, then replays the authenticated cancellation.
+It compares the returned-session marker, held observations, package
+invoice and both reloaded views. A matching but unlinked account remains
+a control before the later invoice isolation fixture links it. Trial
+build, focused lint and formatting passed. The full disposable run is
+pending. Reproduce with `pnpm build:trial` and `pnpm test:trial` using
+local Chromium, the cached mysql:9 image and no provider credentials.
 
 ## Trial invoice review · standalone integration
 
