@@ -89,6 +89,15 @@ export async function testTrial({
       await expect(
         guest.getByRole("heading", { name: heading, exact: true })
       ).toBeVisible();
+      if (name === "Privacy" || name === "Terms")
+        await expect(guest.locator("body")).toContainText(
+          "yessiesbodywork@gmail.com"
+        );
+      if (name === "Privacy")
+        await expect(guest.locator('a[href^="mailto:"]')).toHaveAttribute(
+          "href",
+          "mailto:yessiesbodywork@gmail.com?subject=Account%20deletion%20request"
+        );
       await guest.goBack();
       await expect(guest).toHaveURL(base + "/services");
     }
@@ -149,6 +158,7 @@ export async function testTrial({
     "clients.chargeFee",
     "seed.reset",
     "account.payInvoice",
+    "appointments.requestBalance",
   ])
     assert.equal((await post(owner, path, {})).status(), 404);
   console.log(
@@ -393,7 +403,7 @@ export async function testTrial({
   await owner.getByRole("button", { name: "Add Client" }).click();
   const box = owner.getByRole("dialog");
   await box.getByPlaceholder("Full name").fill("Test Client");
-  await box.getByPlaceholder("email@example.com").fill("test@example.test");
+  await box.getByPlaceholder("email@example.com").fill("first@example.test");
   await box.getByRole("button", { name: "Add Client" }).click();
   await owner.getByRole("link", { name: /Test Client/ }).click();
   const profile = owner.url();
@@ -424,6 +434,22 @@ export async function testTrial({
   );
   const purchases = await query("id FROM $schema.client_packages");
   assert.equal(purchases.length, 1);
+  // Create the immutable customer link only in this disposable schema.
+  const [{ clientId }] = await query("clientId FROM $schema.client_packages");
+  await rows(
+    "INSERT INTO " +
+      schema +
+      ".users (openId,email,clientId) VALUES ('google_first','first@example.test'," +
+      clientId +
+      ")"
+  );
+  const visits = base + "/api/studio/visits";
+  assert.equal((await guest.request.get(visits)).status(), 401);
+  assert.equal((await owner.request.get(visits)).status(), 403);
+  await customer.goto(base + "/account");
+  await expect(
+    customer.getByText(/Test pair · 2 of 2 sessions remaining/)
+  ).toBeVisible();
   console.log("PASS one sale, one invoice after replay");
   for (const n of [1, 2]) {
     await owner.goto(base + "/calendar");
@@ -523,7 +549,6 @@ export async function testTrial({
   await expect(card).toContainText("Paid 2025-01-01 CT");
   // Force independent drafts to overlap in the disposable schema. Sending
   // different descriptions models two saves, not a retry of one request.
-  const [{ clientId }] = await query("clientId FROM $schema.client_packages");
   const [{ id: appointmentId }] = await query(
     "id FROM $schema.appointments ORDER BY id"
   );
@@ -542,7 +567,14 @@ export async function testTrial({
   const unrelated = await rows(
     "INSERT INTO " +
       schema +
-      ".clients (name,email) VALUES ('Other fixture','unrelated@example.test')"
+      ".clients (name,email) VALUES ('Other fixture','second@example.test')"
+  );
+  await rows(
+    "INSERT INTO " +
+      schema +
+      ".users (openId,email,clientId) VALUES ('google_second','second@example.test'," +
+      unrelated.insertId +
+      ")"
   );
   for (const links of [
     { clientId: unrelated.insertId, appointmentId: undefined },
@@ -632,6 +664,11 @@ export async function testTrial({
   await run(entry, stripeEnv, ["--owner-trial"]);
   assert.equal((await generate()).status(), 429);
   assert.equal(generations(), 0);
+  const ledger = () =>
+    query(
+      "id, invoiceNumber, status, total, paidAt FROM $schema.invoices ORDER BY id"
+    );
+  const beforeEvents = await ledger();
   const stripe = new Stripe("sk_test_fixture");
   const webhook = base + "/api/webhooks/stripe";
   const send = async (obj, live = false, secret = "whsec_fixture") => {
@@ -670,6 +707,14 @@ export async function testTrial({
   assert.equal(await send(intent, true), 400);
   assert.equal(await send({ ...session, amount_total: 101 }), 400);
   assert.equal(await send({ ...intent, metadata: {} }), 204);
+  const manualId = beforeEvents.find(i => i.status === "draft").id;
+  assert.equal(
+    await send({
+      ...session,
+      metadata: { type: "invoice_payment", invoiceId: String(manualId) },
+    }),
+    204
+  );
   assert.deepEqual(
     await query("intent FROM $schema.studio_trial_receipts"),
     []
@@ -704,6 +749,29 @@ export async function testTrial({
   await stop();
   noJobs();
   await run(entry, { ...stripeEnv, TRIAL_DRAFT_KEY: "" }, ["--owner-trial"]);
+  assert.equal(await send(session), 204);
+  assert.deepEqual(await query("intent FROM $schema.studio_trial_receipts"), [
+    { intent: intent.id },
+  ]);
+  assert.deepEqual(await ledger(), beforeEvents);
+  assert.deepEqual(await query("id FROM $schema.notification_log"), []);
+  await customer.reload();
+  await expect(customer.getByText("INV-0001 · $94.25 · paid")).toBeVisible();
+  const mine = await (await customer.request.get(visits)).json();
+  assert.deepEqual(mine.packages, []);
+  assert.deepEqual(mine.invoices.map(i => i.invoiceNumber).sort(), [
+    "INV-0001",
+    "PKG-" + purchases[0].id,
+  ]);
+  const other = await open("second");
+  await expect(other.getByRole("heading", { name: "My visits" })).toBeVisible();
+  const theirs = await (await other.request.get(visits)).json();
+  assert.equal(theirs.linked, true);
+  assert.deepEqual(theirs.invoices, []);
+  assert.deepEqual(theirs.packages, []);
+  console.log(
+    "PASS signed retry after restart, no invoice changes or notices, two distinct linked customers"
+  );
   await owner.goto(base + "/settings");
   await go("AI Agent");
   await expect(owner.getByText(/needs an OpenAI connection/)).toBeVisible();
@@ -715,4 +783,24 @@ export async function testTrial({
   console.log(
     "PASS dated receipt across restart, original records unchanged and outbound blocked"
   );
+
+  // The balance service is deliberately absent from the trial. Run it only
+  // after stopping the app, isolated from trial credentials and records.
+  const balances = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "scripts/test-visit-balances.ts"],
+    {
+      env: {
+        TEST_MYSQL_PORT: vars.TEST_MYSQL_PORT,
+        RESTORED_FIXTURE: "local-only",
+        NODE_ENV: "test",
+        TZ: "UTC",
+      },
+      encoding: "utf8",
+      timeout: 60000,
+    }
+  );
+  assert.equal(balances.status, 0, balances.stderr.slice(-900));
+  assert.doesNotMatch(balances.stdout, /TEST /);
+  process.stdout.write(balances.stdout);
 }

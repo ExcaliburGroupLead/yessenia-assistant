@@ -15,9 +15,19 @@ provider, spend or inbound SMS changes. Do not merge the older drafts.
 Applied the #52 server diff from `b13e3b4` onto identical source and
 its two-owner HTTPS regression onto #57. This excludes the unrelated
 #52 rehearsal and sender scripts. The three server files match the
-verified #52 implementation byte for byte. Frozen install and diff
-checks passed. Recheck the combined trial, then add the separate balance
-invariants before opening the combined review.
+verified #52 implementation byte for byte at d43dae4. The next change
+extracts the shared writer in server/db.ts for #53's separate safeguards.
+No trial checkout, webhook or appointment invokes the balance service.
+The service needs an explicit notice adapter and refuses trial/review.
+
+The pinned install, trial bundle and HTTPS Chromium run passed with
+two owners, separate linked customers and stubbed providers. One signed
+sandbox receipt remained after overlapping events and a restart retry,
+with no invoice changes or notices. The ten targeted unit tests and
+standalone disposable balance fixture also passed. Eight parallel calls
+created one $95 invoice and the two distinct visits plus a manual draft
+got INV-10000 through INV-10002. Recheck the integrated test:trial
+command and normal CI, then record the candidate and limits in review.
 
 ## Trial footer navigation · stacked on draft #56
 
