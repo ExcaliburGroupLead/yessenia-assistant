@@ -9,6 +9,16 @@ to `cf3c1c9`. Compare responsive encodings only if warranted. Preserve the
 originals, crops, styling, copy and destinations. No release, hosted
 resource changes, provider calls or additional package testing.
 
+The local Chromium 154 trial harness recorded all three original
+responses on each run. Photos were 5,888,682 of 7,237,092 first-party
+body bytes. With three cold contexts per viewport, median LCP was
+7,512 ms at 390×844 (DPR 2, 8 Mbps, 75 ms latency) and 2,640 ms at
+1440×900 (DPR 1, 25 Mbps, 25 ms). Perform was the LCP image in every
+run. In separate pending-image checks, both Services and Book Session
+opened the intended page. Compare responsive delivery of these same
+photos next. The loopback server uses trial assets, public reads and a
+synthetic phone line. External fonts are blocked. These are lab results.
+
 ## Owner package session check · draft #61
 
 At `3fa475a` on `codex/yessenia-trial-invoice-safety`, extend the disposable
