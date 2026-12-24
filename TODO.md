@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Homepage delivery check · draft #61
+
+On `codex/yessenia-trial-invoice-safety` at `59255b5`, measure cold
+mobile and desktop requests, LCP and navigation with photos pending in
+the local trial build. The three .jpg paths contain PNG files identical
+to `cf3c1c9`. Compare responsive encodings only if warranted. Preserve the
+originals, crops, styling, copy and destinations. No release, hosted
+resource changes, provider calls or additional package testing.
+
 ## Owner package session check · draft #61
 
 At `3fa475a` on `codex/yessenia-trial-invoice-safety`, extend the disposable
