@@ -44,7 +44,15 @@ pnpm 10.4.1 passed lint (57 unchanged warnings), check, 513 tests across
 54 files, build and the high-severity audit (20 moderate and 3 low remain).
 Calendar isolation, mocked Calendar provider and 11 sender metadata cases
 passed. No real fee, provider, credential or deployment check was made
-by the new fixture. Next record the cross-draft review and CI links.
+by the new fixture. See the [review matrix](docs/REVIEW_RECONCILIATION.md)
+for all eight drafts, both skipped review notices, independent findings
+and exact Actions links. The trial invoice fix is `b13e3b4`, the isolated
+Stripe fix is `48c4c31`. Local suites passed but GitHub reports no run on
+either updated source commit. #54–59 showed passing application checks at
+their respective heads. The next integration step is review of conflicts
+with the newer main design before combining branches. Keep the current
+site, review status, held integrations and separate contact and inbox
+stacks unchanged.
 
 ## Exact sender metadata check · draft #52
 
