@@ -1,3 +1,4 @@
+import { automaticMessagesEnabled } from "./automation";
 import { registerGmailRoutes } from "./gmailRoutes";
 /**
  * Webhook Routes
@@ -1507,6 +1508,8 @@ export async function sendAppointmentChangeNotice(
  * Returns how many channels accepted the message (0 = nothing was sent).
  */
 export async function sendBalanceRequest(invoiceId: number): Promise<number> {
+  // Completion creates an Account balance even while automated outreach is held.
+  if (!automaticMessagesEnabled()) return 0;
   const { getInvoiceById } = await import("./db");
   const { formatCentralDate } = await import("./_core/time");
   const invoice = await getInvoiceById(invoiceId);

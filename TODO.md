@@ -14,6 +14,11 @@ mock notices with automation disabled. A 250 ms test insert delay produced
 seven failed calls out of eight simultaneous balance requests. The new
 disposable test is intentionally red until both fixes are in place.
 
+Copied the same automatic outreach guard as the trial base. The actual
+balance sender now returns before looking up the invoice when held.
+Twenty focused tests passed. The MySQL fixture now observed zero client
+notices with the switch off. Seven overlapping calls still failed.
+
 ## Stripe go-live fixes, deposit + balance/tip, Connect-ready — 2026-12-12
 
 Branch `claude/stripe-golive`, based on `codex/yessenia-delivery-foundations` at
