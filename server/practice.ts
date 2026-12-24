@@ -10,7 +10,7 @@ import {
   users,
 } from "../drizzle/schema";
 import { businessWallInput } from "../shared/businessTime";
-import { getDb, insertIdOf } from "./db";
+import { createInvoice, getDb, insertIdOf, type UnnumberedInvoice } from "./db";
 import { adminProcedure } from "./_core/trpc";
 
 const id = z.number().int().positive();
@@ -51,15 +51,8 @@ export const invoiceLinks = adminProcedure
 
 // Both links are optional. A purchased package is a client's individual credit
 // balance, not a catalog offer. Links never consume sessions or move money.
-export async function insertLinkedInvoice(input: typeof invoices.$inferInsert) {
-  const db = await database();
-  return db.transaction(async tx => {
-    const [owner] = await tx
-      .select({ id: clients.id })
-      .from(clients)
-      .where(eq(clients.id, input.clientId))
-      .for("update");
-    if (!owner) throw new Error("Choose an existing client.");
+export async function insertLinkedInvoice(input: UnnumberedInvoice) {
+  return createInvoice(input, async tx => {
     if (input.appointmentId) {
       const [visit] = await tx
         .select({ packageId: appointments.clientPackageId })
@@ -93,7 +86,6 @@ export async function insertLinkedInvoice(input: typeof invoices.$inferInsert) {
       if (!purchase)
         throw new Error("Choose a purchased package for this client.");
     }
-    await tx.insert(invoices).values(input);
   });
 }
 

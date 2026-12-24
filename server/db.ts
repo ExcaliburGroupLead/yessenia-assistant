@@ -1232,26 +1232,40 @@ export async function listInvoices(filter?: { status?: string; clientId?: number
   return rows as any;
 }
 
-export async function createInvoice(data: Partial<Invoice>) {
+// INV numbers are shared by manual drafts and fee receipts. Acquire the
+// single-studio lock before any consistent read, after the client lock (when
+// present) and before linked visit/package checks. Never hold it over I/O
+// with a payment or messaging provider. PKG receipts use the purchase ID.
+export type UnnumberedInvoice = Omit<typeof invoices.$inferInsert, "invoiceNumber">;
+
+export async function createInvoice(
+  data: UnnumberedInvoice,
+  validateLinks?: (tx: PackageTransaction) => Promise<void>,
+) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  return db.insert(invoices).values(data as any);
+  return withPackageTransactionRetry(() => db.transaction(async tx => {
+    if (validateLinks) {
+      const [owner] = await tx.select({ id: clients.id }).from(clients)
+        .where(eq(clients.id, data.clientId)).for("update");
+      if (!owner) throw new Error("Choose an existing client.");
+    }
+    await lockSchedule(tx);
+    if (validateLinks) await validateLinks(tx);
+    const [last] = await tx.select({ num: sql<number>`MAX(CAST(SUBSTRING(invoiceNumber,5) AS UNSIGNED))` })
+      .from(invoices).where(sql`invoiceNumber REGEXP '^INV-[0-9]+$'`);
+    const next = Number(last?.num ?? 0) + 1;
+    if (!Number.isSafeInteger(next)) throw new Error("Invalid invoice sequence");
+    const invoiceNumber = `INV-${String(next).padStart(4, "0")}`;
+    await tx.insert(invoices).values({ ...data, invoiceNumber });
+    return invoiceNumber;
+  }));
 }
 
 export async function updateInvoice(id: number, data: Partial<Invoice>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(invoices).set(data as any).where(eq(invoices.id, id));
-}
-
-export async function getNextInvoiceNumber(): Promise<string> {
-  const db = await getDb();
-  if (!db) return "INV-0001";
-  const [last] = await db.select({ num: sql<number>`MAX(CAST(SUBSTRING(invoiceNumber,5) AS UNSIGNED))` })
-    .from(invoices).where(sql`invoiceNumber REGEXP '^INV-[0-9]+$'`);
-  if (!last?.num) return "INV-0001";
-  const n = Number(last.num);
-  return `INV-${String(n + 1).padStart(4, "0")}`;
 }
 
 // ─── Products (shop) ─────────────────────────────────────────────────────────

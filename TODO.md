@@ -12,6 +12,13 @@ signed receipt handling, existing roles and package accounting. Test
 against disposable local MySQL and provider stubs. No release, schema,
 provider, spend or inbound SMS changes. Do not merge the older drafts.
 
+Applied the #52 server diff from `b13e3b4` onto identical source and
+its two-owner HTTPS regression onto #57. This excludes the unrelated
+#52 rehearsal and sender scripts. The three server files match the
+verified #52 implementation byte for byte. Frozen install and diff
+checks passed. Recheck the combined trial, then add the separate balance
+invariants before opening the combined review.
+
 ## Trial footer navigation · stacked on draft #56
 
 Start `codex/yessenia-trial-footer` at #56 head `6651d48`. The trial
