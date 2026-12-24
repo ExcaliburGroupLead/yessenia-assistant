@@ -1,5 +1,17 @@
 # Delivery baseline and development handoff
 
+## Trial invoice review · standalone integration
+
+Branch `codex/yessenia-trial-invoice-safety` targets the pinned live trial
+`7cd3672`. #56 and #57 are preserved as their original commits through
+`a9d0441`. Carry the manual numbering fix from #52, then the per-visit
+guard, shared numbering and disabled notification checks from #53. The
+trial has no post-visit balance route. Exercise that service separately
+on synthetic records and keep it outside the trial entry points. Retain
+signed receipt handling, existing roles and package accounting. Test
+against disposable local MySQL and provider stubs. No release, schema,
+provider, spend or inbound SMS changes. Do not merge the older drafts.
+
 ## Trial footer navigation · stacked on draft #56
 
 Start `codex/yessenia-trial-footer` at #56 head `6651d48`. The trial
