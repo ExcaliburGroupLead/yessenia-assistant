@@ -9,23 +9,14 @@ to `cf3c1c9`. Compare responsive encodings only if warranted. Preserve the
 originals, crops, styling, copy and destinations. No release, hosted
 resource changes, provider calls or additional package testing.
 
-The local Chromium 154 trial harness recorded all three original
-responses on each run. Photos were 5,888,682 of 7,237,092 first-party
-body bytes. With three cold contexts per viewport, median LCP was
-7,512 ms at 390×844 (DPR 2, 8 Mbps, 75 ms latency) and 2,640 ms at
-1440×900 (DPR 1, 25 Mbps, 25 ms). Perform was the LCP image in every
-run. In separate pending-image checks, both Services and Book Session
-opened the intended page. Compare responsive delivery of these same
-photos next. The loopback server uses trial assets, public reads and a
-synthetic phone line. External fonts are blocked. These are lab results.
-
-First comparison using the same harness at `919eeda` with responsive
-WebP enabled in the working tree transferred 182,830 photo bytes on
-mobile and 393,528 on desktop. The medians were 2,012 and 936 ms.
-All four pending-photo clicks passed. Screenshot inspection preserved
-the framing, text and treatment. Original paths still match July.
-Confirm the network-failure fallback and repeat the browser comparison
-on the final revision before handoff.
+[Homepage results and reproduction](docs/HOMEPAGE_PERFORMANCE.md) cover
+six cold loads per profile per build. The Perform image was LCP in all
+24 runs. The candidate at `1721f38` reduced median LCP from 7,486 to
+2,022 ms on the phone profile and 2,632 to 940 ms on desktop. Each load
+requested three photos. Clicks with all images pending and forced WebP
+failure controls passed. The original blobs still match July. These are
+local browser results. No hosted measurement or release took place.
+Review the separate photo commit and the head CI results on #61.
 
 ## Owner package session check · draft #61
 

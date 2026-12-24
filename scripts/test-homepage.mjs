@@ -1,4 +1,5 @@
 // pnpm build:trial && node --import tsx scripts/test-homepage.mjs
+// Append /path/to/previous/trial/public --original for the pre-WebP build.
 // Serve the compiled trial on loopback with only its signed-out public reads.
 // Each measurement gets a fresh context, no disk cache and no remote fonts.
 import assert from "node:assert/strict";
@@ -15,6 +16,11 @@ const profiles = [
   { width: 390, height: 844, dpr: 2, mbps: 8, latency: 75 },
   { width: 1440, height: 900, dpr: 1, mbps: 25, latency: 25 },
 ];
+const names = ["recover", "restore", "perform"];
+const original = process.argv.includes("--original");
+const dir =
+  process.argv.slice(2).find(arg => !arg.startsWith("--")) ??
+  "dist/trial/public";
 const app = express();
 app.use(
   "/api/trpc",
@@ -23,7 +29,7 @@ app.use(
     createContext: ({ req, res }) => ({ req, res, user: null }),
   })
 );
-servePages(app, resolve(process.argv[2] ?? "dist/trial/public"));
+servePages(app, resolve(dir));
 const server = app.listen(0, "127.0.0.1");
 await once(server, "listening");
 const origin = "http://127.0.0.1:" + server.address().port;
@@ -106,7 +112,15 @@ async function measure(profile, run) {
       };
     });
     assert.deepEqual(result.links, ["/book", "/services", "/meet"]);
-    assert.equal(result.images.length, 3);
+    const suffix = original
+      ? ".jpg"
+      : profile.width === 390
+        ? "-900.webp"
+        : ".webp";
+    assert.deepEqual(
+      result.images.map(i => i.path).sort(),
+      names.map(name => "/landing/" + name + suffix).sort()
+    );
     assert(result.images.every(i => i.bytes > 0 && i.transfer > 0));
     assert(result.lcp?.ms > 0);
     console.log(JSON.stringify({ run, ...profile, ...result }));
@@ -115,6 +129,39 @@ async function measure(profile, run) {
         path: resolve(process.env.HOME_QA_DIR, profile.width + ".png"),
         scale: "css",
       });
+  } finally {
+    await context.close();
+  }
+}
+
+// WebP support does not guarantee a successful download. Simulate failures
+// outside timed runs and verify the browser decodes all three originals.
+async function checkFallback(profile) {
+  const { context, page } = await open(profile);
+  const failed = [];
+  try {
+    await page.route("**/landing/*.webp", route => {
+      failed.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto(origin, { waitUntil: "domcontentloaded" });
+    const photos = page.locator("main img");
+    await expect
+      .poll(() =>
+        photos.evaluateAll(images =>
+          images.map(
+            img => img.naturalWidth > 0 && new URL(img.currentSrc).pathname
+          )
+        )
+      )
+      .toEqual(names.map(name => "/landing/" + name + ".jpg"));
+    assert.equal(failed.length, 3);
+    for (const photo of await photos.all()) await expect(photo).toBeVisible();
+    console.log(
+      "PASS",
+      profile.width,
+      "all three original photos after WebP failures"
+    );
   } finally {
     await context.close();
   }
@@ -175,6 +222,7 @@ try {
   console.log("Chromium", browser.version());
   for (const profile of profiles) {
     for (let run = 1; run <= 3; run++) await measure(profile, run);
+    if (!original) await checkFallback(profile);
     await clickWhilePending(
       profile,
       "Services",
