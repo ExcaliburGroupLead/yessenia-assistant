@@ -17,6 +17,14 @@ PKG receipts, permissions, payment actions and the sole manual save unchanged.
 The original trial rehearsal passed 12 groups, including private access,
 two-session credits and a dated payment after restart.
 
+At `49075f5`, delaying the invoice insert alone allowed two requests to
+succeed without proving overlap. A deterministic disposable MySQL barrier
+then observed two transactions waiting on the same client row. Releasing
+it returned HTTP 200 and 500 from two owner sessions saving distinct
+invoices via the trial HTTPS endpoint. The fixture expects two successes.
+Hold the single-studio lock inside the transaction before numbering,
+preserving the existing client-before-studio lock order and all link checks.
+
 ## Exact sender metadata check · draft #52
 
 From `ce85caa` on `codex/yessenia-delivery-foundations`, prepare one
