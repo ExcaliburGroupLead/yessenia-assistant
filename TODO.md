@@ -14,10 +14,23 @@ The test exercises the Calendar buttons for the specific appointment,
 accepts its confirmation, then replays the authenticated cancellation.
 It compares the returned-session marker, held observations, package
 invoice and both reloaded views. A matching but unlinked account remains
-a control before the later invoice isolation fixture links it. Trial
-build, focused lint and formatting passed. The full disposable run is
-pending. Reproduce with `pnpm build:trial` and `pnpm test:trial` using
-local Chromium, the cached mysql:9 image and no provider credentials.
+a control before the later invoice isolation fixture links it. Reproduce
+with `pnpm build:trial` and `pnpm test:trial` using local Chromium, the
+cached mysql:9 image and no provider credentials.
+
+The build, focused lint, formatting and 21 disposable HTTPS browser and
+database checks passed with the test at `85b85a6`. Both views showed
+2 → 1 → 0 after scheduling. Moving the second $0 visit to a different
+day at 2 pm Central left zero available. Cancelling that future visit
+restored one session. The identical retry preserved one and the same
+return marker. A new covered booking used it once and left zero. My
+visits shows zero as no active packages with sessions remaining. The
+other visit and unlinked account were unchanged. The original $100
+package invoice was the sole invoice through the replacement. No new
+payment, refund review or notification was recorded. The outbox held
+record-only observations with zero attempts. No product defect surfaced
+in this case. This check covers the tested owner flow only and makes
+no general promise about cancellations. See the draft for final CI.
 
 ## Trial invoice review · standalone integration
 
