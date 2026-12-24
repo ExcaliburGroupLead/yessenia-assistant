@@ -9,6 +9,14 @@ Calendar and inbox fixtures against their own heads. Keep Stripe work isolated
 in #53. Record the matrix here after testing. No changes to live `7cd3672`,
 settings, records or paid services.
 
+The #53 fixture exposed two invoices contending for the same next number.
+The trial exposes a separate manual issuance path with the same read before
+insert. Reproduce on the actual trial endpoint at `06f120c` before changing
+#52. Keep all client, appointment and purchase ownership checks, separate
+PKG receipts, permissions, payment actions and the sole manual save unchanged.
+The original trial rehearsal passed 12 groups, including private access,
+two-session credits and a dated payment after restart.
+
 ## Exact sender metadata check · draft #52
 
 From `ce85caa` on `codex/yessenia-delivery-foundations`, prepare one
