@@ -1,5 +1,13 @@
 # Delivery baseline and development handoff
 
+## Review reconciliation · draft #53
+
+On `claude/stripe-golive` from `3eef3bb`, verify the draft description’s
+balance notification hold through the completion procedure and exercise repeat
+and concurrent requests. Use disposable MySQL and mocked providers only. Align
+the automatic messaging guard with #52 without merging its newer dashboard or
+enabling Stripe. This historical base is unsuitable for deployment.
+
 ## Stripe go-live fixes, deposit + balance/tip, Connect-ready — 2026-12-12
 
 Branch `claude/stripe-golive`, based on `codex/yessenia-delivery-foundations` at
