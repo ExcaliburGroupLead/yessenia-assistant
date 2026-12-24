@@ -26,8 +26,28 @@ sandbox receipt remained after overlapping events and a restart retry,
 with no invoice changes or notices. The ten targeted unit tests and
 standalone disposable balance fixture also passed. Eight parallel calls
 created one $95 invoice and the two distinct visits plus a manual draft
-got INV-10000 through INV-10002. Recheck the integrated test:trial
-command and normal CI, then record the candidate and limits in review.
+got INV-10000 through INV-10002.
+
+[Draft #61](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/61)
+is the consolidated review against the pinned trial. The application
+revision b85ed09 passed [CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51506340556),
+522 tests in 55 files, typecheck, both builds and the high-severity audit
+gate (20 moderate, 3 low findings and 57 lint warnings remain). The
+combined test:trial passed in isolation after a startup check timed out
+under concurrent builds. Docker's npm step needed the Cloud CA. Stopped
+the image build for VFS disk pressure. A network-disabled, unprivileged
+Node 22.24.0 container with the frozen dependencies built identical
+trial files and rejected missing opt-in. A fresh online image remains
+unverified.
+
+The final test-only follow-up checks customer credit visibility after
+each Calendar scheduling retry and the one-year total after replaying a
+manual receipt. Credits here are consumed on booking with the purchased
+package. The separate completed-visit fixture exercises balance rules.
+See #61 for exact final head checks and restart instructions. Review
+the limited diff against 7cd3672. Do not deploy the old #52 or #53
+bases. Any payment integration, SMS reception and #59 hosting decisions
+remain separate. No production approval or migration is part of #61.
 
 ## Trial footer navigation · stacked on draft #56
 

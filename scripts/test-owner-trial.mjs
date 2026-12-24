@@ -490,6 +490,14 @@ export async function testTrial({
       )
     ).toBeVisible();
     assert.equal((await query("id FROM $schema.appointments")).length, n);
+    await customer.reload();
+    await expect(
+      customer.getByText(
+        n === 1
+          ? "Test pair · 1 of 2 sessions remaining"
+          : "No active packages with sessions remaining."
+      )
+    ).toBeVisible();
   }
   assert.deepEqual(
     await query("sessionsUsed,status FROM $schema.client_packages"),
@@ -545,8 +553,17 @@ export async function testTrial({
   await card.getByRole("combobox").click();
   await owner.getByRole("option", { name: "Paid", exact: true }).click();
   await box.getByLabel(/Payment received on/).fill("2025-01-01");
+  const payment = owner.waitForRequest(r =>
+    r.url().includes("invoices.update")
+  );
   await box.getByRole("button", { name: "Confirm received payment" }).click();
   await expect(card).toContainText("Paid 2025-01-01 CT");
+  await replay(payment);
+  await owner
+    .getByRole("group", { name: "Invoice status" })
+    .getByRole("button", { name: "Open (0)", exact: true })
+    .click();
+  await expect(card).toHaveCount(0);
   // Force independent drafts to overlap in the disposable schema. Sending
   // different descriptions models two saves, not a retry of one request.
   const [{ id: appointmentId }] = await query(
@@ -742,6 +759,9 @@ export async function testTrial({
   await owner.reload();
   await owner.getByRole("button", { name: /^Closed/ }).click();
   await owner.getByLabel(/Payment year/).selectOption("2025");
+  await expect(
+    owner.getByText("2025 · 1 dated payment · $94.25 received")
+  ).toBeVisible();
   await expect(card).toContainText("Paid 2025-01-01 CT");
   assert.deepEqual(failed, []);
   assert.equal((await query("id FROM $schema.notification_log")).length, 0);
