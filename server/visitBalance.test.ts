@@ -3,9 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   getAppointmentById: vi.fn(),
   getBusinessSettings: vi.fn(),
-  getActiveInvoiceForAppointment: vi.fn(),
-  getNextInvoiceNumber: vi.fn(),
-  createInvoice: vi.fn(),
+  createVisitBalanceOnce: vi.fn(),
   createNotification: vi.fn(),
   sendBalanceRequest: vi.fn(),
   stripeConfigured: { value: true },
@@ -14,11 +12,8 @@ const m = vi.hoisted(() => ({
 vi.mock("./db", () => ({
   getAppointmentById: m.getAppointmentById,
   getBusinessSettings: m.getBusinessSettings,
-  getActiveInvoiceForAppointment: m.getActiveInvoiceForAppointment,
-  getNextInvoiceNumber: m.getNextInvoiceNumber,
-  createInvoice: m.createInvoice,
+  createVisitBalanceOnce: m.createVisitBalanceOnce,
   createNotification: m.createNotification,
-  insertIdOf: (r: { insertId: number }) => r.insertId,
 }));
 vi.mock("./integrations/stripe", () => ({
   isStripeConfigured: () => m.stripeConfigured.value,
@@ -78,20 +73,14 @@ describe("requestBalanceAfterVisit", () => {
     m.stripeConfigured.value = true;
     m.getAppointmentById.mockResolvedValue({ ...visit });
     m.getBusinessSettings.mockResolvedValue({ paymentMode: "stripe" });
-    m.getActiveInvoiceForAppointment.mockResolvedValue(undefined);
-    m.getNextInvoiceNumber.mockResolvedValue("INV-0042");
-    m.createInvoice.mockResolvedValue({ insertId: 42 });
+    m.createVisitBalanceOnce.mockResolvedValue({ invoiceId: 42, invoiceNumber: "INV-0042" });
     m.sendBalanceRequest.mockResolvedValue(1);
   });
 
   it("invoices the balance, sends the pay link and tells the owner", async () => {
     const result = await requestBalanceAfterVisit(11);
     expect(result).toEqual({ status: "created", invoiceId: 42, invoiceNumber: "INV-0042", balanceCents: 9500, channelsSent: 1 });
-    expect(m.createInvoice).toHaveBeenCalledWith(expect.objectContaining({
-      clientId: 3,
-      appointmentId: 11,
-      invoiceNumber: "INV-0042",
-      status: "sent",
+    expect(m.createVisitBalanceOnce).toHaveBeenCalledWith(visit, expect.objectContaining({
       subtotal: 95,
       total: 95,
       lineItems: [{ description: "Balance after visit — Sports Massage", quantity: 1, unitPrice: 95, total: 95 }],
@@ -107,13 +96,14 @@ describe("requestBalanceAfterVisit", () => {
     ["package_covered", () => m.getAppointmentById.mockResolvedValue({ ...visit, clientPackageId: 4 })],
     ["no_online_deposit", () => m.getAppointmentById.mockResolvedValue({ ...visit, depositStatus: "none" })],
     ["nothing_due", () => m.getAppointmentById.mockResolvedValue({ ...visit, price: 20 })],
-    ["already_invoiced", () => m.getActiveInvoiceForAppointment.mockResolvedValue({ id: 9 })],
+    ["already_invoiced", () => m.createVisitBalanceOnce.mockResolvedValue(null)],
     ["not_found", () => m.getAppointmentById.mockResolvedValue(undefined)],
   ])("skips without invoicing or messaging: %s", async (reason, arrange) => {
     arrange();
     const result = await requestBalanceAfterVisit(11);
     expect(result).toEqual({ status: "skipped", reason });
-    expect(m.createInvoice).not.toHaveBeenCalled();
+    expect(m.createVisitBalanceOnce).toHaveBeenCalledTimes(reason === "already_invoiced" ? 1 : 0);
+    expect(m.createNotification).not.toHaveBeenCalled();
     expect(m.sendBalanceRequest).not.toHaveBeenCalled();
   });
 

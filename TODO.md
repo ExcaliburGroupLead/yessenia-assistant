@@ -19,6 +19,27 @@ balance sender now returns before looking up the invoice when held.
 Twenty focused tests passed. The MySQL fixture now observed zero client
 notices with the switch off. Seven overlapping calls still failed.
 
+The appointment row is now locked and its completion, owner, coverage and
+price rechecked before checking for an existing invoice and inserting. Only
+the inserting request can initiate a notice after commit. In disposable
+MySQL with the same delay, eight concurrent requests produced one invoice,
+seven skips, zero failures and zero client notices. Chromium clicked Calendar
+→ Mark Complete, reloaded, and found $95 in the linked Account after a $20
+deposit on $115. A different customer was redirected to their own empty
+Account. The only browser mutation was completion. Retrying completion and
+requesting the balance again were harmless. Package and Zelle controls
+created no balance. The enabled mock produced one SMS and one email.
+
+On Node 22 and pnpm 10.4.1, typecheck, build and 448 tests in 40 files passed.
+To reproduce after building, use a disposable empty local MySQL container
+with a temporary volume and local port above 1024. In a clean environment
+set only PATH, HOME, TZ=UTC, BALANCE_FIXTURE_PORT and optionally
+PLAYWRIGHT_CHROMIUM_PATH, then run
+`node --import tsx scripts/test-balance-completion.ts`. Remove that container
+after the run. No real identities, credentials, payments or deliveries.
+Next check checkout expiry and concurrent requests for separate visits
+independently of this same-visit proof.
+
 ## Stripe go-live fixes, deposit + balance/tip, Connect-ready — 2026-12-12
 
 Branch `claude/stripe-golive`, based on `codex/yessenia-delivery-foundations` at

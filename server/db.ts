@@ -1241,6 +1241,10 @@ export async function updateInvoice(id: number, data: Partial<Invoice>) {
 export async function getNextInvoiceNumber(): Promise<string> {
   const db = await getDb();
   if (!db) return "INV-0001";
+  return nextInvoiceNumber(db);
+}
+
+async function nextInvoiceNumber(db: Pick<PackageTransaction, "select">): Promise<string> {
   const [last] = await db.select({ num: sql<string>`MAX(invoiceNumber)` }).from(invoices);
   if (!last?.num) return "INV-0001";
   const n = parseInt(last.num.replace("INV-", ""), 10);
@@ -1701,15 +1705,42 @@ export async function getInvoiceById(id: number): Promise<Invoice | undefined> {
   return rows[0];
 }
 
-/** Latest non-cancelled invoice linked to an appointment (balance-request idempotency). */
-export async function getActiveInvoiceForAppointment(appointmentId: number): Promise<Invoice | undefined> {
+/** Serialize automatic completion and an owner's explicit request for the
+ * same visit. Only the transaction that inserts may notify after commit. */
+export async function createVisitBalanceOnce(
+  expected: Appointment,
+  fields: Pick<Invoice, "lineItems" | "subtotal" | "tax" | "discount" | "total" | "notes">,
+) {
   const db = await getDb();
-  if (!db) return undefined;
-  const rows = await db.select().from(invoices)
-    .where(and(eq(invoices.appointmentId, appointmentId), sql`${invoices.status} != 'cancelled'`))
-    .orderBy(desc(invoices.id))
-    .limit(1);
-  return rows[0];
+  if (!db) throw new Error("DB unavailable");
+  return db.transaction(async tx => {
+    const [current] = await tx.select().from(appointments)
+      .where(eq(appointments.id, expected.id)).for("update");
+    if (!current || current.status !== "completed" || current.clientPackageId != null ||
+        current.depositStatus !== "paid" || current.clientId !== expected.clientId ||
+        current.serviceType !== expected.serviceType || current.price !== expected.price ||
+        current.depositAmountCents !== expected.depositAmountCents) {
+      throw new Error("Visit changed. Refresh the balance before invoicing.");
+    }
+    // The first consistent read is after the appointment lock is acquired,
+    // so a waiter sees an invoice committed by the previous caller.
+    const [prior] = await tx.select({ id: invoices.id }).from(invoices)
+      .where(and(eq(invoices.appointmentId, current.id), sql`${invoices.status} != 'cancelled'`))
+      .limit(1);
+    if (prior) return null;
+    const invoiceNumber = await nextInvoiceNumber(tx);
+    const created = await tx.insert(invoices).values({
+      ...fields,
+      clientId: current.clientId,
+      appointmentId: current.id,
+      invoiceNumber,
+      status: "sent",
+      sentAt: new Date(),
+    });
+    const invoiceId = insertIdOf(created);
+    if (!invoiceId) throw new Error("Balance invoice unavailable");
+    return { invoiceId, invoiceNumber };
+  });
 }
 
 /** A client's referral rows (they are the referrer). */

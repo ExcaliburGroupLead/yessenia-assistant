@@ -872,8 +872,8 @@ const appointmentsRouter = router({
         try {
           const { requestBalanceAfterVisit } = await import("./visitBalance");
           balanceRequest = await requestBalanceAfterVisit(id);
-        } catch (err) {
-          console.error("[appointments.update] balance request failed:", err);
+        } catch {
+          console.error("[appointments.update] balance request failed");
         }
       }
 

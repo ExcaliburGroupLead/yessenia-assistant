@@ -81,31 +81,25 @@ export async function requestBalanceAfterVisit(appointmentId: number): Promise<B
 
   const balanceCents = computeVisitBalanceCents(appt);
   if (balanceCents <= 0) return { status: "skipped", reason: "nothing_due" };
-  if (await db.getActiveInvoiceForAppointment(appt.id)) return { status: "skipped", reason: "already_invoiced" };
 
   const balance = balanceCents / 100;
   const deposit = (appt.depositAmountCents ?? 0) / 100;
-  const invoiceNumber = await db.getNextInvoiceNumber();
-  const created = await db.createInvoice({
-    clientId: appt.clientId,
-    appointmentId: appt.id,
-    invoiceNumber,
+  const created = await db.createVisitBalanceOnce(appt, {
     lineItems: [{ description: `Balance after visit — ${appt.serviceType}`, quantity: 1, unitPrice: balance, total: balance }],
     subtotal: balance,
     tax: 0,
     discount: 0,
     total: balance,
-    status: "sent",
-    sentAt: new Date(),
     notes: `Service total $${(appt.price ?? 0).toFixed(2)}; $${deposit.toFixed(2)} deposit paid online at booking.`,
   });
-  const invoiceId = db.insertIdOf(created);
+  if (!created) return { status: "skipped", reason: "already_invoiced" };
+  const { invoiceId, invoiceNumber } = created;
 
   const { sendBalanceRequest } = await import("./webhooks");
-  const channelsSent = invoiceId ? await sendBalanceRequest(invoiceId).catch((err) => {
-    console.error("[Balance] balance request message failed:", err);
+  const channelsSent = await sendBalanceRequest(invoiceId).catch(() => {
+    console.error("[Balance] balance request message failed");
     return 0;
-  }) : 0;
+  });
 
   await db.createNotification({
     type: "custom",

@@ -1,7 +1,15 @@
 // Use only an empty disposable MySQL instance on loopback. No dotenv,
-// real provider configuration, listener, scheduler or payment request.
+// live provider configuration, public listener, scheduler or payment request.
+// Build first with pnpm build. Run against synthetic, ephemeral MySQL only.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import express from "express";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { chromium } from "@playwright/test";
+import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { COOKIE_NAME } from "../shared/const";
 import mysql from "mysql2/promise";
 import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
@@ -24,6 +32,8 @@ await root.query("CREATE DATABASE " + name);
 await root.end();
 Object.assign(process.env, {
   NODE_ENV: "test",
+  OWNER_OPEN_ID: "fixture-owner",
+  JWT_SECRET: randomUUID(),
   DATABASE_URL: base + name,
   STRIPE_SECRET_KEY: "synthetic-configuration-only",
   PUBLIC_BASE_URL: "https://studio.invalid",
@@ -47,6 +57,90 @@ const caller = (role: "admin" | "user", clientId: number | null) =>
     req: { protocol: "https", headers: {} },
     res: {},
   } as TrpcContext);
+// Real UI, session/role middleware, router and DB. Bypass only the identity
+// provider by signing local, temporary fixture sessions. Allow one POST route.
+async function checkBrowser(id: number) {
+  const { createContext } = await import("../server/_core/context");
+  const { createSessionToken } = await import("../server/_core/session");
+  const app = express();
+  const changes: string[] = [];
+  app.use(
+    "/api/trpc",
+    (req, res, next) => {
+      if (req.method === "POST") {
+        changes.push(req.path);
+        if (req.path !== "/appointments.update") return res.sendStatus(403);
+      }
+      next();
+    },
+    createExpressMiddleware({ router: appRouter, createContext })
+  );
+  app.use(express.static("dist/public"));
+  app.get("*", (_, res) => res.sendFile(resolve("dist/public/index.html")));
+  const browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
+  });
+  const server = createServer(app);
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address === "object");
+    const url = "http://127.0.0.1:" + address.port;
+    async function open(name: string, clientId: number | null, route: string) {
+      const identity = {
+        openId: "fixture-" + name,
+        name,
+        email: name + "@example.test",
+      };
+      await conn.execute(
+        "INSERT INTO users (openId, name, email, clientId) VALUES (?,?,?,?)",
+        [identity.openId, name, identity.email, clientId]
+      );
+      const context = await browser.newContext({
+        serviceWorkers: "block",
+        timezoneId: "America/Chicago",
+      });
+      await context.route("**/*", route =>
+        new URL(route.request().url()).origin === url
+          ? route.continue()
+          : route.abort()
+      );
+      await context.addCookies([
+        { name: COOKIE_NAME, value: await createSessionToken(identity), url },
+      ]);
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      await page.clock.setFixedTime(new Date("2030-03-01T19:00:00Z"));
+      await page.goto(url + route);
+      return page;
+    }
+    const owner = await open("owner", null, "/calendar");
+    const card = owner.getByTestId("owner-appointment-" + id);
+    await card.getByRole("button", { name: "Mark Complete" }).click();
+    await owner
+      .getByText(/Balance of \$95\.00 invoiced.*no message/i)
+      .first()
+      .waitFor();
+    await owner.reload();
+    await card.getByText("completed", { exact: true }).waitFor();
+    const account = await open("visit", 1, "/account");
+    await account.getByText("$95.00", { exact: true }).first().waitFor();
+    await account.getByRole("button", { name: "No tip" }).waitFor();
+    const other = await open("other", 2, "/calendar");
+    await other.waitForURL(url + "/account");
+    await other.getByText(/No unpaid invoices/).waitFor();
+    assert.equal(await other.getByText("$95.00", { exact: true }).count(), 0);
+    assert.deepEqual(changes, ["/appointments.update"]);
+    console.log(
+      "PASS Calendar Mark Complete, reload, linked Account and unrelated customer redirect, no checkout"
+    );
+  } finally {
+    await browser.close();
+    server.close();
+    server.closeAllConnections();
+  }
+}
 const admin = caller("admin", null);
 const client = caller("user", 1);
 const other = caller("user", 2);
@@ -87,8 +181,24 @@ try {
   );
   const id = await book(1);
   await assert.rejects(client.appointments.requestBalance({ id }));
-  const first = await complete(id);
-  assert.equal(first.balanceRequest?.status, "created");
+  await assert.rejects(
+    appRouter.createCaller({ user: null } as TrpcContext).account.balance()
+  );
+  await checkBrowser(id);
+  assert.equal(
+    await count(
+      "SELECT COUNT(*) n FROM appointments WHERE id=? AND status='completed' AND depositStatus='paid' AND depositAmountCents=2000",
+      id
+    ),
+    1
+  );
+  assert.equal(
+    await count(
+      "SELECT COUNT(*) n FROM invoices WHERE appointmentId=? AND clientId=1 AND status='sent' AND total=95",
+      id
+    ),
+    1
+  );
   const again = await complete(id);
   assert.equal(again.balanceRequest, null);
   assert.equal(
@@ -157,6 +267,17 @@ try {
   await complete(positive);
   await complete(positive);
   assert.equal(await sent(positive), 2);
+  for (const channel of ["sms", "email"]) {
+    assert.equal(
+      await count(
+        "SELECT COUNT(*) n FROM notification_log WHERE recipient='client' AND channel='" +
+          channel +
+          "' AND appointmentId=?",
+        positive
+      ),
+      1
+    );
+  }
   assert.equal(await invoiceCount(positive), 1);
   assert.equal(requests, 0);
   console.log("PASS enabled mock SMS and email once each, no network fetch");
