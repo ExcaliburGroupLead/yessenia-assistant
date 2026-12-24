@@ -1,5 +1,15 @@
 # Delivery baseline and development handoff
 
+## Owner package session check · draft #61
+
+At `3fa475a` on `codex/yessenia-trial-invoice-safety`, extend the disposable
+HTTPS trial after the two covered bookings. Move one future visit, cancel
+it, replay the cancellation and schedule a replacement. Verify the owner
+profile and linked My visits after reload at each step, with an unrelated
+customer control and the single paid package invoice intact. Check for
+unexpected payment, refund and notice effects. Browser proof is pending.
+No live records, provider activity, policy changes or deployment.
+
 ## Trial invoice review · standalone integration
 
 Branch `codex/yessenia-trial-invoice-safety` targets the pinned live trial
