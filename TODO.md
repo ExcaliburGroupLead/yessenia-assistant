@@ -37,8 +37,23 @@ set only PATH, HOME, TZ=UTC, BALANCE_FIXTURE_PORT and optionally
 PLAYWRIGHT_CHROMIUM_PATH, then run
 `node --import tsx scripts/test-balance-completion.ts`. Remove that container
 after the run. No real identities, credentials, payments or deliveries.
-Next check checkout expiry and concurrent requests for separate visits
-independently of this same-visit proof.
+The separate-visit control then reproduced one successful invoice for
+two simultaneous completions at `c83e4ac`. All INV writers in this draft
+now allocate their numeric sequence inside the insert transaction, using
+the existing single-studio lock. No network calls are inside this lock.
+Two distinct visits and an independent manual draft now receive INV-10000
+through INV-10002 under delayed insert. Drafts remain private. A synthetic
+checkout expiry delivered concurrently and replayed released one matching
+hold, produced one internal notice and no customer messages, and left
+replaced and paid holds alone. This exercises the handler after signature
+verification. The signed Stripe HTTP boundary, actual card flow and
+external delivery remain outside this fixture. Typecheck, 448 tests,
+production build and the full disposable browser/DB check passed again.
+
+The safety checks above supersede the original notes below for the
+balance sender and checkout-expiry handler. Before any later adoption,
+resolve the divergence with #52 and rerun both suites on the integrated
+candidate. Keep card automation off pending separate authorization.
 
 ## Stripe go-live fixes, deposit + balance/tip, Connect-ready — 2026-12-12
 

@@ -1226,29 +1226,42 @@ export async function listInvoices(filter?: { status?: string; clientId?: number
   return rows as any;
 }
 
-export async function createInvoice(data: Partial<Invoice>) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  return db.insert(invoices).values(data as any);
+// Reuse the existing single-studio mutex. Acquire it before any consistent
+// reads and hold it through INSERT, never while calling an external service.
+function withInvoiceWriter<T>(write: (tx: PackageTransaction) => Promise<T>): Promise<T> {
+  return withPackageTransactionRetry(async () => {
+    const db = await getDb();
+    if (!db) throw new Error("DB unavailable");
+    return db.transaction(async tx => {
+      await lockSchedule(tx);
+      return write(tx);
+    });
+  });
+}
+
+type NumberedInvoice = Omit<typeof invoices.$inferInsert, "invoiceNumber">;
+
+async function insertNumberedInvoice(tx: PackageTransaction, data: NumberedInvoice) {
+  // Same numeric sequence as the trial. Lexical MAX stops advancing at 9999.
+  const [last] = await tx.select({ num: sql<number>`MAX(CAST(SUBSTRING(invoiceNumber,5) AS UNSIGNED))` })
+    .from(invoices).where(sql`invoiceNumber REGEXP '^INV-[0-9]+$'`);
+  const next = Number(last?.num ?? 0) + 1;
+  if (!Number.isSafeInteger(next)) throw new Error("Invalid invoice sequence");
+  const invoiceNumber = `INV-${String(next).padStart(4, "0")}`;
+  const result = await tx.insert(invoices).values({ ...data, invoiceNumber });
+  const invoiceId = insertIdOf(result);
+  if (!invoiceId) throw new Error("Invoice unavailable");
+  return { invoiceId, invoiceNumber };
+}
+
+export function createInvoice(data: NumberedInvoice) {
+  return withInvoiceWriter(tx => insertNumberedInvoice(tx, data));
 }
 
 export async function updateInvoice(id: number, data: Partial<Invoice>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   await db.update(invoices).set(data as any).where(eq(invoices.id, id));
-}
-
-export async function getNextInvoiceNumber(): Promise<string> {
-  const db = await getDb();
-  if (!db) return "INV-0001";
-  return nextInvoiceNumber(db);
-}
-
-async function nextInvoiceNumber(db: Pick<PackageTransaction, "select">): Promise<string> {
-  const [last] = await db.select({ num: sql<string>`MAX(invoiceNumber)` }).from(invoices);
-  if (!last?.num) return "INV-0001";
-  const n = parseInt(last.num.replace("INV-", ""), 10);
-  return `INV-${String(n + 1).padStart(4, "0")}`;
 }
 
 // ─── Products (shop) ─────────────────────────────────────────────────────────
@@ -1711,9 +1724,7 @@ export async function createVisitBalanceOnce(
   expected: Appointment,
   fields: Pick<Invoice, "lineItems" | "subtotal" | "tax" | "discount" | "total" | "notes">,
 ) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  return db.transaction(async tx => {
+  return withInvoiceWriter(async tx => {
     const [current] = await tx.select().from(appointments)
       .where(eq(appointments.id, expected.id)).for("update");
     if (!current || current.status !== "completed" || current.clientPackageId != null ||
@@ -1728,18 +1739,13 @@ export async function createVisitBalanceOnce(
       .where(and(eq(invoices.appointmentId, current.id), sql`${invoices.status} != 'cancelled'`))
       .limit(1);
     if (prior) return null;
-    const invoiceNumber = await nextInvoiceNumber(tx);
-    const created = await tx.insert(invoices).values({
+    return insertNumberedInvoice(tx, {
       ...fields,
       clientId: current.clientId,
       appointmentId: current.id,
-      invoiceNumber,
       status: "sent",
       sentAt: new Date(),
     });
-    const invoiceId = insertIdOf(created);
-    if (!invoiceId) throw new Error("Balance invoice unavailable");
-    return { invoiceId, invoiceNumber };
   });
 }
 

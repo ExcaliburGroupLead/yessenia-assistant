@@ -262,6 +262,93 @@ try {
   assert.equal(await invoiceCount(zelle), 0);
   console.log("PASS package-covered and Zelle controls");
   await conn.query("UPDATE business_settings SET paymentMode='stripe'");
+  // Exercise the post-verification event handler with local objects only.
+  const { handleStripeEvent } = await import("../server/webhooks");
+  const hold = {
+    status: "scheduled",
+    depositStatus: "pending",
+    stripeCheckoutSessionId: "fixture-session",
+  };
+  const expire = (id: number, session = "fixture-session") =>
+    handleStripeEvent({
+      type: "checkout.session.expired",
+      data: {
+        object: {
+          id: session,
+          metadata: { appointmentId: String(id), hold: "web_booking" },
+        },
+      },
+    } as Parameters<typeof handleStripeEvent>[0]);
+  const held = await book(6, hold);
+  await expire(held, "replaced-session");
+  assert.equal((await db.getAppointmentById(held))?.status, "scheduled");
+  await Promise.all([expire(held), expire(held)]);
+  await expire(held);
+  assert.equal(
+    await count(
+      "SELECT COUNT(*) n FROM appointments WHERE id=? AND status='cancelled' AND depositStatus='failed'",
+      held
+    ),
+    1
+  );
+  assert.equal(
+    await count(
+      "SELECT COUNT(*) n FROM notification_log WHERE recipient='yessenia' AND appointmentId=?",
+      held
+    ),
+    1
+  );
+  assert.equal(await sent(held), 0);
+  const paid = await book(7, {
+    ...hold,
+    stripeCheckoutSessionId: "fixture-paid",
+    depositStatus: "paid",
+  });
+  await expire(paid, "fixture-paid");
+  assert.equal((await db.getAppointmentById(paid))?.status, "scheduled");
+  console.log(
+    "PASS matching hold released once, replaced and paid holds untouched, no client notices"
+  );
+
+  const independent = [await book(8), await book(9)];
+  for (const id of independent)
+    await db.updateAppointmentAsAdmin(id, { status: "completed" });
+  await conn.query(
+    "CREATE TRIGGER delay_number BEFORE INSERT ON invoices FOR EACH ROW DO SLEEP(0.25)"
+  );
+  // Exercise both sides of the four-digit rollover with all writers contending.
+  await conn.query(
+    "UPDATE invoices SET invoiceNumber='INV-9999' WHERE appointmentId=?",
+    [concurrentId]
+  );
+  const manual = {
+    clientId: 2,
+    lineItems: [
+      { description: "Fixture", quantity: 1, unitPrice: 5, total: 5 },
+    ],
+    subtotal: 5,
+    total: 5,
+  };
+  const [one, two, draft] = await Promise.all([
+    admin.appointments.requestBalance({ id: independent[0] }),
+    admin.appointments.requestBalance({ id: independent[1] }),
+    admin.invoices.create(manual),
+  ]);
+  await conn.query("DROP TRIGGER delay_number");
+  assert(one.status === "created" && two.status === "created");
+  assert.deepEqual(
+    [one.invoiceNumber, two.invoiceNumber, draft.invoiceNumber].sort(),
+    ["INV-10000", "INV-10001", "INV-10002"]
+  );
+  assert.equal(await other.account.balance(), null);
+  console.log(
+    "PASS separate visits and private manual draft get three distinct numbers past 9999"
+  );
+  for (const id of independent) {
+    assert.equal(await invoiceCount(id), 1);
+    assert.equal(await sent(id), 0);
+  }
+
   process.env.AUTOMATED_MESSAGING_ENABLED = "true";
   const positive = await book(5);
   await complete(positive);
