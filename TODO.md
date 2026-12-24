@@ -8,6 +8,12 @@ and concurrent requests. Use disposable MySQL and mocked providers only. Align
 the automatic messaging guard with #52 without merging its newer dashboard or
 enabling Stripe. This historical base is unsuitable for deployment.
 
+Baseline on `2cb178e` with application code unchanged from `3eef3bb`
+reproduced one $95 invoice visible only to the linked customer, but two
+mock notices with automation disabled. A 250 ms test insert delay produced
+seven failed calls out of eight simultaneous balance requests. The new
+disposable test is intentionally red until both fixes are in place.
+
 ## Stripe go-live fixes, deposit + balance/tip, Connect-ready — 2026-12-12
 
 Branch `claude/stripe-golive`, based on `codex/yessenia-delivery-foundations` at
