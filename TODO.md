@@ -1,5 +1,14 @@
 # Delivery baseline and development handoff
 
+## Review reconciliation · draft #52
+
+Reconcile all open drafts #52–59 from `99a8185` on
+`codex/yessenia-delivery-foundations`. Distinguish review comments, skipped
+review notices and separate draft acceptance issues. Verify signed-out site,
+Calendar and inbox fixtures against their own heads. Keep Stripe work isolated
+in #53. Record the matrix here after testing. No changes to live `7cd3672`,
+settings, records or paid services.
+
 ## Exact sender metadata check · draft #52
 
 From `ce85caa` on `codex/yessenia-delivery-foundations`, prepare one
