@@ -25,6 +25,27 @@ invoices via the trial HTTPS endpoint. The fixture expects two successes.
 Hold the single-studio lock inside the transaction before numbering,
 preserving the existing client-before-studio lock order and all link checks.
 
+Fixed the trial path without adding an invoice table or altering payment
+execution. The shared INV allocator now holds the studio lock across
+number selection and insertion. The fee path uses the same helper after
+provider work. It remains unavailable in the trial. PKG receipts are
+unchanged. Two browser sessions passed the same HTTPS barrier with HTTP
+200/200 and distinct INV-0002 and INV-0003 rows for the correct appointment,
+client and purchased package. Unrelated visits and purchases, a missing
+client, customers and guests were denied. Usage stayed at two sessions.
+This protects distinct drafts against number collisions. A manual save
+is still a separate request, with no new replay policy.
+
+`pnpm build:trial && pnpm test:trial` passed 13 groups on local HTTPS with
+disposable MySQL and simulated Google login, including all six Settings
+tabs, package 2 → 1 → 0, dated payment after restart, duplicate synthetic
+receipt, isolated Inbox and denied provider routes. Node 22.24.0 and
+pnpm 10.4.1 passed lint (57 unchanged warnings), check, 513 tests across
+54 files, build and the high-severity audit (20 moderate and 3 low remain).
+Calendar isolation, mocked Calendar provider and 11 sender metadata cases
+passed. No real fee, provider, credential or deployment check was made
+by the new fixture. Next record the cross-draft review and CI links.
+
 ## Exact sender metadata check · draft #52
 
 From `ce85caa` on `codex/yessenia-delivery-foundations`, prepare one

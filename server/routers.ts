@@ -80,7 +80,6 @@ import {
   listInvoices,
   createInvoice,
   updateInvoice,
-  getNextInvoiceNumber,
   listCampaigns,
   createCampaign,
   editPendingCampaign,
@@ -283,11 +282,9 @@ const clientsRouter = router({
 
       if (result.success) {
         // Money trail: a paid invoice visible on the Invoices page.
-        const invoiceNumber = await getNextInvoiceNumber();
         const amount = input.amountCents / 100;
-        await createInvoice({
+        const invoiceNumber = await createInvoice({
           clientId: input.clientId,
-          invoiceNumber,
           lineItems: [{ description: reasonLabel, quantity: 1, unitPrice: amount, total: amount }],
           subtotal: amount,
           tax: 0,
@@ -2513,8 +2510,7 @@ const invoicesRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
-      const invoiceNumber = await getNextInvoiceNumber();
-      await practice.insertLinkedInvoice({ ...input, invoiceDate: input.invoiceDate ?? businessWallInput(new Date()).date, invoiceNumber, status: "draft" });
+      const invoiceNumber = await practice.insertLinkedInvoice({ ...input, invoiceDate: input.invoiceDate ?? businessWallInput(new Date()).date, status: "draft" });
       return { success: true, invoiceNumber };
     }),
 

@@ -501,16 +501,40 @@ export async function testTrial({
   // Force independent drafts to overlap in the disposable schema. Sending
   // different descriptions models two saves, not a retry of one request.
   const [{ clientId }] = await query("clientId FROM $schema.client_packages");
+  const [{ id: appointmentId }] = await query(
+    "id FROM $schema.appointments ORDER BY id"
+  );
   const secondOwner = await open("owner");
-  const createDraft = (page, description) =>
+  const createDraft = (page, description, links = {}) =>
     post(page, "invoices.create", {
       clientId,
       clientPackageId: purchases[0].id,
+      appointmentId,
+      ...links,
       invoiceDate: "2025-01-02",
       lineItems: [{ description, quantity: 1, unitPrice: 5, total: 5 }],
       subtotal: 5,
       total: 5,
     });
+  const unrelated = await rows(
+    "INSERT INTO " +
+      schema +
+      ".clients (name,email) VALUES ('Other fixture','unrelated@example.test')"
+  );
+  for (const links of [
+    { clientId: unrelated.insertId, appointmentId: undefined },
+    { clientId: unrelated.insertId, clientPackageId: undefined },
+    {
+      clientId: unrelated.insertId + 1000,
+      clientPackageId: undefined,
+      appointmentId: undefined,
+    },
+  ]) {
+    assert.equal(
+      (await createDraft(owner, "Invalid association", links)).ok(),
+      false
+    );
+  }
   // Hold the client until both requests actually overlap. A timed insert
   // delay alone does not guarantee the browser connections overlapped.
   await rows("START TRANSACTION");
@@ -546,13 +570,14 @@ export async function testTrial({
     [200, 200]
   );
   const drafts = await query(
-    "invoiceNumber, clientId, clientPackageId FROM $schema.invoices WHERE status='draft' ORDER BY invoiceNumber"
+    "invoiceNumber, clientId, clientPackageId, appointmentId FROM $schema.invoices WHERE status='draft' ORDER BY invoiceNumber"
   );
   assert.deepEqual(
     drafts,
     ["INV-0002", "INV-0003"].map(invoiceNumber => ({
       invoiceNumber,
       clientId,
+      appointmentId,
       clientPackageId: purchases[0].id,
     }))
   );
