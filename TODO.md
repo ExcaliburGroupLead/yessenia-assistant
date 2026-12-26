@@ -9,7 +9,16 @@ views. If reproduced, protect each attempt across retries and concurrency
 without merging independent requests or changing consent or offers.
 Source inspection shows the separate trial maps /book to StudioContact and
 exposes waitlist.list only. Keep that boundary, the hosted site, historical
-rows and providers unchanged. Browser and database evidence pending.
+rows and providers unchanged.
+
+Reproduced before application edits with `pnpm build` and
+`pnpm test:waitlist:retry` against the full router and tmpfs MySQL 9.
+The first 200 had a visible committed row. Dropping that response and
+clicking Join again produced two rows for Jan 1, 2027, two in each
+signed-in view and two recorded calls. Choosing Jan 2 brought all three
+counts to three. All three batched POSTs lacked request IDs. The test
+failed on the duplicate Jan 1 row as expected. Next protect the attempt,
+including client creation and consent, and rerun this test.
 
 ## Homepage delivery check · draft #61
 
