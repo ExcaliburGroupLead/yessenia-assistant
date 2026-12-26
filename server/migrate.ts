@@ -36,7 +36,14 @@ async function main() {
     // schema drift or a partial migration, NOT proof the entire run succeeded.
     // Preserve the journal and fail closed for operator reconciliation.
     console.log("[migrate] applying migrations from ./drizzle …");
-    await migrate(drizzle(connection), { migrationsFolder: "./drizzle" });
+    const db = drizzle(connection);
+    await migrate(db, { migrationsFolder: "./drizzle" });
+    // Public booking only. The studio/trial profiles have a pinned journal
+    // and do not mount waitlist.join or need its receipt table.
+    await migrate(db, {
+      migrationsFolder: "./drizzle/full",
+      migrationsTable: "__drizzle_full_migrations",
+    });
   } finally {
     await connection.end();
   }

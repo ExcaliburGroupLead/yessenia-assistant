@@ -1,4 +1,5 @@
 # Delivery baseline and development handoff
+
 ## Waitlist response loss · draft #61
 
 On `codex/yessenia-trial-invoice-safety` from `239a4e2`, exercise the full
@@ -17,8 +18,22 @@ The first 200 had a visible committed row. Dropping that response and
 clicking Join again produced two rows for Jan 1, 2027, two in each
 signed-in view and two recorded calls. Choosing Jan 2 brought all three
 counts to three. All three batched POSTs lacked request IDs. The test
-failed on the duplicate Jan 1 row as expected. Next protect the attempt,
-including client creation and consent, and rerun this test.
+failed on the duplicate Jan 1 row as expected. With only client IDs added,
+the three keyed POSTs still produced three rows on the old server.
+
+The full app now claims a UUID and validated form digest in the same
+transaction as the client, consent and waitlist row. Only the committing
+writer calls the owner adapter. Existing clients without an ID still
+submit independent requests. The full application's `pnpm db:migrate`
+runs the additive `drizzle/full` migration with its own ledger after
+the shared migrations. The trial's pinned journal stays unchanged.
+No public booking rollout without this separate full-app table.
+
+Local `pnpm check`, build, three browser identity unit tests, migration
+tests and waitlist active, closeout and availability suites passed.
+The HTTPS browser test now shows 1/1/1 owner, customer and recorded
+notification after retry and 2/2/2 after Jan 2. Next verify racing
+requests, changed payloads, rollback, later consent and fresh CI.
 
 ## Homepage delivery check · draft #61
 

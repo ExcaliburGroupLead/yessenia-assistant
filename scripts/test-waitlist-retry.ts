@@ -249,6 +249,10 @@ try {
     "keyed",
     submitted.filter(x => x.requestId).length
   );
+  assert.equal(submitted.length, 3);
+  assert.match(submitted[0].requestId, /^[a-f0-9-]{36}$/);
+  assert.deepEqual(submitted[1], submitted[0]);
+  assert.notEqual(submitted[2].requestId, submitted[0].requestId);
   assert.deepEqual(retry, [day]);
   assert.deepEqual(distinct, [day, next]);
   assert.deepEqual(

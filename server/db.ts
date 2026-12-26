@@ -256,8 +256,8 @@ export async function appendClientMessage(clientId: number, messageText: string)
  * "+18327552661" all resolve to the same client (matched on the last 10
  * digits after stripping formatting).
  */
-export async function findClientByPhoneLoose(phone: string): Promise<Client | undefined> {
-  const db = await getDb();
+export async function findClientByPhoneLoose(phone: string, tx?: PackageTransaction): Promise<Client | undefined> {
+  const db = tx ?? await getDb();
   if (!db) return undefined;
   const exact = await db.select().from(clients).where(eq(clients.phone, normalizePhone(phone))).limit(1);
   if (exact[0]) return exact[0];
@@ -271,15 +271,15 @@ export async function findClientByPhoneLoose(phone: string): Promise<Client | un
   return result[0];
 }
 
-export async function findClientByEmailOrPhone(email?: string, phone?: string): Promise<Client | undefined> {
-  const db = await getDb();
+export async function findClientByEmailOrPhone(email?: string, phone?: string, tx?: PackageTransaction): Promise<Client | undefined> {
+  const db = tx ?? await getDb();
   if (!db) return undefined;
   if (email) {
     const result = await db.select().from(clients).where(eq(clients.email, email)).limit(1);
     if (result[0]) return result[0];
   }
   if (phone) {
-    const loose = await findClientByPhoneLoose(phone);
+    const loose = await findClientByPhoneLoose(phone, tx);
     if (loose) return loose;
   }
   return undefined;
@@ -777,8 +777,8 @@ export function parseJsonColumn<T>(value: T | string | null | undefined): T | nu
   }
 }
 
-export async function getBusinessSettings(): Promise<BusinessSettings | undefined> {
-  const db = await getDb();
+export async function getBusinessSettings(tx?: PackageTransaction): Promise<BusinessSettings | undefined> {
+  const db = tx ?? await getDb();
   if (!db) return undefined;
   const result = await db.select().from(businessSettings).limit(1);
   const row = result[0];
@@ -1387,12 +1387,6 @@ export async function listOrders(limit = 100): Promise<(Order & { productName: s
 }
 
 // ─── Waitlist ────────────────────────────────────────────────────────────────
-export async function createWaitlistEntry(data: typeof waitlistEntries.$inferInsert) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  return db.insert(waitlistEntries).values(data);
-}
-
 export async function getWaitlistEntry(id: number): Promise<WaitlistEntry | undefined> {
   const db = await getDb();
   if (!db) return undefined;
