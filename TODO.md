@@ -1,5 +1,182 @@
 # Delivery baseline and development handoff
 
+## Waitlist response loss · draft #61
+
+The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`
+duplicated a signup if the reply was lost. Test `2d48a10` reproduced it
+before application changes. After selecting a 60-minute service on a
+30-minute day, Chromium intercepted a successful batched POST, checked
+for the committed row on another MySQL connection, then dropped only the
+reply. Clicking Join again left the following totals.
+
+| Step | DB rows | Owner Waitlist | Linked Account | Recorded owner calls |
+| --- | ---: | ---: | ---: | ---: |
+| Original retry for Jan 1, 2027 | 2 | 2 | 2 | 2 |
+| Original plus Jan 2 | 3 | 3 | 3 | 3 |
+| Fixed retry for Jan 1 | 1 | 1 | 1 | 1 |
+| Fixed plus Jan 2 | 2 | 2 | 2 | 2 |
+
+Fix `717d6d2` keeps an unacknowledged attempt in memory, using only an
+opaque ID and scoped fingerprint in session storage for reload. Without
+storage, a reload cannot guarantee the same identity. Unkeyed legacy
+submissions still stand alone. The server commits the ID and validated
+form digest alongside the client, consent and entry. Only the winning
+commit attempts an owner notice. No delivery guarantee or automatic
+retry if a process stops between commit and notification.
+
+**Reproduce locally** with Node 22.24.0, pnpm 10.4.1, local Docker with
+`mysql:9` preloaded, OpenSSL and Chromium. From a clean shell without
+provider or DB variables, run `pnpm build` then
+`PLAYWRIGHT_CHROMIUM_PATH=/path/to/chromium pnpm test:waitlist:retry`.
+The HTTPS harness uses real tRPC, synthetic signed sessions, tmpfs MySQL
+and a recording fetch adapter. The second customer sees zero requests.
+Six concurrent copies created one new client, row and notice attempt.
+An intentional identical submission with a new ID succeeded. Eight
+mismatches returned 409. Replay preserved cancellation and a later
+opt-out. A forced insert error rolled back the client and receipt.
+Retry after rollback committed once, even with a 503 from the adapter.
+
+**Review before any full booking release.** Use the full application's
+`pnpm db:migrate` on a disposable copy. It now also applies
+`drizzle/full` under `__drizzle_full_migrations`. The shared journal
+remains pinned for studio builds. The migration and its repeat preserved
+the historical waitlist row without inferring a receipt. No live changes.
+The separate local trial still showed Request a session at /book. Guest
+and owner POSTs to waitlist.join returned 404.
+
+Both builds, typecheck, lint (57 warnings), 525 unit tests in 56 files,
+the migration and active, closeout and availability suites, the retry
+harness, and 22 trial checks passed. The trial used simulated providers.
+[Fix CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51877280652)
+passed. See draft #61 for the final review SHA and CI. The database and
+browser checks run separately from Actions. Next review this batch only.
+
+## Homepage delivery check · draft #61
+
+On `codex/yessenia-trial-invoice-safety` at `59255b5`, measure cold
+mobile and desktop requests, LCP and navigation with photos pending in
+the local trial build. The three .jpg paths contain PNG files identical
+to `cf3c1c9`. Compare responsive encodings only if warranted. Preserve the
+originals, crops, styling, copy and destinations. No release, hosted
+resource changes, provider calls or additional package testing.
+
+[Homepage results and reproduction](docs/HOMEPAGE_PERFORMANCE.md) cover
+six cold loads per profile per build. The Perform image was LCP in all
+24 runs. The candidate at `1721f38` reduced median LCP from 7,486 to
+2,022 ms on the phone profile and 2,632 to 940 ms on desktop. Each load
+requested three photos. Clicks with all images pending and forced WebP
+failure controls passed. The original blobs still match July. These are
+local browser results. No hosted measurement or release took place.
+Review the separate photo commit and the head CI results on #61.
+
+## Owner package session check · draft #61
+
+At `3fa475a` on `codex/yessenia-trial-invoice-safety`, extend the disposable
+HTTPS trial after the two covered bookings. Move one future visit, cancel
+it, replay the cancellation and schedule a replacement. Verify the owner
+profile and linked My visits after reload at each step, with an unrelated
+customer control and the single paid package invoice intact. Check for
+unexpected payment, refund and notice effects. No live records, provider
+activity, policy changes or deployment.
+
+The test exercises the Calendar buttons for the specific appointment,
+accepts its confirmation, then replays the authenticated cancellation.
+It compares the returned-session marker, held observations, package
+invoice and both reloaded views. A matching but unlinked account remains
+a control before the later invoice isolation fixture links it. Reproduce
+with `pnpm build:trial` and `pnpm test:trial` using local Chromium, the
+cached mysql:9 image and no provider credentials.
+
+The build, focused lint, formatting and 21 disposable HTTPS browser and
+database checks passed with the test at `85b85a6`. Both views showed
+2 → 1 → 0 after scheduling. Moving the second $0 visit to a different
+day at 2 pm Central left zero available. Cancelling that future visit
+restored one session. The identical retry preserved one and the same
+return marker. A new covered booking used it once and left zero. My
+visits shows zero as no active packages with sessions remaining. The
+other visit and unlinked account were unchanged. The original $100
+package invoice was the sole invoice through the replacement. No new
+payment, refund review or notification was recorded. The outbox held
+record-only observations with zero attempts. No product defect surfaced
+in this case. This check covers the tested owner flow only and makes
+no general promise about cancellations. See the draft for final CI.
+
+## Trial invoice review · standalone integration
+
+Branch `codex/yessenia-trial-invoice-safety` targets the pinned live trial
+`7cd3672`. #56 and #57 are preserved as their original commits through
+`a9d0441`. Carry the manual numbering fix from #52, then the per-visit
+guard, shared numbering and disabled notification checks from #53. The
+trial has no post-visit balance route. Exercise that service separately
+on synthetic records and keep it outside the trial entry points. Retain
+signed receipt handling, existing roles and package accounting. Test
+against disposable local MySQL and provider stubs. No release, schema,
+provider, spend or inbound SMS changes. Do not merge the older drafts.
+
+Applied the #52 server diff from `b13e3b4` onto identical source and
+its two-owner HTTPS regression onto #57. This excludes the unrelated
+#52 rehearsal and sender scripts. The three server files match the
+verified #52 implementation byte for byte at d43dae4. The next change
+extracts the shared writer in server/db.ts for #53's separate safeguards.
+No trial checkout, webhook or appointment invokes the balance service.
+The service needs an explicit notice adapter and refuses trial/review.
+
+The pinned install, trial bundle and HTTPS Chromium run passed with
+two owners, separate linked customers and stubbed providers. One signed
+sandbox receipt remained after overlapping events and a restart retry,
+with no invoice changes or notices. The ten targeted unit tests and
+standalone disposable balance fixture also passed. Eight parallel calls
+created one $95 invoice and the two distinct visits plus a manual draft
+got INV-10000 through INV-10002.
+
+[Draft #61](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/61)
+is the consolidated review against the pinned trial. The application
+revision b85ed09 passed [CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51506340556),
+522 tests in 55 files, typecheck, both builds and the high-severity audit
+gate (20 moderate, 3 low findings and 57 lint warnings remain). The
+combined test:trial passed in isolation after a startup check timed out
+under concurrent builds. Docker's npm step needed the Cloud CA. Stopped
+the image build for VFS disk pressure. A network-disabled, unprivileged
+Node 22.24.0 container with the frozen dependencies built identical
+trial files and rejected missing opt-in. A fresh online image remains
+unverified.
+
+The final test-only follow-up checks customer credit visibility after
+each Calendar scheduling retry and the one-year total after replaying a
+manual receipt. Credits here are consumed on booking with the purchased
+package. The separate completed-visit fixture exercises balance rules.
+See #61 for exact final head checks and restart instructions. Review
+the limited diff against 7cd3672. Do not deploy the old #52 or #53
+bases. Any payment integration, SMS reception and #59 hosting decisions
+remain separate. No production approval or migration is part of #61.
+
+## Trial footer navigation · stacked on draft #56
+
+Start `codex/yessenia-trial-footer` at #56 head `6651d48`. The trial
+Services footer offers Education only. Restore Contact, Privacy and
+Terms on the public trial footer while keeping Education and existing
+destinations intact. Keep admin navigation, policy text, the contact
+patch, providers, and other build modes unchanged. Exercise the four
+links through signed-out narrow and desktop layouts, then verify role
+isolation with local synthetic accounts. No release or sends.
+On #56 the signed-out Services footer was missing all three links at
+375 and 1366 px. Added the trial mode to the existing public-only link
+condition and retained the Education condition. The trial build and
+focused lint passed. A local Chromium check using Home → Explore Services
+and each footer link passed all four mobile taps and four desktop clicks
+without any write requests. Both contact blocks and the exact unsent
+deletion link passed. The new `pnpm test:trial` regression uses the
+disposable HTTPS and MySQL rehearsal. It passed on the built trial,
+including all four links at each width, common sign-in with simulated
+Google roles, signed-out and customer denial, all six Settings tabs,
+AI limits, package credit retries and dated receipts. The setup build
+and trial server bundle matched #56 byte for byte.
+[Application CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51342677949)
+passed on `b531a84`. Review [draft #57](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/57)
+above #56. Retest through Home → Explore Services → footer on any
+subsequently approved release. No live sign-in, deployment or provider
+testing was performed.
+
 ## Model draft rehearsal · draft #52
 
 Starting at `b550faa` on `codex/yessenia-delivery-foundations`, check

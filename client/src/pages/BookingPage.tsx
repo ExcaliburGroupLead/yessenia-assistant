@@ -1,3 +1,4 @@
+import { createWaitlistRequests } from "@/lib/waitlistRequests";
 import { AuthNavButton } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
 import {
@@ -220,6 +221,7 @@ export default function BookingPage() {
   // Waitlist (offered when a chosen date has no open times)
   const [showWaitlist, setShowWaitlist] = useState(false);
   const [waitlistJoined, setWaitlistJoined] = useState(false);
+  const [waitlistAttempt] = useState(() => createWaitlistRequests());
   const waitlistMutation = trpc.waitlist.join.useMutation({
     onSuccess: () => {
       setShowWaitlist(false);
@@ -231,9 +233,9 @@ export default function BookingPage() {
 
   useEffect(() => {
     setWaitlistJoined(false);
-  }, [selectedDate]);
+  }, [selectedDate, selection?.serviceName]);
 
-  const submitWaitlist = () => {
+  const submitWaitlist = async () => {
     if (!selection || !selectedDate) return;
     if (!contactInfo.name.trim() || !contactInfo.phone.trim() || !contactInfo.email.includes("@")) {
       toast.error("Please enter your name, phone, and email");
@@ -243,7 +245,7 @@ export default function BookingPage() {
       toast.error("Please agree to receive texts so we can notify you");
       return;
     }
-    waitlistMutation.mutate({
+    const form = {
       name: contactInfo.name,
       phone: contactInfo.phone,
       email: contactInfo.email,
@@ -253,7 +255,9 @@ export default function BookingPage() {
       preferredDate: selectedDate,
       notes: contactInfo.notes || undefined,
       smsConsent,
-    });
+    };
+    const attempt = await waitlistAttempt(bookingRequestId, form);
+    waitlistMutation.mutate({ ...form, requestId: attempt.requestId }, { onSuccess: attempt.complete });
   };
 
   const stepIndex = STEP_ORDER.indexOf(step);

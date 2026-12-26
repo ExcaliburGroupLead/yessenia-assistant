@@ -201,7 +201,23 @@ try {
     assert.match(result.stderr, /Restored admin startup refused/);
     assert.doesNotMatch(result.stdout, /TEST |listening/);
   };
-  if (setup || process.argv.includes("--dashboard")) {
+  if (process.argv.includes("--waitlist-retry")) {
+    assert(!setup);
+    await prepare(target);
+    const result = spawnSync(process.execPath, ["--import", "tsx", "scripts/test-waitlist-retry.ts"], {
+      env: {
+        PATH: process.env.PATH,
+        PLAYWRIGHT_CHROMIUM_PATH: process.env.PLAYWRIGHT_CHROMIUM_PATH,
+        NODE_ENV: "test", TZ: "UTC", DOTENV_CONFIG_PATH: "/dev/null",
+        OWNER_EMAIL: env.OWNER_EMAIL, JWT_SECRET: secret,
+        TEST_MYSQL_PORT: binding.HostPort, DATABASE_URL: dbURL + target,
+        BUILT_IN_FORGE_API_URL: "https://record.example.test/",
+        BUILT_IN_FORGE_API_KEY: "fixture",
+      },
+      stdio: "inherit", timeout: 90000,
+    });
+    assert.equal(result.status, 0, "Waitlist browser/DB regression");
+  } else if (setup || process.argv.includes("--dashboard")) {
     const { testDashboard } = await import("./test-dashboard.mjs");
     await prepare(target);
     if (setup) {

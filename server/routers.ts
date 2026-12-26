@@ -2,6 +2,7 @@ import { automaticMessagesEnabled } from "./automation";
 import { recordPayment } from "./manualPayment";
 import { validateCheckinFields } from "./intakeCompletion";
 import { hasCompletedIntakeForAppointment, getIntakeTemplate, appointmentIntakeNeedsReview } from "./db";
+import { joinWaitlist, waitlistJoinInput } from "./waitlistJoin";
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { getAppointmentReadiness } from "./appointmentReadiness";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
@@ -80,7 +81,6 @@ import {
   listInvoices,
   createInvoice,
   updateInvoice,
-  getNextInvoiceNumber,
   listCampaigns,
   createCampaign,
   editPendingCampaign,
@@ -92,7 +92,6 @@ import {
   listOrders,
   listOrdersByClient,
   updateOrder,
-  createWaitlistEntry,
   getWaitlistEntry,
   updateWaitlistEntry,
   listWaitlistEntries,
@@ -283,11 +282,9 @@ const clientsRouter = router({
 
       if (result.success) {
         // Money trail: a paid invoice visible on the Invoices page.
-        const invoiceNumber = await getNextInvoiceNumber();
         const amount = input.amountCents / 100;
-        await createInvoice({
+        const invoiceNumber = await createInvoice({
           clientId: input.clientId,
-          invoiceNumber,
           lineItems: [{ description: reasonLabel, quantity: 1, unitPrice: amount, total: amount }],
           subtotal: amount,
           tax: 0,
@@ -2513,8 +2510,7 @@ const invoicesRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
-      const invoiceNumber = await getNextInvoiceNumber();
-      await practice.insertLinkedInvoice({ ...input, invoiceDate: input.invoiceDate ?? businessWallInput(new Date()).date, invoiceNumber, status: "draft" });
+      const invoiceNumber = await practice.insertLinkedInvoice({ ...input, invoiceDate: input.invoiceDate ?? businessWallInput(new Date()).date, status: "draft" });
       return { success: true, invoiceNumber };
     }),
 
@@ -2881,64 +2877,15 @@ const packagesRouter = router({
 const waitlistRouter = router({
   /** Public: join the waitlist. Find-or-creates the client and records consent. */
   join: publicProcedure
-    .input(
-      z.object({
-        name: z.string().min(1),
-        phone: z.string().min(1),
-        email: z.string().email(),
-        serviceName: z.string().min(1),
-        durationMinutes: z.number(),
-        price: z.number().optional(),
-        preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-        notes: z.string().optional(),
-        smsConsent: z.boolean().default(false),
-      })
-    )
+    .input(waitlistJoinInput)
     .mutation(async ({ input }) => {
-      let client = await findClientByEmailOrPhone(input.email, input.phone);
-      let clientId: number;
-      if (client) {
-        clientId = client.id;
-        if (input.smsConsent) {
-          await updateClient(clientId, { smsConsent: true, smsConsentAt: new Date(), smsOptOutAt: null });
-        }
-      } else {
-        const result = await createClient({
-          name: input.name,
-          phone: normalizePhone(input.phone),
-          email: input.email,
-          channel: "both",
-          status: "active",
-          summary: `Joined waitlist: ${input.serviceName}`,
-          lastMessages: [],
-          smsConsent: input.smsConsent,
-          smsConsentAt: input.smsConsent ? new Date() : null,
+      const created = await joinWaitlist(input);
+      if (created) {
+        await notifyOwner({
+          title: `📝 Waitlist join: ${input.name}`,
+          content: `${input.serviceName}${input.preferredDate ? ` — wants ${input.preferredDate}` : ""}`,
         });
-        clientId = (result as any).insertId;
       }
-      // Metadata is evidence for future close-out only. Unresolvable, ambiguous or
-      // inconsistent historical/custom-style requests still join without a key.
-      const menu = ((await getBusinessSettings())?.services ?? []) as MenuService[];
-      const requested = resolveSelection(menu, input.serviceName);
-      const selectionKey = requested?.totalMinutes === input.durationMinutes
-        ? waitlistSelectionKey(menu, requested, input.serviceName) : null;
-      await createWaitlistEntry({
-        clientId,
-        name: input.name,
-        phone: normalizePhone(input.phone),
-        email: input.email,
-        serviceName: input.serviceName,
-        durationMinutes: input.durationMinutes,
-        selectionKey,
-        price: input.price ?? null,
-        preferredDate: input.preferredDate ?? null,
-        notes: input.notes ?? null,
-        status: "waiting",
-      });
-      await notifyOwner({
-        title: `📝 Waitlist join: ${input.name}`,
-        content: `${input.serviceName}${input.preferredDate ? ` — wants ${input.preferredDate}` : ""}`,
-      });
       return { success: true };
     }),
 

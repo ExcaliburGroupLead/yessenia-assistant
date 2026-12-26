@@ -1,4 +1,4 @@
-import { dashboardOnly, setupOnly } from "@/dashboardMode";
+import { dashboardOnly, ownerTrial, setupOnly } from "@/dashboardMode";
 import { signedInHome } from "@shared/pages";
 import { Children, isValidElement } from "react";
 import { Menu } from "lucide-react";
@@ -96,7 +96,7 @@ export function PublicFooter({
           © {new Date().getFullYear()} Yessie's Bodywork{admin ? " — Admin" : ""}
         </p>
         <div className="flex items-center justify-center flex-wrap gap-4 sm:gap-6">
-          {!admin && setupOnly && <>
+          {!admin && (setupOnly || ownerTrial) && <>
             <a href="/contact">Contact</a>
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>

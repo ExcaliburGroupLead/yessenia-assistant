@@ -154,7 +154,7 @@ export default function Terms() {
               <br />
               Phone / SMS: (832) 479-1171
               <br />
-              Email: hello@yesseniasbodywork.com
+              Email: yessiesbodywork@gmail.com
               <br />
               Houston, Texas
             </p>
