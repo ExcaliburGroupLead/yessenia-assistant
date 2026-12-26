@@ -1,4 +1,15 @@
 # Delivery baseline and development handoff
+## Waitlist response loss · draft #61
+
+On `codex/yessenia-trial-invoice-safety` from `239a4e2`, exercise the full
+booking application's waitlist dialog with local HTTPS, disposable MySQL
+and a recording notification adapter. Drop one committed reply, retry the
+same form, then join a different day. Verify the owner and linked customer
+views. If reproduced, protect each attempt across retries and concurrency
+without merging independent requests or changing consent or offers.
+Source inspection shows the separate trial maps /book to StudioContact and
+exposes waitlist.list only. Keep that boundary, the hosted site, historical
+rows and providers unchanged. Browser and database evidence pending.
 
 ## Homepage delivery check · draft #61
 
