@@ -2,38 +2,54 @@
 
 ## Waitlist response loss · draft #61
 
-On `codex/yessenia-trial-invoice-safety` from `239a4e2`, exercise the full
-booking application's waitlist dialog with local HTTPS, disposable MySQL
-and a recording notification adapter. Drop one committed reply, retry the
-same form, then join a different day. Verify the owner and linked customer
-views. If reproduced, protect each attempt across retries and concurrency
-without merging independent requests or changing consent or offers.
-Source inspection shows the separate trial maps /book to StudioContact and
-exposes waitlist.list only. Keep that boundary, the hosted site, historical
-rows and providers unchanged.
+The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`
+duplicated a signup if the reply was lost. Test `2d48a10` reproduced it
+before application changes. After selecting a 60-minute service on a
+30-minute day, Chromium intercepted a successful batched POST, checked
+for the committed row on another MySQL connection, then dropped only the
+reply. Clicking Join again left the following totals.
 
-Reproduced before application edits with `pnpm build` and
-`pnpm test:waitlist:retry` against the full router and tmpfs MySQL 9.
-The first 200 had a visible committed row. Dropping that response and
-clicking Join again produced two rows for Jan 1, 2027, two in each
-signed-in view and two recorded calls. Choosing Jan 2 brought all three
-counts to three. All three batched POSTs lacked request IDs. The test
-failed on the duplicate Jan 1 row as expected. With only client IDs added,
-the three keyed POSTs still produced three rows on the old server.
+| Step | DB rows | Owner Waitlist | Linked Account | Recorded owner calls |
+| --- | ---: | ---: | ---: | ---: |
+| Original retry for Jan 1, 2027 | 2 | 2 | 2 | 2 |
+| Original plus Jan 2 | 3 | 3 | 3 | 3 |
+| Fixed retry for Jan 1 | 1 | 1 | 1 | 1 |
+| Fixed plus Jan 2 | 2 | 2 | 2 | 2 |
 
-The full app now claims a UUID and validated form digest in the same
-transaction as the client, consent and waitlist row. Only the committing
-writer calls the owner adapter. Existing clients without an ID still
-submit independent requests. The full application's `pnpm db:migrate`
-runs the additive `drizzle/full` migration with its own ledger after
-the shared migrations. The trial's pinned journal stays unchanged.
-No public booking rollout without this separate full-app table.
+Fix `717d6d2` keeps an unacknowledged attempt in memory, using only an
+opaque ID and scoped fingerprint in session storage for reload. Without
+storage, a reload cannot guarantee the same identity. Unkeyed legacy
+submissions still stand alone. The server commits the ID and validated
+form digest alongside the client, consent and entry. Only the winning
+commit attempts an owner notice. No delivery guarantee or automatic
+retry if a process stops between commit and notification.
 
-Local `pnpm check`, build, three browser identity unit tests, migration
-tests and waitlist active, closeout and availability suites passed.
-The HTTPS browser test now shows 1/1/1 owner, customer and recorded
-notification after retry and 2/2/2 after Jan 2. Next verify racing
-requests, changed payloads, rollback, later consent and fresh CI.
+**Reproduce locally** with Node 22.24.0, pnpm 10.4.1, local Docker with
+`mysql:9` preloaded, OpenSSL and Chromium. From a clean shell without
+provider or DB variables, run `pnpm build` then
+`PLAYWRIGHT_CHROMIUM_PATH=/path/to/chromium pnpm test:waitlist:retry`.
+The HTTPS harness uses real tRPC, synthetic signed sessions, tmpfs MySQL
+and a recording fetch adapter. The second customer sees zero requests.
+Six concurrent copies created one new client, row and notice attempt.
+An intentional identical submission with a new ID succeeded. Eight
+mismatches returned 409. Replay preserved cancellation and a later
+opt-out. A forced insert error rolled back the client and receipt.
+Retry after rollback committed once, even with a 503 from the adapter.
+
+**Review before any full booking release.** Use the full application's
+`pnpm db:migrate` on a disposable copy. It now also applies
+`drizzle/full` under `__drizzle_full_migrations`. The shared journal
+remains pinned for studio builds. The migration and its repeat preserved
+the historical waitlist row without inferring a receipt. No live changes.
+The separate local trial still showed Request a session at /book. Guest
+and owner POSTs to waitlist.join returned 404.
+
+Both builds, typecheck, lint (57 warnings), 525 unit tests in 56 files,
+the migration and active, closeout and availability suites, the retry
+harness, and 22 trial checks passed. The trial used simulated providers.
+[Fix CI](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/51877280652)
+passed. See draft #61 for the final review SHA and CI. The database and
+browser checks run separately from Actions. Next review this batch only.
 
 ## Homepage delivery check · draft #61
 

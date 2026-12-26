@@ -62,6 +62,26 @@ try {
     console.log("PASS fresh schema: all mapped columns/indexes; repeat run unchanged");
   } finally { await fresh.connection.end(); }
 
+  // The studio profiles still consume only the pinned shared journal.
+  const booking = await database("waitlist");
+  try {
+    const conn = booking.connection;
+    await migrate(drizzle(conn), { migrationsFolder: "./drizzle" });
+    await conn.query("INSERT INTO waitlist_entries (name, serviceName, durationMinutes) VALUES ('Synthetic guest', 'Synthetic massage', 60)");
+    const snapshot = async () => (await conn.query("SELECT * FROM waitlist_entries ORDER BY id"))[0];
+    const shared = async () => (await conn.query("SELECT * FROM __drizzle_migrations ORDER BY id"))[0];
+    const previous = await snapshot(), history = await shared();
+    await assert.rejects(conn.query("SELECT * FROM waitlist_join_requests"), {code:"ER_NO_SUCH_TABLE"});
+    run(booking.url);
+    const [applied] = await conn.query("SELECT * FROM __drizzle_full_migrations ORDER BY id");
+    assert.deepEqual((await conn.query("SELECT * FROM waitlist_join_requests"))[0], []);
+    run(booking.url);
+    assert.deepEqual((await conn.query("SELECT * FROM __drizzle_full_migrations ORDER BY id"))[0], applied);
+    assert.deepEqual(await shared(), history);
+    assert.deepEqual(await snapshot(), previous);
+    console.log("PASS full-app waitlist migration and repeat preserve prior row and shared journal, no inferred receipts");
+  } finally { await booking.connection.end(); }
+
   const upgrade = await database("upgrade");
   try {
     await migrate(drizzle(upgrade.connection), { migrationsFolder: baseline });

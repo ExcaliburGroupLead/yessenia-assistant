@@ -66,6 +66,15 @@ export async function testTrial({
   const guest = await open();
   await guest.goto(base + "/settings");
   await guest.waitForURL(base + "/login");
+  await guest.goto(base + "/book");
+  await expect(
+    guest.getByRole("heading", { name: "Request a session" })
+  ).toBeVisible();
+  await expect(
+    guest.getByRole("button", { name: /Join the waitlist/ })
+  ).toHaveCount(0);
+  assert.equal((await post(guest, "waitlist.join", {})).status(), 404);
+  console.log("PASS trial /book stays contact-only and has no waitlist signup route");
   await guest.goto(base + "/services");
   await expect(
     guest.getByRole("link", { name: /Text to book/ }).first()
@@ -155,6 +164,7 @@ export async function testTrial({
   for (const path of [
     "messages.sendReply",
     "booking.create",
+    "waitlist.join",
     "campaigns.send",
     "clients.chargeFee",
     "seed.reset",

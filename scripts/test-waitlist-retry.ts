@@ -2,6 +2,7 @@
 // app and its actual router over loopback TLS, with no startup seeds or jobs.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
@@ -11,6 +12,7 @@ import { join, resolve } from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import express from "express";
+import superjson from "superjson";
 import mysql from "mysql2/promise";
 import { COOKIE_NAME } from "../shared/const";
 
@@ -42,6 +44,7 @@ const entries = () =>
   rows("SELECT id,clientId,preferredDate FROM waitlist_entries ORDER BY id");
 const recorded: { content: string; visible: number }[] = [];
 let unexpected = 0;
+let adapterStatus = 204;
 globalThis.fetch = async (url, init) => {
   if (
     url !==
@@ -58,7 +61,7 @@ globalThis.fetch = async (url, init) => {
     content: payload.content,
     visible: (await entries()).length,
   });
-  return new Response(null, { status: 204 });
+  return new Response(null, { status: adapterStatus });
 };
 const { appRouter } = await import("../server/routers");
 const { createContext } = await import("../server/_core/context");
@@ -165,7 +168,7 @@ try {
   const next = new Date(+start + 86400000).toISOString().slice(0, 10);
   const submitted: any[] = [];
   await page.route(origin + "/api/trpc/waitlist.join**", async route => {
-    submitted.push(route.request().postDataJSON()[0].json);
+    submitted.push(superjson.deserialize(route.request().postDataJSON()[0]));
     if (submitted.length !== 1) return route.continue();
     const response = await route.fetch({ maxRetries: 0 });
     assert.equal(response.status(), 200);
@@ -262,7 +265,115 @@ try {
       visible: i + 1,
     }))
   );
+  const call = async (input: object, status = 200) => {
+    const result = await page.request.post(origin + "/api/trpc/waitlist.join", {
+      data: superjson.serialize(input),
+    });
+    assert.equal(result.status(), status);
+    const body = await result.json();
+    if (status === 200)
+      assert.deepEqual(body.result.data.json, { success: true });
+    else if (status === 409)
+      assert.equal(body.error.json.data.code, "CONFLICT");
+  };
+  const first = submitted[0];
+  const receipts = () =>
+    rows("SELECT requestId FROM waitlist_join_requests ORDER BY requestId");
+  // A replay must not silently revive a cancelled row or undo a later opt-out.
+  await db.execute(
+    "UPDATE clients SET smsConsent=0, smsOptOutAt=NOW() WHERE id=1"
+  );
+  await db.execute(
+    "UPDATE waitlist_entries SET status='cancelled' WHERE preferredDate=?",
+    [day]
+  );
+  const before = await rows("SELECT * FROM clients ORDER BY id");
+  const original = await rows("SELECT * FROM waitlist_entries ORDER BY id");
+  await call(Object.fromEntries(Object.entries(first).reverse()));
+  for (const change of [
+    { name: "Other name" },
+    { email: "other@example.test", phone: "2025550194" },
+    { serviceName: "Other service" },
+    { durationMinutes: 90 },
+    { price: 150 },
+    { preferredDate: next },
+    { notes: "Updated notes" },
+    { smsConsent: false },
+  ])
+    await call({ ...first, ...change }, 409);
+  await call({ ...first, requestId: "bad" }, 400);
+  assert.deepEqual(await rows("SELECT * FROM clients ORDER BY id"), before);
+  assert.deepEqual(
+    await rows("SELECT * FROM waitlist_entries ORDER BY id"),
+    original
+  );
+  assert.equal((await receipts()).length, 2);
+  assert.equal(recorded.length, 2);
+  console.log(
+    "PASS replay after opt-out and cancellation, eight conflicting forms and malformed key"
+  );
+  // Exercise separate HTTP requests contending over a brand-new contact.
+  const concurrent = {
+    ...first,
+    requestId: randomUUID(),
+    email: "race@example.test",
+    phone: "2025550185",
+  };
+  await Promise.all(Array.from({ length: 6 }, () => call(concurrent)));
+  const people = await rows(
+    "SELECT id FROM clients WHERE email='race@example.test'"
+  );
+  assert.equal(people.length, 1);
+  assert.equal(
+    (await entries()).filter(v => v.clientId === people[0].id).length,
+    1
+  );
+  assert.equal(recorded.length, 3);
+  // An independent intent remains valid even for the exact same fields.
+  await call({ ...concurrent, requestId: randomUUID() });
+  assert.equal(
+    (await entries()).filter(v => v.clientId === people[0].id).length,
+    2
+  );
+  assert.equal(recorded.length, 4);
+  console.log(
+    "PASS six concurrent joins, one new client/row/call, same payload with fresh ID allowed"
+  );
+
+  const failed = {
+    ...first,
+    requestId: randomUUID(),
+    email: "rollback@example.test",
+    phone: "2025550186",
+  };
+  await db.query(
+    "CREATE TRIGGER fail_fixture BEFORE INSERT ON waitlist_entries FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture rollback'"
+  );
+  await call(failed, 500);
+  await db.query("DROP TRIGGER fail_fixture");
+  assert.equal(
+    (await rows("SELECT id FROM clients WHERE email='rollback@example.test'"))
+      .length,
+    0
+  );
+  assert.equal((await receipts()).length, 4);
+  assert.equal((await entries()).length, 4);
+  assert.equal(recorded.length, 4);
+  // A provider rejection after commit is not a reason to resend on client retry.
+  adapterStatus = 503;
+  await call(failed);
+  adapterStatus = 204;
+  await call(failed);
+  assert.equal((await receipts()).length, 5);
+  assert.equal((await entries()).length, 5);
+  assert.deepEqual(
+    recorded.map(v => v.visible),
+    [1, 2, 3, 4, 5]
+  );
   assert.equal(unexpected, 0);
+  console.log(
+    "PASS rollback leaves no receipt, client, entry or call. Rejected adapter called once after commit."
+  );
 } finally {
   await browser?.close();
   server?.close();
