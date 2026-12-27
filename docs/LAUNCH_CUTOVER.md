@@ -84,3 +84,16 @@ below goes in the service's Settings page.
 
 Steps 1–4 can be done in one sitting on 2026-12-27. With Yessenia's check
 the next day, cutover can happen Monday 2026-12-28 or Tuesday 2026-12-29.
+
+## After launch (owner decision, 2026-12-27)
+
+Parth chose to launch first and add these after:
+
+- Private Google Calendar create, move and cancel round trip on an approved
+  test calendar, then private Busy-block sync.
+- A migration of the original database that keeps its client records,
+  rehearsed on a restored copy. Only the first journal row matches the
+  committed history, so this needs a baseline migration. The original stays
+  untouched until then.
+- Handset SMS and inbox retention verification (#59 decisions).
+- Stripe deposit and balance (#53).
