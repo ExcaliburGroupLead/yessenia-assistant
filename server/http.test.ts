@@ -182,7 +182,13 @@ describe("cross-site write guard", () => {
         return { ok: true };
       }),
     });
-    app.use("/api/trpc", createExpressMiddleware({ router: appRouter }));
+    app.use(
+      "/api/trpc",
+      createExpressMiddleware({
+        router: appRouter,
+        createContext: ({ req, res }) => ({ req, res, user: null }),
+      })
+    );
     app.post("/api/webhooks/test", (_req, res) => res.send("ok"));
     return { app, calls: () => calls };
   }
