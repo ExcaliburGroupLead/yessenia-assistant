@@ -49,8 +49,8 @@ export default function Login() {
         <div className="w-full max-w-sm">
           {/* Branding */}
           <div className="flex flex-col items-center mb-10 text-center">
+            <p className="eyebrow mb-4">Yessie's Bodywork</p>
             <h1 className="text-3xl font-medium text-white">Welcome back</h1>
-            <p className="microlabel mt-4">Yessie's Bodywork</p>
             <p className="text-sm text-muted-foreground mt-3 max-w-xs leading-relaxed">
               Sign in to manage your appointments — or run the studio.
             </p>

@@ -60,6 +60,9 @@ export default function ContactPage() {
       <main className="flex-1 max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid md:grid-cols-5 gap-10 items-start">
         {/* Left column — message */}
         <div className="md:col-span-2 md:sticky md:top-24">
+          <p className="text-xs uppercase tracking-[0.22em] text-primary font-medium mb-3">
+            Get in touch
+          </p>
           <h1 className="text-4xl sm:text-5xl font-medium tracking-tight leading-[1.1]" style={serif}>
             Ask anything.
           </h1>

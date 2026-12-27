@@ -47,6 +47,8 @@ const STEP_LABELS: Array<{ key: BookingStep; label: string }> = [
   { key: "details", label: "Details" },
   { key: "review", label: "Review" },
 ];
+const STEP_WORDS = ["one", "two", "three", "four"];
+
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const fadeSlide = {
   initial: { opacity: 0, y: 20 },
@@ -501,6 +503,7 @@ export default function BookingPage() {
         {/* ─── Step 2: Date & time ─────────────────────────────────────── */}
         {step === "datetime" && selection && (
           <motion.div key="datetime" {...fadeSlide}>
+            <p className="eyebrow mb-3">Step two</p>
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Pick a date &amp; time
             </h1>
@@ -645,6 +648,7 @@ export default function BookingPage() {
         {/* ─── Step 3: Details ─────────────────────────────────────────── */}
         {step === "details" && (
           <motion.div key="details" {...fadeSlide}>
+            <p className="eyebrow mb-3">Step three</p>
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Your information
             </h1>
@@ -702,6 +706,7 @@ export default function BookingPage() {
         {/* ─── Step 4: Review ──────────────────────────────────────────── */}
         {step === "review" && selection && selectedSlot && (
           <motion.div key="review" {...fadeSlide}>
+            <p className="eyebrow mb-3">Step four</p>
             <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
               Review &amp; confirm
             </h1>

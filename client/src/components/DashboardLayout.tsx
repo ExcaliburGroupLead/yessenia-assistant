@@ -61,8 +61,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex items-center justify-center min-h-screen">
         <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full text-center">
           <div className="flex flex-col items-center gap-4">
+            <p className="eyebrow">Yessie's Bodywork</p>
             <h1 className="text-3xl font-medium text-white">Yessenia AI Assistant</h1>
-            <p className="microlabel">Yessie's Bodywork</p>
             <p className="text-sm text-muted-foreground max-w-sm">
               Your intelligent executive assistant for managing client relationships,
               appointments, and communications.

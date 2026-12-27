@@ -25,6 +25,7 @@ export default function PayPage() {
       />
 
       <main className="flex-1 max-w-lg mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24 text-center">
+        <p className="eyebrow mb-4">Payment</p>
         <h1 className="text-4xl font-medium text-white leading-tight">
           Payment details
         </h1>

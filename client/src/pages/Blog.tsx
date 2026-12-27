@@ -33,6 +33,7 @@ export default function Blog() {
       />
 
       <main className="flex-1 max-w-5xl mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24">
+        <p className="eyebrow mb-4">The Journal</p>
         <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight max-w-2xl">
           Notes from the table.
         </h1>
