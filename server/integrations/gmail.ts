@@ -567,7 +567,7 @@ export function buildConfirmationEmail(
   durationMinutes: number,
   price: number | null,
   businessName: string,
-  businessPhone: string | null,
+  _businessPhone: string | null,
   cancellationPolicy?: string,
   confirmationState: "confirmed" | "saved" = "confirmed"
 ): { subject: string; body: string; htmlBody: string } {
@@ -598,8 +598,7 @@ export function buildConfirmationEmail(
     `  Time: ${timeStr} – ${endTimeStr} (${durationMinutes} min)`,
     price != null ? `  Price: $${price.toFixed(2)}` : "",
     "",
-    `Cancellation policy: ${policy} To reschedule or cancel, ` +
-      `reply to this email or ${businessPhone ? `call/text us at ${businessPhone}` : "contact us"}.`,
+    `Cancellation policy: ${policy} To reschedule or cancel, sign in to Account on our website. If you cannot find your visit, use Contact.`,
     "",
     `We look forward to seeing you!`,
     "",
@@ -624,7 +623,7 @@ export function buildConfirmationEmail(
       </table>
       <p style="font-size: 0.9em; color: #7a6a5a;">
         <strong>Cancellation policy:</strong> ${policy} To reschedule or cancel,
-        reply to this email${businessPhone ? ` or contact us at ${businessPhone}` : ""}.
+        sign in to Account on our website. If you cannot find your visit, use Contact.
       </p>
       <p>We look forward to seeing you!</p>
       <p style="color: #5c4a3a; font-style: italic;">Warm regards,<br/><strong>${businessName}</strong></p>

@@ -178,6 +178,17 @@ try {
   assert.equal(booked[0].price, 190);
   assert.equal(+booked[0].startTime, +centralWallClock(year, 6, 10, 10));
   assert(booked[0].confirmationSentAt);
+  const confirmationReceipts = () =>
+    rows(
+      "SELECT channel,body FROM notification_log WHERE type='confirmation' AND recipient='client' AND appointmentId IS NOT NULL ORDER BY id"
+    );
+  const emailOnly = await confirmationReceipts();
+  assert.deepEqual(
+    emailOnly.map(r => r.channel),
+    ["email"]
+  );
+  assert.match(emailOnly[0].body, /sign in to Account/);
+  assert.doesNotMatch(emailOnly[0].body, /reply to this email/i);
   assert.equal(
     (
       await rows(
@@ -245,6 +256,10 @@ try {
     assert.equal(requests.length, 2);
     assert.equal(+requests[1].startTime, +centralWallClock(year, 6, 10, 14));
     assert.equal(requests[1].status, "confirmed");
+    assert.deepEqual(
+      (await confirmationReceipts()).map(r => r.channel),
+      ["email", "sms"]
+    );
     assert.equal(
       (
         await rows(

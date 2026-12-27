@@ -109,6 +109,15 @@ expected an individual booking alert. Update it to check the new brief,
 the Central date crossing and absence of an immediate owner ping. Next
 verify the browser rerun and final checklist.
 
+Both updated booking cases, 14 related customer cases and 16 Central-time
+cases passed. The timezone suite blocks port 3017 by design and passed
+on its required port 3000. CI passed at `780705e`. The assistant rehearsal
+revealed two confirmations for a client set to both channels. Restrict
+direct bookings to one confirmation, preserve channel preferences and
+point changes to Account. Do not pick between duplicate client emails.
+After renaming a duplicate test binding, SQL showed one email for the
+email request and one text for the SMS. Next close Calendar privacy and sync gaps.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`

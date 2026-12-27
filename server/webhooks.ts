@@ -81,7 +81,9 @@ export async function upsertClientByEmail(email: string, name?: string): Promise
     .select()
     .from(clients)
     .where(eq(clients.email, email))
-    .limit(1);
+    .limit(2);
+
+  if (existing.length > 1) throw new Error("Ambiguous client email");
 
   if (existing.length > 0) return existing[0].id;
 
@@ -213,7 +215,7 @@ export async function ingestAndProcess(opts: {
       appointmentId,proposedTime:request.output.proposed_time ? new Date(request.output.proposed_time) : null,confidence:1,
       reasoning:request.output.reasoning,
     });
-    await sendAppointmentConfirmation(appointmentId);
+    await sendAppointmentConfirmation(appointmentId, channel);
     const sent = (await getAppointmentById(appointmentId))?.confirmationSentAt;
     await updateMessage(savedMsg.id,{status:sent ? "ai_replied" : "pending_review",sentAt:sent ?? null});
     await createAuditLog({clientId,messageId:savedMsg.id,channel,agentMode,input:body,
@@ -998,7 +1000,7 @@ function getPublicBaseUrl(): string | null {
   return railway ? `https://${railway}` : null;
 }
 
-export async function sendAppointmentConfirmation(appointmentId: number): Promise<void> {
+export async function sendAppointmentConfirmation(appointmentId: number, replyVia?: "email" | "sms"): Promise<void> {
   if (!automaticMessagesEnabled()) return;
   const { getAppointmentById } = await import("./db");
   const appt = await getAppointmentById(appointmentId);
@@ -1098,8 +1100,11 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
     zelleHtmlBlock = `<p style="font-size: 0.9em;">${instructions}</p>`;
   }
 
+  // For a direct booking request, use just the originating channel when
+  // both are permitted. Preserve single-channel preferences and opt-outs.
+  const channel = client.channel === "both" && replyVia ? replyVia : client.channel;
   // SMS confirmation
-  if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (client.channel === "sms" || client.channel === "both")) {
+  if (client.phone && isTwilioConfigured() && canSendSmsTo(client) && (channel === "sms" || channel === "both")) {
     const smsBody =
       buildConfirmationSms(client.name, appt.serviceType, appt.startTime, businessName, cancellationPolicy, confirmationState, publicBase) +
       (payUrl ? ` Your time is held — complete your payment to lock it in: ${payUrl}` : "") +
@@ -1127,7 +1132,7 @@ export async function sendAppointmentConfirmation(appointmentId: number): Promis
 
   // Email confirmation — Resend is the primary email channel; Gmail is a
   // deferred fallback only used if a refresh token happens to be present.
-  if (client.email && (client.channel === "email" || client.channel === "both")) {
+  if (client.email && (channel === "email" || channel === "both")) {
     const built = buildConfirmationEmail(
       client.name,
       appt.serviceType,
