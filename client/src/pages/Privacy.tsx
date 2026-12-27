@@ -10,7 +10,7 @@ export default function Privacy() {
       document.getElementById("account-requests")?.scrollIntoView();
     }
   }, []);
-  const lastUpdated = "April 19, 2026";
+  const lastUpdated = "December 27, 2026";
 
   return (
     <div className="min-h-screen bg-background flex flex-col text-foreground">
@@ -37,10 +37,10 @@ export default function Privacy() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>1. Who we are</h2>
             <p>
-              Yessenia's Bodywork ("we," "us," "our") is a licensed massage therapy and
+              Yessie's Bodywork ("we," "us," "our") is a licensed massage therapy and
               recovery practice operating in Houston, Texas. This Privacy Policy explains
               how we collect, use, and protect your personal information when you use our
-              services, book appointments online, or communicate with us by phone, SMS, or
+              services, request appointments, or communicate with us by phone, SMS, or
               email. If you have any questions, contact us at the email and phone number
               listed at the bottom of this page.
             </p>
@@ -63,7 +63,7 @@ export default function Privacy() {
             <p>We use your information to:</p>
             <ul className="list-disc pl-6 space-y-1.5 mt-2">
               <li>Schedule, confirm, reschedule, and remind you of appointments.</li>
-              <li>Respond to your questions by SMS or email, including with the assistance of AI tools that draft replies for owner review.</li>
+              <li>Respond to your questions by SMS or email, which may include AI assistance when enabled.</li>
               <li>Send post-appointment review requests and receipts.</li>
               <li>Maintain accurate client records as required for licensed massage therapy practice in the State of Texas.</li>
               <li>Improve our services and keep the website secure.</li>
@@ -73,11 +73,10 @@ export default function Privacy() {
           <section id="sms">
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>4. SMS & text messaging</h2>
             <p>
-              <strong>Opt-in.</strong> By providing your phone number during online booking
-              or by texting our business number directly, you consent to receive SMS text
-              messages from Yessenia's Bodywork. These messages include appointment
-              confirmations, reminders, reschedule and cancellation updates, replies to
-              your questions, and post-appointment review requests.
+              <strong>Opt-in.</strong> Appointment texts are optional. If you opt in,
+              you may receive confirmations, reminders, schedule changes and replies to
+              questions. Entering a phone number alone does not sign you up or undo a
+              previous opt-out. Marketing texts require separate permission.
             </p>
             <p>
               <strong>Message frequency.</strong> Message frequency varies based on your
@@ -87,8 +86,7 @@ export default function Privacy() {
             <p>
               <strong>Opt-out.</strong> You may opt out at any time by replying{" "}
               <code className="px-1.5 py-0.5 rounded bg-muted text-sm font-mono">STOP</code>{" "}
-              to any text message from us. You will receive one confirmation message and
-              will not be texted again unless you reply{" "}
+              to any text message from us. Reply{" "}
               <code className="px-1.5 py-0.5 rounded bg-muted text-sm font-mono">START</code>{" "}
               to resubscribe. For help, reply{" "}
               <code className="px-1.5 py-0.5 rounded bg-muted text-sm font-mono">HELP</code>{" "}
@@ -105,7 +103,7 @@ export default function Privacy() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>5. Email</h2>
             <p>
-              {dashboardOnly ? "When enabled, we send" : "We send"} transactional emails (confirmations, reminders, receipts, review
+              When enabled, we send transactional emails (confirmations, reminders, receipts, review
               requests) to the email address you provide. You can unsubscribe from
               non-essential emails by replying with "unsubscribe" or contacting us
               directly. Appointment-related emails are operational and necessary to
@@ -116,25 +114,25 @@ export default function Privacy() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>6. Service providers we use</h2>
             <p>
-              We use the following trusted service providers to operate our business.
-              They process your information only on our behalf and under strict
-              confidentiality obligations:
+              The providers that process information depend on which services you use
+              and which features the studio has enabled.
             </p>
             <ul className="list-disc pl-6 space-y-1.5 mt-2">
               <li><strong>Twilio</strong> — SMS delivery and inbound message handling.</li>
-              <li><strong>Google (Gmail, Calendar)</strong> — email delivery, calendar sync, and owner sign-in.</li>
+              <li><strong>Google</strong> — sign-in, Gmail and Calendar.</li>
               <li><strong>Railway & cloud hosting</strong> — application and database hosting.</li>
-              <li><strong>Anthropic</strong> — AI assistance for drafting replies that are reviewed by the owner before sending.</li>
+              <li><strong>Resend</strong> — email delivery.</li>
+              <li><strong>Anthropic or OpenAI</strong> — AI assistance with messages.</li>
+              {!dashboardOnly && <li><strong>Stripe</strong> — card checkout and refunds when available.</li>}
             </ul>
           </section>
 
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>7. How we protect your information</h2>
             <p>
-              We use industry-standard security practices including encryption in
-              transit (HTTPS), encrypted database connections, role-based access,
-              and secret rotation. No method of transmission over the internet is
-              100% secure, but we take reasonable steps to safeguard your information.
+              The website uses HTTPS and limits access to client records by role.
+              Keep health and payment details out of email and text messages.
+              Contact the studio if you need help sharing sensitive information.
             </p>
           </section>
 
@@ -147,7 +145,7 @@ export default function Privacy() {
               licensing). To make a request, email us using the address at the bottom
               of this page.
             </p>
-            <a className="btn-pill-light mt-3 px-4 py-2" href="mailto:hello@yesseniasbodywork.com?subject=Account%20deletion%20request">
+            <a className="btn-pill-light mt-3 px-4 py-2" href="mailto:yessiesbodywork@gmail.com?subject=Account%20deletion%20request">
               Draft an account deletion request
             </a>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -178,11 +176,11 @@ export default function Privacy() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>11. Contact us</h2>
             <p>
-              <strong>Yessenia's Bodywork</strong>
+              <strong>Yessie's Bodywork</strong>
               <br />
               Phone / SMS: (832) 479-1171
               <br />
-              Email: hello@yesseniasbodywork.com
+              Email: yessiesbodywork@gmail.com
               <br />
               Houston, Texas
             </p>

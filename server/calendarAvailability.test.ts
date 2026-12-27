@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ list: vi.fn(), query: vi.fn() }));
 vi.mock("googleapis", () => ({
   google: {
@@ -22,7 +22,12 @@ const event = (id: string) => ({
 });
 const read = (options = { excludeEventId: "own", strict: true }) =>
   getCalendarBusyTimes("fake", "test", new Date(start), new Date(end), options);
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("GOOGLE_CALENDAR_SYNC_ENABLED", "true");
+  vi.stubEnv("GOOGLE_CALENDAR_ID", "test");
+});
+afterEach(() => vi.unstubAllEnvs());
 describe("calendar availability", () => {
   it("paginates and excludes only the exact event, preserving unrelated overlap and recurring instances", async () => {
     mocks.list

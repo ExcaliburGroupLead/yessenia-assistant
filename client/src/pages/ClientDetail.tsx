@@ -147,6 +147,14 @@ export default function ClientDetail() {
     onError: () => toast.error("Failed to update client"),
   });
 
+  const humanOnlyMutation = trpc.clients.update.useMutation({
+    onSuccess: (_data, vars) => {
+      utils.clients.get.invalidate({ id: clientId });
+      toast.success(vars.humanOnly ? "AI replies are off for this client" : "This client follows studio reply settings");
+    },
+    onError: () => toast.error("Failed to update client"),
+  });
+
   const addNoteMutation = trpc.clients.addNote.useMutation({
     onSuccess: () => {
       utils.clients.get.invalidate({ id: clientId });
@@ -349,6 +357,16 @@ export default function ClientDetail() {
                   >
                     <DollarSign className="h-3.5 w-3.5" />
                     Charge fee
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={dashboardOnly || humanOnlyMutation.isPending || !client}
+                    onClick={() => humanOnlyMutation.mutate({ id: clientId, humanOnly: !client?.humanOnly })}
+                    aria-pressed={Boolean(client?.humanOnly)}
+                    title="Send incoming messages to the owner for review without an automatic AI reply"
+                  >
+                    {client?.humanOnly ? "Human only" : "Set human only"}
                   </Button>
                   {!editing ? (
                     <Button variant="outline" size="sm" className="gap-1.5" onClick={startEdit}>

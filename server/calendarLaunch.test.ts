@@ -1,5 +1,6 @@
-// Characterization of launch blockers, not permission to activate Calendar.
-// When fixed, replace the unsafe observations with the RUNBOOK acceptance checks.
+// No network. Exercise the pilot acceptance checks with independent calendars.
+import { mirrorVisit } from "./calendarMirror";
+import { createNotification } from "./db";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { calendar_v3 } from "googleapis";
 import type { TrpcContext } from "./_core/context";
@@ -94,7 +95,7 @@ vi.mock("./db", async original => ({
   listAppointments: async () => [row],
   listIntakeTemplates: async () => [],
   markWaitlistBooked: vi.fn(),
-  createNotification: vi.fn(),
+  createNotification: vi.fn(async () => {}),
   getAppointmentIntakePath: async () => null,
 }));
 vi.mock("./customerRescheduling", () => ({
@@ -149,6 +150,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2030-11-03T16:00:00Z"));
   vi.stubEnv("AUTOMATED_MESSAGING_ENABLED", "false");
   vi.stubEnv("GOOGLE_SERVICE_ACCOUNT_KEY", undefined);
+  vi.stubEnv("GOOGLE_CALENDAR_ID", "A");
+  vi.stubEnv("GOOGLE_CALENDAR_SYNC_ENABLED", "true");
   vi.stubGlobal(
     "fetch",
     vi.fn().mockRejectedValue(new Error("network forbidden"))
@@ -182,8 +185,8 @@ afterEach(() => {
   expect(requests).toBe(0);
 });
 
-it.each(["public", "owner", "service account"])(
-  "%s creation still includes identifying content with automation off",
+it.each(["public", "owner", "service account", "message"])(
+  "%s creates one private busy block without contacts, reminders or invitations",
   async entry => {
     if (entry === "service account")
       vi.stubEnv(
@@ -193,7 +196,14 @@ it.each(["public", "owner", "service account"])(
           private_key: "mock-only",
         })
       );
-    if (entry === "public") {
+    if (entry === "message") {
+      vi.stubEnv("AUTOMATED_MESSAGING_ENABLED", "true");
+      await mirrorVisit(
+        { googleRefreshToken: "fixture", googleCalendarId: destination },
+        row.id,
+        { kind: "create", startTime: row.startTime, endTime: row.endTime }
+      );
+    } else if (entry === "public") {
       await call(null).booking.create({
         name: client.name,
         phone: "+17135550111",
@@ -209,163 +219,144 @@ it.each(["public", "owner", "service account"])(
     const [{ requestBody, sendUpdates }] = events.insert.mock.calls[0];
     expect(sendUpdates).toBe("none");
     expect(requestBody.attendees).toBeUndefined();
-    expect(requestBody.summary).toBe(visit.serviceType + " — " + client.name);
-    expect(requestBody.description).toContain("Notes: " + visit.notes);
+    expect(requestBody.summary).toBe("Busy");
+    expect(requestBody.visibility).toBe("private");
+    expect(requestBody.reminders).toEqual({ useDefault: false, overrides: [] });
+    expect(requestBody.description).toBeUndefined();
     expect(requestBody.start?.dateTime).toBe(visit.startTime.toISOString());
-    expect(console.log).toHaveBeenCalledWith(
-      expect.stringContaining(requestBody.summary!)
-    );
+    expect(requestBody.end?.dateTime).toBe(visit.endTime.toISOString());
+    expect(requestBody.start?.timeZone).toBe("America/Chicago");
+    expect(events.insert).toHaveBeenCalledTimes(1);
+    const captured = JSON.stringify([
+      requestBody,
+      vi.mocked(console.log).mock.calls,
+    ]);
+    for (const value of [
+      client.name,
+      client.email,
+      visit.serviceType,
+      "Synthetic private text",
+    ])
+      expect(captured).not.toContain(value);
     expect(row.googleEventId).toBe("event-A");
   }
 );
 
-async function switchCalendar() {
+it("does not activate Calendar with Gmail credentials alone", async () => {
+  vi.stubEnv("GOOGLE_CALENDAR_SYNC_ENABLED", undefined);
   await owner.appointments.create(visit);
-  expect(calendar.size).toBe(1);
-  expect(row.googleEventId).toBe("event-A");
-  await owner.settings.update({ googleCalendarId: "B" });
-  expect(destination).toBe("B");
-}
-
-it("same destination control updates and then removes the original event", async () => {
-  await owner.appointments.create(visit);
-  await owner.appointments.update({ id: row.id, ...move });
-  expect(calendar.get("A/event-A")?.start?.dateTime).toBe(
-    move.startTime.toISOString()
-  );
-  await customer.account.cancelAppointment({ appointmentId: row.id });
-  expect(calendar.size).toBe(0);
-});
-
-it("owner move targets B with A's ID, returns success and only later logs drift", async () => {
-  await switchCalendar();
-  expect(await owner.appointments.update({ id: row.id, ...move })).toEqual({
-    success: true,
-  });
-  expect(events.patch).toHaveBeenCalledWith(
-    expect.objectContaining({
-      calendarId: "B",
-      eventId: "event-A",
-      sendUpdates: "none",
-    })
-  );
-  expect(console.error).toHaveBeenCalledWith(
-    expect.stringContaining("Failed to update"),
-    "synthetic missing event"
-  );
-  expect(row.startTime).toEqual(move.startTime);
-  expect(calendar.get("A/event-A")?.start?.dateTime).toBe(
-    visit.startTime.toISOString()
-  );
-  await reconcileCalendar();
-  expect(events.get).toHaveBeenCalledWith({
-    calendarId: "B",
-    eventId: "event-A",
-  });
-  expect(console.warn).toHaveBeenCalledWith(
-    "[Reconcile] mismatches:",
-    expect.stringContaining(visit.serviceType)
-  );
+  expect(events.insert).not.toHaveBeenCalled();
+  expect(row.googleEventId).toBeNull();
 });
 
 it.each(["owner", "customer"])(
-  "%s cancellation after the switch leaves A busy and reconciliation skips the cancelled visit",
+  "%s moves and cancels a single block on the pinned calendar",
   async actor => {
-    await switchCalendar();
-    const result =
-      actor === "owner"
-        ? await owner.appointments.update({ id: row.id, status: "cancelled" })
-        : await customer.account.cancelAppointment({ appointmentId: row.id });
-    expect(result.success).toBe(true);
-    expect(row.status).toBe("cancelled");
-    expect(events.delete).toHaveBeenCalledWith({
-      calendarId: "B",
+    calendar.set("B/other", { summary: "unrelated" });
+    await owner.appointments.create(visit);
+    await expect(
+      owner.settings.update({ googleCalendarId: "B" })
+    ).rejects.toThrow("pinned");
+    expect(destination).toBe("A");
+    if (actor === "owner")
+      await owner.appointments.update({ id: row.id, ...move });
+    else await customerMove();
+    expect(events.patch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        eventId: "event-A",
+        calendarId: "A",
+        sendUpdates: "none",
+        requestBody: expect.objectContaining({
+          summary: "Busy",
+          description: "",
+          visibility: "private",
+        }),
+      })
+    );
+    expect(events.insert).toHaveBeenCalledTimes(1);
+    expect(events.delete).not.toHaveBeenCalled();
+    expect(row.googleEventId).toBe("event-A");
+    expect(calendar.get("A/event-A")?.start?.dateTime).toBe(
+      move.startTime.toISOString()
+    );
+    expect(calendar.get("A/event-A")?.end?.dateTime).toBe(
+      move.endTime.toISOString()
+    );
+    if (actor === "owner")
+      await owner.appointments.update({ id: row.id, status: "cancelled" });
+    else await customer.account.cancelAppointment({ appointmentId: row.id });
+    expect(events.delete).toHaveBeenCalledExactlyOnceWith({
+      calendarId: "A",
       eventId: "event-A",
       sendUpdates: "none",
     });
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("Failed to cancel"),
-      "synthetic missing event"
-    );
-    expect(calendar.has("A/event-A")).toBe(true);
-    await reconcileCalendar();
-    expect(events.get).not.toHaveBeenCalled();
+    expect([...calendar.keys()]).toEqual(["B/other"]);
   }
 );
 
-it("customer move replaces the link even after failed deletion, hiding a second busy block from reconciliation", async () => {
-  await switchCalendar();
-  expect(await customerMove()).toEqual({ success: true });
-  expect(events.delete).toHaveBeenCalledWith({
-    calendarId: "B",
-    eventId: "event-A",
-    sendUpdates: "none",
-  });
-  expect(row.googleEventId).toBe("event-B");
-  expect(calendar.get("A/event-A")?.start?.dateTime).toBe(
-    visit.startTime.toISOString()
+function expectSyncIssue() {
+  expect(createNotification).toHaveBeenCalledWith(
+    expect.objectContaining({
+      appointmentId: row.id,
+      recipient: "yessenia",
+      status: "failed",
+      deliveryStatus: "calendar_unverified",
+    })
   );
-  const replacement = calendar.get("B/event-B");
-  expect(replacement?.start?.dateTime).toBe(move.startTime.toISOString());
-  expect(replacement?.description).toContain(visit.notes);
-  expect(replacement?.attendees).toBeUndefined();
-  await reconcileCalendar();
-  expect(events.get).toHaveBeenCalledExactlyOnceWith({
-    calendarId: "B",
-    eventId: "event-B",
-  });
-  expect(console.warn).not.toHaveBeenCalled();
-});
+  const logged = JSON.stringify([
+    vi.mocked(console.warn).mock.calls,
+    vi.mocked(console.error).mock.calls,
+    vi.mocked(createNotification).mock.calls,
+  ]);
+  expect(logged).not.toContain("provider private");
+  expect(logged).not.toContain(visit.serviceType);
+}
 
-it("failed replacement after a switch loses the event reference and still returns local success", async () => {
-  await switchCalendar();
-  events.insert.mockRejectedValueOnce(new Error("synthetic unavailable"));
-  expect(await customerMove()).toEqual({ success: true });
-  expect(row.googleEventId).toBeNull();
-  expect(calendar.has("A/event-A")).toBe(true);
-  expect(console.error).toHaveBeenCalledWith(
-    expect.stringContaining("Failed to create"),
-    "synthetic unavailable"
-  );
+it.each(["B", "primary", ""])(
+  "never sends the original event ID to an unverified destination (%s)",
+  async value => {
+    await owner.appointments.create(visit);
+    vi.stubEnv("GOOGLE_CALENDAR_ID", value);
+    await customerMove();
+    expect(row.googleEventId).toBe("event-A");
+    expect(calendar.size).toBe(1);
+    expect(events.patch).not.toHaveBeenCalled();
+    expect(events.delete).not.toHaveBeenCalled();
+    expectSyncIssue();
+  }
+);
+
+it.each(["patch", "delete", "insert"])(
+  "preserves local success and reports an uncertain %s separately",
+  async op => {
+    if (op === "insert")
+      events.insert.mockRejectedValueOnce(Error("provider private"));
+    await owner.appointments.create(visit);
+    if (op === "patch") {
+      events.patch.mockRejectedValueOnce(Error("provider private"));
+      expect(await customerMove()).toEqual({ success: true });
+      expect(events.delete).not.toHaveBeenCalled();
+      expect(row.startTime).toEqual(move.startTime);
+    } else if (op === "delete") {
+      events.delete.mockRejectedValueOnce(Error("provider private"));
+      await customer.account.cancelAppointment({ appointmentId: row.id });
+      expect(row.status).toBe("cancelled");
+    }
+    expect(row.googleEventId).toBe(op === "insert" ? null : "event-A");
+    expect(events.insert).toHaveBeenCalledTimes(1);
+    expectSyncIssue();
+  }
+);
+
+it("distinguishes an uncertain read from a verified event and sanitizes errors", async () => {
+  await owner.appointments.create(visit);
+  events.get.mockRejectedValueOnce(Error("provider private"));
   await reconcileCalendar();
   expect(console.warn).toHaveBeenCalledWith(
     "[Reconcile] mismatches:",
-    expect.stringContaining("no calendar event")
+    expect.stringContaining("lookup unavailable")
   );
-});
-
-it("initial insert failure has no sync result in the owner response", async () => {
-  events.insert.mockRejectedValueOnce(new Error("synthetic refusal"));
-  expect(await owner.appointments.create(visit)).toEqual({
-    success: true,
-    insertId: row.id,
-  });
-  expect(row.googleEventId).toBeNull();
-  expect(calendar.size).toBe(0);
-  expect(console.error).toHaveBeenCalledWith(
-    expect.stringContaining("Failed to create"),
-    "synthetic refusal"
-  );
-});
-
-it("transient failure on the unchanged destination leaves stale time and no reconciliation verdict", async () => {
-  await owner.appointments.create(visit);
-  events.patch.mockRejectedValueOnce(new Error("synthetic patch timeout"));
-  expect(await owner.appointments.update({ id: row.id, ...move })).toEqual({
-    success: true,
-  });
-  expect(row.startTime).toEqual(move.startTime);
-  expect(calendar.get("A/event-A")?.start?.dateTime).toBe(
-    visit.startTime.toISOString()
-  );
-  events.get.mockRejectedValueOnce(new Error("synthetic lookup timeout"));
-  await reconcileCalendar();
-  expect(console.error).toHaveBeenCalledWith(
-    expect.stringContaining("Failed to update"),
-    "synthetic patch timeout"
-  );
-  expect(console.warn).toHaveBeenCalledExactlyOnceWith(
-    expect.stringContaining("events.get failed"),
-    "synthetic lookup timeout"
+  expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(
+    "provider private"
   );
 });

@@ -1,7 +1,10 @@
+import { mailboxMode, startBookingMailbox } from "./bookingMailbox";
+import { hasCancellationNotice } from "../shared/cancellation";
 import { automaticMessagesEnabled } from "./automation";
 import { recordPayment } from "./manualPayment";
 import { validateCheckinFields } from "./intakeCompletion";
 import { hasCompletedIntakeForAppointment, getIntakeTemplate, appointmentIntakeNeedsReview } from "./db";
+import { joinWaitlist, waitlistJoinInput } from "./waitlistJoin";
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { getAppointmentReadiness } from "./appointmentReadiness";
 import { createPublicBooking, findPublicBookingReplay, type PublicBookingInput } from "./publicBooking";
@@ -80,7 +83,6 @@ import {
   listInvoices,
   createInvoice,
   updateInvoice,
-  getNextInvoiceNumber,
   listCampaigns,
   createCampaign,
   editPendingCampaign,
@@ -92,7 +94,6 @@ import {
   listOrders,
   listOrdersByClient,
   updateOrder,
-  createWaitlistEntry,
   getWaitlistEntry,
   updateWaitlistEntry,
   listWaitlistEntries,
@@ -125,7 +126,8 @@ import { notifyWaitlistForDate, notifyWaitlistForFreedSlot } from "./waitlist";
 import { centralDateKey , centralWeekday, centralHour } from "./_core/time";
 import { processMessage, buildSystemInfo, buildClientSummary, getEffectiveAgentMode, resolveAction } from "./aiAgent";
 import { seedDatabase } from "./seed";
-import { syncAppointmentToCalendar, createCalendarEvent, updateCalendarEvent, cancelCalendarEvent, isCalendarConfigured } from "./integrations/googleCalendar";
+import { calendarSyncEnabled, isPinnedCalendar, createCalendarEvent, cancelCalendarEvent } from "./integrations/googleCalendar";
+import { mirrorVisit } from "./calendarMirror";
 import { sendAppointmentConfirmation, sendAppointmentChangeNotice, alertOwnerSms, maybeConfirmAppointment } from "./webhooks";
 import { computeOpenSlots, centralDateString } from "./aiBooking";
 import { resolveSelection, type MenuService } from "./pricing";
@@ -283,11 +285,9 @@ const clientsRouter = router({
 
       if (result.success) {
         // Money trail: a paid invoice visible on the Invoices page.
-        const invoiceNumber = await getNextInvoiceNumber();
         const amount = input.amountCents / 100;
-        await createInvoice({
+        const invoiceNumber = await createInvoice({
           clientId: input.clientId,
-          invoiceNumber,
           lineItems: [{ description: reasonLabel, quantity: 1, unitPrice: amount, total: amount }],
           subtotal: amount,
           tax: 0,
@@ -768,45 +768,10 @@ const appointmentsRouter = router({
         throw err;
       }
 
-      const client = await getClientById(input.clientId);
-
-      // Sync to Google Calendar if configured
       const settings = await getBusinessSettings();
-      if (settings && isCalendarConfigured(settings.googleRefreshToken) && client) {
-        const eventId = await syncAppointmentToCalendar({
-          refreshToken: settings.googleRefreshToken ?? null,
-          calendarId: settings.googleCalendarId ?? null,
-          clientName: client.name,
-          clientEmail: client.email ?? undefined,
-          serviceType: input.serviceType,
-          startTime: input.startTime,
-          endTime: input.endTime,
-          notes: input.notes,
-          businessName: settings.businessName,
-        });
-        if (eventId) {
-          await updateAppointment(apptId, { googleEventId: eventId });
-        }
-      }
+      await mirrorVisit(settings, apptId, {kind: "create", startTime: input.startTime, endTime: input.endTime});
 
-      if (client) {
-        await notifyOwner({
-          title: `📅 New Appointment: ${client.name}`,
-          content: `${input.serviceType} on ${formatCentralDate(input.startTime)} at ${formatCentralTime(input.startTime)}`,
-        });
-        await createNotification({
-          type: "booking_alert",
-          recipient: "yessenia",
-          clientId: input.clientId,
-          messageId: null,
-          appointmentId: apptId,
-          channel: "push",
-          body: `New appointment: ${client.name} — ${input.serviceType}`,
-          status: "sent",
-          sentAt: new Date(),
-        });
-      }
-
+      // The evening brief reads saved visits directly, including owner entries.
       // Send the client their confirmation (SMS via Twilio; email added next).
       // Wrapped so a delivery failure never fails the appointment creation.
       try {
@@ -849,34 +814,10 @@ const appointmentsRouter = router({
       const newStart = result.appointment.startTime;
       const newEnd = result.appointment.endTime;
 
-      // Sync changes to Google Calendar
-      if (existing?.googleEventId) {
-        const settings = await getBusinessSettings();
-        if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
-          // If cancelled or no_show, delete the calendar event
-          if (input.status === "cancelled" || input.status === "no_show") {
-            await cancelCalendarEvent(
-              settings.googleRefreshToken ?? null,
-              settings.googleCalendarId ?? null,
-              existing.googleEventId
-            );
-          } else if (timesChanged || input.serviceType) {
-            // If rescheduled, update the calendar event
-            const client = await getClientById(existing.clientId);
-            await updateCalendarEvent(
-              settings.googleRefreshToken ?? null,
-              settings.googleCalendarId ?? null,
-              existing.googleEventId,
-              {
-                summary: input.serviceType
-                  ? `${input.serviceType} — ${client?.name ?? "Client"}`
-                  : undefined,
-                startTime: timesChanged ? newStart : undefined,
-                endTime: timesChanged ? newEnd : undefined,
-              }
-            );
-          }
-        }
+      if (existing?.googleEventId && (input.status === "cancelled" || input.status === "no_show")) {
+        await mirrorVisit(await getBusinessSettings(), id, {kind: "cancel", eventId: existing.googleEventId});
+      } else if (timesChanged) {
+        await mirrorVisit(await getBusinessSettings(), id, {kind: "move", eventId: existing.googleEventId, startTime: newStart, endTime: newEnd});
       }
 
       // A future slot freed by cancellation → offer it to the waitlist.
@@ -954,7 +895,7 @@ const timeBlocksRouter = router({
       // fails the block itself.
       try {
         const settings = await getBusinessSettings();
-        if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
+        if (settings && calendarSyncEnabled()) {
           let recurrence: string[] | undefined;
           if (input.weekly) {
             const until = input.until
@@ -966,8 +907,6 @@ const timeBlocksRouter = router({
             settings.googleRefreshToken ?? null,
             settings.googleCalendarId ?? null,
             {
-              summary: title,
-              description: "Blocked from the booking dashboard",
               startTime: input.startTime,
               endTime: input.endTime,
               recurrence,
@@ -993,7 +932,7 @@ const timeBlocksRouter = router({
       if (block.googleEventId) {
         try {
           const settings = await getBusinessSettings();
-          if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
+          if (settings && calendarSyncEnabled()) {
             await cancelCalendarEvent(
               settings.googleRefreshToken ?? null,
               settings.googleCalendarId ?? null,
@@ -1169,6 +1108,9 @@ const settingsRouter = router({
       })
     )
     .mutation(async ({ input }) => {
+      if (input.googleCalendarId !== undefined && calendarSyncEnabled() && !isPinnedCalendar(input.googleCalendarId)) {
+        throw new Error("The active calendar is pinned. Reconcile existing events before changing the destination.");
+      }
       await upsertBusinessSettings(input as any);
       return { success: true };
     }),
@@ -1206,6 +1148,7 @@ const integrationsRouter = router({
         connected: !!settings?.googleRefreshToken,
         connectedEmail: settings?.googleRefreshToken ? (gmailState?.mailbox ?? null) : null,
         syncStatus: gmailState?.status ?? "inactive",
+        bookingMonitor: mailboxMode(gmailState),
         uncertainMessages: gmailState?.uncertainMessages ?? 0,
         watchExpiresAt: gmailState?.watchExpiresAt ?? null,
         webhookUrl: `/api/webhooks/gmail/push`,
@@ -1216,6 +1159,7 @@ const integrationsRouter = router({
       },
       calendar: {
         configured: isCalendarConfigured(settings?.googleRefreshToken),
+        syncEnabled: calendarSyncEnabled() && isPinnedCalendar(settings?.googleCalendarId ?? null),
         serviceAccount: isServiceAccountConfigured(),
         calendarId: resolveCalendarId(settings?.googleCalendarId ?? null),
       },
@@ -1244,6 +1188,11 @@ const integrationsRouter = router({
       return sendEmail({ ...input, refreshToken: settings.googleRefreshToken });
     }),
 
+  startBookingMonitor: adminProcedure.input(z.object({mailbox:z.string().email()})).mutation(async ({input}) => {
+    try { await startBookingMailbox(input.mailbox); }
+    catch { throw new TRPCError({code:"PRECONDITION_FAILED", message:"Booking monitoring could not start. Verify the studio mailbox and sync history."}); }
+    return { started:true };
+  }),
   disconnectGmail: adminProcedure.mutation(async () => {
     const { saveGmailConnection } = await import("./gmailState");
     await saveGmailConnection(null, null);
@@ -1293,6 +1242,7 @@ const isRealSession = (a: Appointment) => (SESSION_STATUSES as readonly string[]
 const baseServiceOf = (serviceType: string) => serviceType.split(" — ")[0].split(" · ")[0];
 
 const adminRouter = router({
+  eveningBrief: adminProcedure.query(async () => (await import("./eveningBrief")).readBrief()),
   /** Everything the Overview screen needs, in one query. */
   overview: adminProcedure.query(async () => {
     const now = new Date();
@@ -1689,9 +1639,20 @@ const bookingRouter = router({
         // toggle off; disabled/unconfigured processing permits unpaid bookings.
         return (settings.requireDeposit ?? true) || isStripeConfigured();
       };
+      // An intake link writes health history and consent onto a client record.
+      // Contact details typed into this public form are not proof of identity,
+      // so the response carries the link only when this request created the
+      // client or the caller is signed in as that client. Returning guests
+      // can access their visit forms in Account, even with automation off.
+      const mayReceiveIntakeLink = async (forClientId: number, createdNow: boolean) => {
+        if (createdNow) return true;
+        if (!ctx.user) return false;
+        return (await resolveOwnClientId(ctx.user).catch(() => null)) === forClientId;
+      };
       const retryResponse = async (appointmentId: number, clientId: number, paymentPending = false) => ({
         success: true, appointmentId, clientId,
-        intakePath: paymentPending ? null : await getAppointmentIntakePath(appointmentId),
+        intakePath: paymentPending || !(await mayReceiveIntakeLink(clientId, false))
+          ? null : await getAppointmentIntakePath(appointmentId),
         startTime: startTime.toISOString(), endTime: endTime.toISOString(),
         ...(paymentPending ? { paymentRecoveryRequired: true } : {}),
       });
@@ -1717,7 +1678,7 @@ const bookingRouter = router({
       let clientId = packageOwnerId ?? 0;
       if (input.clientPackageId && bookingClient) {
         if (!bookingClient.name || bookingClient.name === input.email) await updateClient(clientId, { name: input.name });
-        if (input.smsConsent) await updateClient(clientId, { smsConsent: true, smsConsentAt: new Date(), smsOptOutAt: null });
+        // Redeeming a package does not change messaging preferences.
       }
       let createdClient = false;
 
@@ -1794,42 +1755,10 @@ const bookingRouter = router({
         /* non-critical */
       }
 
-      // Sync to Google Calendar if configured (service account or OAuth token)
-      if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
-        const eventId = await syncAppointmentToCalendar({
-          refreshToken: settings.googleRefreshToken ?? null,
-          calendarId: settings.googleCalendarId ?? null,
-          clientName: input.name,
-          clientEmail: input.email,
-          serviceType: input.serviceName,
-          startTime,
-          endTime,
-          notes: input.notes,
-          businessName: settings.businessName,
-        });
-        if (eventId) {
-          await updateAppointment(apptId, { googleEventId: eventId });
-        }
-      }
+      await mirrorVisit(settings, apptId, {kind: "create", startTime, endTime});
 
-      // Notify owner
-      await notifyOwner({
-        title: `📅 Online Booking: ${input.name}`,
-        content: `${input.serviceName} on ${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`,
-      });
-
-      await createNotification({
-        type: "booking_alert",
-        recipient: "yessenia",
-        clientId,
-        messageId: null,
-        appointmentId: apptId,
-        channel: "push",
-        body: `Online booking: ${input.name} — ${input.serviceName} on ${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`,
-        status: "sent",
-        sentAt: new Date(),
-      });
-
+      // Routine bookings appear in Calendar and the evening brief. The
+      // customer still receives their own confirmation and intake next steps.
       // Generate intake form link for new clients
       const activeTemplates = await listIntakeTemplates(true);
       if (activeTemplates.length > 0) {
@@ -1924,10 +1853,12 @@ const bookingRouter = router({
 
       // First booking (or forms still unsigned): hand back a signing link so
       // the success screen can walk them straight into medical/liability
-      // forms. The confirmation email/SMS carries the same link as backup.
+      // forms. Only issue a link after the ownership check above.
       let intakePath: string | null = null;
       try {
-        intakePath = await getAppointmentIntakePath(apptId);
+        if (packageOwnerId === clientId || await mayReceiveIntakeLink(clientId, createdClient)) {
+          intakePath = await getAppointmentIntakePath(apptId);
+        }
       } catch (err) {
         console.error("[booking.create] intake link mint failed:", err);
       }
@@ -2513,8 +2444,7 @@ const invoicesRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
-      const invoiceNumber = await getNextInvoiceNumber();
-      await practice.insertLinkedInvoice({ ...input, invoiceDate: input.invoiceDate ?? businessWallInput(new Date()).date, invoiceNumber, status: "draft" });
+      const invoiceNumber = await practice.insertLinkedInvoice({ ...input, invoiceDate: input.invoiceDate ?? businessWallInput(new Date()).date, status: "draft" });
       return { success: true, invoiceNumber };
     }),
 
@@ -2881,64 +2811,15 @@ const packagesRouter = router({
 const waitlistRouter = router({
   /** Public: join the waitlist. Find-or-creates the client and records consent. */
   join: publicProcedure
-    .input(
-      z.object({
-        name: z.string().min(1),
-        phone: z.string().min(1),
-        email: z.string().email(),
-        serviceName: z.string().min(1),
-        durationMinutes: z.number(),
-        price: z.number().optional(),
-        preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-        notes: z.string().optional(),
-        smsConsent: z.boolean().default(false),
-      })
-    )
+    .input(waitlistJoinInput)
     .mutation(async ({ input }) => {
-      let client = await findClientByEmailOrPhone(input.email, input.phone);
-      let clientId: number;
-      if (client) {
-        clientId = client.id;
-        if (input.smsConsent) {
-          await updateClient(clientId, { smsConsent: true, smsConsentAt: new Date(), smsOptOutAt: null });
-        }
-      } else {
-        const result = await createClient({
-          name: input.name,
-          phone: normalizePhone(input.phone),
-          email: input.email,
-          channel: "both",
-          status: "active",
-          summary: `Joined waitlist: ${input.serviceName}`,
-          lastMessages: [],
-          smsConsent: input.smsConsent,
-          smsConsentAt: input.smsConsent ? new Date() : null,
+      const created = await joinWaitlist(input);
+      if (created) {
+        await notifyOwner({
+          title: `📝 Waitlist join: ${input.name}`,
+          content: `${input.serviceName}${input.preferredDate ? ` — wants ${input.preferredDate}` : ""}`,
         });
-        clientId = (result as any).insertId;
       }
-      // Metadata is evidence for future close-out only. Unresolvable, ambiguous or
-      // inconsistent historical/custom-style requests still join without a key.
-      const menu = ((await getBusinessSettings())?.services ?? []) as MenuService[];
-      const requested = resolveSelection(menu, input.serviceName);
-      const selectionKey = requested?.totalMinutes === input.durationMinutes
-        ? waitlistSelectionKey(menu, requested, input.serviceName) : null;
-      await createWaitlistEntry({
-        clientId,
-        name: input.name,
-        phone: normalizePhone(input.phone),
-        email: input.email,
-        serviceName: input.serviceName,
-        durationMinutes: input.durationMinutes,
-        selectionKey,
-        price: input.price ?? null,
-        preferredDate: input.preferredDate ?? null,
-        notes: input.notes ?? null,
-        status: "waiting",
-      });
-      await notifyOwner({
-        title: `📝 Waitlist join: ${input.name}`,
-        content: `${input.serviceName}${input.preferredDate ? ` — wants ${input.preferredDate}` : ""}`,
-      });
       return { success: true };
     }),
 
@@ -3137,10 +3018,9 @@ const accountRouter = router({
     }),
 
   /**
-   * Cancel the customer's own appointment. Outside the 48-hour window the
-   * deposit auto-refunds via Stripe; inside it, the deposit is retained per
-   * the cancellation policy. Cancellation always proceeds even if the refund
-   * call fails — Yessenia is alerted loudly to refund manually.
+   * The committed cancellation time controls eligibility. With at least
+   * 24 hours of notice, attempt a refund for a paid card deposit with a
+   * provider reference. Provider failure leaves the cancellation in place.
    */
   cancelAppointment: protectedProcedure
     .input(z.object({ appointmentId: z.number() }))
@@ -3153,8 +3033,8 @@ const accountRouter = router({
       // Concurrent/retried requests do not repeat refunds or notifications.
       const cancellation = await cancelAppointmentWithPackageReturn(input.appointmentId, clientId);
       const appt = cancellation.appointment;
-      const hoursUntil = (appt.startTime.getTime() - Date.now()) / 3_600_000;
-      const withinFreeWindow = cancellation.withinFreeWindow ?? hoursUntil >= 48;
+      const withinFreeWindow = cancellation.withinFreeWindow ??
+        (cancellation.cancelled && hasCancellationNotice(appt.startTime));
       if (!cancellation.cancelled) {
         return { success: true, refunded: appt.depositStatus === "refunded", withinFreeWindow, refundError: null, refundNeedsReview: withinFreeWindow && appt.depositStatus === "paid" && (!appt.clientPackageId || (appt.depositAmountCents ?? 0) > 0) };
       }
@@ -3170,22 +3050,13 @@ const accountRouter = router({
 
       if (refunded) await updateAppointment(appt.id, { depositStatus: "refunded" });
 
-      // Remove the calendar event so the slot reopens everywhere.
       if (appt.googleEventId) {
-        const settings = await getBusinessSettings();
-        if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
-          await cancelCalendarEvent(
-            settings.googleRefreshToken ?? null,
-            settings.googleCalendarId ?? null,
-            appt.googleEventId
-          );
-        }
+        await mirrorVisit(await getBusinessSettings(), appt.id, {kind: "cancel", eventId: appt.googleEventId});
       }
 
       // Counters committed with cancellation; offer the freed slot to the waitlist.
       await notifyWaitlistForFreedSlot(appt).catch(() => undefined);
 
-      const client = await getClientById(clientId);
       const when = `${formatCentralDate(appt.startTime)} at ${formatCentralTime(appt.startTime)}`;
       // Presentation only: a missed reference is not proof that no money was paid.
       // Preserve refund eligibility/actions and transactional package accounting.
@@ -3201,10 +3072,10 @@ const accountRouter = router({
               ? "deposit already recorded as refunded"
               : appt.depositStatus !== "paid" || (appt.clientPackageId && (appt.depositAmountCents ?? 0) <= 0)
                 ? "no separate paid deposit recorded"
-                : "paid status recorded; inside 48h automatic card-refund cutoff — no automatic refund attempted";
-      await notifyOwner({
-        title: `❌ Cancellation: ${client?.name ?? "Client"}`,
-        content: `${appt.serviceType} on ${when} — ${depositNote}`,
+                : "Paid status recorded inside 24h of the visit. No automatic refund attempted.";
+      const pushed = await notifyOwner({
+        title: "Appointment cancelled",
+        content: `${when} — ${depositNote}`,
       });
       await createNotification({
         type: "custom",
@@ -3213,12 +3084,12 @@ const accountRouter = router({
         appointmentId: appt.id,
         messageId: null,
         channel: "push",
-        body: `Client cancelled: ${appt.serviceType} on ${when} (${depositNote})`,
-        status: "sent",
-        sentAt: new Date(),
+        body: `Client cancelled ${when} (${depositNote})`,
+        status: pushed ? "sent" : automaticMessagesEnabled() ? "failed" : "pending",
+        sentAt: pushed ? new Date() : null,
       });
       await alertOwnerSms(
-        `Yessie AI: ${client?.name ?? "A client"} cancelled ${appt.serviceType} on ${when}. ${depositNote}.`,
+        `Appointment cancelled for ${when}. ${depositNote}.`,
         { clientId }
       );
 
@@ -3255,46 +3126,17 @@ const accountRouter = router({
       const start = new Date(input.startTime);
       const end = new Date(start.getTime() + appt.durationMinutes * 60_000);
 
-      // Move the calendar event with the appointment.
-      const settings = await getBusinessSettings();
-      if (appt.googleEventId && settings && isCalendarConfigured(settings.googleRefreshToken)) {
-        await cancelCalendarEvent(
-          settings.googleRefreshToken ?? null,
-          settings.googleCalendarId ?? null,
-          appt.googleEventId
-        ).catch(() => undefined);
-      }
-      const client = await getClientById(clientId);
-      if (settings && isCalendarConfigured(settings.googleRefreshToken)) {
-        const eventId = await syncAppointmentToCalendar({
-          refreshToken: settings.googleRefreshToken ?? null,
-          calendarId: settings.googleCalendarId ?? null,
-          clientName: client?.name ?? "Client",
-          clientEmail: client?.email ?? undefined,
-          serviceType: appt.serviceType,
-          startTime: start,
-          endTime: end,
-          notes: appt.notes ?? undefined,
-          businessName: settings.businessName,
-        });
-        await updateAppointment(appt.id, { googleEventId: eventId ?? null });
-      }
-
-      const when = `${formatCentralDate(start)} at ${formatCentralTime(start)}`;
-      await notifyOwner({
-        title: `🔁 Rescheduled: ${client?.name ?? "Client"}`,
-        content: `${appt.serviceType} moved to ${when}`,
+      // Patch the original event. Never delete and recreate on uncertain delivery.
+      await mirrorVisit(await getBusinessSettings(), appt.id, {
+        kind: "move", eventId: appt.googleEventId, startTime: start, endTime: end,
       });
+      // Calendar and the brief show the new time. Keep the local change
+      // record, without labelling it a delivered push or interrupting the owner.
       await createNotification({
-        type: "custom",
-        recipient: "yessenia",
-        clientId,
-        appointmentId: appt.id,
-        messageId: null,
-        channel: "push",
-        body: `Client rescheduled: ${appt.serviceType} → ${when}`,
-        status: "sent",
-        sentAt: new Date(),
+        type: "custom", recipient: "yessenia", clientId, appointmentId: appt.id,
+        messageId: null, channel: "push", deliveryStatus: "brief_only",
+        body: `Visit moved to ${formatCentralDate(start)} at ${formatCentralTime(start)}`,
+        status: "pending", sentAt: null,
       });
       return { success: true };
     }),

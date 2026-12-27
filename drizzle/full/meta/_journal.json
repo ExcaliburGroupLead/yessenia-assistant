@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1798248000000,
+      "tag": "0000_waitlist_join_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1798408000000,
+      "tag": "0001_inbound_sms_receipts",
+      "breakpoints": true
+    }
+  ]
+}

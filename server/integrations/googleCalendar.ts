@@ -1,4 +1,3 @@
-import { automaticMessagesEnabled } from "../automation";
 /**
  * Google Calendar Integration
  * ───────────────────────────
@@ -95,6 +94,23 @@ export function resolveCalendarId(calendarId: string | null): string {
   return calendarId || process.env.GOOGLE_CALENDAR_ID || "primary";
 }
 
+// A Gmail connection by itself must never start syncing appointments.
+// The deployment pins one approved calendar. Settings cannot retarget
+// existing event IDs to another person's calendar.
+export function calendarSyncEnabled() {
+  return process.env.GOOGLE_CALENDAR_SYNC_ENABLED === "true"
+    && !process.env.REVIEW_PROFILE && process.env.STUDIO_OWNER_TRIAL !== "1";
+}
+
+export function isPinnedCalendar(calendarId: string | null) {
+  const pin = process.env.GOOGLE_CALENDAR_ID?.trim();
+  return !!pin && pin.toLowerCase() !== "primary" && resolveCalendarId(calendarId) === pin;
+}
+
+function syncClient(token: string | null, calendarId: string | null) {
+  return calendarSyncEnabled() && isPinnedCalendar(calendarId) ? getCalendarClient(token) : null;
+}
+
 /**
  * Read metadata only, with the same destination and credentials as appointment
  * sync. Never accept an arbitrary calendar selected by the caller for a probe.
@@ -145,13 +161,8 @@ export async function checkCalendarAccess(
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 export interface CalendarEventInput {
-  summary: string;
-  description?: string;
   startTime: Date;
   endTime: Date;
-  attendeeEmail?: string;
-  attendeeName?: string;
-  location?: string;
   /** RFC 5545 recurrence rules, e.g. ["RRULE:FREQ=WEEKLY"]. */
   recurrence?: string[];
 }
@@ -173,7 +184,7 @@ export async function createCalendarEvent(
   calendarId: string | null,
   event: CalendarEventInput
 ): Promise<CalendarEventResult> {
-  const calendar = getCalendarClient(refreshToken);
+  const calendar = syncClient(refreshToken, calendarId);
   if (!calendar) {
     return { success: false, error: "Calendar not configured" };
   }
@@ -181,27 +192,12 @@ export async function createCalendarEvent(
   try {
     const targetCalendar = resolveCalendarId(calendarId);
 
-    // A service account without domain-wide delegation cannot invite
-    // attendees — Google rejects the whole insert with a 403. So only attach
-    // the client as an attendee on the OAuth path; on the service-account path
-    // the event still lands on the owner's calendar (the client gets their own
-    // SMS/email confirmation separately).
-    const canInvite = automaticMessagesEnabled() && !isServiceAccountConfigured();
-    const attendees: calendar_v3.Schema$EventAttendee[] = [];
-    if (event.attendeeEmail && canInvite) {
-      attendees.push({
-        email: event.attendeeEmail,
-        displayName: event.attendeeName,
-        responseStatus: "needsAction",
-      });
-    }
-
     const res = await calendar.events.insert({
       calendarId: targetCalendar,
-      sendUpdates: attendees.length > 0 ? "all" : "none",
+      sendUpdates: "none",
       requestBody: {
-        summary: event.summary,
-        description: event.description ?? "",
+        summary: "Busy",
+        visibility: "private",
         start: {
           dateTime: event.startTime.toISOString(),
           timeZone: BUSINESS_TIMEZONE,
@@ -210,31 +206,21 @@ export async function createCalendarEvent(
           dateTime: event.endTime.toISOString(),
           timeZone: BUSINESS_TIMEZONE,
         },
-        attendees: attendees.length > 0 ? attendees : undefined,
-        location: event.location,
         recurrence: event.recurrence,
-        reminders: {
-          useDefault: false,
-          overrides: [
-            { method: "popup", minutes: 60 },
-            { method: "popup", minutes: 15 },
-          ],
-        },
+        reminders: { useDefault: false, overrides: [] },
         status: "confirmed",
         colorId: "2", // Sage green
       },
     });
 
-    console.log(`[Calendar] Event created: ${res.data.id} — ${event.summary}`);
+
     return {
       success: true,
       eventId: res.data.id ?? undefined,
       htmlLink: res.data.htmlLink ?? undefined,
     };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("[Calendar] Failed to create event:", message);
-    return { success: false, error: message };
+  } catch {
+    return { success: false, error: "Calendar create could not be verified" };
   }
 }
 
@@ -249,7 +235,7 @@ export async function updateCalendarEvent(
   eventId: string,
   updates: Partial<CalendarEventInput>
 ): Promise<CalendarEventResult> {
-  const calendar = getCalendarClient(refreshToken);
+  const calendar = syncClient(refreshToken, calendarId);
   if (!calendar) {
     return { success: false, error: "Calendar not configured" };
   }
@@ -257,11 +243,10 @@ export async function updateCalendarEvent(
   try {
     const targetCalendar = resolveCalendarId(calendarId);
 
-    const requestBody: calendar_v3.Schema$Event = {};
-
-    if (updates.summary) requestBody.summary = updates.summary;
-    if (updates.description !== undefined) requestBody.description = updates.description;
-    if (updates.location !== undefined) requestBody.location = updates.location;
+    const requestBody: calendar_v3.Schema$Event = {
+      summary: "Busy", description: "", location: "", visibility: "private",
+      reminders: { useDefault: false, overrides: [] },
+    };
 
     if (updates.startTime) {
       requestBody.start = {
@@ -279,21 +264,18 @@ export async function updateCalendarEvent(
     const res = await calendar.events.patch({
       calendarId: targetCalendar,
       eventId,
-      // Service accounts can't notify attendees; avoid the 403 on reschedules.
-      sendUpdates: automaticMessagesEnabled() && !isServiceAccountConfigured() ? "all" : "none",
+      sendUpdates: "none",
       requestBody,
     });
 
-    console.log(`[Calendar] Event updated: ${eventId}`);
+
     return {
       success: true,
       eventId: res.data.id ?? undefined,
       htmlLink: res.data.htmlLink ?? undefined,
     };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("[Calendar] Failed to update event:", message);
-    return { success: false, error: message };
+  } catch {
+    return { success: false, error: "Calendar update could not be verified" };
   }
 }
 
@@ -307,7 +289,7 @@ export async function cancelCalendarEvent(
   calendarId: string | null,
   eventId: string
 ): Promise<CalendarEventResult> {
-  const calendar = getCalendarClient(refreshToken);
+  const calendar = syncClient(refreshToken, calendarId);
   if (!calendar) {
     return { success: false, error: "Calendar not configured" };
   }
@@ -318,15 +300,13 @@ export async function cancelCalendarEvent(
     await calendar.events.delete({
       calendarId: targetCalendar,
       eventId,
-      sendUpdates: automaticMessagesEnabled() && !isServiceAccountConfigured() ? "all" : "none",
+      sendUpdates: "none",
     });
 
-    console.log(`[Calendar] Event cancelled: ${eventId}`);
+
     return { success: true, eventId };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("[Calendar] Failed to cancel event:", message);
-    return { success: false, error: message };
+  } catch {
+    return { success: false, error: "Calendar cancel could not be verified" };
   }
 }
 
@@ -345,7 +325,7 @@ export async function getCalendarEvent(
   calendarId: string | null,
   eventId: string
 ): Promise<CalendarEventSnapshot | null> {
-  const calendar = getCalendarClient(refreshToken);
+  const calendar = syncClient(refreshToken, calendarId);
   if (!calendar) return null;
   try {
     const res = await calendar.events.get({
@@ -364,8 +344,7 @@ export async function getCalendarEvent(
     if (err?.code === 404 || err?.response?.status === 404) {
       return { exists: false };
     }
-    // Transient API failure — caller should skip, not alert.
-    console.warn(`[Calendar] events.get failed for ${eventId}:`, err?.message ?? err);
+    console.warn("[Calendar] Could not verify the event");
     return null;
   }
 }
@@ -417,7 +396,7 @@ export async function getCalendarBusyTimes(
   options: { excludeEventId?: string; strict?: boolean } = {},
 ): Promise<BusySlot[]> {
   try {
-    const calendar = getCalendarClient(refreshToken);
+    const calendar = syncClient(refreshToken, calendarId);
     if (!calendar) {
       if (options.strict) throw new Error("Calendar not configured");
       return [];
@@ -463,41 +442,4 @@ export async function getCalendarBusyTimes(
     if (options.strict) throw new Error("Calendar availability could not be verified. Please try again.");
     return [];
   }
-}
-
-// ─── Sync helper ────────────────────────────────────────────────────────────
-
-/**
- * High-level helper: creates a calendar event for an appointment and returns the event ID.
- * Call this after creating an appointment to sync it to Google Calendar.
- */
-export async function syncAppointmentToCalendar(opts: {
-  refreshToken: string | null;
-  calendarId: string | null;
-  clientName: string;
-  clientEmail?: string;
-  serviceType: string;
-  startTime: Date;
-  endTime: Date;
-  notes?: string;
-  businessName: string;
-}): Promise<string | null> {
-  const result = await createCalendarEvent(opts.refreshToken, opts.calendarId, {
-    summary: `${opts.serviceType} — ${opts.clientName}`,
-    description: [
-      `Client: ${opts.clientName}`,
-      `Service: ${opts.serviceType}`,
-      opts.notes ? `Notes: ${opts.notes}` : "",
-      "",
-      `Booked via ${opts.businessName}`,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    startTime: opts.startTime,
-    endTime: opts.endTime,
-    attendeeEmail: opts.clientEmail,
-    attendeeName: opts.clientName,
-  });
-
-  return result.success ? (result.eventId ?? null) : null;
 }

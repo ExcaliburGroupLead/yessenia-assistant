@@ -533,6 +533,13 @@ export const invoices = mysqlTable("invoices", {
 export type Invoice = typeof invoices.$inferSelect;
 
 // ─── Waitlist (auto-fill last-minute cancellations) ──────────────────────────
+// Full booking only. A committed receipt represents the constant { success: true }
+// response, independently of later changes to a request's status.
+export const waitlistJoinRequests = mysqlTable("waitlist_join_requests", {
+  requestId: varchar("requestId", { length: 36 }).primaryKey(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+});
+
 export const waitlistEntries = mysqlTable("waitlist_entries", {
   id: int("id").autoincrement().primaryKey(),
   /** Linked CRM client (find-or-created on join, like booking). */

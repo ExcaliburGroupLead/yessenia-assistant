@@ -170,3 +170,84 @@ describe("HTTP foundations", () => {
     expect(take(req("192.0.2.2"), "book")).toBe(0);
   });
 });
+
+describe("cross-site write guard", () => {
+  function app() {
+    const app = express();
+    installHttpDefaults(app, true);
+    let calls = 0;
+    const appRouter = router({
+      wipe: publicProcedure.mutation(() => {
+        calls++;
+        return { ok: true };
+      }),
+    });
+    app.use(
+      "/api/trpc",
+      createExpressMiddleware({
+        router: appRouter,
+        createContext: ({ req, res }) => ({ req, res, user: null }),
+      })
+    );
+    app.post("/api/webhooks/test", (_req, res) => res.send("ok"));
+    return { app, calls: () => calls };
+  }
+  function form() {
+    const body = new FormData();
+    body.set("x", "1");
+    return body;
+  }
+
+  it("lets a no-input mutation run from a plain multipart form, which is what the guard must stop", async () => {
+    const t = app();
+    await exercise(t.app, async base => {
+      const res = await fetch(base + "/api/trpc/wipe", { method: "POST", body: form() });
+      expect(res.status).toBe(200);
+      expect(t.calls()).toBe(1);
+    });
+  });
+
+  it("refuses browser requests from another site before tRPC runs", async () => {
+    const t = app();
+    await exercise(t.app, async base => {
+      const crossSite = await fetch(base + "/api/trpc/wipe", {
+        method: "POST",
+        body: form(),
+        headers: { "sec-fetch-site": "cross-site", origin: "https://evil.example" },
+      });
+      expect(crossSite.status).toBe(403);
+      const sameSite = await fetch(base + "/api/trpc/wipe", {
+        method: "POST",
+        body: form(),
+        headers: { "sec-fetch-site": "same-site" },
+      });
+      expect(sameSite.status).toBe(403);
+      const foreignOrigin = await fetch(base + "/api/trpc/wipe", {
+        method: "POST",
+        body: form(),
+        headers: { origin: "https://evil.example" },
+      });
+      expect(foreignOrigin.status).toBe(403);
+      expect(t.calls()).toBe(0);
+    });
+  });
+
+  it("allows same-origin app calls and server-to-server webhooks", async () => {
+    const t = app();
+    await exercise(t.app, async base => {
+      const own = await fetch(base + "/api/trpc/wipe", {
+        method: "POST",
+        body: JSON.stringify({}),
+        headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
+      });
+      expect(own.status).toBe(200);
+      const hook = await fetch(base + "/api/webhooks/test", {
+        method: "POST",
+        headers: { "sec-fetch-site": "cross-site" },
+      });
+      expect(hook.status).toBe(200);
+      const read = await fetch(base + "/api/trpc/wipe", { headers: { "sec-fetch-site": "cross-site" } });
+      expect(read.status).not.toBe(403);
+    });
+  });
+});

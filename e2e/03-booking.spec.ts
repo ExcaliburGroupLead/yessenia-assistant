@@ -105,9 +105,14 @@ for (const consent of [false, true]) test(`fresh Zelle guest books with optional
   expect(clients[0].channel).toBe(consent ? 'both' : 'email');
   expect(Boolean(clients[0].smsConsent)).toBe(consent);
   expect(clients[0].smsOptOutAt).toBeNull();
-  const dateLabel = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'long',month:'long',day:'numeric'}).format(appts[0].startTime);
-  const ownerAlert = log.find(n=>n.type==='booking_alert')!;
-  expect(ownerAlert.body).toContain(`${dateLabel} at ${slotLabel}`);
+  // Only the client receives an immediate booking notice. The next
+  // owner brief must show the same local time across the UTC date change.
+  expect(log.filter(n => n.type === "booking_alert")).toHaveLength(0);
+  const { formatBrief } = await import("../server/eveningBrief");
+  const precedingEvening = new Date(appts[0].startTime.getTime() - 23 * 3_600_000);
+  const brief = formatBrief(precedingEvening, appts, 1, 0, 0);
+  expect(brief).toContain(`Tomorrow (Friday, CT) · ${slotLabel}`);
+  expect(brief).not.toContain(email);
   expect(appts[0].startTime.toISOString().slice(0,10)).not.toBe(`${target.year}-${String(target.month).padStart(2,'0')}-${String(target.day).padStart(2,'0')}`);
   for (const n of confirmations) {
     expect(n.status).toBe("sent");

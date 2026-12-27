@@ -126,10 +126,22 @@ describe("anonymous durable booking route", () => {
   });
   it("returns a matching replay before availability and suppresses duplicate side effects", async () => {
     vi.mocked(findPublicBookingReplay).mockResolvedValue({ id: 9, clientId: 7 } as Appointment);
-    await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 9, intakePath: "/intake/synthetic" });
+    // A replay can't show that this request created the client, so the intake
+    // returning guest can instead sign in to see their own forms.
+    await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 9, intakePath: null });
+    expect(db.getAppointmentIntakePath).not.toHaveBeenCalled();
     expect(computeOpenSlots).not.toHaveBeenCalled();
     expect(createPublicBooking).not.toHaveBeenCalled();
     expect(notifyOwner).not.toHaveBeenCalled();
+  });
+  it("limits returning-client forms to the linked account, even on retry", async () => {
+    vi.mocked(findPublicBookingReplay).mockResolvedValue({ id: 9, clientId: 7 } as Appointment);
+    vi.mocked(db.ensureUserClientLink).mockResolvedValueOnce(8).mockRejectedValueOnce(new Error("offline"));
+    await expect(caller().booking.create(publicInput)).resolves.toMatchObject({ intakePath: null });
+    await expect(caller().booking.create(publicInput)).resolves.toMatchObject({ intakePath: null });
+    expect(db.getAppointmentIntakePath).not.toHaveBeenCalled();
+    await expect(caller().booking.create(publicInput)).resolves.toMatchObject({ intakePath: "/intake/synthetic" });
+    expect(db.getAppointmentIntakePath).toHaveBeenCalledTimes(1);
   });
   it("returns explicit payment recovery for a saved unpaid Stripe booking without another checkout", async () => {
     const settings = await db.getBusinessSettings();
@@ -146,7 +158,13 @@ describe("anonymous durable booking route", () => {
     vi.mocked(findPublicBookingReplay).mockResolvedValue({ id: 9, clientId: 7, depositStatus: "none", stripeCheckoutSessionId: null } as Appointment);
     const result = await caller(false).booking.create(publicInput);
     expect(result).not.toHaveProperty("paymentRecoveryRequired");
-    expect(result).toMatchObject({ intakePath: "/intake/synthetic" });
+    expect(result).toMatchObject({ intakePath: null });
+  });
+  it("hands back the intake link only to a guest whose booking created the client", async () => {
+    vi.mocked(createPublicBooking).mockResolvedValue({ appointment: { id: 9, clientId: 7 } as Appointment, replayed: false, createdClient: true });
+    await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 9, intakePath: "/intake/synthetic" });
+    vi.mocked(createPublicBooking).mockResolvedValue({ appointment: { id: 10, clientId: 7 } as Appointment, replayed: false, createdClient: false });
+    await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 10, intakePath: null });
   });
   it("retains payment recovery for an existing checkout even if the deposit toggle is later disabled", async () => {
     const settings = await db.getBusinessSettings();
