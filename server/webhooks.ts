@@ -465,6 +465,9 @@ export async function ingestAndProcess(opts: {
 
     // The reply went out, but the model flagged this as needing Yessenia's
     // attention (complaint, injury, refund, …) — ping her without gating.
+    // notifyOwner only reaches her when the legacy push service is configured,
+    // so also record a dashboard notification and send the owner SMS alert,
+    // the same channels the review path uses.
     if (agentOutput.action === "hand_off") {
       await notifyOwner({
         title: `Heads up — ${client.name} may need you`,
@@ -472,6 +475,21 @@ export async function ingestAndProcess(opts: {
 
 The AI already replied ("${replyText.slice(0, 120)}") and flagged this for your attention: ${agentOutput.reasoning ?? ""}`,
       }).catch(() => undefined);
+      await createNotification({
+        type: "hand_off_alert",
+        recipient: "yessenia",
+        clientId,
+        messageId: savedMsg.id,
+        channel: "push",
+        body: `Needs you: ${client.name} — "${body.slice(0, 80)}"`,
+        status: "sent",
+        sentAt: new Date(),
+        appointmentId: null,
+      }).catch(() => undefined);
+      await alertOwnerSms(
+        `Yessie AI: ${client.name} may need you — "${body.slice(0, 100)}". The AI replied; check your dashboard.`,
+        { clientId, messageId: savedMsg.id },
+      );
     }
   } else {
     // Notify owner that manual review is needed

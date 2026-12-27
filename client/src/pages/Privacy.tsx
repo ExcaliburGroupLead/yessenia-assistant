@@ -63,7 +63,7 @@ export default function Privacy() {
             <p>We use your information to:</p>
             <ul className="list-disc pl-6 space-y-1.5 mt-2">
               <li>Schedule, confirm, reschedule, and remind you of appointments.</li>
-              <li>Respond to your questions by SMS or email, including with the assistance of AI tools that draft replies for owner review.</li>
+              <li>Respond to your questions by SMS or email. An AI tool helps write replies, and some replies are sent automatically. Messages that need a person, such as a complaint, an injury or a refund, are flagged to Yessenia, who follows up personally. You can ask for your messages to be handled only by Yessenia.</li>
               <li>Send post-appointment review requests and receipts.</li>
               <li>Maintain accurate client records as required for licensed massage therapy practice in the State of Texas.</li>
               <li>Improve our services and keep the website secure.</li>
@@ -124,16 +124,18 @@ export default function Privacy() {
               <li><strong>Twilio</strong> — SMS delivery and inbound message handling.</li>
               <li><strong>Google (Gmail, Calendar)</strong> — email delivery, calendar sync, and owner sign-in.</li>
               <li><strong>Railway & cloud hosting</strong> — application and database hosting.</li>
-              <li><strong>Anthropic</strong> — AI assistance for drafting replies that are reviewed by the owner before sending.</li>
+              <li><strong>AI provider (OpenAI or Anthropic)</strong> — helps write replies to your messages. It receives your message, recent conversation and the notes we keep about your appointments and health.</li>
+              <li><strong>Stripe</strong> — payment processing.</li>
+              <li><strong>Resend</strong> — email delivery.</li>
             </ul>
           </section>
 
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>7. How we protect your information</h2>
             <p>
-              We use industry-standard security practices including encryption in
-              transit (HTTPS), encrypted database connections, role-based access,
-              and secret rotation. No method of transmission over the internet is
+              We use HTTPS for every connection to our website, limit client records
+              to the business owner's account, and rely on our hosting provider's
+              security controls. No method of transmission over the internet is
               100% secure, but we take reasonable steps to safeguard your information.
             </p>
           </section>
