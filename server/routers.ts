@@ -1686,9 +1686,20 @@ const bookingRouter = router({
         // toggle off; disabled/unconfigured processing permits unpaid bookings.
         return (settings.requireDeposit ?? true) || isStripeConfigured();
       };
+      // An intake link writes health history and consent onto a client record.
+      // Contact details typed into this public form are not proof of identity,
+      // so the response carries the link only when this request created the
+      // client or the caller is signed in as that client. Anyone else gets it
+      // in the confirmation email/text sent to the contact details on file.
+      const mayReceiveIntakeLink = async (forClientId: number, createdNow: boolean) => {
+        if (createdNow) return true;
+        if (!ctx.user) return false;
+        return (await resolveOwnClientId(ctx.user).catch(() => null)) === forClientId;
+      };
       const retryResponse = async (appointmentId: number, clientId: number, paymentPending = false) => ({
         success: true, appointmentId, clientId,
-        intakePath: paymentPending ? null : await getAppointmentIntakePath(appointmentId),
+        intakePath: paymentPending || !(await mayReceiveIntakeLink(clientId, false))
+          ? null : await getAppointmentIntakePath(appointmentId),
         startTime: startTime.toISOString(), endTime: endTime.toISOString(),
         ...(paymentPending ? { paymentRecoveryRequired: true } : {}),
       });
@@ -1924,7 +1935,9 @@ const bookingRouter = router({
       // forms. The confirmation email/SMS carries the same link as backup.
       let intakePath: string | null = null;
       try {
-        intakePath = await getAppointmentIntakePath(apptId);
+        if (await mayReceiveIntakeLink(clientId, createdClient || usedPackage)) {
+          intakePath = await getAppointmentIntakePath(apptId);
+        }
       } catch (err) {
         console.error("[booking.create] intake link mint failed:", err);
       }

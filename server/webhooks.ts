@@ -178,15 +178,22 @@ export async function ingestAndProcess(opts: {
 
   // Kill switch: when the agent is paused, do not run the LLM at all — log the
   // inbound message and route it straight to Yessenia.
+  // A "human only" client gets the same treatment: their message and health
+  // details are never sent to the model, and the AI cannot book for them.
   const agentMode = getEffectiveAgentMode(settings?.agentMode);
-  if (agentMode === "paused") {
+  if (agentMode === "paused" || client.humanOnly) {
+    const paused = agentMode === "paused";
+    const reasoning = paused
+      ? "Agent paused (kill switch) — routed to Yessenia."
+      : "Client is set to human only — AI skipped, routed to Yessenia.";
+    const label = paused ? "agent paused" : "human only";
     await updateMessage(savedMsg.id, {
       status: "pending_review",
       action: "hand_off",
-      reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+      reasoning,
     });
     await notifyOwner({
-      title: `Agent paused — message from ${client.name}`,
+      title: `${paused ? "Agent paused" : "Human only"} — message from ${client.name}`,
       content: `${client.name} sent: "${body.slice(0, 140)}"`,
     });
     await createNotification({
@@ -195,7 +202,7 @@ export async function ingestAndProcess(opts: {
       clientId,
       messageId: savedMsg.id,
       channel: "push",
-      body: `Review needed (agent paused): ${client.name} — "${body.slice(0, 80)}"`,
+      body: `Review needed (${label}): ${client.name} — "${body.slice(0, 80)}"`,
       status: "sent",
       sentAt: new Date(),
       appointmentId: null,
@@ -207,10 +214,10 @@ export async function ingestAndProcess(opts: {
       agentMode,
       input: body,
       chosenAction: "hand_off",
-      reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+      reasoning,
     });
     await alertOwnerSms(
-      `Yessie AI (paused): ${client.name} texted "${body.slice(0, 100)}". Reply from your dashboard.`,
+      `Yessie AI (${label}): ${client.name} texted "${body.slice(0, 100)}". Reply from your dashboard.`,
       { clientId, messageId: savedMsg.id },
     );
     return;
