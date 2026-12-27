@@ -14,7 +14,14 @@ Railway reports a healthy pinned trial and rollback available. The only
 listed original database backup expired Dec 14. No real-data restore,
 owner acceptance, receiving line, delivery, paid service or cutover verified.
 Do not promote a trial to full booking or send anything on this evidence.
-Next run the public checks and the isolated builds and browser suites.
+The first trial browser run timed out at customer sign-in. With the local
+Google 302 intercepted before any redirect, the disposable harness passed
+all 22 groups in a scratch copy. The harness now checks the provider URL,
+scope and callback locally while preserving the browser state cookie.
+Rerun the committed version after the booking changes. The saved Dec 13–16
+Messages review and the 21 requests in the owner walkthrough are in scope.
+No newer iMessage source was available here. Next check consent, forms,
+service prices, package credits, invoices and visitor contact reliability.
 
 ## Waitlist response loss · draft #61
 
