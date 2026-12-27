@@ -28,68 +28,59 @@ Hold #59 (trial-only inbound store); the full app receives texts at
 
 ## Owner steps, in order
 
-Times are hands-on estimates.
+Times are hands-on estimates. The plan builds two new Railway services and
+leaves the current `7cd3672` service running untouched as the rollback.
+Railway does not let new services read `railway.json`, so every setting
+below goes in the service's Settings page.
 
-1. **Choose the database path (5 min).** The original MySQL service holds
-   client data at schema 0016/0017 and has no current backup (the last manual
-   backup expired 2026-12-14). Either:
-   - *Keep it:* upgrade the Railway workspace to Pro (manual backups need it),
-     take a manual backup of the original MySQL service, and run the read-only
-     schema report (step 2). Never choose in-place restore.
-   - *Start fresh:* add a new empty MySQL service for the app. The original
-     database stays untouched as an archive.
-2. **Read-only schema report (10 min, keep path only).** From a checkout of
-   this branch with an authorized Railway SSH session:
-   `node scripts/studio-schema-report.mjs | railway ssh --project "$PROJECT_ID" --environment "$ENVIRONMENT_ID" --service "$APP_SERVICE_ID" -- node --input-type=module`.
-   It reads journal and schema metadata inside a rolled-back read-only
-   transaction and prints no client data. If the journal is an exact prefix of
-   the committed migrations, `node dist/migrate.js` applies 0017 onward. If it
-   is not, the app refuses to start and a baseline migration must be written
-   and rehearsed on a restored copy first.
-3. **Move Railway settings off `railway.json` (20 min, before 2027-01-01).**
-   Railway stops reading `railway.json` for new deployments on January 1, 2027.
-   Set these on the production app service: build `pnpm build`; start
-   `node dist/migrate.js && pnpm start`; healthcheck `/api/health`, 120 s;
-   one replica; Node 22. Leave the current deployment running.
-4. **Resend sender domain (15 min, then DNS wait).** Verify the sending domain
-   in Resend and add its DNS records. DNS can take up to 48 hours, so start
-   this early. Email sign-in links do not work until it verifies.
-5. **Test service for Yessenia's walkthrough (30 min).** New Railway service
-   from this branch with its own empty MySQL, `MESSAGING_MOCK=on`, no Twilio,
-   Resend, Stripe or AI keys, and `OWNER_EMAIL` set to the business Google
-   account. Yessenia then does the 30-minute walkthrough in
-   [RUNBOOK.md](../RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
-   and approves the 48-hour cancellation wording and the Zelle details.
-6. **Production variables (20 min).** On the production app service:
-   `NODE_ENV=production`, `DATABASE_URL` (path chosen in step 1),
-   `JWT_SECRET` (new, `openssl rand -base64 48`), `PUBLIC_BASE_URL`,
-   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`,
-   `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`,
-   `OWNER_PHONE`, `RESEND_API_KEY`, `RESEND_FROM`, `ANTHROPIC_API_KEY` or
-   `OPENAI_API_KEY`, `AUTOMATED_MESSAGING_ENABLED=true`, optional
-   `ZELLE_RECIPIENT_NAME` / `ZELLE_RECIPIENT_PHONE`, optional `SENTRY_DSN`.
-   Remove `DASHBOARD_MODE`, `STUDIO_OWNER_TRIAL`, `REVIEW_PROFILE` and
-   `MESSAGING_MOCK`. Leave `STRIPE_*`, `GOOGLE_SERVICE_ACCOUNT_KEY` and
-   `GMAIL_*` unset.
-7. **Approve the merges (30 min).** #63 into the release branch, then #52
+1. **Resend sender domain (15 min, then DNS wait).** Add a sending subdomain
+   such as `send.<domain>` in Resend, copy each record from its Records tab
+   into the DNS provider exactly, and verify. Resend says this often takes
+   15 minutes and can take up to 72 hours. Guests can book without signing
+   in, so this only gates email confirmations and email sign-in links.
+2. **Back up the original database (10 min).** Manual backups need the
+   Railway Pro plan. Create a backup of the original MySQL service. Never
+   choose in-place restore. The launch uses a fresh database; the original
+   stays untouched as an archive.
+3. **Test service (30 min).** New MySQL `launch-test-db` and a new service
+   `booking-test` from this branch. Settings: build `pnpm build`, start
+   `node dist/migrate.js && pnpm start`, healthcheck `/api/health` with
+   120 s, one replica. Variables: `DATABASE_URL=${{launch-test-db.MYSQL_URL}}`,
+   `NODE_ENV=production`, a new `JWT_SECRET`, `MESSAGING_MOCK=on`,
+   `AUTOMATED_MESSAGING_ENABLED=false`, `GOOGLE_CLIENT_ID` and
+   `GOOGLE_CLIENT_SECRET` from the current service, `OWNER_EMAIL` (comma
+   separated: Yessenia's business Google account and the developer's), and
+   `PUBLIC_BASE_URL` set to the service's generated Railway domain. Add
+   `<that domain>/api/auth/google/callback` to the Google OAuth client's
+   authorized redirect URIs. No Twilio, Resend, Stripe or AI keys.
+4. **Production service, built idle (30 min).** New MySQL `booking-db` and a
+   new service `booking-app`, same settings as step 3. Variables as step 3
+   minus `MESSAGING_MOCK`, plus `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
+   `TWILIO_PHONE_NUMBER` (from the current service), `OWNER_PHONE`,
+   `RESEND_API_KEY`, `RESEND_FROM`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`,
+   and `PUBLIC_BASE_URL` set to the real domain. Keep
+   `AUTOMATED_MESSAGING_ENABLED=false`, no custom domain and no Twilio
+   webhook change until cutover. Leave `STRIPE_*`,
+   `GOOGLE_SERVICE_ACCOUNT_KEY` and `GMAIL_*` unset.
+5. **Yessenia's check (30 min).** On the test URL she confirms services,
+   prices, hours, the 48-hour cancellation wording and the Zelle details,
+   and lists appointments already booked through GlossGenius so those
+   times get blocked in the new app (calendar sync is off at launch).
+6. **Approve the merges (15 min).** #63 into the release branch, then #52
    into `main`.
-8. **Cutover (60 min, studio closed).** Record the current deployment
-   (`7cd3672`) as the rollback point. Point the production service at `main`
-   with the step 3 settings and deploy. In Twilio, set the number's incoming
-   message webhook to `https://<public domain>/api/webhooks/twilio/inbound`
-   (POST). Smoke test: Home and Services load signed out; `/book` shows open
-   slots; one test booking from your phone reaches Account and the owner
-   Calendar; Yessenia signs in with Google and lands in Settings; a text to
-   the studio line shows in the owner Inbox.
-   Rollback: redeploy `7cd3672` with its previous settings and set the Twilio
-   webhook back. Do not roll the database back.
-9. **Old booking links (15 min).** Replace GlossGenius booking links on
-   Instagram, Google Business and anywhere else, then open one signed out and
-   confirm where it lands.
+7. **Cutover (60 min, studio closed).** Point `booking-app` at `main`, set
+   `AUTOMATED_MESSAGING_ENABLED=true`, block the GlossGenius-booked times,
+   move the custom domain from the old service to `booking-app`, and set the
+   Twilio number's incoming message webhook to
+   `https://<domain>/api/webhooks/twilio/inbound` (POST). Smoke test: Home
+   and Services load signed out; `/book` shows open slots; one booking from
+   a phone reaches the owner Calendar; Yessenia signs in with Google; a text
+   to the studio line shows in the owner Inbox. Rollback: move the domain
+   and the Twilio webhook back to the old service.
+8. **Old booking links (15 min).** Turn off GlossGenius online booking and
+   replace its links on Instagram, Google Business and elsewhere.
 
 ## Earliest date
 
-With steps 1–6 done by Wednesday 2026-12-30 and the walkthrough on 12-30 or
-12-31, cutover can happen Saturday 2027-01-02. If the schema report shows
-the original journal is not a clean prefix, add about two days for a
-baseline migration and a restore rehearsal, or take the fresh-database path.
+Steps 1–4 can be done in one sitting on 2026-12-27. With Yessenia's check
+the next day, cutover can happen Monday 2026-12-28 or Tuesday 2026-12-29.
