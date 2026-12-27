@@ -646,8 +646,10 @@ export function registerWebhooks(app: Express): void {
 
   app.post("/api/webhooks/twilio/inbound", async (req: Request, res: Response) => {
     try {
-      // Validate Twilio signature in production
-      if (process.env.NODE_ENV === "production" && isTwilioConfigured()) {
+      // Validate Twilio signature in production. With no auth token configured
+      // validation fails, so an unconfigured production server refuses unsigned
+      // posts instead of accepting them as texts from any phone number.
+      if (process.env.NODE_ENV === "production") {
         const signature = (req.headers["x-twilio-signature"] as string) ?? "";
         const url = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
         const valid = validateTwilioSignature(url, req.body as Record<string, string>, signature);
@@ -720,8 +722,9 @@ export function registerWebhooks(app: Express): void {
   app.post("/api/webhooks/twilio/status", async (req: Request, res: Response) => {
     try {
       // Validate against the exact URL Twilio called (PUBLIC_BASE_URL-based),
-      // which avoids proxy/protocol mismatches behind Railway.
-      if (process.env.NODE_ENV === "production" && isTwilioConfigured()) {
+      // which avoids proxy/protocol mismatches behind Railway. Always checked
+      // in production, so an unconfigured server refuses unsigned callbacks.
+      if (process.env.NODE_ENV === "production") {
         const signature = (req.headers["x-twilio-signature"] as string) ?? "";
         const url = getStatusCallbackUrl() ?? `${req.protocol}://${req.get("host")}${req.originalUrl}`;
         if (!validateTwilioSignature(url, req.body as Record<string, string>, signature)) {
