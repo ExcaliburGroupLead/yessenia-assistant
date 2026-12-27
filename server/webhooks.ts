@@ -178,15 +178,22 @@ export async function ingestAndProcess(opts: {
 
   // Kill switch: when the agent is paused, do not run the LLM at all — log the
   // inbound message and route it straight to Yessenia.
+  // A "human only" client gets the same treatment: their message and health
+  // details are never sent to the model, and the AI cannot book for them.
   const agentMode = getEffectiveAgentMode(settings?.agentMode);
-  if (agentMode === "paused") {
+  if (agentMode === "paused" || client.humanOnly) {
+    const paused = agentMode === "paused";
+    const reasoning = paused
+      ? "Agent paused (kill switch) — routed to Yessenia."
+      : "Client is set to human only — AI skipped, routed to Yessenia.";
+    const label = paused ? "agent paused" : "human only";
     await updateMessage(savedMsg.id, {
       status: "pending_review",
       action: "hand_off",
-      reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+      reasoning,
     });
     await notifyOwner({
-      title: `Agent paused — message from ${client.name}`,
+      title: `${paused ? "Agent paused" : "Human only"} — message from ${client.name}`,
       content: `${client.name} sent: "${body.slice(0, 140)}"`,
     });
     await createNotification({
@@ -195,7 +202,7 @@ export async function ingestAndProcess(opts: {
       clientId,
       messageId: savedMsg.id,
       channel: "push",
-      body: `Review needed (agent paused): ${client.name} — "${body.slice(0, 80)}"`,
+      body: `Review needed (${label}): ${client.name} — "${body.slice(0, 80)}"`,
       status: "sent",
       sentAt: new Date(),
       appointmentId: null,
@@ -207,10 +214,10 @@ export async function ingestAndProcess(opts: {
       agentMode,
       input: body,
       chosenAction: "hand_off",
-      reasoning: "Agent paused (kill switch) — routed to Yessenia.",
+      reasoning,
     });
     await alertOwnerSms(
-      `Yessie AI (paused): ${client.name} texted "${body.slice(0, 100)}". Reply from your dashboard.`,
+      `Yessie AI (${label}): ${client.name} texted "${body.slice(0, 100)}". Reply from your dashboard.`,
       { clientId, messageId: savedMsg.id },
     );
     return;
@@ -458,6 +465,9 @@ export async function ingestAndProcess(opts: {
 
     // The reply went out, but the model flagged this as needing Yessenia's
     // attention (complaint, injury, refund, …) — ping her without gating.
+    // notifyOwner only reaches her when the legacy push service is configured,
+    // so also record a dashboard notification and send the owner SMS alert,
+    // the same channels the review path uses.
     if (agentOutput.action === "hand_off") {
       await notifyOwner({
         title: `Heads up — ${client.name} may need you`,
@@ -465,6 +475,21 @@ export async function ingestAndProcess(opts: {
 
 The AI already replied ("${replyText.slice(0, 120)}") and flagged this for your attention: ${agentOutput.reasoning ?? ""}`,
       }).catch(() => undefined);
+      await createNotification({
+        type: "hand_off_alert",
+        recipient: "yessenia",
+        clientId,
+        messageId: savedMsg.id,
+        channel: "push",
+        body: `Needs you: ${client.name} — "${body.slice(0, 80)}"`,
+        status: "sent",
+        sentAt: new Date(),
+        appointmentId: null,
+      }).catch(() => undefined);
+      await alertOwnerSms(
+        `Yessie AI: ${client.name} may need you — "${body.slice(0, 100)}". The AI replied; check your dashboard.`,
+        { clientId, messageId: savedMsg.id },
+      );
     }
   } else {
     // Notify owner that manual review is needed
@@ -621,8 +646,10 @@ export function registerWebhooks(app: Express): void {
 
   app.post("/api/webhooks/twilio/inbound", async (req: Request, res: Response) => {
     try {
-      // Validate Twilio signature in production
-      if (process.env.NODE_ENV === "production" && isTwilioConfigured()) {
+      // Validate Twilio signature in production. With no auth token configured
+      // validation fails, so an unconfigured production server refuses unsigned
+      // posts instead of accepting them as texts from any phone number.
+      if (process.env.NODE_ENV === "production") {
         const signature = (req.headers["x-twilio-signature"] as string) ?? "";
         const url = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
         const valid = validateTwilioSignature(url, req.body as Record<string, string>, signature);
@@ -695,8 +722,9 @@ export function registerWebhooks(app: Express): void {
   app.post("/api/webhooks/twilio/status", async (req: Request, res: Response) => {
     try {
       // Validate against the exact URL Twilio called (PUBLIC_BASE_URL-based),
-      // which avoids proxy/protocol mismatches behind Railway.
-      if (process.env.NODE_ENV === "production" && isTwilioConfigured()) {
+      // which avoids proxy/protocol mismatches behind Railway. Always checked
+      // in production, so an unconfigured server refuses unsigned callbacks.
+      if (process.env.NODE_ENV === "production") {
         const signature = (req.headers["x-twilio-signature"] as string) ?? "";
         const url = getStatusCallbackUrl() ?? `${req.protocol}://${req.get("host")}${req.originalUrl}`;
         if (!validateTwilioSignature(url, req.body as Record<string, string>, signature)) {

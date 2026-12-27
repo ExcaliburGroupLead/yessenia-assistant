@@ -2,6 +2,7 @@ import { recordEvent } from "./events";
 import { randomUUID } from "node:crypto";
 import type { Express, Request, RequestHandler } from "express";
 import ipaddr from "ipaddr.js";
+import { trustedOrigin } from "./origin";
 
 // No request-supplied strings. A URL can contain intake tokens, email addresses,
 // referral codes, OAuth codes or a full tRPC input, including on unsuccessful calls.
@@ -69,9 +70,57 @@ const policy = [
   "connect-src 'self' https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
 ].join("; ");
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+function ownOrigin(): string | null {
+  try {
+    return trustedOrigin();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Refuse state-changing API requests that a browser marks as coming from
+ * another site. The session cookie is SameSite=None, so without this a page
+ * elsewhere could submit a multipart form to /api/trpc (tRPC accepts
+ * multipart without a CORS preflight) and act as the signed-in owner or
+ * client. Provider webhooks are server-to-server and stay exempt; requests
+ * with neither Sec-Fetch-Site nor Origin come from servers, not browsers, so
+ * they carry no visitor's cookie and pass (webhook-style callers rely on it).
+ */
+export function rejectCrossSiteWrites(
+  origin: () => string | null = ownOrigin,
+  production = process.env.NODE_ENV === "production"
+): RequestHandler {
+  return (req, res, next) => {
+    if (SAFE_METHODS.has(req.method)) return next();
+    // Express matches routes case-insensitively (/API/trpc reaches /api/trpc),
+    // so every write is checked except the signed provider webhooks.
+    if (req.path.toLowerCase().startsWith("/api/webhooks/")) return next();
+    const site = req.get("sec-fetch-site");
+    if (site !== undefined) {
+      if (site === "same-origin" || site === "none") return next();
+      res.status(403).end();
+      return;
+    }
+    const from = req.get("origin");
+    if (from !== undefined) {
+      const own = origin();
+      // Fail closed in production if the public origin can't be resolved.
+      if (own ? from !== own : production) {
+        res.status(403).end();
+        return;
+      }
+    }
+    next();
+  };
+}
+
 export function installHttpDefaults(app: Express, production: boolean) {
   app.disable("x-powered-by");
   app.use(requestEvents());
+  app.use(rejectCrossSiteWrites());
   app.use((req, res, next) => {
     res.set({
       "Referrer-Policy": "no-referrer",

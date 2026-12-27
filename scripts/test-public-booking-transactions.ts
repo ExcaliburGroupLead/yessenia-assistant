@@ -82,6 +82,9 @@ try {
   await createPublicBooking({...request(12),smsConsent:false});
   assert.deepEqual(await preference(results[0].appointment.clientId),optedOut);
   console.log("PASS fresh unchecked guest is email-only; unchecked repeat preserves prior consent/channel and explicit opt-out");
+  await createPublicBooking({...request(13),smsConsent:true});
+  assert.deepEqual(await preference(results[0].appointment.clientId),optedOut);
+  console.log("PASS an anonymous checked repeat cannot clear a recorded opt-out");
   console.log(`Synthetic database retained: ${name}`);
 } finally {
   await (await db.getDb() as any)?.$client?.end(); await conn.end(); await admin.end();
