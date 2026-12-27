@@ -124,7 +124,7 @@ export default function Privacy() {
               <li><strong>Twilio</strong> — SMS delivery and inbound message handling.</li>
               <li><strong>Google (Gmail, Calendar)</strong> — email delivery, calendar sync, and owner sign-in.</li>
               <li><strong>Railway & cloud hosting</strong> — application and database hosting.</li>
-              <li><strong>AI provider (OpenAI or Anthropic)</strong> — helps write replies to your messages. It receives your message, recent conversation and the notes we keep about your appointments and health.</li>
+              <li><strong>Anthropic</strong> — AI assistance that helps write replies to your messages. It receives your message, recent conversation and the notes we keep about your appointments and health.</li>
               <li><strong>Stripe</strong> — payment processing.</li>
               <li><strong>Resend</strong> — email delivery.</li>
             </ul>
