@@ -75,16 +75,38 @@ export async function testTrial({
   ).toHaveCount(0);
   assert.equal((await post(guest, "waitlist.join", {})).status(), 404);
   console.log("PASS trial /book stays contact-only and has no waitlist signup route");
+  const emailDraft = guest.locator('main a[href^="mailto:"]');
+  const request = "mailto:yessiesbodywork@gmail.com?subject=Session%20request";
+  await expect(emailDraft).toHaveAttribute("href", request);
+  await expect(guest.locator("main")).toContainText("once the studio confirms");
+  await guest.goto(base + "/book?service=Sports%20Massage");
+  for (const [minutes, price, count] of [[60,125,2],[90,190,3],[120,250,4]]) {
+    const row = guest.locator("main li").filter({ hasText: minutes + " min" });
+    await expect(row).toContainText("$" + price);
+    await expect(row).toContainText("Up to " + count + " areas");
+  }
+  await expect(guest.locator("main")).toContainText("excludes full-body");
+  const menu = /\/api\/trpc\/[^?]*booking\.info/;
+  await guest.route(menu, r => r.abort());
   await guest.goto(base + "/services");
-  await expect(
-    guest.getByRole("link", { name: /Text to book/ }).first()
-  ).toHaveAttribute("href", "sms:+12025550100");
+  await expect(guest.getByRole("button", { name: "Reload services" })).toBeVisible({ timeout: 20000 });
+  await guest.locator('main a[href="/contact"]').first().click();
+  await expect(emailDraft).toHaveAttribute("href", "mailto:yessiesbodywork@gmail.com?subject=Studio%20inquiry");
+  await guest.goto(base + "/book?service=private-test-data");
+  await expect(emailDraft).toHaveAttribute("href", request);
+  await expect(guest.locator("main")).toContainText("yessiesbodywork@gmail.com");
+  await guest.unroute(menu);
+  console.log("PASS contact fallback, static email draft, targeted prices and area limits");
+  await guest.goto(base + "/services");
+  await expect(guest.locator('header a[href^="sms:"]')).toHaveAttribute("href", "sms:+12025550100");
   await expect(guest.locator("main")).toContainText("Therapeutic Massage");
   const viewport = guest.viewportSize();
   const footer = guest.locator("footer");
   for (const width of [375, 1366]) {
     await guest.setViewportSize({ width, height: 812 });
     await guest.goto(base + "/");
+    await expect(guest.locator("main h1")).toHaveCount(1);
+    await expect(footer.locator('a[href="/privacy"]')).toBeVisible();
     await guest.getByRole("link", { name: /Explore Services/ }).click();
     await expect(guest).toHaveURL(base + "/services");
     for (const [name, heading] of [
@@ -117,6 +139,8 @@ export async function testTrial({
   await expect(
     customer.getByRole("heading", { name: "My visits" })
   ).toBeVisible();
+  await expect(customer.getByRole("link", { name: "Request account deletion" }))
+    .toHaveAttribute("href", "/privacy#account-requests");
   for (const page of [guest, customer]) {
     for (const op of [
       "check",

@@ -1,6 +1,6 @@
 import { dashboardOnly, setupOnly } from "@/dashboardMode";
 import { Button } from "@/components/ui/button";
-import { AuthNavButton, NavLink, PublicNav } from "@/components/PublicShell";
+import { AuthNavButton, NavLink, PublicNav, PublicFooter } from "@/components/PublicShell";
 
 /**
  * Landing page per the design brief: a single-viewport, three-panel hero with
@@ -37,9 +37,8 @@ const PANELS = [
 ];
 
 export default function LandingPage() {
-
-
   return (
+    <>
     <div className="min-h-dvh flex flex-col">
       <PublicNav
         right={
@@ -58,6 +57,7 @@ export default function LandingPage() {
 
       {/* Three-panel hero */}
       <main className="flex-1 grid grid-cols-1 md:grid-cols-3 min-h-[34rem] md:min-h-[26rem]">
+        <h1 className="sr-only">Yessie's Bodywork · Massage and assisted stretching in Houston</h1>
         {PANELS.map((panel) => (
           <a
             key={panel.word}
@@ -111,5 +111,7 @@ export default function LandingPage() {
         ))}
       </main>
     </div>
+    <PublicFooter />
+    </>
   );
 }

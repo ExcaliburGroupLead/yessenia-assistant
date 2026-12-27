@@ -766,6 +766,9 @@ export default function BookingPage() {
                 </span>
               </label>
 
+              <p className="mt-2 text-xs text-muted-foreground">
+                Already a client? Your saved text preferences stay in place. Change them in <a className="underline" href="/account">My Account</a>.
+              </p>
               {info.depositEnabled && selection && !urlContext.clientPackageId && (
                 <p className="text-xs text-muted-foreground mt-4 leading-relaxed">
                   Pay ${selection.totalPrice} at secure checkout to confirm your booking.
@@ -989,6 +992,9 @@ export default function BookingPage() {
                 Text me if a spot opens. Msg &amp; data rates may apply; reply STOP to opt out.
               </span>
             </label>
+            <p className="text-xs text-muted-foreground">
+              Existing clients must have appointment texts enabled in <a className="underline" href="/account">My Account</a> to receive alerts.
+            </p>
             <Button className="w-full" onClick={submitWaitlist} disabled={waitlistMutation.isPending}>
               {waitlistMutation.isPending ? "Joining…" : "Join waitlist"}
             </Button>

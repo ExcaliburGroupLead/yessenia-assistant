@@ -229,7 +229,7 @@ export async function seedBusinessEssentials() {
         { id: "w1", type: "paragraph" as const, label: "I understand that massage therapy is provided for relaxation, stress reduction, and relief of muscular tension. I acknowledge that massage therapy is not a substitute for medical examination, diagnosis, or treatment.", required: false },
         { id: "w2", type: "paragraph" as const, label: "I have disclosed all known medical conditions and medications. I understand that it is my responsibility to inform my therapist of any changes to my health status. I understand that there may be additional risks depending on my specific health conditions.", required: false },
         { id: "w3", type: "paragraph" as const, label: "I understand that I may experience some soreness after treatment, which is a normal response. I agree to communicate any discomfort during the session so adjustments can be made immediately.", required: false },
-        { id: "w4", type: "paragraph" as const, label: "I understand that a 24-hour cancellation notice is required, and late cancellations may be subject to a 50% service fee.", required: false },
+        { id: "w4", type: "paragraph" as const, label: "I understand that 24 hours’ notice is required to cancel. Please contact the studio about late cancellations, missed visits and any applicable fees.", required: false },
         { id: "w5", type: "checkbox" as const, label: "I have read, understand, and agree to the above terms and conditions.", required: true },
         { id: "w6", type: "checkbox" as const, label: "I consent to receive massage therapy treatment.", required: true },
         { id: "w7", type: "signature" as const, label: "Signature", required: true },

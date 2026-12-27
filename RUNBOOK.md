@@ -158,8 +158,8 @@ variables, the source branch, or another service. Do not apply a whole-project
 plan for this release.
 
 After release or authorized rollback, check health, public Home and Services
-without a password, the studio Text to book link opening a draft without
-sending, and signed-out Account routing to Google sign-in. These are website
+without a password, the studio contact and session request links opening
+email and SMS drafts without sending, and signed-out Account routing to Google sign-in. These are website
 checks only. Keep online booking, payments, sync and messaging off.
 
 ## Short owner review sequence — client-requested release candidate

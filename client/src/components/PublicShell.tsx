@@ -25,6 +25,18 @@ function StudioLine() {
     staleTime: 5 * 60 * 1000,
   });
   const line = info?.smsTextLine;
+  if (ownerTrial) {
+    return (
+      <div className="flex flex-wrap items-center justify-center gap-x-5 bg-deep-olive border-b border-muted-olive/60 text-sm text-white">
+        <a className="py-2.5 underline underline-offset-4" href="/contact">Email the studio</a>
+        {line && (
+          <a className="py-2.5 whitespace-nowrap tabular-nums" href={`sms:${line}`}>
+            Text {formatUsPhone(line)}
+          </a>
+        )}
+      </div>
+    );
+  }
   if (!line) return null;
   return (
     <a

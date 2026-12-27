@@ -7,6 +7,7 @@ import {
   formatUsPhone,
 } from "@/components/PublicShell";
 import { trpc } from "@/lib/trpc";
+import { areaLimit, displayService } from "@shared/bodywork";
 import { BUSINESS_TIMEZONE } from "@shared/const";
 
 function Navigation({ account = false }: { account?: boolean }) {
@@ -34,7 +35,7 @@ export function StudioContact() {
   const booking = path === "/book";
   const shop = path === "/shop";
   const form = path.startsWith("/intake/");
-  const service = data?.groups.find(
+  const service = booking && data?.groups.find(
     item => item.name === new URLSearchParams(location.search).get("service")
   );
   return (
@@ -54,11 +55,17 @@ export function StudioContact() {
         <div className="mt-8 rounded-2xl bg-card border border-border overflow-hidden">
           {service && (
             <section className="bg-deep-olive px-6 py-5">
-              <h2 className="text-xl">{service.name}</h2>
+              <h2 className="text-xl">{displayService(service.name)}</h2>
+              {service.variants.some(v => areaLimit(service.name, v.minutes)) && (
+                <p className="mt-2 text-sm">This session focuses on selected areas and excludes full-body massage.</p>
+              )}
               <ul className="flex flex-wrap gap-x-6 gap-y-2 mt-2 text-white/90">
                 {service.variants.map(v => (
                   <li key={v.minutes}>
                     {v.minutes} min · ${v.price}
+                    {areaLimit(service.name, v.minutes) && (
+                      <span className="block text-sm">Up to {areaLimit(service.name, v.minutes)} areas</span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -67,15 +74,27 @@ export function StudioContact() {
           <section className="p-6 sm:p-8">
             <p className="max-w-xl text-lg leading-relaxed">
               {booking
-                ? "Text the studio with your preferred service, session length and a few times that work for you. Your visit is booked once the studio confirms it."
+                ? "Email the studio with your preferred service, session length and a few times that work for you. Your visit is booked once the studio confirms it."
                 : shop
-                  ? "Text the studio to check availability and arrange pickup before paying for a product."
+                  ? "Email the studio to check availability and arrange pickup before paying for a product."
                   : form
                     ? "Please contact the studio for help completing your forms before your visit."
-                    : "Text the studio about a visit, a package or a workshop. To change or cancel a visit, include the date and time and wait for confirmation."}
+                    : "Email the studio about a visit, a package or a workshop. To change or cancel a visit, include the date and time and wait for confirmation."}
+            </p>
+            <a
+              className="btn-pill-light mt-6 px-5 py-3"
+              href={booking
+                ? "mailto:yessiesbodywork@gmail.com?subject=Session%20request"
+                : "mailto:yessiesbodywork@gmail.com?subject=Studio%20inquiry"}
+            >
+              {booking ? "Draft a session request" : "Email the studio"}
+            </a>
+            <p className="mt-3 text-sm [overflow-wrap:anywhere] select-all">yessiesbodywork@gmail.com</p>
+            <p className="mt-3 max-w-md text-sm text-muted-foreground">
+              Send your draft from your email app. Please leave health and payment details out of emails and texts.
             </p>
             {line ? (
-              <a className="btn-pill-light py-3 px-5 mt-6" href={`sms:${line}`}>
+              <a className="inline-flex min-h-11 items-center mt-2 underline underline-offset-4" href={`sms:${line}`}>
                 Text {formatUsPhone(line)}
               </a>
             ) : isError ? (
@@ -85,10 +104,6 @@ export function StudioContact() {
             ) : (
               <p role="status">Loading the studio number…</p>
             )}
-            <p className="text-sm text-muted-foreground mt-4">
-              Use text for scheduling only. Keep health and payment details
-              private.
-            </p>
           </section>
         </div>
         <div className="flex flex-wrap gap-6 mt-8 underline underline-offset-4">
@@ -227,9 +242,14 @@ export function StudioAccount() {
         )}
         {schedule ? (
           <p className="text-muted-foreground mt-6">Schedule access is read-only. Continue managing visits through your existing booking process.</p>
-        ) : <a className="btn-pill-light mt-6 px-6 py-3" href="/contact">
-          Contact the studio about a visit
-        </a>}
+        ) : (
+          <div className="mt-6 flex flex-wrap items-center gap-5">
+            <a className="btn-pill-light px-6 py-3" href="/contact">Contact the studio about a visit</a>
+            <a className="underline underline-offset-4" href="/privacy#account-requests">
+              Request account deletion
+            </a>
+          </div>
+        )}
       </main>
       <PublicFooter />
     </div>

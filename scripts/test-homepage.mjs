@@ -80,7 +80,7 @@ async function measure(profile, run) {
     });
     await page.goto(origin, { waitUntil: "domcontentloaded" });
     await expect(
-      page.getByRole("link", { name: /Text to book/ }).first()
+      page.locator('header a[href^="sms:"]')
     ).toBeVisible();
     const photos = page.locator("main img");
     await expect(photos).toHaveCount(3);
@@ -184,7 +184,7 @@ async function clickWhilePending(profile, link, path, heading) {
     await page.goto(origin, { waitUntil: "domcontentloaded" });
     await expect.poll(() => pending.size).toBe(3);
     await expect(
-      page.getByRole("link", { name: /Text to book/ }).first()
+      page.locator('header a[href^="sms:"]')
     ).toBeVisible();
     if (profile.width < 768 && link === "Services")
       await page.locator("header summary").tap();

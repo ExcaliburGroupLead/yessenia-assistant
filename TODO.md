@@ -45,7 +45,27 @@ preceded the shared decision in Account, server, transaction and held events.
 and typecheck passed. Includes the exact cutoff, daylight-saving changes,
 failed/missing mock references and concurrent retries. Waitlist retry passed
 on the corrected local origin. No historical changes or live refunds.
-Next run the request walkthrough and verify the public trial contact paths.
+The 34 practice browser tests and the separate owner intake rehearsal passed,
+along with 17 database suites, the 38-table restore and legacy recovery drill.
+Matched the saved Messages capture and original 21-item list. Preserve the
+existing photos, approved palette and private owner-only Zelle details.
+
+Trial changes give visitors the existing studio inbox beside the text line,
+include targeted area limits, keep contact usable without the catalog, link
+to manual deletion and correct heading, navigation and opt-in copy. Tested
+535 unit/API cases, both builds, 23 trial groups, delayed and failed images
+and 36 local axe page/width combinations. Fixed a duplicate test variable
+caught by lint. Lint passed with 57 warnings, typecheck passed. Registry
+retry passed at high severity with 20 moderate and 3 low findings.
+Fee amount remains pending owner review. Leave the percentage out of new
+drafts and check existing waivers before release. No old waivers changed.
+
+The user expects a bot to handle inbound booking requests automatically,
+with routine appointments summarized in an evening brief for tomorrow and
+the week. Email delivery, incoming SMS and the original database remain
+unverified. Next address the full app processing and summary, retain
+trial isolation and repair older browser selectors that matched multiple
+appointments and stale payment wording. Do not activate providers.
 
 ## Waitlist response loss · draft #61
 
