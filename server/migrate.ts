@@ -38,8 +38,8 @@ async function main() {
     console.log("[migrate] applying migrations from ./drizzle …");
     const db = drizzle(connection);
     await migrate(db, { migrationsFolder: "./drizzle" });
-    // Public booking only. The studio/trial profiles have a pinned journal
-    // and do not mount waitlist.join or need its receipt table.
+    // The full app needs both waitlist and inbound SMS receipts. Studio
+    // and trial profiles keep their separate pinned migration history.
     await migrate(db, {
       migrationsFolder: "./drizzle/full",
       migrationsTable: "__drizzle_full_migrations",

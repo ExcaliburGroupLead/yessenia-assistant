@@ -1107,17 +1107,13 @@ clear Blocked status or Twilio's independent opt-out state. The app's incoming
 START/UNSTOP handler clears Blocked status and restores SMS consent when that
 message reaches the webhook. Provider settings and delivery still need checking.
 
-**CANCEL is not a reliable appointment-cancellation instruction.** Twilio
-includes CANCEL among its default long-code opt-out keywords. The app excludes
-CANCEL from its own opt-out list, but that does not override Twilio. Production
-number/Messaging Service settings have not been verified. Direct customers to
-**Account** to cancel a booking or to contact Yessenia for help; do not equate
-an SMS opt-out with a cancelled appointment. See
+**CANCEL opts out of SMS.** The full app and Twilio's standard long-code
+behavior treat this keyword as a text opt-out. Use Account to cancel an
+appointment, or contact the studio. Verify the actual provider settings. See
 [Twilio's official opt-out documentation](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out).
 
 Implementation references: `server/db.ts` (`canSendSmsTo`),
-`server/routers.ts` (manual replies, integration tests and Account preferences), `server/webhooks.ts` (incoming keywords and appointment
-messages), `server/aiAgent.ts` (`resolveAction`), `server/campaigns.ts`,
+`server/routers.ts` (manual replies, integration tests and Account preferences), `server/inboundSms.ts` (incoming keywords), `server/webhooks.ts` (appointment messages), `server/aiAgent.ts` (`resolveAction`), `server/campaigns.ts`,
 `server/waitlist.ts` and `server/_core/magicLink.ts`. This is a code-path review,
 not verification of live provider configuration or delivery.
 

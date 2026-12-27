@@ -100,6 +100,15 @@ destination and wrong signed URL were exercised. Migration suite passed.
 Fixed the proposed time type and an absent-service type in the trial
 example. Next rerun everything after updating the lockfile.
 
+Lockfile update within existing dependency ranges reduced the audit from
+20 moderate and 3 low to 4 moderate and 2 low. Frozen install, lint
+(56 warnings), typecheck, 553 tests, full and trial builds, 23 trial groups,
+the 36-page accessibility sample, 4 private review cases, restart guards
+and isolated legacy upgrade passed. A repeated customer browser test still
+expected an individual booking alert. Update it to check the new brief,
+the Central date crossing and absence of an immediate owner ping. Next
+verify the browser rerun and final checklist.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`
