@@ -1,5 +1,21 @@
 # Delivery baseline and development handoff
 
+## Website launch review · draft #61 · 2026-12-27
+
+Start from `e0407a0` on `codex/yessenia-trial-invoice-safety`, based on the
+running studio trial `7cd3672`. Recheck the 45 [Foundations](docs/FOUNDATIONS.md)
+items against the actual public build, alongside [v1 activation](RELEASE.md).
+Compare the hosted public paths with the local trial, address visitor-facing
+gaps and test with synthetic data only. Keep separate evidence for website
+readiness, full booking, and the retained inbox in #59. The full app also
+needs the safeguards in #62 before activation.
+
+Railway reports a healthy pinned trial and rollback available. The only
+listed original database backup expired Dec 14. No real-data restore,
+owner acceptance, receiving line, delivery, paid service or cutover verified.
+Do not promote a trial to full booking or send anything on this evidence.
+Next run the public checks and the isolated builds and browser suites.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`
