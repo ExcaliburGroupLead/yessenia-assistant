@@ -125,6 +125,14 @@ export default function Overview() {
           ) : brief.data ? (
             <>
               <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{brief.data.summary}</p>
+              {brief.data.calendarIssues?.length > 0 && (
+                <details className="mt-3 text-sm">
+                  <summary className="cursor-pointer">Recent calendar issues · last 7 days</summary>
+                  <ul className="mt-2 space-y-1">
+                    {brief.data.calendarIssues.map((issue,i) => <li key={i}>{issue.body}</li>)}
+                  </ul>
+                </details>
+              )}
               <p className="mt-3 text-xs text-white/80">
                 {brief.data.enabled ? "Evening brief scheduled for 7 PM Central." : "Automatic delivery is off."}
                 {brief.data.last && ` Last delivery attempt · ${brief.data.last.status}.`}

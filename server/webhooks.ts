@@ -18,6 +18,7 @@ import { registerGmailRoutes } from "./gmailRoutes";
 
 import type { Express, Request, Response } from "express";
 import { saveInboundSms } from "./inboundSms";
+import { mirrorVisit } from "./calendarMirror";
 import { bookingReply, handleBookingRequest } from "./messageBooking";
 import { insertIdOf } from "./db";
 import { randomUUID } from "crypto";
@@ -215,6 +216,10 @@ export async function ingestAndProcess(opts: {
       appointmentId,proposedTime:request.output.proposed_time ? new Date(request.output.proposed_time) : null,confidence:1,
       reasoning:request.output.reasoning,
     });
+    const savedVisit = await getAppointmentById(appointmentId);
+    if (savedVisit && ["scheduled", "confirmed"].includes(savedVisit.status) && !savedVisit.googleEventId) {
+      await mirrorVisit(settings, appointmentId, { kind: "create", startTime: savedVisit.startTime, endTime: savedVisit.endTime });
+    }
     await sendAppointmentConfirmation(appointmentId, channel);
     const sent = (await getAppointmentById(appointmentId))?.confirmationSentAt;
     await updateMessage(savedMsg.id,{status:sent ? "ai_replied" : "pending_review",sentAt:sent ?? null});
@@ -1496,9 +1501,9 @@ let lastReconcileAlert = { signature: "", at: 0 };
  */
 export async function reconcileCalendar(): Promise<void> {
   try {
-    const { isCalendarConfigured, getCalendarEvent } = await import("./integrations/googleCalendar");
+    const { calendarSyncEnabled, getCalendarEvent } = await import("./integrations/googleCalendar");
     const settings = await getBusinessSettings();
-    if (!settings || !isCalendarConfigured(settings.googleRefreshToken)) return;
+    if (!settings || !calendarSyncEnabled()) return;
 
     const { listAppointments } = await import("./db");
     const now = new Date();
@@ -1519,15 +1524,19 @@ export async function reconcileCalendar(): Promise<void> {
         settings.googleCalendarId ?? null,
         appt.googleEventId
       );
-      if (ev === null) continue; // transient API error — skip, don't false-alarm
-      if (!ev.exists) {
-        problems.push(`#${appt.id} ${appt.serviceType}: calendar event missing/cancelled`);
+      if (ev === null) {
+        problems.push(`#${appt.id}: calendar lookup unavailable`);
         continue;
       }
-      if (ev.start) {
+      if (!ev.exists) {
+        problems.push(`#${appt.id}: calendar event missing/cancelled`);
+        continue;
+      }
+      if (!ev.start) problems.push(`#${appt.id}: calendar time unavailable`);
+      else {
         const drift = Math.abs(new Date(ev.start).getTime() - appt.startTime.getTime());
-        if (drift > 60_000) {
-          problems.push(`#${appt.id} ${appt.serviceType}: calendar time differs from the book`);
+        if (!Number.isFinite(drift) || drift > 60_000 || !ev.end || Date.parse(ev.end) !== +appt.endTime) {
+          problems.push(`#${appt.id}: calendar time differs from the book`);
         }
       }
     }

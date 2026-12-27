@@ -313,6 +313,23 @@ try {
     http.close();
   }
 
+  const afterBrief = new Date(+evening + 60000);
+  await conn.execute(
+    "INSERT INTO notification_log(type,recipient,channel,status,deliveryStatus,body,createdAt) VALUES ('custom','yessenia','push','failed','calendar_unverified','Check original calendar block',?),('custom','yessenia','push','pending','brief_only','Visit moved',?)",
+    [afterBrief, afterBrief]
+  );
+  const preview = await readBrief(new Date(+evening + 120000));
+  assert.match(preview.summary, /1 rescheduled visit/);
+  assert.match(preview.summary, /1 calendar update to verify/);
+  assert.doesNotMatch(
+    preview.summary,
+    /failed deliver|Check original calendar block/
+  );
+  assert.equal(preview.calendarIssues.length, 1);
+  assert.equal(preview.calendarIssues[0].body, "Check original calendar block");
+  console.log(
+    "PASS schedule changes and sync issues separated from delivery failures"
+  );
   process.env.AUTOMATED_MESSAGING_ENABLED = "false";
   assert.equal(await pollBookingMailbox(receive, fetchBatch), false);
   process.env.AUTOMATED_MESSAGING_ENABLED = "true";

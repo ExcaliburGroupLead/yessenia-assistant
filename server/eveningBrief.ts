@@ -39,7 +39,9 @@ export function formatBrief(
   visits: Visit[],
   newBookings: number,
   pending: number,
-  failed: number
+  failed: number,
+  changes = 0,
+  calendarIssues = 0
 ) {
   const { days } = briefWindow(now);
   const upcoming = visits
@@ -63,6 +65,10 @@ export function formatBrief(
     `${newBookings} new booking${newBookings === 1 ? "" : "s"} since the last brief.`,
     `Tomorrow (${weekday(days[0])}, CT) · ${times.join(", ") || "No visits"}`,
     `Next 7 days · ${total} visit${total === 1 ? "" : "s"} · ${week.map((day, i) => weekday(days[i]).slice(0, 3) + " " + day.length).join(", ")}`,
+    changes ? `${changes} rescheduled visit${changes === 1 ? "" : "s"}.` : "",
+    calendarIssues
+      ? `${calendarIssues} calendar update${calendarIssues === 1 ? "" : "s"} to verify in Overview.`
+      : "",
     pending
       ? `${pending} message${pending === 1 ? " needs" : "s need"} attention.`
       : "",
@@ -95,59 +101,87 @@ export async function readBrief(now = new Date()) {
     .orderBy(sql`${notificationLog.id} DESC`)
     .limit(1);
   const since = last?.createdAt ?? new Date(now.getTime() - 86400000);
-  const [visits, [recent], [pending], [failed]] = await Promise.all([
-    db
-      .select({
-        startTime: appointments.startTime,
-        status: appointments.status,
-      })
-      .from(appointments)
-      .where(
-        and(
-          gte(appointments.startTime, from),
-          lt(appointments.startTime, until)
+  const [visits, [recent], [pending], [failed], calendarIssues] =
+    await Promise.all([
+      db
+        .select({
+          startTime: appointments.startTime,
+          status: appointments.status,
+        })
+        .from(appointments)
+        .where(
+          and(
+            gte(appointments.startTime, from),
+            lt(appointments.startTime, until)
+          )
+        ),
+      db
+        .select({ n: sql<number>`count(*)` })
+        .from(appointments)
+        .where(
+          and(
+            gte(appointments.createdAt, since),
+            lte(appointments.createdAt, now),
+            inArray(appointments.status, [
+              "scheduled",
+              "confirmed",
+              "completed",
+            ])
+          )
+        ),
+      db
+        .select({ n: sql<number>`count(*)` })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.direction, "inbound"),
+            eq(messages.status, "pending_review")
+          )
+        ),
+      db
+        .select({
+          n: sql<number>`count(case when (${notificationLog.status} = 'failed' OR ${notificationLog.deliveryStatus} IN ('failed','undelivered')) AND coalesce(${notificationLog.deliveryStatus},'') <> 'calendar_unverified' then 1 end)`,
+          moved: sql<number>`count(case when ${notificationLog.deliveryStatus} = 'brief_only' then 1 end)`,
+          calendar: sql<number>`count(case when ${notificationLog.deliveryStatus} = 'calendar_unverified' then 1 end)`,
+        })
+        .from(notificationLog)
+        .where(
+          and(
+            gte(notificationLog.createdAt, since),
+            lte(notificationLog.createdAt, now)
+          )
+        ),
+      db
+        .select({ body: notificationLog.body, at: notificationLog.createdAt })
+        .from(notificationLog)
+        .where(
+          and(
+            eq(notificationLog.recipient, "yessenia"),
+            eq(notificationLog.deliveryStatus, "calendar_unverified"),
+            gte(
+              notificationLog.createdAt,
+              new Date(now.getTime() - 7 * 86400000)
+            ),
+            lte(notificationLog.createdAt, now)
+          )
         )
-      ),
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(appointments)
-      .where(
-        and(
-          gte(appointments.createdAt, since),
-          lte(appointments.createdAt, now),
-          inArray(appointments.status, ["scheduled", "confirmed", "completed"])
-        )
-      ),
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.direction, "inbound"),
-          eq(messages.status, "pending_review")
-        )
-      ),
-    db
-      .select({ n: sql<number>`count(*)` })
-      .from(notificationLog)
-      .where(
-        and(
-          gte(notificationLog.createdAt, since),
-          sql`(${notificationLog.status} = 'failed' OR ${notificationLog.deliveryStatus} IN ('failed','undelivered'))`
-        )
-      ),
-  ]);
+        .orderBy(sql`${notificationLog.id} DESC`)
+        .limit(20),
+    ]);
   const summary = formatBrief(
     now,
     visits,
     Number(recent.n),
     Number(pending.n),
-    Number(failed.n)
+    Number(failed.n),
+    Number(failed.moved),
+    Number(failed.calendar)
   );
   return {
     summary: last
       ? summary
       : summary.replace("since the last brief", "in the past 24 hours"),
+    calendarIssues,
     last: last ?? null,
     enabled: automaticMessagesEnabled(),
   };

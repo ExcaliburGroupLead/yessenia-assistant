@@ -118,6 +118,22 @@ point changes to Account. Do not pick between duplicate client emails.
 After renaming a duplicate test binding, SQL showed one email for the
 email request and one text for the SMS. Next close Calendar privacy and sync gaps.
 
+Google Calendar no longer starts from Gmail credentials alone. Sync is
+off until a dedicated destination is verified and pinned. Public, owner
+and direct message bookings share private Busy blocks. Move the original
+event in place. Block destination changes while active. Save uncertain
+updates for Overview and count them separately in the evening brief.
+Routine reschedules also use the brief. Time-sensitive cancellations
+retain the existing alert with names and service details removed.
+
+Five synthetic Calendar cases exposed identifying text in change notices.
+Updated the notices and reran 92 focused cases successfully. Mock-only
+Calendar isolation, strict typecheck and lint passed. The assistant SQL
+case now verifies changes, sync failures, dual-channel preferences and
+delivery counts. Account moves, rescheduling, waitlist, public booking,
+owner, outbox and Gmail SQL checks passed. No Google permissions or
+host settings changed. 557 tests passed. Next finish both builds and the activation checklist.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`

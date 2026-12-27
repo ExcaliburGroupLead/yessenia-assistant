@@ -49,3 +49,10 @@ it("respects the automation hold and never runs the morning or overnight job", a
       false
     );
 });
+
+it("separates moved visits and calendar issues from failed messages", () => {
+  const text = formatBrief(centralWallClock(2027, 1, 1, 19), [], 0, 0, 0, 2, 1);
+  expect(text).toContain("2 rescheduled visits");
+  expect(text).toContain("1 calendar update to verify in Overview");
+  expect(text).not.toContain("failed deliver");
+});

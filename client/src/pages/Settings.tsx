@@ -1298,6 +1298,9 @@ export default function Settings() {
                     <p className="text-sm text-white/70 break-words">
                       {integrationStatus.calendar.serviceAccount ? "Service account" : "Google account"} · Selected calendar: {integrationStatus.calendar.calendarId}
                     </p>
+                    <p className="text-sm text-white/70">{integrationStatus.calendar.syncEnabled
+                      ? "Sync enabled. Visits appear as private Busy blocks without invitations."
+                      : "Sync is off or the selected calendar does not match the server setting."}</p>
                     {calendarDraft === undefined && !updateMutation.isPending && (
                       <CalendarAccessCheck key={integrationStatus.calendar.calendarId} calendarId={integrationStatus.calendar.calendarId} />
                     )}
@@ -1314,7 +1317,7 @@ export default function Settings() {
                     value={calendarDraft ?? settings?.googleCalendarId ?? ""}
                     disabled={updateMutation.isPending || (dashboardOnly && !settings)}
                     onChange={e => setCalendarDraft(e.target.value)} />
-                  <p className="text-xs text-muted-foreground">Clear to use the server default or primary calendar. Changing the target does not move existing events.</p>
+                  <p className="text-xs text-muted-foreground">Clear to use the server default. Sync requires an approved calendar ID. Reconcile existing events before changing calendars.</p>
                   <Button disabled={calendarDraft === undefined || updateMutation.isPending}
                     onClick={() => updateMutation.mutate({ googleCalendarId: calendarDraft?.trim() || null },
                       { onSuccess: () => setCalendarDraft(undefined) })}>Save Calendar ID</Button>
