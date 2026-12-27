@@ -1,3 +1,4 @@
+import { mailboxMode, startBookingMailbox } from "./bookingMailbox";
 import { hasCancellationNotice } from "../shared/cancellation";
 import { automaticMessagesEnabled } from "./automation";
 import { recordPayment } from "./manualPayment";
@@ -1187,6 +1188,7 @@ const integrationsRouter = router({
         connected: !!settings?.googleRefreshToken,
         connectedEmail: settings?.googleRefreshToken ? (gmailState?.mailbox ?? null) : null,
         syncStatus: gmailState?.status ?? "inactive",
+        bookingMonitor: mailboxMode(gmailState),
         uncertainMessages: gmailState?.uncertainMessages ?? 0,
         watchExpiresAt: gmailState?.watchExpiresAt ?? null,
         webhookUrl: `/api/webhooks/gmail/push`,
@@ -1225,6 +1227,11 @@ const integrationsRouter = router({
       return sendEmail({ ...input, refreshToken: settings.googleRefreshToken });
     }),
 
+  startBookingMonitor: adminProcedure.input(z.object({mailbox:z.string().email()})).mutation(async ({input}) => {
+    try { await startBookingMailbox(input.mailbox); }
+    catch { throw new TRPCError({code:"PRECONDITION_FAILED", message:"Booking monitoring could not start. Verify the studio mailbox and sync history."}); }
+    return { started:true };
+  }),
   disconnectGmail: adminProcedure.mutation(async () => {
     const { saveGmailConnection } = await import("./gmailState");
     await saveGmailConnection(null, null);

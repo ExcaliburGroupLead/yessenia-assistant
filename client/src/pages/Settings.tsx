@@ -236,6 +236,10 @@ export default function Settings() {
     onSuccess: (res) => (res.success ? toast.success("Email sent successfully!") : toast.error(`Email failed: ${res.error}`)),
     onError: () => toast.error("Failed to send test email"),
   });
+  const monitor = trpc.integrations.startBookingMonitor.useMutation({
+    onSuccess: () => { toast.success("Booking monitor started"); void refetchIntegrations(); },
+    onError: () => toast.error("Could not start monitoring. Check mailbox access and sync history."),
+  });
   const disconnectGmailMutation = trpc.integrations.disconnectGmail.useMutation({
     onSuccess: () => {
       toast.success("Gmail disconnected");
@@ -1159,9 +1163,23 @@ export default function Settings() {
                         </div>
                       </div>
                     </div>
-                    {integrationStatus.gmail.syncStatus !== "ready" && (
-                      <p className="text-sm text-amber-200" role="status">Incoming mail is paused until mailbox verification, history scope and watch setup are completed. Existing email is not imported automatically.</p>
-                    )}
+                    <div className="rounded-xl border border-border p-4 text-sm space-y-2">
+                      <p className="font-medium">Booking assistant</p>
+                      {integrationStatus.gmail.bookingMonitor === "polling" ? (
+                        <p role="status">Checks new booking emails every minute. Use the subject “Session request”. Routine visits appear in Calendar and your evening brief.</p>
+                      ) : integrationStatus.gmail.bookingMonitor === "start" ? (
+                        <>
+                          <p>Start with new messages only in the account shown above. The assistant checks booking subjects such as “Session request”, replies to customers and books open times. Disconnect Gmail to stop.</p>
+                          <Button disabled={monitor.isPending} onClick={() => monitor.mutate({mailbox:integrationStatus.gmail.connectedEmail!})}>Start monitoring new booking email</Button>
+                        </>
+                      ) : (
+                        <p role="status">{integrationStatus.gmail.bookingMonitor === "push"
+                          ? "This mailbox uses Gmail push. Check its subscription separately."
+                          : integrationStatus.gmail.bookingMonitor === "reconcile"
+                            ? "Monitoring paused. Reconcile mailbox history before restarting."
+                            : "Booking email monitoring is off. Verify the designated studio inbox and server automation settings."}</p>
+                      )}
+                    </div>
                     {integrationStatus.gmail.uncertainMessages > 0 && (
                       <p className="text-sm text-amber-200" role="status">{integrationStatus.gmail.uncertainMessages} incoming message(s) require reconciliation before retrying.</p>
                     )}
@@ -1352,8 +1370,7 @@ export default function Settings() {
                   number, Twilio forwards the message to your webhook. Review incoming messages in the inbox.
                 </p>
                 <p>
-                  <strong className="font-medium text-white/80">Inbound Email:</strong> Gmail push notifications (via
-                  Google Cloud Pub/Sub) alert your server when a new email arrives. Review new mail in the inbox when connected.
+                  <strong className="font-medium text-white/80">Inbound Email:</strong> Start the booking monitor for the designated studio mailbox. Connecting Gmail alone does not import messages.
                 </p>
                 <p>
                   <strong className="font-medium text-white/80">Outbound:</strong> Manual replies use the selected channel. Automatic confirmations and reminders require server activation.

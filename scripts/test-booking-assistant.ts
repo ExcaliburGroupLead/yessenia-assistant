@@ -62,6 +62,66 @@ try {
   console.log(
     "PASS one private evening brief from six workers, no duplicate on replay, pending status and Central year boundary"
   );
+  const gmail = await import("../server/gmailState");
+  const { pollBookingMailbox, startBookingMailbox } = await import(
+    "../server/bookingMailbox"
+  );
+  const mailbox = "studio@example.com";
+  await gmail.saveGmailConnection("synthetic", mailbox);
+  const profile = async () => ({ emailAddress: mailbox, historyId: "700" });
+  await assert.rejects(startBookingMailbox(mailbox, profile), /NOT_READY/);
+  process.env.GMAIL_BOOKING_MAILBOX = mailbox;
+  await assert.rejects(
+    startBookingMailbox(mailbox, async () => ({
+      emailAddress: "different@example.com",
+      historyId: "701",
+    })),
+    /MISMATCH/
+  );
+  const starts = await Promise.allSettled([
+    startBookingMailbox(mailbox, profile),
+    startBookingMailbox(mailbox, profile),
+  ]);
+  assert.equal(starts.filter(r => r.status === "fulfilled").length, 1);
+  const deliveries: string[] = [];
+  const receive = async (e: { messageId: string }) => {
+    deliveries.push(e.messageId);
+  };
+  const fetchBatch = async (token: string, cursor: string, scope?: string) => {
+    assert.equal(token, "synthetic");
+    assert.equal(scope, mailbox);
+    assert(["700", "701"].includes(cursor));
+    return {
+      historyId: "701",
+      messages: [
+        {
+          messageId: "id1",
+          threadId: "thread1",
+          from: "fixture@example.com",
+          fromEmail: "fixture@example.com",
+          subject: "Session request",
+          body: "Synthetic",
+          date: new Date(),
+        },
+      ],
+    };
+  };
+  assert.equal(await pollBookingMailbox(receive, fetchBatch), true);
+  assert.equal(await pollBookingMailbox(receive, fetchBatch), true);
+  assert.deepEqual(deliveries, ["id1"]);
+  process.env.AUTOMATED_MESSAGING_ENABLED = "false";
+  assert.equal(await pollBookingMailbox(receive, fetchBatch), false);
+  process.env.AUTOMATED_MESSAGING_ENABLED = "true";
+  await assert.rejects(
+    pollBookingMailbox(receive, async () => {
+      throw Object.assign(Error("expired"), { code: "HISTORY_EXPIRED" });
+    })
+  );
+  assert.equal(await pollBookingMailbox(receive, fetchBatch), false);
+  await assert.rejects(startBookingMailbox(mailbox, profile), /NOT_READY/);
+  console.log(
+    "PASS designated mailbox only, single future baseline, no duplicate on redelivery, automation hold and expired history stop"
+  );
 } finally {
   await (db as unknown as { $client: mysql.Pool }).$client.end();
   await conn.end();

@@ -80,6 +80,15 @@ failed in the 27-case run. Targeted retries now pass all four, including
 lost-response recovery and form completion. Next verify the Gmail monitor,
 agent booking against the exact service and time, and the full rerun.
 
+Gmail polling is opt-in for the full app. Use a designated studio mailbox,
+verified OAuth, server automation and the owner start control to establish
+a future-only baseline. No history import or replacement after cursor loss.
+Filter metadata before downloading booking bodies. 64 focused tests,
+Gmail SQL, test:assistant and typecheck passed. This session did not connect
+an account or send a message. The private branch tracks progress because
+the PR description edit was declined. Next test an actual booking via
+synthetic incoming mail, SMS and a repeated delivery.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`

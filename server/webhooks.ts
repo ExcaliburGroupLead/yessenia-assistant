@@ -426,7 +426,7 @@ export async function ingestAndProcess(opts: {
     } else if (channel === "email" && client.email && settings?.googleRefreshToken) {
       const result = await sendEmail({
         to: client.email,
-        subject: `Re: Message from ${client.name}`,
+        subject: emailThreadId ? "Re: Session request" : "Studio inquiry",
         body: replyText,
         threadId: emailThreadId,
         refreshToken: settings.googleRefreshToken,
@@ -621,6 +621,11 @@ async function saveCardOnClient(
 
 // ─── Register all webhook routes ──────────────────────────────────────────────
 
+export async function processBookingEmail(email: { fromEmail: string; fromName: string; body:string; subject:string; threadId:string }) {
+  const clientId = await upsertClientByEmail(email.fromEmail, email.fromName);
+  await ingestAndProcess({clientId,body:email.body || `[Subject: ${email.subject}]`,channel:"email",emailThreadId:email.threadId});
+}
+
 export function registerWebhooks(app: Express): void {
   registerVoice(app);
 
@@ -740,10 +745,7 @@ export function registerWebhooks(app: Express): void {
     }
   });
 
-  registerGmailRoutes(app, async email => {
-    const clientId = await upsertClientByEmail(email.fromEmail, email.fromName);
-    await ingestAndProcess({ clientId, body: email.body || `[Subject: ${email.subject}]`, channel: "email", emailThreadId: email.threadId });
-  });
+  registerGmailRoutes(app, processBookingEmail);
 
   // ── Stripe deposit webhook ────────────────────────────────────────────────
 

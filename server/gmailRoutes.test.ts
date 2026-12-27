@@ -56,7 +56,7 @@ function dependencies() {
       generation: 2,
       historyId: "123456789012345678",
       status: "ready",
-      watchExpiresAt: null,
+      watchExpiresAt: new Date(Date.now()+86400000),
       syncLease: "lease",
       syncLeaseUntil: new Date(Date.now() + 120000),
       lease: "lease",

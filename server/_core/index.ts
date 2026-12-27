@@ -9,6 +9,8 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerMagicLinkRoutes } from "./magicLink";
+import { pollBookingMailbox } from "../bookingMailbox";
+import { processBookingEmail } from "../webhooks";
 import { maybeSendDailyDigest } from "../eveningBrief";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -167,6 +169,17 @@ async function startServer() {
     };
     brief();
     setInterval(brief, 5 * 60 * 1000).unref();
+    let checkingMail = false;
+    const monitor = async () => {
+      if (checkingMail) return;
+      checkingMail = true;
+      const start = performance.now();
+      try { await pollBookingMailbox(processBookingEmail); }
+      catch { recordEvent("error", { event:"scheduler.failed", durationMs:performance.now() - start }); }
+      finally { checkingMail = false; }
+    };
+    void monitor();
+    setInterval(() => void monitor(), 60000).unref();
     void runScheduledJobs();
     setInterval(() => void runScheduledJobs(), 60 * 60 * 1000);
   });
