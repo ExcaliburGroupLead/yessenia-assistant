@@ -374,6 +374,11 @@ try {
   console.log(
     "PASS rollback leaves no receipt, client, entry or call. Rejected adapter called once after commit."
   );
+  // Even an intentional new request is not permission to undo a prior STOP.
+  await call({ ...first, requestId: randomUUID(), smsConsent: true });
+  assert.deepEqual((await rows("SELECT * FROM clients WHERE id=1"))[0], before[0]);
+  assert.equal((await entries()).length, 6);
+  console.log("PASS new waitlist request respects the existing client’s opt-out");
 } finally {
   await browser?.close();
   server?.close();

@@ -23,6 +23,11 @@ Messages review and the 21 requests in the owner walkthrough are in scope.
 No newer iMessage source was available here. Next check consent, forms,
 service prices, package credits, invoices and visitor contact reliability.
 
+Add the booking regression cases from #62 through `25a5037` and test a
+separate fresh waitlist attempt after STOP. Confirm the baseline first,
+then adapt its booking and browser protections here. Do not import changes
+that send additional notices. Keep the retained inbox and Stripe separate.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`
