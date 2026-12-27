@@ -1935,7 +1935,7 @@ const bookingRouter = router({
       // forms. The confirmation email/SMS carries the same link as backup.
       let intakePath: string | null = null;
       try {
-        if (await mayReceiveIntakeLink(clientId, createdClient || usedPackage)) {
+        if (await mayReceiveIntakeLink(clientId, createdClient)) {
           intakePath = await getAppointmentIntakePath(apptId);
         }
       } catch (err) {

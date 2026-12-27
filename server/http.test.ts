@@ -14,6 +14,7 @@ import {
   requestEvents,
   budget,
   publicBudget,
+  rejectCrossSiteWrites,
 } from "./_core/http";
 
 async function exercise(
@@ -222,6 +223,12 @@ describe("cross-site write guard", () => {
         headers: { "sec-fetch-site": "same-site" },
       });
       expect(sameSite.status).toBe(403);
+      const upperCase = await fetch(base + "/API/trpc/wipe", {
+        method: "POST",
+        body: form(),
+        headers: { "sec-fetch-site": "cross-site", origin: "https://evil.example" },
+      });
+      expect(upperCase.status).toBe(403);
       const foreignOrigin = await fetch(base + "/api/trpc/wipe", {
         method: "POST",
         body: form(),
@@ -248,6 +255,20 @@ describe("cross-site write guard", () => {
       expect(hook.status).toBe(200);
       const read = await fetch(base + "/api/trpc/wipe", { headers: { "sec-fetch-site": "cross-site" } });
       expect(read.status).not.toBe(403);
+    });
+  });
+});
+
+describe("cross-site write guard without a public origin", () => {
+  it("fails closed in production when an Origin header can't be checked", async () => {
+    const app = express();
+    app.use(rejectCrossSiteWrites(() => null, true));
+    app.post("/api/trpc/wipe", (_req, res) => res.send("ran"));
+    await exercise(app, async base => {
+      const res = await fetch(base + "/api/trpc/wipe", { method: "POST", headers: { origin: "https://evil.example" } });
+      expect(res.status).toBe(403);
+      const server = await fetch(base + "/api/trpc/wipe", { method: "POST" });
+      expect(server.status).toBe(200);
     });
   });
 });

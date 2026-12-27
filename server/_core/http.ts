@@ -86,15 +86,18 @@ function ownOrigin(): string | null {
  * elsewhere could submit a multipart form to /api/trpc (tRPC accepts
  * multipart without a CORS preflight) and act as the signed-in owner or
  * client. Provider webhooks are server-to-server and stay exempt; requests
- * with neither Sec-Fetch-Site nor Origin carry no browser cookie context.
+ * with neither Sec-Fetch-Site nor Origin come from servers, not browsers, so
+ * they carry no visitor's cookie and pass (webhook-style callers rely on it).
  */
 export function rejectCrossSiteWrites(
-  origin: () => string | null = ownOrigin
+  origin: () => string | null = ownOrigin,
+  production = process.env.NODE_ENV === "production"
 ): RequestHandler {
   return (req, res, next) => {
     if (SAFE_METHODS.has(req.method)) return next();
-    if (!req.path.startsWith("/api/") || req.path.startsWith("/api/webhooks/"))
-      return next();
+    // Express matches routes case-insensitively (/API/trpc reaches /api/trpc),
+    // so every write is checked except the signed provider webhooks.
+    if (req.path.toLowerCase().startsWith("/api/webhooks/")) return next();
     const site = req.get("sec-fetch-site");
     if (site !== undefined) {
       if (site === "same-origin" || site === "none") return next();
@@ -104,7 +107,8 @@ export function rejectCrossSiteWrites(
     const from = req.get("origin");
     if (from !== undefined) {
       const own = origin();
-      if (own && from !== own) {
+      // Fail closed in production if the public origin can't be resolved.
+      if (own ? from !== own : production) {
         res.status(403).end();
         return;
       }

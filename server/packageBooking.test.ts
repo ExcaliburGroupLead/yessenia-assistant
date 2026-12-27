@@ -151,6 +151,13 @@ describe("anonymous durable booking route", () => {
     expect(result).not.toHaveProperty("paymentRecoveryRequired");
     expect(result).toMatchObject({ intakePath: null });
   });
+  it("hands back the intake link to a signed-in caller only for their own client record", async () => {
+    vi.mocked(createPublicBooking).mockResolvedValue({ appointment: { id: 11, clientId: 7 } as Appointment, replayed: false, createdClient: false });
+    vi.mocked(db.ensureUserClientLink).mockResolvedValue(7);
+    await expect(caller(true).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 11, intakePath: "/intake/synthetic" });
+    vi.mocked(db.ensureUserClientLink).mockResolvedValue(8);
+    await expect(caller(true).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 11, intakePath: null });
+  });
   it("hands back the intake link only to a guest whose booking created the client", async () => {
     vi.mocked(createPublicBooking).mockResolvedValue({ appointment: { id: 9, clientId: 7 } as Appointment, replayed: false, createdClient: true });
     await expect(caller(false).booking.create(publicInput)).resolves.toMatchObject({ appointmentId: 9, intakePath: "/intake/synthetic" });
