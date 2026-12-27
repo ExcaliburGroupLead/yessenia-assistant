@@ -47,7 +47,8 @@
     "build:restored-admin": "esbuild server/restored/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/restored-admin.js",
     "start:restored-admin": "node dist/restored-admin.js",
     "test:restored-admin": "node scripts/test-restored-admin.mjs",
-    "start:review": "node dist/review.js"
+    "start:review": "node dist/review.js",
+    "test:assistant": "tsx scripts/test-booking-assistant.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",

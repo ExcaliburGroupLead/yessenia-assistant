@@ -787,24 +787,7 @@ const appointmentsRouter = router({
         }
       }
 
-      if (client) {
-        await notifyOwner({
-          title: `📅 New Appointment: ${client.name}`,
-          content: `${input.serviceType} on ${formatCentralDate(input.startTime)} at ${formatCentralTime(input.startTime)}`,
-        });
-        await createNotification({
-          type: "booking_alert",
-          recipient: "yessenia",
-          clientId: input.clientId,
-          messageId: null,
-          appointmentId: apptId,
-          channel: "push",
-          body: `New appointment: ${client.name} — ${input.serviceType}`,
-          status: "sent",
-          sentAt: new Date(),
-        });
-      }
-
+      // The evening brief reads saved visits directly, including owner entries.
       // Send the client their confirmation (SMS via Twilio; email added next).
       // Wrapped so a delivery failure never fails the appointment creation.
       try {
@@ -1291,6 +1274,7 @@ const isRealSession = (a: Appointment) => (SESSION_STATUSES as readonly string[]
 const baseServiceOf = (serviceType: string) => serviceType.split(" — ")[0].split(" · ")[0];
 
 const adminRouter = router({
+  eveningBrief: adminProcedure.query(async () => (await import("./eveningBrief")).readBrief()),
   /** Everything the Overview screen needs, in one query. */
   overview: adminProcedure.query(async () => {
     const now = new Date();
@@ -1821,24 +1805,8 @@ const bookingRouter = router({
         }
       }
 
-      // Notify owner
-      await notifyOwner({
-        title: `📅 Online Booking: ${input.name}`,
-        content: `${input.serviceName} on ${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`,
-      });
-
-      await createNotification({
-        type: "booking_alert",
-        recipient: "yessenia",
-        clientId,
-        messageId: null,
-        appointmentId: apptId,
-        channel: "push",
-        body: `Online booking: ${input.name} — ${input.serviceName} on ${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`,
-        status: "sent",
-        sentAt: new Date(),
-      });
-
+      // Routine bookings appear in Calendar and the evening brief. The
+      // customer still receives their own confirmation and intake next steps.
       // Generate intake form link for new clients
       const activeTemplates = await listIntakeTemplates(true);
       if (activeTemplates.length > 0) {

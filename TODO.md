@@ -67,6 +67,19 @@ unverified. Next address the full app processing and summary, retain
 trial isolation and repair older browser selectors that matched multiple
 appointments and stale payment wording. Do not activate providers.
 
+Evening delivery replaces the morning summary and individual owner alerts
+on routine booking. Default to 7 PM Central, with a restart window until
+9 PM. Display the live preview in full-app Overview. Send one summary
+with counts and times, no names, via configured owner SMS or private push.
+Separate failures and exceptional handoffs remain visible. One mock
+receipt in six simultaneous attempts, with no repeat one hour later.
+Time, hold and owner checks passed (15). Corrected the scheduler event
+and preserved the prior export after the broader tests caught an import
+failure. Typecheck passed. Four stale appointment and intake assertions
+failed in the 27-case run. Targeted retries now pass all four, including
+lost-response recovery and form completion. Next verify the Gmail monitor,
+agent booking against the exact service and time, and the full rerun.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`
