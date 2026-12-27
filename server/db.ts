@@ -1,3 +1,4 @@
+import { hasCancellationNotice } from "../shared/cancellation";
 import { completionForAppointment, intakeNeedsOwnerReview } from "./intakeCompletion";
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { businessDate, parseBusinessDateTime } from "../shared/businessTime";
@@ -27,6 +28,7 @@ import {
   User,
   WaitlistEntry,
   appointments,
+  appointmentOutbox,
   auditLog,
   businessSettings,
   campaigns,
@@ -742,13 +744,28 @@ export async function cancelAppointmentWithPackageReturn(id: number, clientId: n
     if (!client) throw new Error("Client not found");
     const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
     if (!current || current.clientId !== clientId) throw new Error("Appointment not found");
-    if (current.status === "cancelled") return { cancelled: false, appointment: current };
+    if (current.status === "cancelled") {
+      // A retry after the cutoff must describe the original decision. Never
+      // reclassify old visits or dispatch held records under a newer policy.
+      const [event] = await tx.select({ payload: appointmentOutbox.payload })
+        .from(appointmentOutbox).where(and(
+          eq(appointmentOutbox.appointmentId, id),
+          eq(appointmentOutbox.revision, current.effectRevision),
+          eq(appointmentOutbox.kind, "state_observation"),
+        )).limit(1);
+      const payload = event?.payload;
+      return {
+        cancelled: false, appointment: current,
+        withinFreeWindow: payload?.reason === "customer_cancelled" &&
+          typeof payload.withinFreeWindow === "boolean" ? payload.withinFreeWindow : undefined,
+      };
+    }
     if (current.status === "completed" || current.status === "no_show" || current.startTime <= new Date()) {
       throw new Error("This appointment can no longer be cancelled online.");
     }
     const packageSessionReturnedAt = await applyPackageStatusTransition(tx, current, "cancelled");
     const occurredAt = new Date();
-    const withinFreeWindow = current.startTime.getTime() - occurredAt.getTime() >= 48 * 3_600_000;
+    const withinFreeWindow = hasCancellationNotice(current.startTime, occurredAt);
     const cancellationCount = client.cancellationCount + 1;
     const lateCancellationCount = client.lateCancellationCount + (withinFreeWindow ? 0 : 1);
     const flag = !client.isFlagged && lateCancellationCount + client.noShowCount >= AUTO_FLAG_STRIKES;

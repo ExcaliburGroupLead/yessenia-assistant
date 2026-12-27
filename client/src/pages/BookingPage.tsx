@@ -1,3 +1,4 @@
+import { CANCELLATION_NOTICE_HOURS } from "@shared/cancellation";
 import { createWaitlistRequests } from "@/lib/waitlistRequests";
 import { AuthNavButton } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
@@ -767,9 +768,9 @@ export default function BookingPage() {
 
               {info.depositEnabled && selection && !urlContext.clientPackageId && (
                 <p className="text-xs text-muted-foreground mt-4 leading-relaxed">
-                  The full session total — ${selection.totalPrice} — is due now to confirm your
-                  booking; you'll be taken to a secure checkout next. It's fully refundable if you
-                  cancel at least 48 hours before your appointment.
+                  Pay ${selection.totalPrice} at secure checkout to confirm your booking.
+                  If you cancel through your account at least {CANCELLATION_NOTICE_HOURS} hours
+                  before the visit, we’ll request a refund of your card payment.
                 </p>
               )}
               {(info as { paymentMode?: string }).paymentMode === "zelle" &&

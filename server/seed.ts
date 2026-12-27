@@ -186,7 +186,7 @@ export async function seedBusinessEssentials() {
       { name: "Hot Stones & Aromatherapy", durationMinutes: 10, price: 25, description: "Heated stones and essential oils added to your session for deeper relaxation." },
       { name: "Magnesium Infused Scrub", durationMinutes: 15, price: 35, description: "Exfoliates, hydrates & nourishes skin while providing deep muscle relaxation & stress relief through transdermal magnesium absorption." },
     ],
-    cancellationPolicy: "Our cancellation policy requires at least 24 hours' notice. Cancellations made less than 24 hours before the scheduled appointment will result in the forfeiture of the deposit. Thank you for your understanding.",
+    cancellationPolicy: "Please give at least 24 hours’ notice. For eligible card deposits, we request a refund when you cancel through your account at least 24 hours before your visit. For later cancellations, please contact the studio.",
     bookingBufferMinutes: 15,
   });
 

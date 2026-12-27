@@ -1,3 +1,4 @@
+import { hasCancellationNotice } from "../shared/cancellation";
 import { eq } from "drizzle-orm";
 import {
   appointments,
@@ -51,8 +52,7 @@ export async function recordAppointmentEffects(
     if (cancelledFuture) kinds.push("waitlist_notice");
     if (cancelledFuture || moved) kinds.push("change_notice");
   }
-  const withinFreeWindow =
-    next.startTime.getTime() - occurredAt.getTime() >= 48 * 3_600_000;
+  const withinFreeWindow = hasCancellationNotice(next.startTime, occurredAt);
   if (reason === "customer_cancelled") {
     kinds.push("calendar_sync", "owner_notice", "waitlist_notice");
     if (

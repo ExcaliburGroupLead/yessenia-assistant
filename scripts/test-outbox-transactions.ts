@@ -294,7 +294,12 @@ try {
   assert.equal((await row(staleId)).state, "superseded");
   console.log("PASS revision changes suppress obsolete work before dispatch");
 
+  // Between the old and new cutoffs. Race the requests and check both
+  // accounting and the held review record. There is no provider here.
+  const timelyStart = new Date(Date.now() + 30 * 3_600_000);
   const cancel = await booking({
+    startTime: timelyStart,
+    endTime: new Date(timelyStart.getTime() + 3_600_000),
     depositStatus: "paid",
     stripePaymentIntentId: "pi_synthetic_only",
   });
@@ -311,6 +316,10 @@ try {
       .cancellationCount,
     baselineCount + 1
   );
+  assert.equal((await rows("SELECT lateCancellationCount FROM clients WHERE id=1"))[0].lateCancellationCount, 0);
+  const retry = await domain.cancelAppointmentWithPackageReturn(cancel.insertId, 1);
+  assert.equal(retry.cancelled, false);
+  assert.equal(retry.withinFreeWindow, true);
   const refunds = await rows(
     "SELECT * FROM appointment_outbox WHERE appointmentId=? AND kind='refund_review'",
     [cancel.insertId]

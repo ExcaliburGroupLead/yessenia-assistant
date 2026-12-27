@@ -1,3 +1,4 @@
+import { hasCancellationNotice } from "../shared/cancellation";
 import { automaticMessagesEnabled } from "./automation";
 import { recordPayment } from "./manualPayment";
 import { validateCheckinFields } from "./intakeCompletion";
@@ -3097,10 +3098,9 @@ const accountRouter = router({
     }),
 
   /**
-   * Cancel the customer's own appointment. Outside the 48-hour window the
-   * deposit auto-refunds via Stripe; inside it, the deposit is retained per
-   * the cancellation policy. Cancellation always proceeds even if the refund
-   * call fails — Yessenia is alerted loudly to refund manually.
+   * The committed cancellation time controls eligibility. With at least
+   * 24 hours of notice, attempt a refund for a paid card deposit with a
+   * provider reference. Provider failure leaves the cancellation in place.
    */
   cancelAppointment: protectedProcedure
     .input(z.object({ appointmentId: z.number() }))
@@ -3113,8 +3113,8 @@ const accountRouter = router({
       // Concurrent/retried requests do not repeat refunds or notifications.
       const cancellation = await cancelAppointmentWithPackageReturn(input.appointmentId, clientId);
       const appt = cancellation.appointment;
-      const hoursUntil = (appt.startTime.getTime() - Date.now()) / 3_600_000;
-      const withinFreeWindow = cancellation.withinFreeWindow ?? hoursUntil >= 48;
+      const withinFreeWindow = cancellation.withinFreeWindow ??
+        (cancellation.cancelled && hasCancellationNotice(appt.startTime));
       if (!cancellation.cancelled) {
         return { success: true, refunded: appt.depositStatus === "refunded", withinFreeWindow, refundError: null, refundNeedsReview: withinFreeWindow && appt.depositStatus === "paid" && (!appt.clientPackageId || (appt.depositAmountCents ?? 0) > 0) };
       }
@@ -3161,7 +3161,7 @@ const accountRouter = router({
               ? "deposit already recorded as refunded"
               : appt.depositStatus !== "paid" || (appt.clientPackageId && (appt.depositAmountCents ?? 0) <= 0)
                 ? "no separate paid deposit recorded"
-                : "paid status recorded; inside 48h automatic card-refund cutoff — no automatic refund attempted";
+                : "Paid status recorded inside 24h of the visit. No automatic refund attempted.";
       await notifyOwner({
         title: `❌ Cancellation: ${client?.name ?? "Client"}`,
         content: `${appt.serviceType} on ${when} — ${depositNote}`,

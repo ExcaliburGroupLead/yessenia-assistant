@@ -39,8 +39,13 @@ its trusted URL to the synthetic TLS listener. Rerun with a fresh build.
 
 The user selected 24 elapsed hours for both cancellation notice and
 automatic card-refund eligibility. Keep manual deletion requests pending
-owner review. Next align shared policy, transaction, held events, UI and
-tests. Do not change records or issue refunds.
+owner review. Three focused failures and the 30-hour SQL regression
+preceded the shared decision in Account, server, transaction and held events.
+12 policy/messaging tests, 19 outbox checks, 7 frozen-clock browser cases
+and typecheck passed. Includes the exact cutoff, daylight-saving changes,
+failed/missing mock references and concurrent retries. Waitlist retry passed
+on the corrected local origin. No historical changes or live refunds.
+Next run the request walkthrough and verify the public trial contact paths.
 
 ## Waitlist response loss · draft #61
 

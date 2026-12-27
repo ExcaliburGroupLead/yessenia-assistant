@@ -46,7 +46,7 @@ afterEach(() => vi.useRealTimers());
 const cases = [
   {
     name: "unpaid pay at visit inside cutoff",
-    hours: 30,
+    hours: 23,
     status: "none",
     amount: null,
     packageId: null,
@@ -58,7 +58,7 @@ const cases = [
   },
   {
     name: "unpaid package inside cutoff",
-    hours: 30,
+    hours: 23,
     status: "none",
     amount: null,
     packageId: 8,
@@ -70,7 +70,7 @@ const cases = [
   },
   {
     name: "package paid marker without money",
-    hours: 30,
+    hours: 23,
     status: "paid",
     amount: 0,
     packageId: 8,
@@ -81,17 +81,29 @@ const cases = [
     attempt: false,
   },
   {
-    name: "paid at30h",
-    hours: 30,
+    name: "paid under 24h",
+    hours: 23,
     status: "paid",
     amount: 5000,
     packageId: null,
     reference: "pi_synthetic",
     refund: false,
     review: false,
-    note: "inside 48h",
+    note: "inside 24h",
     attempt: false,
   },
+  ...[24, 30].map(hours => ({
+    name: "paid at " + hours + "h",
+    hours,
+    status: "paid",
+    amount: 5000,
+    packageId: null,
+    reference: "pi_synthetic",
+    refund: true,
+    review: false,
+    note: "refund request accepted",
+    attempt: true,
+  })),
   {
     name: "paid at60h refund accepted",
     hours: 60,
@@ -144,7 +156,7 @@ it.each(cases)("$name: truthful result and unchanged actions", async c => {
   vi.mocked(cancelAppointmentWithPackageReturn).mockResolvedValue({
     appointment,
     cancelled: true,
-    withinFreeWindow: c.hours >= 48,
+    // Exercise the fallback for a result without a recorded cutoff.
   } as any);
   vi.mocked(refundDeposit).mockResolvedValue(
     c.refund
@@ -158,7 +170,7 @@ it.each(cases)("$name: truthful result and unchanged actions", async c => {
     success: true,
     refunded: c.refund,
     refundNeedsReview: c.review,
-    withinFreeWindow: c.hours >= 48,
+    withinFreeWindow: c.hours >= 24,
   });
   expect(cancelAppointmentWithPackageReturn).toHaveBeenCalledTimes(1);
   expect(cancelAppointmentWithPackageReturn).toHaveBeenCalledWith(19, 7);

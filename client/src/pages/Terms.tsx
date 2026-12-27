@@ -65,6 +65,7 @@ export default function Terms() {
               before the appointment, or no-shows, may be charged up to the full
               appointment fee at our discretion. We understand emergencies happen
               and will always work with you where possible.
+              {!dashboardOnly && " If you cancel through your account at least 24 hours before the visit, we’ll attempt a refund of any eligible card deposit. Check your cancellation result and contact the studio if the refund is unconfirmed."}
             </p>
           </section>
 
