@@ -28,15 +28,15 @@ function PhotoSlot({ src, className, wash }: { src: string; className?: string; 
 const HOW_I_WORK = [
   {
     title: "Assessment First",
-    body: "Every session starts with where your body actually is that day — not where the booking form says it should be.",
+    body: "Every session starts with where your body actually is that day, not where the booking form says it should be.",
   },
   {
     title: "Pressure With Purpose",
-    body: "Deep work targeted at what your training demands — never pain for pain's sake.",
+    body: "Deep work targeted at what your training demands. Never pain for pain's sake.",
   },
   {
     title: "Recovery Is Training",
-    body: "You leave with homework — stretches and tools to carry the results between sessions.",
+    body: "You leave with homework: stretches and tools to carry the results between sessions.",
   },
 ];
 
@@ -87,19 +87,18 @@ export default function MeetYessie() {
               wash="radial-gradient(ellipse 120% 90% at 40% 30%, var(--color-olive), var(--secondary) 75%)"
             />
             <div className="lg:order-2">
-              <p className="eyebrow mb-4">The Therapist</p>
               <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
                 Hi, I'm Yessie.
               </h1>
               <p className="text-[15px] text-white/70 mt-5 leading-relaxed">
                 Licensed massage therapist and the hands behind every session at Yessie's
-                Bodywork. I work with athletes and active bodies across Houston — runners,
-                lifters, fighters, weekend warriors — helping them recover faster, move better,
+                Bodywork. I work with athletes and active bodies across Houston (runners,
+                lifters, fighters, weekend warriors), helping them recover faster, move better,
                 and stay in the game.
               </p>
               <p className="text-[15px] text-white/70 mt-4 leading-relaxed">
-                My work blends deep tissue, sports massage, and assisted stretching — shaped
-                around your training, not a fixed routine.
+                My work blends deep tissue, sports massage, and assisted stretching, shaped
+                around your training rather than a fixed routine.
               </p>
               <p className="microlabel mt-6">
                 Licensed &amp; Insured &nbsp;·&nbsp; Houston, TX &nbsp;·&nbsp; By Appointment
@@ -118,17 +117,16 @@ export default function MeetYessie() {
           {/* My journey */}
           <section className="grid gap-10 lg:grid-cols-2 lg:items-start">
             <div>
-              <p className="eyebrow mb-4">My Journey</p>
               <h2 className="text-2xl sm:text-3xl font-medium text-white leading-snug">
                 I don't just treat athletes. I am one.
               </h2>
               <p className="text-[15px] text-white/70 mt-4 leading-relaxed">
-                Boxing and heavy lifting are my home base — and there's always something else in
+                Boxing and heavy lifting are my home base, and there's always something else in
                 the rotation. I know what bag work does to a neck, what a squat cycle does to
                 hips, and what it feels like when your body stops cooperating mid-season.
               </p>
               <p className="text-[15px] text-white/70 mt-4 leading-relaxed">
-                Everything I do on the table comes from working through it myself first — the
+                Everything I do on the table comes from working through it myself first: the
                 flare-ups, the plateaus, the knots that outlast the foam roller. When you
                 describe what's going on, you won't have to translate.
               </p>

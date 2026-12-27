@@ -132,7 +132,9 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
                     <div className="flex items-start justify-between gap-3 mb-4">
                       <p className="microlabel">{pkg.category}</p>
                       {pkg.savingsCents > 0 && (
-                        <Badge variant="olive">Save {money(pkg.savingsCents)}</Badge>
+                        <Badge variant="olive" className="text-[11px]">
+                          Save {money(pkg.savingsCents)}
+                        </Badge>
                       )}
                     </div>
                     <h2 className="text-xl font-medium text-white">{pkg.name}</h2>
@@ -140,7 +142,7 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
                       <p className="text-[13.5px] text-muted-foreground mt-1.5 leading-relaxed">{pkg.tagline}</p>
                     )}
                     <p className="mt-5 mb-1">
-                      <span className="text-[32px] font-medium text-white">{money(pkg.priceCents)}</span>
+                      <span className="text-3xl font-medium text-white">{money(pkg.priceCents)}</span>
                       <span className="text-[13px] text-muted-foreground ml-2.5">
                         ${perSession} per session
                       </span>
@@ -175,7 +177,7 @@ export function PackageCatalog({ embedded = false }: { embedded?: boolean }) {
           <div className="mt-10 rounded-2xl border border-border bg-secondary px-6 py-4 flex flex-col md:flex-row gap-3 md:gap-10 md:items-center md:justify-center">
             {[
               "Buy your package once",
-              "Book sessions whenever — they draw down automatically",
+              "Book sessions whenever you like; they draw down automatically",
               "Track progress and expiry in your dashboard",
             ].map((step, i) => (
               <p key={step} className="text-[13px] text-white/60 flex items-center gap-2.5">

@@ -61,8 +61,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex items-center justify-center min-h-screen">
         <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full text-center">
           <div className="flex flex-col items-center gap-4">
-            <p className="eyebrow">Yessie's Bodywork</p>
             <h1 className="text-3xl font-medium text-white">Yessenia AI Assistant</h1>
+            <p className="microlabel">Yessie's Bodywork</p>
             <p className="text-sm text-muted-foreground max-w-sm">
               Your intelligent executive assistant for managing client relationships,
               appointments, and communications.
@@ -107,7 +107,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                 setMobileOpen(false);
               }}
               className={cn(
-                "w-full flex items-center justify-between rounded-xl px-4 py-2.5 text-[14px] transition-colors text-left",
+                "w-full flex items-center justify-between rounded-xl px-4 py-2.5 text-sm transition-colors text-left",
                 active
                   ? "bg-white/[0.08] text-white border border-border"
                   : "text-white/60 hover:text-white hover:bg-card border border-transparent"

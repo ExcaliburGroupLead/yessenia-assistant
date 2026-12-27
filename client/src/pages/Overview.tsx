@@ -105,7 +105,7 @@ export default function Overview() {
         {/* Header */}
         <p className="eyebrow mb-3">{todayLabel}</p>
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
-          <h1 className="text-3xl sm:text-[40px] font-medium text-white leading-tight">
+          <h1 className="text-3xl sm:text-4xl font-medium text-white leading-tight">
             {greeting}, Yessenia.
           </h1>
           <p className="microlabel flex gap-5 lg:pt-4 shrink-0">
@@ -202,7 +202,7 @@ export default function Overview() {
                 {data!.attention.map((item, i) => (
                   <div key={i}>
                     <div className="py-3.5">
-                      <p className="text-[14px] font-medium text-white leading-snug">{item.title}</p>
+                      <p className="text-sm font-medium text-white leading-snug">{item.title}</p>
                       <p className="text-[12.5px] text-muted-foreground mt-1 leading-relaxed">{item.detail}</p>
                       <button
                         onClick={() => setLocation(item.href)}
@@ -234,7 +234,7 @@ export default function Overview() {
               <div key={m.id}>
                 <div className="py-3 flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <p className="text-[14px] font-medium text-white">{m.clientName ?? "Client"}</p>
+                    <p className="text-sm font-medium text-white">{m.clientName ?? "Client"}</p>
                     <p className="text-[13px] text-muted-foreground truncate mt-0.5">"{m.body}"</p>
                   </div>
                   <p className="text-[12px] text-muted-foreground shrink-0 pt-0.5">
@@ -264,7 +264,7 @@ export default function Overview() {
                   `${new Date(data.week.start).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: BUSINESS_TIMEZONE })} – ${new Date(new Date(data.week.start).getTime() + 6 * 86_400_000).toLocaleDateString("en-US", { day: "numeric", timeZone: BUSINESS_TIMEZONE })}`}
               </p>
             </div>
-            <p className="text-[34px] font-medium text-white">
+            <p className="text-4xl font-medium text-white">
               ${Math.round(data?.week.revenue ?? 0).toLocaleString()}
             </p>
             <p className="text-[13px] text-muted-foreground mt-1 flex-1">
