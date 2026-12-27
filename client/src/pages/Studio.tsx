@@ -35,9 +35,9 @@ export function StudioContact() {
   const booking = path === "/book";
   const shop = path === "/shop";
   const form = path.startsWith("/intake/");
-  const service = booking && data?.groups.find(
+  const service = booking ? data?.groups.find(
     item => item.name === new URLSearchParams(location.search).get("service")
-  );
+  ) : undefined;
   return (
     <div className="min-h-dvh flex flex-col">
       <Navigation />
@@ -74,13 +74,18 @@ export function StudioContact() {
           <section className="p-6 sm:p-8">
             <p className="max-w-xl text-lg leading-relaxed">
               {booking
-                ? "Email the studio with your preferred service, session length and a few times that work for you. Your visit is booked once the studio confirms it."
+                ? "Email your service, session length, date and preferred time in Houston. Your visit is booked once the studio confirms it."
                 : shop
                   ? "Email the studio to check availability and arrange pickup before paying for a product."
                   : form
                     ? "Please contact the studio for help completing your forms before your visit."
                     : "Email the studio about a visit, a package or a workshop. To change or cancel a visit, include the date and time and wait for confirmation."}
             </p>
+            {booking && (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Keep the subject “Session request”. For example, write “Book {service ? displayService(service.name) : "Sports Massage"} {service?.variants[0]?.minutes ?? 60} min tomorrow at 2 PM CT”.
+              </p>
+            )}
             <a
               className="btn-pill-light mt-6 px-5 py-3"
               href={booking

@@ -17,11 +17,13 @@ import { registerGmailRoutes } from "./gmailRoutes";
  */
 
 import type { Express, Request, Response } from "express";
-import { normalizePhone } from "./phone";
+import { saveInboundSms } from "./inboundSms";
+import { bookingReply, handleBookingRequest } from "./messageBooking";
 import { insertIdOf } from "./db";
 import { randomUUID } from "crypto";
 import {
   parseInboundSms,
+  getTwilioPhone,
   sendSms,
   validateTwilioSignature,
   isTwilioConfigured,
@@ -48,7 +50,6 @@ import {
   getAppointmentByCheckoutSession,
   getBusinessSettings,
   getClientById,
-  getClientThread,
   getOrderByCheckoutSession,
   getProductById,
   listClients,
@@ -68,34 +69,6 @@ import { clients } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/**
- * Finds an existing client by phone number or creates a new one.
- */
-async function upsertClientByPhone(phone: string): Promise<number> {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-
-  const existing = await db
-    .select()
-    .from(clients)
-    .where(eq(clients.phone, phone))
-    .limit(1);
-
-  if (existing.length > 0) return existing[0].id;
-
-  // New client — create a minimal record
-  const result = await db.insert(clients).values({
-    name: phone, // Will be updated by AI or manually
-    phone,
-    channel: "sms",
-    status: "active",
-    noShowCount: 0,
-    rescheduleCount: 0,
-    isFlagged: false,
-  });
-  return insertIdOf(result);
-}
 
 /**
  * Finds an existing client by email address or creates a new one.
@@ -128,15 +101,13 @@ export async function upsertClientByEmail(email: string, name?: string): Promise
  * Core pipeline: save inbound message → run AI agent → auto-send or flag.
  * Shared by both SMS and email inbound handlers.
  */
-function senderTypeIsClient(msg: { senderType: string | null }): boolean {
-  return msg.senderType === "client";
-}
-
 export async function ingestAndProcess(opts: {
   clientId: number;
   body: string;
   channel: "sms" | "email";
   emailThreadId?: string;
+  storedMessageId?: number;
+  receivedAt?: Date;
 }): Promise<void> {
   const { clientId, body, channel, emailThreadId } = opts;
 
@@ -145,7 +116,7 @@ export async function ingestAndProcess(opts: {
   if (!client) throw new Error("Client unavailable; message was not saved.");
 
   // Save the inbound message
-  const insertResult = await createMessage({
+  const insertResult = opts.storedMessageId ? null : await createMessage({
     clientId,
     direction: "inbound",
     channel,
@@ -171,7 +142,7 @@ export async function ingestAndProcess(opts: {
 
   // Use the insert receipt, never the latest client row: concurrent messages
   // must not attach AI decisions or notifications to each other's message.
-  const savedMsg = { id: insertIdOf(insertResult), senderType: "client" };
+  const savedMsg = { id: opts.storedMessageId ?? insertIdOf(insertResult!) };
 
   // Mark as processing
   await updateMessage(savedMsg.id, { status: "processing" });
@@ -223,8 +194,33 @@ export async function ingestAndProcess(opts: {
     return;
   }
 
-  // Build conversation history
-  const thread = await getClientThread(clientId);
+  // A website inquiry is unsigned. Only the verified provider pipelines
+  // may turn a direct scheduling instruction into a reservation.
+  const incoming = channel === "sms" ? !!opts.storedMessageId && canSendSmsTo(client) : !!emailThreadId;
+  const request = incoming && !client.isFlagged && client.status !== "blocked"
+    ? await handleBookingRequest({
+        body, clientId, menu: settings?.services ?? [], now:opts.receivedAt,
+        allowBooking: (settings?.paymentMode ?? "zelle") === "zelle",
+      })
+    : null;
+  if (request?.appointmentId) {
+    const appointmentId = request.appointmentId;
+    await maybeConfirmAppointment(appointmentId);
+    // One customer confirmation carries intake and payment instructions.
+    // Never send a speculative second reply or ping the owner for a routine visit.
+    await updateMessage(savedMsg.id,{
+      status:"processing",intent:"booking",action:"auto",calendarAction:"create",
+      appointmentId,proposedTime:request.output.proposed_time ? new Date(request.output.proposed_time) : null,confidence:1,
+      reasoning:request.output.reasoning,
+    });
+    await sendAppointmentConfirmation(appointmentId);
+    const sent = (await getAppointmentById(appointmentId))?.confirmationSentAt;
+    await updateMessage(savedMsg.id,{status:sent ? "ai_replied" : "pending_review",sentAt:sent ?? null});
+    await createAuditLog({clientId,messageId:savedMsg.id,channel,agentMode,input:body,
+      intent:"booking",chosenAction:"auto",reasoning:request.output.reasoning,
+      output:request.output.draft_reply_to_client,confidence:1});
+    return;
+  }
 
   // Build system info for AI agent
   const { buildSystemInfo } = await import("./aiAgent");
@@ -248,7 +244,7 @@ export async function ingestAndProcess(opts: {
   const systemInfo = buildSystemInfo(effectiveSettings as any);
 
   // Run AI agent
-  let agentOutput = await processMessage({
+  let agentOutput = request?.output ?? await processMessage({
     message: body,
     senderType: "client",
     lastMessages: Array.isArray(client.lastMessages) ? client.lastMessages as string[] : [],
@@ -262,68 +258,15 @@ export async function ingestAndProcess(opts: {
     },
   });
 
-  // Second pass with REAL availability: when the model flagged a concrete
-  // time request, fetch the day's open slots and let it answer with truth —
-  // and if it confirms an open slot, actually book it (confirmation +
-  // payment link go out via sendAppointmentConfirmation).
-  let bookedAppointmentId: number | null = null;
-  if (
-    senderTypeIsClient(savedMsg) &&
-    agentOutput.calendar_fetch_needed &&
-    agentOutput.proposed_time &&
-    !(agentOutput as { llm_error?: boolean }).llm_error
-  ) {
-    try {
-      const { computeOpenSlots, resolveMenuService, centralDateString, bookIfOpen } = await import(
-        "./aiBooking"
-      );
-      const menu = ((settings?.services ?? []) as Array<{ name: string; durationMinutes: number; price: number }>);
-      const svc =
-        resolveMenuService(menu, agentOutput.service_name) ??
-        menu.find((m) => m.durationMinutes === 60) ??
-        menu[0] ??
-        null;
-      const requestedStart = new Date(agentOutput.proposed_time);
-      if (svc && !Number.isNaN(requestedStart.getTime())) {
-        const dateStr = centralDateString(requestedStart);
-        const slots = await computeOpenSlots(dateStr, svc.durationMinutes);
-        const pass2 = await processMessage({
-          message: body,
-          senderType: "client",
-          lastMessages: Array.isArray(client.lastMessages) ? (client.lastMessages as string[]) : [],
-          clientSummary: buildClientSummary(client),
-          systemInfo: {
-            ...systemInfo,
-            availability: {
-              date: dateStr,
-              requested: agentOutput.proposed_time,
-              openSlots: slots.map((sl) => sl.display),
-            },
-          },
-          clientFlags: {
-            noShowCount: client.noShowCount,
-            rescheduleCount: client.rescheduleCount,
-            isFlagged: client.isFlagged,
-            status: client.status,
-          },
-        });
-        if (!(pass2 as { llm_error?: boolean }).llm_error && pass2.draft_reply_to_client) {
-          agentOutput = pass2;
-          if (pass2.calendar_action === "create" && pass2.proposed_time) {
-            const confirmStart = new Date(pass2.proposed_time);
-            if (!Number.isNaN(confirmStart.getTime())) {
-              bookedAppointmentId = await bookIfOpen({
-                clientId,
-                service: svc,
-                startTime: confirmStart,
-                openSlots: slots,
-              });
-            }
-          }
-        }
-      }
-    } catch (err) {
-      console.error("[Pipeline] availability pass failed — using first draft:", err);
+  // A model suggestion cannot reserve a slot or announce a booking.
+  if (!request && (agentOutput.intent === "booking" || agentOutput.calendar_action === "create" ||
+      (agentOutput.llm_error && incoming && /\b(book|appointment|session request|schedule)\b/i.test(body)))) {
+    const guidance = bookingReply();
+    if (agentOutput.action === "hand_off" && !agentOutput.llm_error) {
+      // Keep genuine safety and special-care exceptions visible.
+      agentOutput = { ...agentOutput, calendar_action:"none", proposed_time:null, draft_reply_to_client:guidance.draft_reply_to_client };
+    } else {
+      agentOutput = guidance;
     }
   }
 
@@ -453,16 +396,12 @@ export async function ingestAndProcess(opts: {
           readAt: null,
           sentAt: new Date(),
         }).catch((err) => console.error("[Pipeline] outbound row insert failed:", err));
+      } else {
+        await updateMessage(savedMsg.id, { status: "pending_review" });
       }
+    } else {
+      await updateMessage(savedMsg.id, { status: "pending_review" });
     }
-    // A booking was made in this exchange — send the confirmation with the
-    // payment link (independent of the conversational reply above).
-    if (bookedAppointmentId) {
-      sendAppointmentConfirmation(bookedAppointmentId).catch((err) =>
-        console.error("[Pipeline] booking confirmation failed:", err),
-      );
-    }
-
     // The reply went out, but the model flagged this as needing Yessenia's
     // attention (complaint, injury, refund, …) — ping her without gating.
     if (agentOutput.action === "hand_off") {
@@ -621,9 +560,9 @@ async function saveCardOnClient(
 
 // ─── Register all webhook routes ──────────────────────────────────────────────
 
-export async function processBookingEmail(email: { fromEmail: string; fromName: string; body:string; subject:string; threadId:string }) {
+export async function processBookingEmail(email: { fromEmail: string; fromName: string; body:string; subject:string; threadId:string; receivedAt:Date }) {
   const clientId = await upsertClientByEmail(email.fromEmail, email.fromName);
-  await ingestAndProcess({clientId,body:email.body || `[Subject: ${email.subject}]`,channel:"email",emailThreadId:email.threadId});
+  await ingestAndProcess({clientId,body:email.body || `[Subject: ${email.subject}]`,channel:"email",emailThreadId:email.threadId, receivedAt:email.receivedAt});
 }
 
 export function registerWebhooks(app: Express): void {
@@ -633,71 +572,36 @@ export function registerWebhooks(app: Express): void {
 
   app.post("/api/webhooks/twilio/inbound", async (req: Request, res: Response) => {
     try {
-      // Validate Twilio signature in production
-      if (process.env.NODE_ENV === "production" && isTwilioConfigured()) {
-        const signature = (req.headers["x-twilio-signature"] as string) ?? "";
-        const url = `${req.protocol}://${req.get("host")}${req.originalUrl}`;
-        const valid = validateTwilioSignature(url, req.body as Record<string, string>, signature);
-        if (!valid) {
-          // The exact URL matters: Twilio signs the URL it was configured
-          // with, so a trailing slash / http-vs-https / different host all
-          // break validation. Log what WE computed to compare at a glance.
-          console.warn(
-            `[Twilio] Invalid signature — rejecting webhook. Computed url="${url}" signaturePresent=${Boolean(
-              signature
-            )} bodyKeys=${Object.keys(req.body ?? {}).join(",") || "(empty)"}`
-          );
+      if (process.env.NODE_ENV === "production" || process.env.TWILIO_AUTH_TOKEN) {
+        if (!isTwilioConfigured()) return res.status(503).send("SMS unavailable");
+        const base = getPublicBaseUrl();
+        if (!base || !base.startsWith("https://")) return res.status(503).send("SMS unavailable");
+        const signature = req.get("x-twilio-signature") ?? "";
+        if (!req.is("application/x-www-form-urlencoded") ||
+            !validateTwilioSignature(base + req.originalUrl, req.body, signature))
           return res.status(403).send("Forbidden");
+      }
+      const payload = parseInboundSms(req.body);
+      if (!payload.to || payload.to !== getTwilioPhone() || !payload.from ||
+          !payload.body?.trim() || !/^SM[a-f0-9]{32}$/i.test(payload.messageSid))
+        return res.status(400).send("Invalid message");
+      const saved = await saveInboundSms(payload);
+      if (saved) {
+        try {
+          await ingestAndProcess({clientId:saved.clientId,storedMessageId:saved.messageId,
+            body:payload.body,channel:"sms"});
+        } catch {
+          // A committed appointment or reply may already exist. Preserve
+          // the original message and never repeat an uncertain operation.
+          await updateMessage(saved.messageId,{status:"pending_review"});
         }
       }
-
-      const payload = parseInboundSms(req.body as Record<string, string>);
-      if (!payload.from || !payload.body) {
-        console.warn(
-          `[Twilio] Inbound missing From/Body — content-type=${req.headers["content-type"]} bodyKeys=${Object.keys(
-            req.body ?? {}
-          ).join(",") || "(empty)"}`
-        );
-        return res.status(400).send("Missing From or Body");
-      }
-
-      console.log(`[Twilio] Inbound SMS from ${payload.from}: "${payload.body.slice(0, 80)}"`);
-
-      const clientId = await upsertClientByPhone(payload.from);
-
-      // Handle opt-out / opt-in keywords (app-side, in addition to Twilio's
-      // carrier-level handling). This legacy app keyword list is narrower than
-      // Twilio's defaults (which include CANCEL for long codes). Do not instruct
-      // clients to cancel visits by SMS; use Account/Contact. Handling unchanged.
-      const lowerBody = payload.body.trim().toLowerCase();
-      const OPT_OUT_WORDS = ["stop", "stopall", "unsubscribe", "quit"];
-      const OPT_IN_WORDS = ["start", "unstop"];
-      if (OPT_OUT_WORDS.includes(lowerBody)) {
-        await updateClient(clientId, { status: "blocked", smsOptOutAt: new Date(), smsConsent: false });
-        res.set("Content-Type", "text/xml");
-        return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
-      }
-      if (OPT_IN_WORDS.includes(lowerBody)) {
-        await updateClient(clientId, {
-          status: "active",
-          smsOptOutAt: null,
-          smsConsent: true,
-          smsConsentAt: new Date(),
-        });
-        res.set("Content-Type", "text/xml");
-        return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
-      }
-
-      // Run the AI pipeline (async — respond to Twilio immediately)
-      ingestAndProcess({ clientId, body: payload.body, channel: "sms" }).catch((err) =>
-        console.error("[Twilio] Pipeline error:", err)
-      );
 
       // Respond with empty TwiML to acknowledge receipt
       res.set("Content-Type", "text/xml");
       return res.send(`<?xml version="1.0" encoding="UTF-8"?><Response></Response>`);
     } catch (err) {
-      console.error("[Twilio] Webhook error:", err);
+      console.error("[Twilio] Could not record inbound SMS");
       return res.status(500).send("Internal Server Error");
     }
   });

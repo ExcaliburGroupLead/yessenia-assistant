@@ -75,6 +75,7 @@ try {
     run(booking.url);
     const [applied] = await conn.query("SELECT * FROM __drizzle_full_migrations ORDER BY id");
     assert.deepEqual((await conn.query("SELECT * FROM waitlist_join_requests"))[0], []);
+    assert.deepEqual((await conn.query("SELECT * FROM inbound_sms_receipts"))[0], []);
     run(booking.url);
     assert.deepEqual((await conn.query("SELECT * FROM __drizzle_full_migrations ORDER BY id"))[0], applied);
     assert.deepEqual(await shared(), history);

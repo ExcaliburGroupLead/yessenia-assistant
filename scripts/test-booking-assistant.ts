@@ -6,6 +6,14 @@ import { migrate } from "drizzle-orm/mysql2/migrator";
 import { centralWallClock } from "../server/_core/time";
 
 assert.notEqual(process.env.NODE_ENV, "production");
+for (const key of Object.keys(process.env)) {
+  if (
+    /^(GOOGLE_|STRIPE_|RESEND_|ANTHROPIC_|OPENAI_|BUILT_IN_FORGE_|GMAIL_|TWILIO_|AGENT_MODE_OVERRIDE)/.test(
+      key
+    )
+  )
+    throw Error("Use a clean synthetic environment");
+}
 assert(!process.env.RAILWAY_PROJECT_ID && !process.env.DATABASE_URL);
 const target = new URL("mysql://root@127.0.0.1:3307/mysql");
 const admin = await mysql.createConnection(target.toString());
@@ -31,6 +39,10 @@ const rows = async (q: string) =>
 
 try {
   await migrate(drizzle(conn), { migrationsFolder: "./drizzle" });
+  await migrate(drizzle(conn), {
+    migrationsFolder: "./drizzle/full",
+    migrationsTable: "__drizzle_full_migrations",
+  });
   await conn.query(
     "INSERT INTO clients(name,phone,email,channel,smsConsent) VALUES ('Example Private','+17135550110','fixture@example.com','both',1)"
   );
@@ -109,6 +121,183 @@ try {
   assert.equal(await pollBookingMailbox(receive, fetchBatch), true);
   assert.equal(await pollBookingMailbox(receive, fetchBatch), true);
   assert.deepEqual(deliveries, ["id1"]);
+  // Run the actual Gmail callback and the signed-route payload handler against
+  // the same open calendar. Provider adapters use the built-in local mocks.
+  const { processBookingEmail, registerWebhooks } = await import(
+    "../server/webhooks"
+  );
+  const { default: express } = await import("express");
+  const { once } = await import("node:events");
+  const targetDate = year + "-06-10";
+  const keys = [
+    "sunday",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+  ];
+  await domain.upsertBusinessSettings({
+    agentMode: "auto",
+    paymentMode: "zelle",
+    requireIntakeSigned: true,
+    businessHours: Object.fromEntries(
+      keys.map(k => [k, { enabled: true, open: "08:00", close: "18:00" }])
+    ),
+    services: [
+      {
+        name: "Sports Massage — 90 Min",
+        price: 190,
+        durationMinutes: 90,
+        description: "Synthetic service",
+      },
+    ],
+  });
+  const book = async () => ({
+    historyId: "702",
+    messages: [
+      {
+        messageId: "session2",
+        threadId: "thread2",
+        from: "fixture@example.com",
+        fromEmail: "fixture@example.com",
+        subject: "Session request",
+        body: `Please book a 90-minute Sports Massage on ${targetDate} at 10 AM`,
+        date: new Date(),
+      },
+    ],
+  });
+  await pollBookingMailbox(processBookingEmail, book);
+  await pollBookingMailbox(processBookingEmail, book);
+  const booked = await rows(
+    "SELECT * FROM appointments WHERE serviceType LIKE 'Sports%'"
+  );
+  assert.equal(booked.length, 1);
+  assert.equal(booked[0].status, "confirmed");
+  assert.equal(booked[0].price, 190);
+  assert.equal(+booked[0].startTime, +centralWallClock(year, 6, 10, 10));
+  assert(booked[0].confirmationSentAt);
+  assert.equal(
+    (
+      await rows(
+        "SELECT * FROM messages WHERE calendarAction='create' AND appointmentId IS NOT NULL"
+      )
+    ).length,
+    1
+  );
+  console.log(
+    "PASS Gmail delivery and replay booked one exact visit, without owner approval"
+  );
+  const app = express();
+  app.use(express.urlencoded({ extended: false }));
+  registerWebhooks(app);
+  const http = app.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  try {
+    const address = http.address();
+    assert(address && typeof address === "object");
+    const twilio = (await import("twilio")).default;
+    const secret = (await import("node:crypto")).randomUUID();
+    const base = "https://fixture.example.com";
+    const path = "/api/webhooks/twilio/inbound";
+    process.env.TWILIO_AUTH_TOKEN = secret;
+    process.env.PUBLIC_BASE_URL = base;
+    const sms = async (
+      sid: string,
+      body: string,
+      to = "+12025550123",
+      valid = true
+    ) => {
+      const fields = {
+        MessageSid: "SM" + sid.repeat(32),
+        From: "+17135550110",
+        To: to,
+        Body: body,
+      };
+      const signature = twilio.getExpectedTwilioSignature(
+        secret,
+        base + (valid ? path : "/wrong"),
+        fields
+      );
+      return (
+        await fetch(`http://127.0.0.1:${address.port}${path}`, {
+          method: "POST",
+          headers: { "X-Twilio-Signature": signature },
+          body: new URLSearchParams(fields),
+        })
+      ).status;
+    };
+    const command = `Book Sports Massage 90 min on ${targetDate} at 2 PM CT`;
+    assert.equal(await sms("f", command, "+12025550123", false), 403);
+    assert.equal(await sms("e", command, "+12025550124"), 400);
+    assert.deepEqual(
+      await Promise.all([
+        sms("a", command),
+        sms("a", command),
+        sms("a", command),
+      ]),
+      [200, 200, 200]
+    );
+    const requests = await rows(
+      "SELECT * FROM appointments WHERE serviceType LIKE 'Sports%' ORDER BY startTime"
+    );
+    assert.equal(requests.length, 2);
+    assert.equal(+requests[1].startTime, +centralWallClock(year, 6, 10, 14));
+    assert.equal(requests[1].status, "confirmed");
+    assert.equal(
+      (
+        await rows(
+          "SELECT * FROM messages WHERE direction='inbound' AND channel='sms'"
+        )
+      ).length,
+      1
+    );
+    assert.equal(await sms("b", command), 200);
+    assert.equal(await sms("c", "Book a massage tomorrow"), 200);
+    assert.equal(
+      (
+        await rows(
+          "SELECT * FROM messages WHERE direction='outbound' AND body LIKE '%unavailable%'"
+        )
+      ).length,
+      1
+    );
+    assert.equal(
+      (
+        await rows(
+          "SELECT * FROM messages WHERE direction='outbound' AND body LIKE '%Please send one service%'"
+        )
+      ).length,
+      1
+    );
+    assert.equal(await sms("d", "STOP"), 200);
+    assert.equal(await sms("e", command.replace("2 PM", "4 PM")), 200);
+    assert.equal(
+      (
+        await rows(
+          "SELECT * FROM appointments WHERE serviceType LIKE 'Sports%'"
+        )
+      ).length,
+      2
+    );
+    assert.equal(
+      (await rows("SELECT * FROM notification_log WHERE recipient='yessenia'"))
+        .length,
+      1
+    );
+    assert.equal(
+      (await rows("SELECT * FROM messages WHERE status='pending_review'"))
+        .length,
+      1
+    );
+    console.log(
+      "PASS SMS duplicate delivery, wrong destination, exact booking, alternatives, clarification, STOP and zero additional owner alerts"
+    );
+  } finally {
+    http.close();
+  }
+
   process.env.AUTOMATED_MESSAGING_ENABLED = "false";
   assert.equal(await pollBookingMailbox(receive, fetchBatch), false);
   process.env.AUTOMATED_MESSAGING_ENABLED = "true";

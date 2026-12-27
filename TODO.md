@@ -89,6 +89,17 @@ an account or send a message. The private branch tracks progress because
 the PR description edit was declined. Next test an actual booking via
 synthetic incoming mail, SMS and a repeated delivery.
 
+Automatic scheduling now books explicit service, duration and Houston time
+against current availability. Directly check SMS signatures and recipients
+before recording a receipt and inbound message together. A second,
+additive migration in drizzle/full is required for SMS. The pinned shared
+journal stays unchanged. No install on a live service. Synthetic signed
+SMS and Gmail each booked the correct visit with a customer confirmation
+and no owner approval. Replays, alternatives, missing details, STOP, wrong
+destination and wrong signed URL were exercised. Migration suite passed.
+Fixed the proposed time type and an absent-service type in the trial
+example. Next rerun everything after updating the lockfile.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`
