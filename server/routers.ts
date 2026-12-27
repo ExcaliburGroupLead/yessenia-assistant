@@ -1686,9 +1686,20 @@ const bookingRouter = router({
         // toggle off; disabled/unconfigured processing permits unpaid bookings.
         return (settings.requireDeposit ?? true) || isStripeConfigured();
       };
+      // An intake link writes health history and consent onto a client record.
+      // Contact details typed into this public form are not proof of identity,
+      // so the response carries the link only when this request created the
+      // client or the caller is signed in as that client. Returning guests
+      // can access their visit forms in Account, even with automation off.
+      const mayReceiveIntakeLink = async (forClientId: number, createdNow: boolean) => {
+        if (createdNow) return true;
+        if (!ctx.user) return false;
+        return (await resolveOwnClientId(ctx.user).catch(() => null)) === forClientId;
+      };
       const retryResponse = async (appointmentId: number, clientId: number, paymentPending = false) => ({
         success: true, appointmentId, clientId,
-        intakePath: paymentPending ? null : await getAppointmentIntakePath(appointmentId),
+        intakePath: paymentPending || !(await mayReceiveIntakeLink(clientId, false))
+          ? null : await getAppointmentIntakePath(appointmentId),
         startTime: startTime.toISOString(), endTime: endTime.toISOString(),
         ...(paymentPending ? { paymentRecoveryRequired: true } : {}),
       });
@@ -1714,7 +1725,7 @@ const bookingRouter = router({
       let clientId = packageOwnerId ?? 0;
       if (input.clientPackageId && bookingClient) {
         if (!bookingClient.name || bookingClient.name === input.email) await updateClient(clientId, { name: input.name });
-        if (input.smsConsent) await updateClient(clientId, { smsConsent: true, smsConsentAt: new Date(), smsOptOutAt: null });
+        // Redeeming a package does not change messaging preferences.
       }
       let createdClient = false;
 
@@ -1921,10 +1932,12 @@ const bookingRouter = router({
 
       // First booking (or forms still unsigned): hand back a signing link so
       // the success screen can walk them straight into medical/liability
-      // forms. The confirmation email/SMS carries the same link as backup.
+      // forms. Only issue a link after the ownership check above.
       let intakePath: string | null = null;
       try {
-        intakePath = await getAppointmentIntakePath(apptId);
+        if (packageOwnerId === clientId || await mayReceiveIntakeLink(clientId, createdClient)) {
+          intakePath = await getAppointmentIntakePath(apptId);
+        }
       } catch (err) {
         console.error("[booking.create] intake link mint failed:", err);
       }

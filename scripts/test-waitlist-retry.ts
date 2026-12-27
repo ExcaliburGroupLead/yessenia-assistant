@@ -129,6 +129,7 @@ try {
   assert(address && typeof address !== "string");
   connections.add(address.port);
   const origin = "https://127.0.0.1:" + address.port;
+  process.env.PUBLIC_BASE_URL = origin;
   browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
   });

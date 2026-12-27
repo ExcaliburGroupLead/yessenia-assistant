@@ -28,6 +28,20 @@ separate fresh waitlist attempt after STOP. Confirm the baseline first,
 then adapt its booking and browser protections here. Do not import changes
 that send additional notices. Keep the retained inbox and Stripe separate.
 
+At `43d5873` three intake cases failed. A new anonymous booking and a
+fresh waitlist attempt each cleared a recorded STOP on disposable MySQL.
+Adapted #62 through `25a5037` for origin checks, human-only routing, and
+private form links. No extra delivery paths. Only new profiles take text
+preferences from public forms. Existing clients manage them in Account.
+The focused 32 tests and booking SQL suite passed. The waitlist harness
+correctly received 403 with a mismatched origin during route replay. Set
+its trusted URL to the synthetic TLS listener. Rerun with a fresh build.
+
+The user selected 24 elapsed hours for both cancellation notice and
+automatic card-refund eligibility. Keep manual deletion requests pending
+owner review. Next align shared policy, transaction, held events, UI and
+tests. Do not change records or issue refunds.
+
 ## Waitlist response loss · draft #61
 
 The full booking app at `239a4e2` on `codex/yessenia-trial-invoice-safety`

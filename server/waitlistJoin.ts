@@ -78,16 +78,8 @@ export async function joinWaitlist(input: Join) {
     let clientId: number;
     if (client) {
       clientId = client.id;
-      if (input.smsConsent) {
-        await tx
-          .update(clients)
-          .set({
-            smsConsent: true,
-            smsConsentAt: new Date(),
-            smsOptOutAt: null,
-          })
-          .where(eq(clients.id, clientId));
-      }
+      // An email or phone match is not authority to change an existing
+      // profile's messaging choices. Preference changes belong in Account.
     } else {
       clientId = insertIdOf(
         await tx.insert(clients).values({

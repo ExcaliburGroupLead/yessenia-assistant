@@ -2,6 +2,7 @@ import { recordEvent } from "./events";
 import { randomUUID } from "node:crypto";
 import type { Express, Request, RequestHandler } from "express";
 import ipaddr from "ipaddr.js";
+import { trustedOrigin } from "./origin";
 
 // No request-supplied strings. A URL can contain intake tokens, email addresses,
 // referral codes, OAuth codes or a full tRPC input, including on unsuccessful calls.
@@ -69,6 +70,32 @@ const policy = [
   "connect-src 'self' https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
 ].join("; ");
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// Check browser writes before dispatching a procedure. Provider callbacks
+// authenticate with their own signatures. Non-browser callers may omit
+// browser metadata. With an Origin but no valid configuration, fail closed.
+function rejectCrossSiteWrites(): RequestHandler {
+  return (req, res, next) => {
+    const path = req.path.toLowerCase();
+    if (SAFE_METHODS.has(req.method) || !path.startsWith("/api/") ||
+        path.startsWith("/api/webhooks/")) return next();
+    const site = req.get("sec-fetch-site");
+    if (site !== undefined) {
+      if (site === "same-origin" || site === "none") return next();
+      return res.status(403).end();
+    }
+    const from = req.get("origin");
+    if (from === undefined) return next();
+    try {
+      if (from === trustedOrigin()) return next();
+    } catch {
+      // Invalid or missing configuration cannot authorize a browser write.
+    }
+    res.status(403).end();
+  };
+}
+
 export function installHttpDefaults(app: Express, production: boolean) {
   app.disable("x-powered-by");
   app.use(requestEvents());
@@ -85,6 +112,7 @@ export function installHttpDefaults(app: Express, production: boolean) {
     }
     next();
   });
+  app.use(rejectCrossSiteWrites());
 }
 
 function network(req: Request) {

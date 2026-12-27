@@ -852,7 +852,7 @@ export default function BookingPage() {
             <div className="max-w-xl mx-auto mt-9 text-left">
               <p className="eyebrow mb-4">What happens next</p>
               <div className="space-y-2.5 text-[14.5px] text-white/70">
-                <p>Check your account for your appointment status and any remaining forms.</p>
+                <p>Check your account for your appointment status and any remaining forms. Sign in with the email you used to book.</p>
                 {info.automaticMessages === false
                   ? <p>Automatic confirmations and reminders are off. Please save your visit details.</p>
                   : <p>Your account remains available even if an email or text has not arrived.</p>}
