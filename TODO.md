@@ -1,5 +1,23 @@
 # Delivery baseline and development handoff
 
+## Launch readiness · 2026-12-28
+
+Work on `codex/yessenia-booking-readiness-20261228` from #63 `228010c`.
+Railway now pins the contact-only trial to #61 `3590de1`. Do not touch
+the attached branch, deployment, approvals or another contributor's draft.
+Reconcile the applicable improvements in a private review copy. Preserve
+#63's design, studio contact, security controls and tests, the verified
+booking work from #61 and the single-writer procedure from #65 `6a3009d`.
+Record and verify the 45 website checks and 21 studio requests, then
+rehearse both builds on isolated synthetic data. No release or merge.
+
+The 34 held-automation browser cases passed at `3590de1`. The updated live
+site returned 200 on 11 public routes and the expected 404 on an unknown
+path, with no horizontal overflow at 390 px. Real booking remains unavailable.
+Original backup expired December 14, no schedule listed. New live data,
+service costs, GlossGenius pause and reconciliation, owner walkthrough,
+provider verification and exact release authorization remain outstanding.
+
 ## Review reconciliation · draft #52
 
 Reconcile all open drafts #52–59 from `99a8185` on
