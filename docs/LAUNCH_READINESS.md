@@ -8,14 +8,20 @@ A visitor can start a request. The site does not reserve a slot, process
 incoming requests or deliver a daily brief. Railway reports a successful
 pinned deployment with rollback available. See the [deployment receipt](LAUNCH_CUTOVER.md#interim-deployment-receipt--december-28-2026).
 
-The private review branch `codex/yessenia-booking-readiness-20261228`
+The [private review branch](https://github.com/ExcaliburGroupLead/yessenia-assistant/tree/codex/yessenia-booking-readiness-20261228) at [tested code `f494486`](https://github.com/ExcaliburGroupLead/yessenia-assistant/commit/f494486a16b19d1309cedc1cee11d342ebfb51b1)
 combines the [launch design and security draft](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/63),
 the [booking and trial work](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/61)
 and the [updated release plan](https://github.com/ExcaliburGroupLead/yessenia-assistant/pull/65).
 The full app booked synthetic visits through web, email and SMS. No app
 merge, deployment, payment, account connection or outbound message was
-made for this reconciliation. Approval of routine bookings is separate
-from the one-time decision to connect the studio's real channels.
+made for this reconciliation. Connecting the studio's real channels needs
+one-time authorization. Routine bookings need no individual approval.
+
+**Next step** — Review the private app with synthetic records, then
+complete [steps 1–4 for web booking](LAUNCH_READINESS.md#before-switching-on-public-web-booking)
+and [steps 5–6 for the assistant](LAUNCH_READINESS.md#before-switching-on-the-booking-assistant).
+The test results below cover local builds with simulated customers and
+providers. Only the signed-out site and deployment state were checked live.
 
 ## What Yessenia will see
 
@@ -43,9 +49,10 @@ from the one-time decision to connect the studio's real channels.
 ## The 21 requests
 
 These are findings for the private full app. Use the [owner walkthrough](../RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate)
-for acceptance. The saved December Messages review covered the existing
-photos, dark olive palette, two service groups and exploratory forwarding
-request. No later conversation was available for comparison.
+for acceptance. The saved iMessage screenshot and notes through December 16
+cover the original photos, dark olive palette, two service groups and
+exploratory forwarding request. Live Messages was unavailable. Later
+changes in that conversation could not be checked.
 
 | # | Request | What to verify or use |
 |---|---|---|
@@ -90,6 +97,16 @@ before changing any older menu. No full-body promise for targeted work.
 - [x] Frozen install, strict TypeScript, lint (zero errors, 56 warnings),
   561 tests in 60 files, full and trial builds. The lockfile audit returned
   four moderate and two low findings, zero high or critical.
+- [x] On the combined app, all 34 practice browser cases passed with
+  automation off. All 24 trial test groups passed, including owner Overview,
+  Inbox, restart, receipts and balance checks. The restricted trial skips
+  the full app's brief preview. The private rehearsal confirmed a saved
+  Zelle visit after reload with outgoing delivery blocked.
+- [x] The final private build passed 36 signed-out checks across 12 routes
+  at 320, 390 and 1280 px. Automated axe checks found no violations and
+  no page overflowed horizontally. At 390 and 1440 px, original photos
+  loaded after simulated WebP failures and visitors could reach Services
+  and Book Session while images were pending.
 - [x] Synthetic Gmail replay and three concurrent copies of a signed SMS
   each produced one visit per distinct request. The customer received one
   mock confirmation per booking with both channels available. Wrong signature,
@@ -98,8 +115,9 @@ before changing any older menu. No full-body promise for targeted work.
   workers claimed a single evening brief. Restart did not duplicate it.
 - [x] Calendar tests used mocks for permissions, private blocks, refusal to
   switch active destinations, move, cancel, failure reporting and busy time.
-  All 16 time-zone browser cases passed in Tokyo and Chicago, including
-  daylight saving and year rollover. Four private review cases passed,
+  On the booking source at `3590de1`, 16 browser cases passed in Tokyo
+  and Chicago, including daylight saving and year rollover. Four private
+  review cases passed,
   including persisted booking, role separation and provider isolation.
 - [x] The final write checks the latest one-time and recurring blocks even
   when a customer loaded the booking page before the studio blocked the time.

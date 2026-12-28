@@ -8,10 +8,12 @@ items have changes on the candidate. The owner review of account deletion
 and hosted previews remain open. The hosted dashboard was unavailable.
 No score, public share or live approval is implied.
 
-The public trial is now pinned to `3590de1`. The local website scan was
-run against that revision. The full booking review also includes the
-design from #63 and the scheduling guard in `f98ea6f`. See [the current
-report](LAUNCH_READINESS.md) for the boundary between these builds.
+The public trial is pinned to `3590de1`. The local website checks ran
+on that revision and again on the combined private app at `f494486`,
+including the design from #63 and the scheduling guard from `f98ea6f`.
+The private app passed the automated axe and horizontal overflow checks
+on 12 signed-out paths at 320, 390 and 1280 px. See [the current
+report](LAUNCH_READINESS.md) for the live and private results.
 
 ## Five-minute owner review
 

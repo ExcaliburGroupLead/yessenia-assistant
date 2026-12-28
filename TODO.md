@@ -10,61 +10,58 @@ and automatic card refund eligibility. Zelle at visit stays the default.
 Routine bookings and moves go in the 7 PM Houston brief. Sensitive cases
 and cancellations retain separate handling.
 
-Code `f98ea6f` includes the schedule correction. Full verification is in
-progress. The combined source's first waitlist rerun lacked a Chromium
-path. Repeat it with PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium.
-Automatic review declined publishing a large report in the earlier PR
-description. The source and checklist remain on a separate private branch.
+### Verified private review and next steps
 
-Work on `codex/yessenia-booking-readiness-20261228` from #63 `228010c`.
-Railway now pins the contact-only trial to #61 `3590de1`. Do not touch
-the attached branch, deployment, approvals or another contributor's draft.
-Reconcile the applicable improvements in a private review copy. Preserve
-#63's design, studio contact, security controls and tests, the verified
-booking work from #61 and the single-writer procedure from #65 `6a3009d`.
-Record and verify the 45 website checks and 21 studio requests, then
-rehearse both builds on isolated synthetic data. No release or merge.
+At `f494486` the restricted trial passes all 24 test groups. The owner's
+Overview and Inbox work before a restart and the trial skips the full
+app's brief query. The signed-out website passed 36 page and width checks
+and the homepage image fallback and navigation tests. All four isolated
+review cases and restart protections passed. The temporary review sign-in
+file, launcher log and disposable recovery database have been removed.
 
-The 34 held-automation browser cases passed at `3590de1`. The updated live
-site returned 200 on 11 public routes and the expected 404 on an unknown
-path, with no horizontal overflow at 390 px. Real booking remains unavailable.
-Original backup expired December 14, no schedule listed. New live data,
-service costs, GlossGenius pause and reconciliation, owner walkthrough,
-provider verification and exact release authorization remain outstanding.
+The combined branch passed 561 tests, 34 practice browser cases, both
+builds, strict type checking and lint with 56 warnings and zero errors.
+Synthetic transaction, recovery, assistant and mocked provider checks
+passed. See [verification details](docs/LAUNCH_READINESS.md#evidence-collected).
+No hosted CI result is claimed for the combined branch. Automatic review
+declined putting a large internal report in the earlier PR description.
+The source and checklist are on the separate private review branch.
 
-In this private copy, reconciled the trial receipts, visit balances,
-waitlist replay, public contact, homepage assets, intake, 24-hour policy,
-opt-outs, inbound booking and evening brief with the #63 design, origin
-checks, signed status callbacks, sender checks and human-only protection.
-Both intake tests now cover signed-in access and response loss. The #65
-cutover sequence replaces the earlier double-writer risk. Next verify
-both modes and the remaining SQL suites. Frozen installation, lint,
-typecheck, synthetic assistant, migrations and mocked sender and Calendar
-checks passed. Recheck the interval inside the final write since a time
-block may have changed after availability was read. No trial switch.
+Next, walk the owner through the full app with synthetic records and
+verify the business settings in the [six remaining launch steps](docs/LAUNCH_READINESS.md#before-switching-on-public-web-booking).
+The only listed backup expired December 14. Obtain approval for a fresh
+backup, isolated restore and live schedule reconciliation. Pause the
+old scheduler before final reconciliation. Approval to release, connect
+the real channels or enable deliveries is still outstanding. Do not enable
+shared automation for mailbox testing. No deployment or merge was made.
 
-At `6faebb4`, a synthetic public booking could commit over a new block
-after the availability read. The new regression failed with a missing
-SlotTakenError. Use the current block rows under the existing schedule lock,
-including weekly occurrences and both buffer edges. Confirm the exact
-adjacent slot and request replay, then repeat package, assistant, visit,
-reschedule, rollback and trial checks before handoff.
+### Reconciliation and resolved test failures
 
-The first block check passed in UTC but missed a block on the Houston
-host. Bound both SQL dates through the timestamp column encoder. UTC,
-America/Chicago and Asia/Tokyo now reject stale public and assistant
-writes at the visit and 14 minutes from it. Visits at exactly the 15-minute
-boundary on either side and the identical retry passed. Initial combined
-code passed 561 tests and both builds. Repeat checks on the corrected code.
+Started `codex/yessenia-booking-readiness-20261228` from #63 `228010c`.
+Railway still pins the contact-only trial to #61 `3590de1` with rollback
+available. The public site returned 200 on 11 routes and the expected 404
+on an unknown path. None overflowed at 390 px. Live visits cannot be
+booked there. Kept that branch and the other contributors' drafts intact.
 
-All 34 practice browser cases passed. The waitlist rerun passed with the
-installed Chromium path, including duplicate requests and a later opt-out.
-Trial verification caught two failing Inbox polls in the long restart
-scenario. Verify the actual Overview and Inbox responses before the
-planned outage and prevent polling a deliberately stopped process. The
-trial does not expose the full app's brief query. Hide that preview and
-skip its query in restricted builds. Record failures with HTTP status
-and keep the no-failed-requests assertion. Rerun the trial before handoff.
+Combined the design, contact information and protections from #63 with
+the applicable receipts, visit balances, waitlist replay, homepage assets,
+intake, 24-hour policy, opt-outs, inbound booking and evening brief from
+#61. Preserved signed status callbacks, origin and sender checks, human-only
+conversations and the single-writer release plan from #65 `6a3009d`.
+
+- At `6faebb4`, a visit could commit over a block added since the
+  availability check. The first correction passed in UTC but missed a
+  block on a Houston host. In `f98ea6f`, the write checks the latest
+  one-time and weekly blocks under the schedule lock and binds the dates
+  through the timestamp encoder. Both buffer edges, replay and stale
+  writes passed in UTC, America/Chicago and Asia/Tokyo.
+- The first waitlist retry run could not find Chromium. It passed with
+  PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium, including a later opt-out.
+- Two Inbox polls failed around the deliberate trial restart. The test
+  now verifies real Overview and Inbox responses, leaves the page during
+  the outage and checks persistence after relaunch. It still fails on
+  any unsuccessful owner RPC. The restricted build no longer requests
+  the unavailable brief. The full trial rerun passed.
 
 ## Review reconciliation · draft #52
 
