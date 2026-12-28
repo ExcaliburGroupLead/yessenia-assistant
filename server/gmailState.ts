@@ -22,15 +22,13 @@ export async function issueGmailState(
   origin: string
 ) {
   const state = randomBytes(32).toString("hex");
-  await (await database())
-    .insert(gmailOauthStates)
-    .values({
-      stateHash: hash(state),
-      userId,
-      sessionHash: hash(session),
-      origin,
-      expiresAt: new Date(Date.now() + 10 * 60000),
-    });
+  await (await database()).insert(gmailOauthStates).values({
+    stateHash: hash(state),
+    userId,
+    sessionHash: hash(session),
+    origin,
+    expiresAt: new Date(Date.now() + 10 * 60000),
+  });
   return state;
 }
 export async function consumeGmailState(
@@ -355,4 +353,36 @@ export async function drainGmailInbox(
     .where(eq(gmailInbox.state, "pending"))
     .limit(1);
   if (pending) throw new Error("GMAIL_PROCESSING_RETRY");
+}
+
+/** Start once after owner consent. Competing starts cannot skip a message. */
+export async function beginBookingPoll(
+  generation: number,
+  mailbox: string,
+  historyId: string
+) {
+  validHistoryId(historyId);
+  await (
+    await database()
+  ).transaction(async tx => {
+    const [current] = await tx
+      .select()
+      .from(gmailSyncState)
+      .where(eq(gmailSyncState.id, 1))
+      .for("update");
+    if (
+      !current ||
+      current.generation !== generation ||
+      current.mailbox !== mailbox ||
+      current.status !== "resync_required" ||
+      current.historyId ||
+      current.watchExpiresAt ||
+      current.syncLease
+    )
+      throw Error("CONNECTION_CHANGED");
+    await tx
+      .update(gmailSyncState)
+      .set({ historyId, status: "ready" })
+      .where(eq(gmailSyncState.id, 1));
+  });
 }

@@ -17,7 +17,7 @@ import {computeOpenSlots} from './aiBooking';
 import {formatCentralDate,formatCentralTime} from './_core/time';
 beforeEach(()=>{vi.clearAllMocks();vi.stubEnv("TZ","UTC");});
 afterEach(()=>vi.unstubAllEnvs());
-it.each([false,true])('guest consent=%s preserves instant and renders both owner alerts in Central under UTC',async smsConsent=>{
+it.each([false,true])('guest consent=%s preserves the instant for the evening brief without an immediate owner ping',async smsConsent=>{
   expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('UTC');
   const instant=new Date('2030-01-05T00:00:00.000Z');
   const result=await appRouter.createCaller({user:null,req:{headers:{host:'localhost'},protocol:'http'},res:{}} as TrpcContext).booking.create({
@@ -29,16 +29,19 @@ it.each([false,true])('guest consent=%s preserves instant and renders both owner
   expect(computeOpenSlots).toHaveBeenCalledWith('2030-01-04',60);
   const when=`${formatCentralDate(instant)} at ${formatCentralTime(instant)}`;
   expect(when).toBe('Friday, January 4 at 6:00 PM');
-  expect(notifyOwner).toHaveBeenCalledWith(expect.objectContaining({content:`Synthetic massage on ${when}`}));
-  expect(createNotification).toHaveBeenCalledWith(expect.objectContaining({type:'booking_alert',body:`Online booking: Synthetic guest — Synthetic massage on ${when}`}));
+  expect(notifyOwner).not.toHaveBeenCalled();
+  expect(createNotification).not.toHaveBeenCalled();
+
 });
 
 it.each([
   ['2026-12-05T00:00:00.000Z','Friday, December 4 at 6:00 PM'],
   ['2026-07-04T23:00:00.000Z','Saturday, July 4 at 6:00 PM'],
-])('admin-create push uses Central in UTC runtime: %s',async(iso,when)=>{
+])('admin booking retains Central visit time without an immediate owner ping: %s',async(iso,when)=>{
   const startTime=new Date(iso),endTime=new Date(startTime.getTime()+3600000);
   await appRouter.createCaller({user:{id:1,role:'admin'},req:{headers:{}},res:{}} as TrpcContext).appointments.create({clientId:81,serviceType:'Synthetic massage',durationMinutes:60,startTime,endTime});
+  expect(`${formatCentralDate(startTime)} at ${formatCentralTime(startTime)}`).toBe(when);
   expect(createAppointmentChecked).toHaveBeenCalledWith(expect.objectContaining({startTime,endTime,durationMinutes:60}));
-  expect(notifyOwner).toHaveBeenCalledWith(expect.objectContaining({content:`Synthetic massage on ${when}`}));
+  expect(notifyOwner).not.toHaveBeenCalled();
+  expect(createNotification).not.toHaveBeenCalled();
 });

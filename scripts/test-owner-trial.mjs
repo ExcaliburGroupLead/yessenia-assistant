@@ -66,15 +66,81 @@ export async function testTrial({
   const guest = await open();
   await guest.goto(base + "/settings");
   await guest.waitForURL(base + "/login");
-  await guest.goto(base + "/services");
+  await guest.goto(base + "/book");
   await expect(
-    guest.getByRole("link", { name: /Text to book/ }).first()
-  ).toHaveAttribute("href", "sms:+12025550100");
+    guest.getByRole("heading", { name: "Request a session" })
+  ).toBeVisible();
+  await expect(
+    guest.getByRole("button", { name: /Join the waitlist/ })
+  ).toHaveCount(0);
+  assert.equal((await post(guest, "waitlist.join", {})).status(), 404);
+  console.log("PASS trial /book stays contact-only and has no waitlist signup route");
+  const emailDraft = guest.locator('main a[href^="mailto:"]');
+  const request = "mailto:yessiesbodywork@gmail.com?subject=Session%20request";
+  await expect(emailDraft).toHaveAttribute("href", request);
+  await expect(guest.locator("main")).toContainText("once the studio confirms");
+  await guest.goto(base + "/book?service=Sports%20Massage");
+  for (const [minutes, price, count] of [[60,125,2],[90,190,3],[120,250,4]]) {
+    const row = guest.locator("main li").filter({ hasText: minutes + " min" });
+    await expect(row).toContainText("$" + price);
+    await expect(row).toContainText("Up to " + count + " areas");
+  }
+  await expect(guest.locator("main")).toContainText("excludes full-body");
+  const menu = /\/api\/trpc\/[^?]*booking\.info/;
+  await guest.route(menu, r => r.abort());
+  await guest.goto(base + "/services");
+  await expect(guest.getByRole("button", { name: "Reload services" })).toBeVisible({ timeout: 20000 });
+  await guest.locator('main a[href="/contact"]').first().click();
+  await expect(emailDraft).toHaveAttribute("href", "mailto:yessiesbodywork@gmail.com?subject=Studio%20inquiry");
+  await guest.goto(base + "/book?service=private-test-data");
+  await expect(emailDraft).toHaveAttribute("href", request);
+  await expect(guest.locator("main")).toContainText("yessiesbodywork@gmail.com");
+  await guest.unroute(menu);
+  console.log("PASS contact fallback, static email draft, targeted prices and area limits");
+  await guest.goto(base + "/services");
+  await expect(guest.locator('header a[href^="sms:"]')).toHaveAttribute("href", "sms:+12025550100");
   await expect(guest.locator("main")).toContainText("Therapeutic Massage");
+  const viewport = guest.viewportSize();
+  const footer = guest.locator("footer");
+  for (const width of [375, 1366]) {
+    await guest.setViewportSize({ width, height: 812 });
+    await guest.goto(base + "/");
+    await expect(guest.locator("main h1")).toHaveCount(1);
+    await expect(footer.locator('a[href="/privacy"]')).toBeVisible();
+    await guest.getByRole("link", { name: /Explore Services/ }).click();
+    await expect(guest).toHaveURL(base + "/services");
+    for (const [name, heading] of [
+      ["Contact", "Contact the studio"],
+      ["Privacy", "Privacy Policy"],
+      ["Terms", "Terms of Service"],
+      ["Education", "Learn with Yessie."],
+    ]) {
+      await footer.getByRole("link", { name, exact: true }).click();
+      await expect(guest).toHaveURL(base + "/" + name.toLowerCase());
+      await expect(
+        guest.getByRole("heading", { name: heading, exact: true })
+      ).toBeVisible();
+      if (name === "Privacy" || name === "Terms")
+        await expect(guest.locator("body")).toContainText(
+          "yessiesbodywork@gmail.com"
+        );
+      if (name === "Privacy")
+        await expect(guest.locator('a[href^="mailto:"]')).toHaveAttribute(
+          "href",
+          "mailto:yessiesbodywork@gmail.com?subject=Account%20deletion%20request"
+        );
+      await guest.goBack();
+      await expect(guest).toHaveURL(base + "/services");
+    }
+  }
+  if (viewport) await guest.setViewportSize(viewport);
+  console.log("PASS signed-out trial footer navigation at 375 and 1366 px");
   const customer = await open("first");
   await expect(
     customer.getByRole("heading", { name: "My visits" })
   ).toBeVisible();
+  await expect(customer.getByRole("link", { name: "Request account deletion" }))
+    .toHaveAttribute("href", "/privacy#account-requests");
   for (const page of [guest, customer]) {
     for (const op of [
       "check",
@@ -97,6 +163,7 @@ export async function testTrial({
     for (const path of [
       "packages.recordSale",
       "appointments.create",
+      "appointments.update",
       "invoices.create",
       "invoices.update",
     ])
@@ -115,17 +182,18 @@ export async function testTrial({
   await expect(
     owner.getByRole("tab", { name: "Business", exact: true })
   ).toHaveAttribute("aria-selected", "true");
+  await expect(owner.locator('footer a[href="/privacy"]')).toHaveCount(0);
   const tab = name => owner.getByRole("tab", { name, exact: true });
   await expect(tab("AI Agent")).toBeEnabled();
   for (const path of [
     "messages.sendReply",
-    "messages.forwardToOwner",
-    "messages.ingest",
     "booking.create",
+    "waitlist.join",
     "campaigns.send",
     "clients.chargeFee",
     "seed.reset",
     "account.payInvoice",
+    "appointments.requestBalance",
   ])
     assert.equal((await post(owner, path, {})).status(), 404);
   console.log(
@@ -370,7 +438,7 @@ export async function testTrial({
   await owner.getByRole("button", { name: "Add Client" }).click();
   const box = owner.getByRole("dialog");
   await box.getByPlaceholder("Full name").fill("Test Client");
-  await box.getByPlaceholder("email@example.com").fill("test@example.test");
+  await box.getByPlaceholder("email@example.com").fill("first@example.test");
   await box.getByRole("button", { name: "Add Client" }).click();
   await owner.getByRole("link", { name: /Test Client/ }).click();
   const profile = owner.url();
@@ -401,8 +469,66 @@ export async function testTrial({
   );
   const purchases = await query("id FROM $schema.client_packages");
   assert.equal(purchases.length, 1);
+  // Create the immutable customer link only in this disposable schema.
+  const [{ clientId }] = await query("clientId FROM $schema.client_packages");
+  await rows(
+    "INSERT INTO " +
+      schema +
+      ".users (openId,email,clientId) VALUES ('google_first','first@example.test'," +
+      clientId +
+      ")"
+  );
+  const visits = base + "/api/studio/visits";
+  assert.equal((await guest.request.get(visits)).status(), 401);
+  assert.equal((await owner.request.get(visits)).status(), 403);
+  await customer.goto(base + "/account");
+  await expect(
+    customer.getByText(/Test pair · 2 of 2 sessions remaining/)
+  ).toBeVisible();
   console.log("PASS one sale, one invoice after replay");
-  for (const n of [1, 2]) {
+  const unrelated = await rows(
+    "INSERT INTO " +
+      schema +
+      ".clients (name,email) VALUES ('Other fixture','second@example.test')"
+  );
+  // A matching email alone must not give this Google identity access.
+  // The pre-existing invoice isolation test explicitly links it later.
+  const otherProfile = () =>
+    query(
+      "id, status, updatedAt FROM $schema.clients WHERE id=" +
+        unrelated.insertId
+    );
+  const unchanged = await otherProfile();
+  const unlinked = await open("second");
+  const expectUnlinked = async () => {
+    assert.deepEqual(await otherProfile(), unchanged);
+    await unlinked.reload();
+    await expect(
+      unlinked.getByText(/This Google account is not linked/)
+    ).toBeVisible();
+    assert.deepEqual(await (await unlinked.request.get(visits)).json(), {
+      owner: false,
+      linked: false,
+    });
+  };
+  await expectUnlinked();
+  const paidSale = () =>
+    query(
+      "id,clientId,clientPackageId,invoiceNumber,status,total,paidAt,stripePaymentIntentId FROM $schema.invoices"
+    );
+  const originalSale = await paidSale();
+  assert.equal(originalSale.length, 1);
+  assert.equal(originalSale[0].clientId, clientId);
+  assert.equal(originalSale[0].status, "paid");
+  assert.equal(originalSale[0].invoiceNumber, "PKG-" + purchases[0].id);
+  assert.equal(originalSale[0].clientPackageId, purchases[0].id);
+  assert.equal(originalSale[0].total, 100);
+  assert.equal(originalSale[0].stripePaymentIntentId, null);
+
+  const today = Date.now();
+  const future = days =>
+    new Date(today + days * 86400000).toISOString().slice(0, 10);
+  const bookCovered = async date => {
     await owner.goto(base + "/calendar");
     await owner
       .getByRole("button", { name: "New Appointment", exact: true })
@@ -416,11 +542,7 @@ export async function testTrial({
       .getByRole("option", { name: /Deep Tissue Massage.*60 Min/ })
       .first()
       .click();
-    await box
-      .locator("input[type=date]")
-      .fill(
-        new Date(Date.now() + (n + 14) * 86400000).toISOString().slice(0, 10)
-      );
+    await box.locator("input[type=date]").fill(date);
     await box.locator("input[type=time]").fill("12:00");
     await box
       .getByLabel("Use a package session")
@@ -434,19 +556,137 @@ export async function testTrial({
       .click();
     await expect(box).not.toBeVisible();
     await replay(save);
+  };
+  const checkCredits = async (remaining, upcoming) => {
+    // Fetch both pages afresh so a stale client cache cannot pass the check.
     await owner.goto(profile);
+    await owner.reload();
     await expect(
       owner.getByText(
-        n === 1 ? "1 of 2 sessions remaining" : "0 sessions remaining"
+        remaining ? "1 of 2 sessions remaining" : "0 sessions remaining"
       )
     ).toBeVisible();
-    assert.equal((await query("id FROM $schema.appointments")).length, n);
+    await customer.reload();
+    await expect(
+      customer.getByText(
+        remaining
+          ? "Test pair · 1 of 2 sessions remaining"
+          : "No active packages with sessions remaining."
+      )
+    ).toBeVisible();
+    await expect(
+      customer.locator("main li").filter({ hasText: "Deep Tissue Massage" })
+    ).toHaveCount(upcoming);
+    assert.deepEqual(
+      await query("sessionsUsed,status FROM $schema.client_packages"),
+      [
+        {
+          sessionsUsed: 2 - remaining,
+          status: remaining ? "active" : "completed",
+        },
+      ]
+    );
+    assert.deepEqual(await paidSale(), originalSale);
+    assert.deepEqual(await query("id FROM $schema.notification_log"), []);
+    // Lifecycle observations are retained but must never dispatch or queue a refund.
+    assert.deepEqual(
+      await query(
+        "id FROM $schema.appointment_outbox WHERE kind='refund_review' OR executionMode!='record_only' OR state!='held' OR attempts!=0 OR dispatchStartedAt IS NOT NULL OR providerReceipt IS NOT NULL"
+      ),
+      []
+    );
+    await expectUnlinked();
+  };
+  const coveredVisits = () =>
+    query(
+      "id,clientId,clientPackageId,price,status,startTime,endTime,packageSessionReturnedAt,effectRevision,depositStatus,stripePaymentIntentId,stripeCheckoutSessionId FROM $schema.appointments ORDER BY id"
+    );
+  for (const n of [1, 2]) {
+    await bookCovered(future(n + 14));
+    assert.equal((await coveredVisits()).length, n);
+    await checkCredits(2 - n, n);
   }
-  assert.deepEqual(
-    await query("sessionsUsed,status FROM $schema.client_packages"),
-    [{ sessionsUsed: 2, status: "completed" }]
-  );
   console.log("PASS Calendar deductions 2 to 1 to 0 with retries");
+
+  const [untouched, target] = await coveredVisits();
+  const selectCovered = async date => {
+    await owner.goto(base + "/calendar");
+    const day = owner.getByRole("button", { name: date, exact: true });
+    await expect(
+      owner.getByRole("button", { name: "Next month" })
+    ).toBeVisible();
+    if (!(await day.count()))
+      await owner.getByRole("button", { name: "Next month" }).click();
+    await day.click();
+    const visit = owner.getByTestId("owner-appointment-" + target.id);
+    await expect(visit.getByText("Covered by package")).toBeVisible();
+    return visit;
+  };
+  const original = await selectCovered(future(16));
+  await original.getByRole("button", { name: "Reschedule" }).click();
+  await expect(box.getByLabel("New date")).toHaveValue(future(16));
+  await box.getByLabel("New date").fill(future(17));
+  await box.getByLabel("New time").fill("14:00");
+  await box.getByRole("button", { name: "Move Appointment" }).click();
+  await expect(box).not.toBeVisible();
+  await checkCredits(0, 2);
+  await expect(
+    customer.locator("main li").filter({ hasText: /\b2:00\s+PM CT\b/ })
+  ).toHaveCount(1);
+  const moved = await selectCovered(future(17));
+  await expect(moved).toContainText("2:00 PM — 3:00 PM");
+  const [, afterMove] = await coveredVisits();
+  assert.equal(afterMove.id, target.id);
+  assert.equal(afterMove.packageSessionReturnedAt, null);
+  assert.equal(afterMove.price, 0);
+  assert.equal(afterMove.clientPackageId, purchases[0].id);
+  console.log(
+    "PASS same covered visit moved, no extra credit consumed or returned"
+  );
+
+  owner.once("dialog", dialog => dialog.accept());
+  const cancellation = owner.waitForRequest(
+    r => r.method() === "POST" && r.url().includes("appointments.update")
+  );
+  await moved.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(moved.getByText("cancelled", { exact: true })).toBeVisible();
+  await checkCredits(1, 1);
+  await expect(
+    customer.locator("main li").filter({ hasText: /\b2:00\s+PM CT\b/ })
+  ).toHaveCount(0);
+  const afterCancel = await coveredVisits();
+  assert.equal(afterCancel.length, 2);
+  assert.deepEqual(afterCancel[0], untouched);
+  assert.equal(afterCancel[1].id, target.id);
+  assert.equal(afterCancel[1].status, "cancelled");
+  assert.ok(afterCancel[1].packageSessionReturnedAt);
+  await replay(cancellation);
+  await checkCredits(1, 1);
+  assert.deepEqual(await coveredVisits(), afterCancel);
+  console.log(
+    "PASS owner cancellation returned one session in both views, identical retry stayed at one"
+  );
+
+  await bookCovered(future(18));
+  await checkCredits(0, 2);
+  const replaced = await coveredVisits();
+  assert.equal(replaced.length, 3);
+  assert.deepEqual(replaced.slice(0, 2), afterCancel);
+  assert.equal(replaced[2].status, "scheduled");
+  assert.equal(replaced[2].packageSessionReturnedAt, null);
+  for (const visit of replaced) {
+    assert.equal(visit.clientPackageId, purchases[0].id);
+    assert.equal(visit.clientId, clientId);
+    assert.equal(visit.price, 0);
+    assert.equal(visit.depositStatus, "none");
+    assert.equal(visit.stripePaymentIntentId, null);
+    assert.equal(visit.stripeCheckoutSessionId, null);
+  }
+  await unlinked.context().close();
+  noJobs();
+  console.log(
+    "PASS replacement used the returned credit, one paid package invoice, no charge, refund or notice, unlinked account unchanged"
+  );
   assert.equal((await generate()).status(), 429);
   assert.equal(generations(), 3);
   await owner.goto(base + "/settings");
@@ -496,11 +736,19 @@ export async function testTrial({
   await card.getByRole("combobox").click();
   await owner.getByRole("option", { name: "Paid", exact: true }).click();
   await box.getByLabel(/Payment received on/).fill("2025-01-01");
+  const payment = owner.waitForRequest(r =>
+    r.url().includes("invoices.update")
+  );
   await box.getByRole("button", { name: "Confirm received payment" }).click();
   await expect(card).toContainText("Paid 2025-01-01 CT");
+  await replay(payment);
+  await owner
+    .getByRole("group", { name: "Invoice status" })
+    .getByRole("button", { name: "Open (0)", exact: true })
+    .click();
+  await expect(card).toHaveCount(0);
   // Force independent drafts to overlap in the disposable schema. Sending
   // different descriptions models two saves, not a retry of one request.
-  const [{ clientId }] = await query("clientId FROM $schema.client_packages");
   const [{ id: appointmentId }] = await query(
     "id FROM $schema.appointments ORDER BY id"
   );
@@ -516,10 +764,12 @@ export async function testTrial({
       subtotal: 5,
       total: 5,
     });
-  const unrelated = await rows(
+  await rows(
     "INSERT INTO " +
       schema +
-      ".clients (name,email) VALUES ('Other fixture','unrelated@example.test')"
+      ".users (openId,email,clientId) VALUES ('google_second','second@example.test'," +
+      unrelated.insertId +
+      ")"
   );
   for (const links of [
     { clientId: unrelated.insertId, appointmentId: undefined },
@@ -609,6 +859,11 @@ export async function testTrial({
   await run(entry, stripeEnv, ["--owner-trial"]);
   assert.equal((await generate()).status(), 429);
   assert.equal(generations(), 0);
+  const ledger = () =>
+    query(
+      "id, invoiceNumber, status, total, paidAt FROM $schema.invoices ORDER BY id"
+    );
+  const beforeEvents = await ledger();
   const stripe = new Stripe("sk_test_fixture");
   const webhook = base + "/api/webhooks/stripe";
   const send = async (obj, live = false, secret = "whsec_fixture") => {
@@ -647,6 +902,14 @@ export async function testTrial({
   assert.equal(await send(intent, true), 400);
   assert.equal(await send({ ...session, amount_total: 101 }), 400);
   assert.equal(await send({ ...intent, metadata: {} }), 204);
+  const manualId = beforeEvents.find(i => i.status === "draft").id;
+  assert.equal(
+    await send({
+      ...session,
+      metadata: { type: "invoice_payment", invoiceId: String(manualId) },
+    }),
+    204
+  );
   assert.deepEqual(
     await query("intent FROM $schema.studio_trial_receipts"),
     []
@@ -674,6 +937,9 @@ export async function testTrial({
   await owner.reload();
   await owner.getByRole("button", { name: /^Closed/ }).click();
   await owner.getByLabel(/Payment year/).selectOption("2025");
+  await expect(
+    owner.getByText("2025 · 1 dated payment · $94.25 received")
+  ).toBeVisible();
   await expect(card).toContainText("Paid 2025-01-01 CT");
   assert.deepEqual(failed, []);
   assert.equal((await query("id FROM $schema.notification_log")).length, 0);
@@ -681,18 +947,58 @@ export async function testTrial({
   await stop();
   noJobs();
   await run(entry, { ...stripeEnv, TRIAL_DRAFT_KEY: "" }, ["--owner-trial"]);
+  assert.equal(await send(session), 204);
+  assert.deepEqual(await query("intent FROM $schema.studio_trial_receipts"), [
+    { intent: intent.id },
+  ]);
+  assert.deepEqual(await ledger(), beforeEvents);
+  assert.deepEqual(await query("id FROM $schema.notification_log"), []);
+  await customer.reload();
+  await expect(customer.getByText("INV-0001 · $94.25 · paid")).toBeVisible();
+  const mine = await (await customer.request.get(visits)).json();
+  assert.deepEqual(mine.packages, []);
+  assert.deepEqual(mine.invoices.map(i => i.invoiceNumber).sort(), [
+    "INV-0001",
+    "PKG-" + purchases[0].id,
+  ]);
+  const other = await open("second");
+  await expect(other.getByRole("heading", { name: "My visits" })).toBeVisible();
+  const theirs = await (await other.request.get(visits)).json();
+  assert.equal(theirs.linked, true);
+  assert.deepEqual(theirs.invoices, []);
+  assert.deepEqual(theirs.packages, []);
+  console.log(
+    "PASS signed retry after restart, no invoice changes or notices, two distinct linked customers"
+  );
   await owner.goto(base + "/settings");
   await go("AI Agent");
   await expect(owner.getByText(/needs an OpenAI connection/)).toBeVisible();
   assert.equal((await generate()).status(), 503);
   await button("Preview draft").click();
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
-  const { testSmsInbox } = await import("./test-sms-inbox.mjs");
-  await testSmsInbox({ owner, guest, customer, base, vars, query, rows });
-  assert.deepEqual(await snapshot(), before);
   await stop();
   noJobs();
   console.log(
     "PASS dated receipt across restart, original records unchanged and outbound blocked"
   );
+
+  // The balance service is deliberately absent from the trial. Run it only
+  // after stopping the app, isolated from trial credentials and records.
+  const balances = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "scripts/test-visit-balances.ts"],
+    {
+      env: {
+        TEST_MYSQL_PORT: vars.TEST_MYSQL_PORT,
+        RESTORED_FIXTURE: "local-only",
+        NODE_ENV: "test",
+        TZ: "UTC",
+      },
+      encoding: "utf8",
+      timeout: 60000,
+    }
+  );
+  assert.equal(balances.status, 0, balances.stderr.slice(-900));
+  assert.doesNotMatch(balances.stdout, /TEST /);
+  process.stdout.write(balances.stdout);
 }

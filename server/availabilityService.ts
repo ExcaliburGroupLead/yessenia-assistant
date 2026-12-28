@@ -3,7 +3,7 @@ import { appointments, type Appointment } from "../drizzle/schema";
 import { getDb, getBusinessSettings, listTimeBlocksForRange } from "./db";
 import {
   getCalendarBusyTimes,
-  isCalendarConfigured,
+  calendarSyncEnabled,
 } from "./integrations/googleCalendar";
 import { schedulingRange, schedulingSlots } from "./scheduling";
 
@@ -31,14 +31,14 @@ export async function queryOpenSlots(options: {
       )
     );
   const blocks = await listTimeBlocksForRange(range.from, range.to);
-  const external = isCalendarConfigured(settings.googleRefreshToken)
+  const external = calendarSyncEnabled()
     ? await getCalendarBusyTimes(
         settings.googleRefreshToken ?? null,
         settings.googleCalendarId ?? null,
         range.from,
         range.to,
         {
-          strict: options.strictCalendar ?? false,
+          strict: true,
           excludeEventId:
             options.excludeAppointment?.googleEventId ?? undefined,
         }

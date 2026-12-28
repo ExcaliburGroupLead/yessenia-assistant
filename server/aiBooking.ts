@@ -1,43 +1,16 @@
 import { queryOpenSlots } from "./availabilityService";
-/**
- * Real availability + booking powers for the SMS/email AI agent.
- *
- * The agent's first pass can only talk; when a client proposes a time it used
- * to stall with "I'll check and get back to you" — a promise nothing kept.
- * This module gives the pipeline the missing capability: compute the actual
- * open slots for a date (same math as the public booking page, including
- * Google Calendar busy blocks) and create the appointment when the model
- * confirms a slot that is genuinely open.
- */
 import { createAppointmentChecked } from "./db";
 
-export type MenuEntry = { name: string; durationMinutes: number; price: number };
-
-/** Loose menu match for the model's service_name ("deep tissue" → the entry). */
-export function resolveMenuService(
-  services: MenuEntry[],
-  requested: string | null | undefined,
-): MenuEntry | null {
-  if (!requested) return null;
-  const q = requested.toLowerCase();
-  const exact = services.find((s) => s.name.toLowerCase() === q);
-  if (exact) return exact;
-  const contains = services
-    .filter((s) => s.durationMinutes > 15)
-    .find((s) => s.name.toLowerCase().includes(q) || q.includes(s.name.toLowerCase().split(" — ")[0]));
-  if (contains) return contains;
-  const words = q.split(/\s+/).filter((w) => w.length > 3);
-  return (
-    services
-      .filter((s) => s.durationMinutes > 15)
-      .find((s) => words.some((w) => s.name.toLowerCase().includes(w))) ?? null
-  );
-}
+export type MenuEntry = {
+  name: string;
+  durationMinutes: number;
+  price: number;
+};
 
 /** Open slots for a Central-time date, matching the public booking page. */
 export async function computeOpenSlots(
   dateStr: string,
-  durationMinutes: number,
+  durationMinutes: number
 ): Promise<Array<{ time: string; display: string }>> {
   return queryOpenSlots({ date: dateStr, durationMinutes });
 }
@@ -53,7 +26,7 @@ export function centralDateString(instant: Date): string {
 }
 
 /**
- * Book a slot for the AI flow if (and only if) it is in the open list.
+ * Book a slot for a client message if (and only if) it is in the open list.
  * Returns the appointment id, or null when the slot wasn't actually open.
  */
 export async function bookIfOpen(opts: {
@@ -63,7 +36,9 @@ export async function bookIfOpen(opts: {
   openSlots: Array<{ time: string }>;
 }): Promise<number | null> {
   const startMs = opts.startTime.getTime();
-  const isOpen = opts.openSlots.some((s) => new Date(s.time).getTime() === startMs);
+  const isOpen = opts.openSlots.some(
+    s => new Date(s.time).getTime() === startMs
+  );
   if (!isOpen) return null;
   const endTime = new Date(startMs + opts.service.durationMinutes * 60_000);
   try {
@@ -80,10 +55,10 @@ export async function bookIfOpen(opts: {
       reminderSentAt: null,
       confirmationSentAt: null,
       clientPackageId: null,
-    } as never);
+    });
     return result.insertId || null;
-  } catch (err) {
-    console.warn("[aiBooking] slot taken at insert time:", err);
+  } catch {
+    console.warn("[aiBooking] reservation could not be verified");
     return null;
   }
 }

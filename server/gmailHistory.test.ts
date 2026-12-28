@@ -319,3 +319,34 @@ describe("Gmail input and OAuth adapter boundaries", () => {
     }
   );
 });
+
+it("reads only booking bodies and ignores sent, list, automated, self and unrelated mail", async () => {
+  const ids = ["book", "other", "bounce", "out", "list", "self", "junk"];
+  mocks.history.mockResolvedValue(page(id, ids));
+  mocks.message.mockImplementation(async ({ id }) => {
+    const item = msg(
+      id,
+      id === "out" ? ["SENT"] : id === "junk" ? ["SPAM"] : ["INBOX"]
+    );
+    const headers = item.data.payload.headers;
+    headers[1].value =
+      id === "other" ? "My private mail" : "Re: Session request";
+    if (id === "bounce")
+      headers.push({ name: "Auto-Submitted", value: "auto-replied" });
+    if (id === "list") headers.push({ name: "List-Id", value: "updates" });
+    if (id === "self") headers[0].value = "studio@example.com";
+    return item;
+  });
+  const batch = await fetchGmailHistory(
+    "synthetic",
+    "123",
+    "studio@example.com"
+  );
+  expect(batch.messages.map(m => m.messageId)).toEqual(["book"]);
+  expect(
+    mocks.message.mock.calls
+      .map(([arg]) => arg)
+      .filter(arg => arg.format === "full")
+      .map(arg => arg.id)
+  ).toEqual(["book"]);
+});

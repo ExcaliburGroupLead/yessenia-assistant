@@ -186,7 +186,7 @@ export async function seedBusinessEssentials() {
       { name: "Hot Stones & Aromatherapy", durationMinutes: 10, price: 25, description: "Heated stones and essential oils added to your session for deeper relaxation." },
       { name: "Magnesium Infused Scrub", durationMinutes: 15, price: 35, description: "Exfoliates, hydrates & nourishes skin while providing deep muscle relaxation & stress relief through transdermal magnesium absorption." },
     ],
-    cancellationPolicy: "Our cancellation policy requires at least 24 hours' notice. Cancellations made less than 24 hours before the scheduled appointment will result in the forfeiture of the deposit. Thank you for your understanding.",
+    cancellationPolicy: "Please give at least 24 hours’ notice. For eligible card deposits, we request a refund when you cancel through your account at least 24 hours before your visit. For later cancellations, please contact the studio.",
     bookingBufferMinutes: 15,
   });
 
@@ -229,7 +229,7 @@ export async function seedBusinessEssentials() {
         { id: "w1", type: "paragraph" as const, label: "I understand that massage therapy is provided for relaxation, stress reduction, and relief of muscular tension. I acknowledge that massage therapy is not a substitute for medical examination, diagnosis, or treatment.", required: false },
         { id: "w2", type: "paragraph" as const, label: "I have disclosed all known medical conditions and medications. I understand that it is my responsibility to inform my therapist of any changes to my health status. I understand that there may be additional risks depending on my specific health conditions.", required: false },
         { id: "w3", type: "paragraph" as const, label: "I understand that I may experience some soreness after treatment, which is a normal response. I agree to communicate any discomfort during the session so adjustments can be made immediately.", required: false },
-        { id: "w4", type: "paragraph" as const, label: "I understand that a 24-hour cancellation notice is required, and late cancellations may be subject to a 50% service fee.", required: false },
+        { id: "w4", type: "paragraph" as const, label: "I understand that 24 hours’ notice is required to cancel. Please contact the studio about late cancellations, missed visits and any applicable fees.", required: false },
         { id: "w5", type: "checkbox" as const, label: "I have read, understand, and agree to the above terms and conditions.", required: true },
         { id: "w6", type: "checkbox" as const, label: "I consent to receive massage therapy treatment.", required: true },
         { id: "w7", type: "signature" as const, label: "Signature", required: true },

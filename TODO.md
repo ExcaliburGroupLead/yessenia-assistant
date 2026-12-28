@@ -18,6 +18,17 @@ Original backup expired December 14, no schedule listed. New live data,
 service costs, GlossGenius pause and reconciliation, owner walkthrough,
 provider verification and exact release authorization remain outstanding.
 
+In this private copy, reconciled the trial receipts, visit balances,
+waitlist replay, public contact, homepage assets, intake, 24-hour policy,
+opt-outs, inbound booking and evening brief with the #63 design, origin
+checks, signed status callbacks, sender checks and human-only protection.
+Both intake tests now cover signed-in access and response loss. The #65
+cutover sequence replaces the earlier double-writer risk. Next verify
+both modes and the remaining SQL suites. Frozen installation, lint,
+typecheck, synthetic assistant, migrations and mocked sender and Calendar
+checks passed. Recheck the interval inside the final write since a time
+block may have changed after availability was read. No trial switch.
+
 ## Review reconciliation · draft #52
 
 Reconcile all open drafts #52–59 from `99a8185` on

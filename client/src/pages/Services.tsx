@@ -15,7 +15,7 @@ type Enhancement = { name: string; description: string; price: number; minutes: 
 /** Detailed services menu — descriptions, durations, and pricing — so the
  *  nav's "Services" link is a real page instead of an alias for /book. */
 export default function Services() {
-  const { data: info, isLoading } = trpc.booking.info.useQuery();
+  const { data: info, isLoading, isError, refetch } = trpc.booking.info.useQuery();
   const groups: Group[] = (info as any)?.groups ?? [];
   const enhancements: Enhancement[] = (info as any)?.enhancements ?? [];
 
@@ -41,7 +41,7 @@ export default function Services() {
           Release. Recover. Perform.
         </h1>
         <p className="text-[15px] text-muted-foreground mt-4 max-w-xl leading-relaxed">
-          {dashboardOnly ? "Choose a service and session length, then text the studio to find a time." : "Choose a service and session length. You can add enhancements when you book."}
+          {dashboardOnly ? "Choose a service and session length, then contact the studio to find a time." : "Choose a service and session length. You can add enhancements when you book."}
         </p>
 
         <a className="inline-flex min-h-11 items-center text-sm text-white underline underline-offset-4" href="#packages">
@@ -54,6 +54,14 @@ export default function Services() {
               <Skeleton key={i} className="h-40 rounded-2xl" />
             ))}
           </div>
+        ) : isError || !groups.length ? (
+          <section className="mt-10 rounded-2xl bg-card p-6">
+            <p role="alert">The service menu is unavailable. Please try again or contact the studio for prices and availability.</p>
+            <div className="mt-4 flex flex-wrap items-center gap-5">
+              <button className="btn-pill-light px-5 py-3" onClick={() => void refetch()}>Reload services</button>
+              <a className="underline underline-offset-4" href="/contact">Contact the studio</a>
+            </div>
+          </section>
         ) : (
           <>
             <div className="mt-12 space-y-6">

@@ -4,7 +4,7 @@ import superjson from "superjson";
 const cases = [
   {
     name: "unpaid pay-at-visit inside cutoff",
-    hours: 30,
+    hours: 23,
     paid: false,
     package: false,
     refund: false,
@@ -12,18 +12,26 @@ const cases = [
   },
   {
     name: "unpaid package inside cutoff",
-    hours: 30,
+    hours: 23,
     paid: false,
     package: true,
     refund: false,
     review: false,
   },
   {
-    name: "paid30h",
-    hours: 30,
+    name: "paid23h",
+    hours: 23,
     paid: true,
     package: false,
     refund: false,
+    review: false,
+  },
+  {
+    name: "paid exactly 24 hours before the session",
+    hours: 24,
+    paid: true,
+    package: false,
+    refund: true,
     review: false,
   },
   {
@@ -54,6 +62,7 @@ const cases = [
 for (const c of cases)
   test(c.name, async ({ page }) => {
     const now = new Date();
+    await page.clock.setFixedTime(now);
     const user = {
       id: 7,
       name: "Synthetic Customer",
@@ -127,7 +136,7 @@ for (const c of cases)
         "account.cancelAppointment": {
           success: true,
           refunded: c.refund,
-          withinFreeWindow: c.hours >= 48,
+          withinFreeWindow: c.hours >= 24,
           refundNeedsReview: c.review,
           refundError: c.name.includes("failure") ? "Synthetic failure" : null,
         },
@@ -150,12 +159,13 @@ for (const c of cases)
       .first()
       .click();
     const dialog = page.getByRole("alertdialog");
+    if (c.paid) await expect(dialog).toContainText("24 hours");
     await expect(dialog).not.toContainText(
       /will be refunded|deposit is retained|no charge for cancelling/
     );
     await expect(dialog).toContainText(
       c.paid
-        ? c.hours >= 48
+        ? c.hours >= 24
           ? "attempt an automatic refund"
           : "automatic refund is not available"
         : "No paid card deposit amount is recorded"

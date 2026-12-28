@@ -21,7 +21,7 @@ import {
 } from "./scheduling";
 import {
   getCalendarBusyTimes,
-  isCalendarConfigured,
+  calendarSyncEnabled,
 } from "./integrations/googleCalendar";
 import type { PackageTransaction } from "./packageTransactions";
 import type { Appointment } from "../drizzle/schema";
@@ -93,7 +93,7 @@ export async function rescheduleCustomer(
   );
   const externalBusy = readBusy
     ? await readBusy()
-    : isCalendarConfigured(settings.googleRefreshToken)
+    : calendarSyncEnabled()
       ? (
           await getCalendarBusyTimes(
             settings.googleRefreshToken ?? null,

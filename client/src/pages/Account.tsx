@@ -1,3 +1,4 @@
+import { cancellationDeadline, CANCELLATION_NOTICE_HOURS, hasCancellationNotice } from "@shared/cancellation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -164,10 +165,17 @@ export default function Account() {
     },
     onError: (e) => toast.error(e.message || "Couldn't cancel — please email us through the contact page."),
   });
-  const cancelTargetIsFree = useMemo(() => {
-    if (!cancelTarget) return true;
-    return (new Date(cancelTarget.startTime).getTime() - Date.now()) / 3_600_000 >= 48;
+  // Refresh an open dialog when the notice period elapses. The server
+  // makes the final decision when it records the cancellation.
+  const [, refreshCutoff] = useState(0);
+  useEffect(() => {
+    if (!cancelTarget) return;
+    const delay = cancellationDeadline(new Date(cancelTarget.startTime)) - Date.now() + 1;
+    if (delay <= 0 || delay > 2_147_483_647) return;
+    const timer = window.setTimeout(() => refreshCutoff(value => value + 1), delay);
+    return () => window.clearTimeout(timer);
   }, [cancelTarget]);
+  const cancelTargetIsFree = cancelTarget && hasCancellationNotice(new Date(cancelTarget.startTime));
 
   const [rescheduleRequests] = useState(createRescheduleRequests);
 
@@ -872,8 +880,8 @@ export default function Account() {
                   {fmtTime(cancelTarget.startTime)}.{" "}
                   {cancelTarget.depositStatus === "paid" && (cancelTarget.depositAmountCents ?? 0) > 0
                     ? cancelTargetIsFree
-                      ? "A paid card deposit is recorded. If eligible under the current 48-hour card-refund cutoff, we’ll attempt an automatic refund after you cancel. Check the result before assuming a refund is complete."
-                      : "A paid card deposit is recorded. This is inside the current 48-hour automatic card-refund cutoff, so an automatic refund is not available."
+                      ? `If you cancel at least ${CANCELLATION_NOTICE_HOURS} hours before your visit, we’ll attempt an automatic refund of your paid card deposit. Check the result after cancelling.`
+                      : `Your visit is less than ${CANCELLATION_NOTICE_HOURS} hours away. An automatic refund is not available for your paid card deposit.`
                     : "No paid card deposit amount is recorded for this appointment. Check the cancellation result for any payment follow-up."}
                 </>
               )}
