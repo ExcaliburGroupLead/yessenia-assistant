@@ -85,6 +85,38 @@ try {
   await createPublicBooking({...request(13),smsConsent:true});
   assert.deepEqual(await preference(results[0].appointment.clientId),optedOut);
   console.log("PASS an anonymous checked repeat cannot clear a recorded opt-out");
+  // The occupied time may have been imported or blocked after the client
+  // fetched availability. The write must check the latest schedule again.
+  const stale = request(16);
+  const weekly = request(23);
+  const adjacent = (minute: number, before = false) => {
+    const start = new Date(before ? +weekly.startTime - (60 + minute) * 60000 : +weekly.endTime + minute * 60000);
+    return { ...request(23), startTime: start, endTime: new Date(+start + 3600000) };
+  };
+  await db.createTimeBlock({
+    title: "Busy", startTime: stale.startTime, endTime: stale.endTime, recurrence: "weekly",
+    recurrenceUntil: weekly.startTime,
+  });
+  for (const attempt of [stale, weekly, adjacent(14), adjacent(14, true)]) {
+    await assert.rejects(createPublicBooking(attempt), db.SlotTakenError);
+    assert.equal(await findPublicBookingReplay(attempt), undefined);
+  }
+  const early = adjacent(15, true);
+  assert.equal(+(await createPublicBooking(early)).appointment.startTime, +early.startTime);
+  const selected = adjacent(15);
+  const ok = await createPublicBooking(selected);
+  assert.equal(+ok.appointment.startTime, +selected.startTime);
+  assert.equal((await createPublicBooking(selected)).appointment.id, ok.appointment.id);
+  const range = await db.listTimeBlocksForRange(weekly.startTime, weekly.endTime);
+  assert.equal(range.length,1);
+  const single = request(24);
+  await db.createTimeBlock({ title: "Busy", startTime: single.startTime, endTime: single.endTime, recurrence: "none" });
+  await assert.rejects(createPublicBooking(single), db.SlotTakenError);
+  await assert.rejects(db.createAppointmentChecked({
+    clientId: guest.appointment.clientId, startTime: single.startTime, endTime: single.endTime,
+    serviceType: single.serviceType, durationMinutes: 60, price: 115, status: "scheduled",
+  }), db.SlotTakenError);
+  console.log("PASS stale public and assistant writes respect current blocks, recurrence, buffer and exact adjacent slot");
   console.log(`Synthetic database retained: ${name}`);
 } finally {
   await (await db.getDb() as any)?.$client?.end(); await conn.end(); await admin.end();

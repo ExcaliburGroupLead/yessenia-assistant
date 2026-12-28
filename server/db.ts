@@ -1,3 +1,4 @@
+import { expandTimeBlocks } from "./timeBlocks";
 import { hasCancellationNotice } from "../shared/cancellation";
 import { completionForAppointment, intakeNeedsOwnerReview } from "./intakeCompletion";
 import { activeWaitlistEntries } from "./waitlistDisplay";
@@ -602,6 +603,15 @@ export async function assertScheduleSlotFree(tx: PackageTransaction, start: Date
     excludeId === undefined ? undefined : sql`${appointments.id} != ${excludeId}`,
   )).for("update");
   if (conflicts.length) throw new SlotTakenError();
+
+  // Availability may have changed after it was displayed. All slot writers
+  // hold the same schedule lock as block edits. Read the current committed
+  // blocks here, including the tail of the final weekly occurrence.
+  const from = new Date(+start - buffer);
+  const to = new Date(+end + buffer);
+  const blocks = await tx.select().from(timeBlocks)
+    .where(timeBlockOverlap(from, to)).for("update");
+  if (expandTimeBlocks(blocks, from, to).length) throw new SlotTakenError();
 }
 
 /** Gate checks may race cancellation; confirmation must never reactivate it. */
@@ -1532,16 +1542,22 @@ export async function listDueCampaigns(now: Date = new Date()): Promise<Campaign
  * A final weekly occurrence can start before its cutoff yet extend into the
  * requested day. Include the stored elapsed duration in this coarse filter;
  * expandTimeBlocks applies the precise occurrence/cutoff bounds. */
+function timeBlockOverlap(from: Date, to: Date) {
+  // Bind against the same timestamp columns used on writes. Passing a
+  // bare Date through mysql2 would shift these bounds on non-UTC hosts.
+  const lower = sql.param(from, timeBlocks.endTime);
+  const upper = sql.param(to, timeBlocks.startTime);
+  return sql`(${timeBlocks.recurrence} = 'weekly' AND ${timeBlocks.startTime} < ${upper}
+    AND (${timeBlocks.recurrenceUntil} IS NULL OR DATE_ADD(${timeBlocks.recurrenceUntil},
+      INTERVAL TIMESTAMPDIFF(SECOND, ${timeBlocks.startTime}, ${timeBlocks.endTime}) SECOND) > ${lower}))
+    OR (${timeBlocks.recurrence} = 'none' AND ${timeBlocks.endTime} > ${lower}
+      AND ${timeBlocks.startTime} < ${upper})`;
+}
+
 export async function listTimeBlocksForRange(from: Date, to: Date): Promise<TimeBlock[]> {
   const db = await getDb();
   if (!db) return [];
-  return db
-    .select()
-    .from(timeBlocks)
-    .where(
-      sql`(${timeBlocks.recurrence} = 'weekly' AND ${timeBlocks.startTime} < ${to} AND (${timeBlocks.recurrenceUntil} IS NULL OR DATE_ADD(${timeBlocks.recurrenceUntil}, INTERVAL TIMESTAMPDIFF(SECOND, ${timeBlocks.startTime}, ${timeBlocks.endTime}) SECOND) > ${from}))
-        OR (${timeBlocks.recurrence} = 'none' AND ${timeBlocks.endTime} > ${from} AND ${timeBlocks.startTime} < ${to})`,
-    );
+  return db.select().from(timeBlocks).where(timeBlockOverlap(from, to));
 }
 
 export async function createTimeBlock(data: InsertTimeBlock): Promise<{ insertId: number }> {

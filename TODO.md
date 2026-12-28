@@ -29,6 +29,20 @@ typecheck, synthetic assistant, migrations and mocked sender and Calendar
 checks passed. Recheck the interval inside the final write since a time
 block may have changed after availability was read. No trial switch.
 
+At `6faebb4`, a synthetic public booking could commit over a new block
+after the availability read. The new regression failed with a missing
+SlotTakenError. Use the current block rows under the existing schedule lock,
+including weekly occurrences and both buffer edges. Confirm the exact
+adjacent slot and request replay, then repeat package, assistant, visit,
+reschedule, rollback and trial checks before handoff.
+
+The first block check passed in UTC but missed a block on the Houston
+host. Bound both SQL dates through the timestamp column encoder. UTC,
+America/Chicago and Asia/Tokyo now reject stale public and assistant
+writes at the visit and 14 minutes from it. Visits at exactly the 15-minute
+boundary on either side and the identical retry passed. Initial combined
+code passed 561 tests and both builds. Repeat checks on the corrected code.
+
 ## Review reconciliation · draft #52
 
 Reconcile all open drafts #52–59 from `99a8185` on
