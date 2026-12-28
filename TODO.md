@@ -57,6 +57,15 @@ writes at the visit and 14 minutes from it. Visits at exactly the 15-minute
 boundary on either side and the identical retry passed. Initial combined
 code passed 561 tests and both builds. Repeat checks on the corrected code.
 
+All 34 practice browser cases passed. The waitlist rerun passed with the
+installed Chromium path, including duplicate requests and a later opt-out.
+Trial verification caught two failing Inbox polls in the long restart
+scenario. Verify the actual Overview and Inbox responses before the
+planned outage and prevent polling a deliberately stopped process. The
+trial does not expose the full app's brief query. Hide that preview and
+skip its query in restricted builds. Record failures with HTTP status
+and keep the no-failed-requests assertion. Rerun the trial before handoff.
+
 ## Review reconciliation · draft #52
 
 Reconcile all open drafts #52–59 from `99a8185` on

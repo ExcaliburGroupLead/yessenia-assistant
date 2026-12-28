@@ -74,13 +74,19 @@ export async function testTrial({
     guest.getByRole("button", { name: /Join the waitlist/ })
   ).toHaveCount(0);
   assert.equal((await post(guest, "waitlist.join", {})).status(), 404);
-  console.log("PASS trial /book stays contact-only and has no waitlist signup route");
+  console.log(
+    "PASS trial /book stays contact-only and has no waitlist signup route"
+  );
   const emailDraft = guest.locator('main a[href^="mailto:"]');
   const request = "mailto:yessiesbodywork@gmail.com?subject=Session%20request";
   await expect(emailDraft).toHaveAttribute("href", request);
   await expect(guest.locator("main")).toContainText("once the studio confirms");
   await guest.goto(base + "/book?service=Sports%20Massage");
-  for (const [minutes, price, count] of [[60,125,2],[90,190,3],[120,250,4]]) {
+  for (const [minutes, price, count] of [
+    [60, 125, 2],
+    [90, 190, 3],
+    [120, 250, 4],
+  ]) {
     const row = guest.locator("main li").filter({ hasText: minutes + " min" });
     await expect(row).toContainText("$" + price);
     await expect(row).toContainText("Up to " + count + " areas");
@@ -89,16 +95,28 @@ export async function testTrial({
   const menu = /\/api\/trpc\/[^?]*booking\.info/;
   await guest.route(menu, r => r.abort());
   await guest.goto(base + "/services");
-  await expect(guest.getByRole("button", { name: "Reload services" })).toBeVisible({ timeout: 20000 });
+  await expect(
+    guest.getByRole("button", { name: "Reload services" })
+  ).toBeVisible({ timeout: 20000 });
   await guest.locator('main a[href="/contact"]').first().click();
-  await expect(emailDraft).toHaveAttribute("href", "mailto:yessiesbodywork@gmail.com?subject=Studio%20inquiry");
+  await expect(emailDraft).toHaveAttribute(
+    "href",
+    "mailto:yessiesbodywork@gmail.com?subject=Studio%20inquiry"
+  );
   await guest.goto(base + "/book?service=private-test-data");
   await expect(emailDraft).toHaveAttribute("href", request);
-  await expect(guest.locator("main")).toContainText("yessiesbodywork@gmail.com");
+  await expect(guest.locator("main")).toContainText(
+    "yessiesbodywork@gmail.com"
+  );
   await guest.unroute(menu);
-  console.log("PASS contact fallback, static email draft, targeted prices and area limits");
+  console.log(
+    "PASS contact fallback, static email draft, targeted prices and area limits"
+  );
   await guest.goto(base + "/services");
-  await expect(guest.locator('header a[href^="sms:"]')).toHaveAttribute("href", "sms:+12025550100");
+  await expect(guest.locator('header a[href^="sms:"]')).toHaveAttribute(
+    "href",
+    "sms:+12025550100"
+  );
   await expect(guest.locator("main")).toContainText("Therapeutic Massage");
   const viewport = guest.viewportSize();
   const footer = guest.locator("footer");
@@ -139,8 +157,9 @@ export async function testTrial({
   await expect(
     customer.getByRole("heading", { name: "My visits" })
   ).toBeVisible();
-  await expect(customer.getByRole("link", { name: "Request account deletion" }))
-    .toHaveAttribute("href", "/privacy#account-requests");
+  await expect(
+    customer.getByRole("link", { name: "Request account deletion" })
+  ).toHaveAttribute("href", "/privacy#account-requests");
   for (const page of [guest, customer]) {
     for (const op of [
       "check",
@@ -252,7 +271,7 @@ export async function testTrial({
   const failed = [];
   owner.on("response", r => {
     if (r.url().includes("/api/trpc") && r.status() >= 400)
-      failed.push(new URL(r.url()).pathname);
+      failed.push({ path: new URL(r.url()).pathname, status: r.status() });
   });
   const go = async name => {
     await expect(tab(name)).toBeEnabled();
@@ -837,6 +856,18 @@ export async function testTrial({
   console.log(
     "PASS two simultaneous linked drafts, distinct numbers, unchanged package usage"
   );
+  // Disarm the 30-second Inbox poll only during the intentional outage.
+  // Assert the real routes on either side while the application is running.
+  const overview = owner.waitForResponse(r =>
+    r.url().includes("admin.overview")
+  );
+  const inbox = owner.waitForResponse(r => r.url().includes("messages.inbox"));
+  await owner.goto(base + "/overview");
+  assert.equal((await overview).status(), 200);
+  assert.equal((await inbox).status(), 200);
+  await expect(owner.locator("#brief-title")).toHaveCount(0);
+  assert.deepEqual(failed, []);
+  await owner.goto("about:blank");
   await stop();
   noJobs();
   const stripeEnv = { ...options, TRIAL_STRIPE_KEY: "sk_test_fixture" };
@@ -942,8 +973,12 @@ export async function testTrial({
   ).toBeVisible();
   await expect(card).toContainText("Paid 2025-01-01 CT");
   assert.deepEqual(failed, []);
+  console.log(
+    "PASS trial Overview and Inbox before restart, no full-app brief route and no failed owner RPCs"
+  );
   assert.equal((await query("id FROM $schema.notification_log")).length, 0);
   assert.deepEqual(await snapshot(), before);
+  await owner.goto("about:blank");
   await stop();
   noJobs();
   await run(entry, { ...stripeEnv, TRIAL_DRAFT_KEY: "" }, ["--owner-trial"]);
@@ -976,6 +1011,7 @@ export async function testTrial({
   assert.equal((await generate()).status(), 503);
   await button("Preview draft").click();
   await expect(draft).toHaveValue(/Assisted Stretching .*51/);
+  await owner.goto("about:blank");
   await stop();
   noJobs();
   console.log(
