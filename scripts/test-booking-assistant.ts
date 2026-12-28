@@ -28,7 +28,13 @@ Object.assign(process.env, {
   TWILIO_PHONE_NUMBER: "+12025550123",
   MESSAGING_MOCK: "1",
 });
-const conn = await mysql.createConnection(target.toString());
+// The inspection client reads the disposable MySQL server's UTC timestamps.
+// Leave the app connection untouched so each host time zone is exercised.
+const conn = await mysql.createConnection({
+  uri: target.toString(),
+  timezone: "Z",
+});
+await conn.query("SET time_zone = '+00:00'");
 const domain = await import("../server/db");
 const db = (await domain.getDb())!;
 const { maybeSendDailyDigest, readBrief } = await import(
@@ -128,7 +134,9 @@ try {
   );
   const { default: express } = await import("express");
   const { once } = await import("node:events");
-  const targetDate = year + "-06-10";
+  // Use the next summer after the winter brief above.
+  const bookingYear = year + 1;
+  const targetDate = bookingYear + "-06-10";
   const keys = [
     "sunday",
     "monday",
@@ -176,7 +184,7 @@ try {
   assert.equal(booked.length, 1);
   assert.equal(booked[0].status, "confirmed");
   assert.equal(booked[0].price, 190);
-  assert.equal(+booked[0].startTime, +centralWallClock(year, 6, 10, 10));
+  assert.equal(+booked[0].startTime, +centralWallClock(bookingYear, 6, 10, 10));
   assert(booked[0].confirmationSentAt);
   const confirmationReceipts = () =>
     rows(
@@ -187,6 +195,8 @@ try {
     emailOnly.map(r => r.channel),
     ["email"]
   );
+  assert.match(emailOnly[0].body, /10:00 AM.*11:30 AM/);
+  assert.match(emailOnly[0].body, /Zelle at your visit/);
   assert.match(emailOnly[0].body, /sign in to Account/);
   assert.doesNotMatch(emailOnly[0].body, /reply to this email/i);
   assert.equal(
@@ -254,12 +264,18 @@ try {
       "SELECT * FROM appointments WHERE serviceType LIKE 'Sports%' ORDER BY startTime"
     );
     assert.equal(requests.length, 2);
-    assert.equal(+requests[1].startTime, +centralWallClock(year, 6, 10, 14));
+    assert.equal(
+      +requests[1].startTime,
+      +centralWallClock(bookingYear, 6, 10, 14)
+    );
     assert.equal(requests[1].status, "confirmed");
+    const confirmations = await confirmationReceipts();
     assert.deepEqual(
-      (await confirmationReceipts()).map(r => r.channel),
+      confirmations.map(r => r.channel),
       ["email", "sms"]
     );
+    assert.match(confirmations[1].body, /2:00 PM/);
+    assert.match(confirmations[1].body, /Zelle at your visit/);
     assert.equal(
       (
         await rows(
@@ -329,6 +345,35 @@ try {
   assert.equal(preview.calendarIssues[0].body, "Check original calendar block");
   console.log(
     "PASS schedule changes and sync issues separated from delivery failures"
+  );
+  // Place both synthetic requests on the day of the simulated brief.
+  // Only their creation dates move. Keep the booked slots and receipts intact.
+  const summer = centralWallClock(bookingYear, 6, 9, 19);
+  const [dated] = await conn.execute<mysql.ResultSetHeader>(
+    "UPDATE appointments SET createdAt=? WHERE serviceType=?",
+    [centralWallClock(bookingYear, 6, 9, 16), "Sports Massage — 90 Min"]
+  );
+  assert.equal(dated.affectedRows, 2);
+  assert.equal(await maybeSendDailyDigest(new Date(+summer - 60000)), false);
+  assert.equal(await maybeSendDailyDigest(summer), true);
+  assert.equal(await maybeSendDailyDigest(new Date(+summer + 300000)), false);
+  const ownerReceipts = await rows(
+    "SELECT status,twilioSid,body FROM notification_log WHERE recipient='yessenia' ORDER BY id"
+  );
+  // Two briefs, with the two explicit calendar fixtures above between them.
+  assert.deepEqual(
+    ownerReceipts.map(r => r.status),
+    ["sent", "failed", "pending", "sent"]
+  );
+  const sent = ownerReceipts[3];
+  assert.equal(sent.status, "sent");
+  assert.match(sent.twilioSid, /^mock_sms_/);
+  assert.match(sent.body, /2 new bookings since the last brief/);
+  assert.match(sent.body, /Tomorrow .*CT.*10:00 AM, 2:00 PM/);
+  assert.match(sent.body, /Next 7 days .*2 visits/);
+  assert.doesNotMatch(sent.body, /Private|555|example\.com|Sports Massage/);
+  console.log(
+    "PASS both client confirmations match one 7 PM Central brief, two visits, no early or repeat send"
   );
   process.env.AUTOMATED_MESSAGING_ENABLED = "false";
   assert.equal(await pollBookingMailbox(receive, fetchBatch), false);

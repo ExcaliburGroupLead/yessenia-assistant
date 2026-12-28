@@ -5,11 +5,29 @@
 Continue `codex/yessenia-booking-readiness-20261228` from `8c9ff10`.
 Yessenia will reconcile the GlossGenius schedule at cutover. Her
 reconciliation can proceed separately from bot testing on synthetic data.
-Check current routing with the read-only verifier, repeat the local
-email, signed SMS and evening brief tests and record the remaining
-controlled delivery steps. The deployed trial cannot receive bookings.
-No message, customer data access, production write, provider change,
-new service, live activation or deployment is part of this check.
+The production routing verifier was declined. Leave it off. Use the
+Twilio Console for a visual comparison by the account holder. No token,
+customer records, destination screenshot or new test message is needed.
+The trial does not serve the inbound route. Do not infer today's routing
+from the earlier provider check.
+
+The first Houston-hosted synthetic run showed a five-hour offset in the
+test reader. The stored epoch and customer email were correct for 10 AM
+in Houston. The separate inspection connection now reads UTC. The first
+extended assertion counted two injected calendar status records as sends.
+The final check asserts those two records separately from the two seasonal
+briefs. The email at 10 AM and signed SMS at 2 PM received matching mock
+confirmations and appeared once together in the 7 PM Houston brief, with
+two new bookings and a two-visit week. No immediate routine owner ping.
+All six groups passed under America/Chicago, UTC and Asia/Tokyo.
+
+The Gmail and public booking transaction tests, 11 synthetic SMS metadata
+cases, 38 focused unit tests and strict type checking passed. ESLint was
+unavailable. The project's `pnpm lint` ran oxlint with zero errors and
+56 warnings. The isolated database was stopped and removed. No production
+write, real message, provider change, new service or deployment. Next
+compare the routing mode privately and plan a controlled end-to-end test
+on an isolated full app with approved test recipients.
 
 ## Launch readiness · 2026-12-28
 
