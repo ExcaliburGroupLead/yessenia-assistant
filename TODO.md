@@ -1,5 +1,16 @@
 # Delivery baseline and development handoff
 
+## Booking assistant verification · 2026-12-28
+
+Continue `codex/yessenia-booking-readiness-20261228` from `8c9ff10`.
+Yessenia will reconcile the GlossGenius schedule at cutover. Her
+reconciliation can proceed separately from bot testing on synthetic data.
+Check current routing with the read-only verifier, repeat the local
+email, signed SMS and evening brief tests and record the remaining
+controlled delivery steps. The deployed trial cannot receive bookings.
+No message, customer data access, production write, provider change,
+new service, live activation or deployment is part of this check.
+
 ## Launch readiness · 2026-12-28
 
 The [launch checklist](docs/LAUNCH_READINESS.md) maps all 21 requests

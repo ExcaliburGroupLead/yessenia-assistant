@@ -145,12 +145,14 @@ approved, keep provider automation, Calendar sync and cards off.
    address and rollback owner. Keep the original database intact. Rehearse
    the shared journal and full-app waitlist and SMS receipt migrations on
    the separate database. Historical client migration is a later task.
-3. [ ] **One appointment book.** With approval, pause the old scheduler,
-   including saved booking links, and verify it can no longer accept visits.
-   Refresh the authoritative schedule after the pause. Reconcile future
+3. [ ] **Schedule reconciliation — Yessenia.** With approval, pause the
+   old scheduler, including saved links, and verify it cannot accept visits.
+   Yessenia will refresh the schedule after the pause and reconcile future
    appointments, movements, cancellations, pending requests, blocks and
    buffers in Houston time. Check every occupied slot and valid adjacent
-   openings before allowing the new app to accept bookings.
+   openings before allowing the new app to accept bookings. She can confirm
+   completion without sharing client details. Bot tests on an isolated
+   schedule can proceed independently.
 4. [ ] **Release.** Verify authorized customer login and the configured
    transactional email path, the approved release revision, routing and
    rollback. Obtain explicit authorization for release. Recheck public
