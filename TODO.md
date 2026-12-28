@@ -2,6 +2,20 @@
 
 ## Launch readiness · 2026-12-28
 
+The [launch checklist](docs/LAUNCH_READINESS.md) maps all 21 requests
+and the [45 Foundations checks](docs/FOUNDATIONS.md). The [cutover order](docs/LAUNCH_CUTOVER.md)
+keeps web booking separate from later provider activation. Manual deletion
+and late-fee amount are pending owner review. Use 24 hours for both notice
+and automatic card refund eligibility. Zelle at visit stays the default.
+Routine bookings and moves go in the 7 PM Houston brief. Sensitive cases
+and cancellations retain separate handling.
+
+Code `f98ea6f` includes the schedule correction. Full verification is in
+progress. The combined source's first waitlist rerun lacked a Chromium
+path. Repeat it with PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium.
+Automatic review declined publishing a large report in the earlier PR
+description. The source and checklist remain on a separate private branch.
+
 Work on `codex/yessenia-booking-readiness-20261228` from #63 `228010c`.
 Railway now pins the contact-only trial to #61 `3590de1`. Do not touch
 the attached branch, deployment, approvals or another contributor's draft.

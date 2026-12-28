@@ -3,6 +3,14 @@
 Written 2026-12-27; safety correction 2026-12-28. Goal: the public booking app live as soon as possible without losing existing appointments or creating two independent booking writers.
 The full app in this draft is not deployed. The existing owner trial is a separate release lane (see interim deployment receipt below).
 
+## Current review copy
+
+The [current checklist](LAUNCH_READINESS.md) tracks the private combined
+review from #63 `228010c`, #61 `3590de1` and the procedure in #65 `6a3009d`.
+The full app is still held. No production services or provider grants
+were modified in this review. A merge or deployment requires explicit
+approval of the actual tested candidate.
+
 ## Launch scope
 
 | Area | At launch | After launch |
@@ -11,13 +19,13 @@ The full app in this draft is not deployed. The existing owner trial is a separa
 | Payment | Zelle at the visit (default payment mode) | Stripe deposit + balance with tip (#53), no second cutover |
 | Sign-in | Google sign-in, plus email sign-in links through Resend | |
 | Texting | Keep all unverified delivery and automation held; retain manually controlled contact paths. | Enable Twilio confirmations/reminders and AI auto-send only after independent real handset/retention/owner approval and idempotency checks. |
-| Calendar | Off. Leave `GOOGLE_SERVICE_ACCOUNT_KEY` unset. Yessenia blocks personal time with the app's time blocks | Private Busy blocks only, after the privacy and destination fixes |
+| Calendar | Off. Leave `GOOGLE_SERVICE_ACCOUNT_KEY` unset and `GOOGLE_CALENDAR_SYNC_ENABLED=false`. Yessenia blocks personal time with the app's time blocks | Private Busy blocks only, after the privacy and destination fixes |
 | Gmail ingestion, campaigns | Off | Separate acceptance |
 
 ## Merge order
 
 1. #63 (this branch): main's Dec 23 design pass, security fixes #62 and the studio contact inbox #55, on top of `codex/yessenia-delivery-foundations`.
-2. Reconcile applicable #61 changes into the exact launch candidate and re-run CI, migration and relevant trial/full-booking regression tests. #61 is not superseded: #63 does not contain `server/waitlistJoin.ts`, `drizzle/full/meta/_journal.json`, the optimized homepage WebP assets or `server/visitBalance.ts`. Do not blindly merge incompatible work or activate optional/held features.
+2. Review the private reconciliation of #61 into the #63 base. It includes `server/waitlistJoin.ts`, `drizzle/full/meta/_journal.json`, the optimized homepage WebP assets and `server/visitBalance.ts`. Recheck CI, migration and trial/full-booking tests on the final chosen revision. Do not activate held features.
 3. After explicit review of the integrated candidate, #52 release line into `main`.
 4. #53 (Stripe): bring up to `main` after launch.
 

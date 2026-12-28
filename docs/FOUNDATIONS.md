@@ -1,14 +1,17 @@
-# Foundations review for draft #52
+# Impeccable Foundations review for the website and booking candidate
 
-Reviewed the 45 unique items in the supplied screenshots against the draft,
-starting at f6487bc5. The screenshots showed 18 green, 12 flagged (including
-the highlighted next item), and 15 unchecked. The building queue and health
-check repeat existing items. The hosted dashboard was unavailable. Its score
-and public share were left alone.
+**December 28, 2026.** See the [launch decision and 21 studio requests](LAUNCH_READINESS.md).
+These 45 unique checks retain the original screenshot ratings. There were
+18 green, 12 flagged including the highlighted next item, and 15 unchecked.
+The building queue and health check duplicated existing items. Ten flagged
+items have changes on the candidate. The owner review of account deletion
+and hosted previews remain open. The hosted dashboard was unavailable.
+No score, public share or live approval is implied.
 
-Ten of the twelve flagged items have changes on this branch. Two still need
-decisions or hosting. The evidence below distinguishes local checks from
-external verification. No release approval is implied.
+The public trial is now pinned to `3590de1`. The local website scan was
+run against that revision. The full booking review also includes the
+design from #63 and the scheduling guard in `f98ea6f`. See [the current
+report](LAUNCH_READINESS.md) for the boundary between these builds.
 
 ## Five-minute owner review
 
@@ -34,79 +37,80 @@ external verification. No release approval is implied.
 
 | Item | Screenshot | Branch evidence or outstanding check |
 |---|---|---|
-| No secrets in the repository | Unchecked | Public scanner file check passed. Git history and provider-side secret scanning remain unverified. |
+| No secrets in the repository | Unchecked | Both local Foundations scans passed the tracked-file check. No claim about Git history or provider-side secret scanning. |
 | Environment files kept private | Green | Only .env.example tracked. Added ignores for .env variants and key files. Tested Git ignore rules. |
-| HTTPS only | Unchecked | HTTPS responses get HSTS in the production build. Verify the actual host redirects HTTP and supplies sanitized proxy headers. |
-| Certificate renewing | Unchecked | Needs certificate and renewal monitoring on the selected host. |
+| HTTPS only | Unchecked | The trial redirects HTTP to HTTPS and serves HSTS. Check proxy header handling and the final full-app origin after cutover. |
+| Certificate renewing | Unchecked | Railway reports a managed trial domain with a valid certificate. Renewal and expiry alerting were not exercised. |
 | Card details never touch you | Green | Existing hosted card checkout and setup paths. No live provider or account certification. Zelle remains the default. |
 | Locked dependencies | Green | Clean frozen install passed with pnpm-lock.yaml. |
 | Only real packages | Unchecked | Registry resolution and frozen install succeeded. Package provenance needs separate review. |
-| Readable contrast | Unchecked | Sampled desktop pages passed targeted axe contrast checks after fixes. Review image overlays and dynamic states manually. |
-| Zoomable on phones | Flagged | Removed maximum-scale restriction. Chromium checks at 375 and 1280 pixels. Physical pinch zoom remains unchecked. |
-| Labeled form fields | Flagged | Linked inputs to visible labels and named controls including booking lengths, signatures, forms and owner settings. Targeted automated checks passed on sampled states. |
-| Clickable elements use real buttons | Flagged | Native selection button separate from the length selector. Links for profiles and conversations. Keyboard selection tested. |
+| Readable contrast | Unchecked | Axe found no violations across the 36 public page and width checks. Review image overlays, focus and dynamic states manually. |
+| Zoomable on phones | Flagged | Viewport allows zoom. The local pages fit at 320, 390 and 1280 pixels. Physical pinch zoom remains unchecked. |
+| Labeled form fields | Flagged | Labels and accessible names cover durations, signatures, forms and owner controls. Automated sampling and booking browser tests passed. Check keyboard and assistive technology on a device. |
+| Clickable elements use real buttons | Flagged | Separate native service and duration controls, profile and thread links. Earlier keyboard checks and current browser flows passed. |
 | Page language declared | Green | English declared on application and standalone 404 HTML. |
-| No generic AI patterns | Unchecked | Public Impeccable detect no longer flags the review side border. Subjective owner review still applies. |
+| No generic AI patterns | Unchecked | The local Impeccable detect command returned an empty list for client/src. Owner design review remains subjective. |
 | A real error page | Green | React error boundary has reload recovery. Developer stack display limited to development builds. |
-| A real not-found page | Unchecked | Unknown built URLs return HTTP 404 with navigation, checked via browser. Client router retains its fallback. |
-| App icons | Unchecked | Added SVG favicon and 180px touch icon. Loaded behind review gate. Check installed appearance on a device. |
-| Social previews | Unchecked | Added Open Graph and Twitter metadata and 1200 × 630 card. Set trusted HTTPS PUBLIC_BASE_URL and check a real unfurl only after publication approval. |
-| Legal pages | Unchecked | Privacy and Terms routes present. Owner review of contact details, data handling, and 24-hour cancellation language versus 48-hour card refund behavior is open. |
+| A real not-found page | Unchecked | Local candidate and live trial return HTTP 404 for a missing page. Private review also exercised recovery. |
+| App icons | Unchecked | Trial served the SVG and 180 × 180 touch icon. Verify installed appearance on a device. |
+| Social previews | Unchecked | Trial served the 1200 × 630 image. Open Graph and Twitter metadata are present. Verify the final PUBLIC_BASE_URL and a real unfurl after approval. |
+| Legal pages | Unchecked | Privacy and Terms are reachable. Notice and refund eligibility align at 24 hours. Verify existing waivers, fee amount, retention, consent and monitored contacts. |
 | A license | Green | Existing package metadata says MIT, while README describes a private project. Owner to reconcile before redistribution. No rights changed. |
 | A README that runs | Green | Node, frozen install, migration, local QA and checks documented. Exercised against an isolated local MySQL instance on a different port. |
-| Tests | Green | 435 unit/API tests passed. Browser coverage below. |
-| CI runs the tests | Flagged | Read-only [workflow](../.github/workflows/ci.yml) includes lint, strict check, tests, build and high-severity audit. [Successful GitHub run](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/50177359137) after correcting TS2802. |
+| Tests | Green | 561 unit/API tests passed across 60 files in the combined draft. SQL, browser and recovery evidence below. |
+| CI runs the tests | Flagged | Read-only [workflow](../.github/workflows/ci.yml) ran install, lint, strict check, tests, build and high-severity audit. [Successful trial source run](https://github.com/ExcaliburGroupLead/yessenia-assistant/actions/runs/52178276565). |
 | Design tokens | Green | Matte black #080808, soft white #F5F5F5, dark olive #343D20, deep olive #242B18, muted olive #A3AA65 and charcoal #292929. Semantic warnings retain distinct colors. |
-| Reduced motion respected | Unchecked | CSS motion reduction, MotionConfig and scroll preference. Exercised booking with reduced motion. Some opacity transitions remain. |
+| Reduced motion respected | Unchecked | CSS and MotionConfig respect the preference. The 36 checks used reduced motion. Some opacity transitions remain. |
 
 ## Paying customers
 
 | Item | Screenshot | Branch evidence or outstanding check |
 |---|---|---|
 | Dependency scanning | Flagged | Weekly [Dependabot configuration](../.github/dependabot.yml) for npm and Actions plus CI registry audit. Check activation on the default branch after approved integration. |
-| Security headers | Unchecked | Express disables the identifying header, sets nosniff, referrer, framing and permissions policies. Verify the external edge. |
-| Content Security Policy | Flagged | Built app limits scripts to self, strips development instrumentation and denies framing. Inline styling remains. Verify any custom telemetry destination separately. |
+| Security headers | Unchecked | Trial edge returned HSTS, nosniff, framing, permissions, private caching and referrer controls. Recheck after deployment. |
+| Content Security Policy | Flagged | Trial returned CSP. Candidate restricts scripts and denies framing. Inline styling remains. Check any telemetry destination separately. |
 | Rate limiting | Flagged | Sign-in requests limited to 10 per 15 minutes per network. Public RPC mutations and sensitive lookups limited to 30 per minute per operation and network. Batch, rejection, expiry and webhook exclusion tested. Per-process only. |
 | Email can’t be spoofed | Unchecked | Verify SPF, DKIM, DMARC and alignment for the actual sending domain. No DNS or sender changes. |
 | A security contact | Unchecked | Private reporting instructions exist. A monitored public contact and security.txt still need confirmation. |
 | A security policy | Flagged | Added [private reporting and response guidance](../SECURITY.md). |
 | Error tracking | Green | Client and server Sentry hooks depend on configuration. No telemetry or receipt tested. |
-| Self-serve account deletion | Flagged | **Open.** Account now links to the existing manual privacy request process. No automatic deletion, record rewrites or sending. |
+| Self-serve account deletion | Flagged | **Deferred by request.** Account opens a manual privacy request. Retention and identity verification require owner review. No automatic erasure or record changes. |
 | A billing provider | Green | Integration code present. No connected sandbox, charge, refund or provider availability inferred. |
-| A health check | Green | Local /api/health returned 200. Private /__review_health returned empty 200 while ordinary health required access. |
-| Preview deployments | Flagged | **Open.** The isolated launcher passed locally. Hosted per-PR automation, access and lifecycle need separate approval. |
+| A health check | Green | Trial /api/health returned 200. Local private review exercised its separate health endpoint and access restrictions. |
+| Preview deployments | Flagged | **Open.** Local authenticated review passed. Hosted previews for each pull request still need hosting, access and lifetime decisions. |
 | Dark mode respected | Green | Intentional dark-only studio palette in either device theme. No separate light theme. |
 | Fonts that load fast | Green | System font fallback and existing preconnect/swap. External fonts blocked during verification. No real network timing. |
-| A linter | Flagged | Pinned Oxlint and pnpm lint in CI. 0 errors and 61 warnings, primarily unused symbols. |
+| A linter | Flagged | Oxlint ran locally with 0 errors and 56 warnings. CI includes lint. |
 | A formatter | Green | Prettier command present and run on new source and tests. No wholesale reformat. |
-| Strict TypeScript | Green | pnpm check passed after fixing limiter iteration. |
+| Strict TypeScript | Green | pnpm check passed locally and in GitHub Actions. |
 | Pinned runtime version | Green | Engine 22.x, CI and review image 22.24.0, package manager 10.4.1. Verify effective hosted versions. |
-| Current dependencies | Unchecked | Registry audit of updated lockfile reports 0 critical, 0 high, 19 moderate and 3 low. Review remaining advisories and the JSX location plugin's Vite peer range. No claim that all packages or global tools are current. |
+| Current dependencies | Unchecked | Lockfile update reduced the audit from 20 moderate and 3 low findings to 4 moderate and 2 low. Zero high or critical. Review remaining advisories and the Vite plugin peer range. |
 
 ## Scale
 
 | Item | Screenshot | Branch evidence or outstanding check |
 |---|---|---|
 | Infrastructure as code | Green | [Application config](../railway.json), [review config](../review/railway.json) and [review Dockerfile](../review/Dockerfile) tracked. Effective hosting settings remain separate. |
-| Structured logs | Flagged | JSON request, startup and scheduler events. HTTP tests check excluded input and response correlation. Built local review emitted 139 completed HTTP events including 200, 401, 403 and 404. Older integration logs and monitoring ingestion still need separate review. |
+| Structured logs | Flagged | JSON request, startup and scheduler events. HTTP tests check omitted inputs and correlation. Older integrations and external ingestion need separate review. |
 
 ## Reproduction and limits
 
-- Local Node 22.24.0 and pnpm 10.4.1. Follow [setup and checks](../README.md#checks).
-  Use only new local databases and no provider credentials. Registry audit at
-  the start of the update reported eight critical and 90 high findings. Counts
-  reflect the audit database at the time of testing.
-- Targeted browser suite with the updated dependencies passed 53 cases across
-  17, 23, 32, both 33 specs, 37, 38 and 39. Use the practice fixture and generate
-  TRIGGER_FIXTURE_PATH via test:intake:triggers. Spec 34 passed separately on
-  its own yessenia_owner_rehearsal_* database. The first combined attempt had
-  a checkout-specific import and missing dedicated fixtures. Both were corrected.
-- On the final application build, [private review](PRIVATE_REVIEW.md) spec 35
-  passed four cases including signed-out denial, separate roles, provider
-  isolation, Account → Privacy, HTTP 404 recovery and persisted Zelle booking.
-  All customer data was synthetic. No additional live checks were performed.
-- The public [Foundations source](https://github.com/pbakaus/impeccable/tree/c4e8ace6101d33025a047676096752e8d470cc74/crates/foundations-scan)
-  was run locally at repository and client roots. Each sees only part of this
-  Vite/Express project. The standalone client scan misses the configured
-  Sentry hooks. The public scanner also flags large files outside this screenshot
-  set. Hosted results require a rescan of the intended revision.
+- Node 22.24.0 and pnpm 10.4.1. Follow [setup and checks](../README.md#checks)
+  using disposable local databases and synthetic contacts. The
+  [launch report](LAUNCH_READINESS.md) links the activation and recovery steps.
+- Sampled Home, Services, Book, Contact, Meet, Privacy, Terms, Education,
+  Login, Pay, Shop and a missing page. Chromium with reduced motion and
+  axe-core found no flagged violations or horizontal overflow on the local
+  trial build at 320, 390 and 1280 pixels. Local injection of axe bypassed
+  CSP for this scan only. The live trial check used read-only navigation at
+  390 pixels with the actual policy. Neither sample covers every state.
+- Synthetic browser runs included 34 practice cases and a separate owner
+  intake rehearsal. All 16 customer time-zone cases passed on port 3000.
+  Four [private review](PRIVATE_REVIEW.md) cases covered role separation,
+  provider denial, missing pages and a persisted Zelle visit. The restart
+  and database refusal checks passed. No real messages or charges.
+- Ran the public [Foundations source](https://github.com/pbakaus/impeccable/tree/6e7765487e0753ba4ac7fd9cd8af6b6086e7d78a/crates/foundations-scan)
+  against tracked paths from repository and client roots. Each recognized
+  seven checks. The root misses some web assets and the client misses CI,
+  infrastructure, README and Sentry configuration. Both flag large files
+  outside the supplied list. A local scan cannot reproduce the hosted score.

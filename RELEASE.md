@@ -1,5 +1,9 @@
 # Yessenia v1 release contract
 
+Read the [current launch checklist](docs/LAUNCH_READINESS.md) first.
+The public trial is contact-only. Follow [the cutover order](docs/LAUNCH_CUTOVER.md)
+for the separate full app and the later messaging and Calendar checks.
+
 ## Outcome and boundary
 
 Deliver a usable practice-management product for Yessie's existing in-person
@@ -51,7 +55,7 @@ silently reinterpreted. A manual Confirm override is visibly an owner action.
 |---|---|---|
 | Transactional email / customer sign-in | At least one existing authorized email/auth path is an activation requirement, not optional if the portal is offered | Verify delivery, return URLs, owner identity and customer login in approved provider sandbox/live setup |
 | SMS, Google Calendar, optional Stripe | Existing capabilities retained; Zelle local candidate does not require activating them | Validate each enabled adapter, permissions, failure recovery and policies. Interrupted Stripe checkout remains a reconciliation case, never automatic duplicate checkout |
-| Gmail ingestion / AI automation | Hardened but activation deferred | Approved mailbox and history scope, initial/full sync, authenticated push, watch setup/renewal and owner-approved AI mode; no automatic historical import |
+| Booking assistant and evening brief | Separate activation after web booking. Required for unattended message booking and the evening brief. | Verify a designated inbox and new-mail baseline, signed Twilio route, schedule conflicts, customer receipt, opt-outs and one private 7 PM Central brief. Gmail push is a separate optional transport. |
 | Automatic postcommit recovery | Mock worker and held observations only | Deliberate migration away from inline calls, prepared per-channel payloads, consent, provider idempotency/fencing/reconciliation; never promote historical held records |
 | Shop and new package sales | Catalog/cart retained; Zelle selection explicitly requires contacting the practice before payment and does not create an order/reservation/entitlement | Owner approves fulfillment/payment reconciliation. Stripe-enabled sales require separate provider acceptance. Existing purchased-package redemption remains in v1 regression scope |
 | Owner-requested workflow additions | Review dated invoices linked to visits and purchases, service packages, selective portal notes, messages, calendar target, marketing drafts, Journal and free courses in the [owner walkthrough](RUNBOOK.md#short-owner-review-sequence--client-requested-release-candidate) | Confirm access, content, price and reconciliation procedures. Review SMS consent, AI and forwarding with the intended providers before activation. |
@@ -64,14 +68,17 @@ silently reinterpreted. A manual Confirm override is visibly an owner action.
    untracked Zelle purchase or promised entitlement. Use Record package sale for
    an external package payment already received. It creates the paid invoice.
    For visit payments mark the corresponding invoice paid only after receipt.
-2. **Cancellation and historic records:** retain the implemented 48-hour customer
-   refund boundary and present package return rules pending approval; align the final
-   policy text before activation. Some seeded/reference copy mentions 24 hours, so
-   text is not proof of the approved policy. Historical intake/legacy entitlement
+2. **Cancellation and historic records:** use 24 elapsed hours for cancellation
+   notice and automatic card refund eligibility, including the exact deadline.
+   Preserve package return rules. Leave card payments off. Process account deletion
+   requests manually pending owner review of records and retention.
+   Historical intake/legacy entitlement
    corrections require explicit mapping/decision; do not mass-rewrite records.
-3. **Communication scope:** recommend one verified transactional email/auth path first;
-   keep optional Gmail automation, campaigns and additional providers inactive until
-   accepted. Choose Gmail mailbox/history scope only if Gmail is required for v1.
+3. **Booking communications.** Verify transactional email and sign-in. Use
+   new booking mail only and signed inbound texts. Routine appointments
+   need no owner approval. Verify the evening brief, delivery failures and
+   all other jobs governed by the shared automation switch before enabling it.
+   Keep campaigns, forwarding and historical import off pending approval.
 
 The finished-product goal is settled. No generic test-ready-versus-live question is
 outstanding. Decisions above affect money, historical records or real communications;
@@ -87,6 +94,12 @@ all other reversible candidate implementation can proceed without waiting.
   JWT secret, trusted public URL, one working customer auth/email path, and exactly
   which optional providers/automation are enabled. Verify every enabled provider;
   no credentials/grants/settings are changed by these code tests.
+- [ ] Verify single-writer availability with the prior scheduler paused,
+  a freshly reconciled schedule, correct buffers and adjacent free slots.
+  Verify the chosen live address, account roles and sign-in.
+- [ ] Before separately enabling incoming booking messages, verify a single
+  appointment per request, customer delivery, selected calendar and one
+  private evening brief. Keep inactive integrations off at web launch.
 - [ ] Actual live revision, schema and migration journal are identified; backup and
   restore rehearsal on an isolated authorized copy proves preservation of real
   entitlements and history. The local synthetic dump rehearsal does not replace this.
