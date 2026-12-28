@@ -81,30 +81,47 @@ details. Do not repeat a purchase as a new sale to fix a slow reload.
 
 ### SMS readiness and inbox rehearsal
 
-**Current owner trial** (`7cd3672`). The Home text link opens a visitor's
-SMS composer on a supported device. Do not send a test by clicking it.
-The studio line matches the pinned US geographic number. Settings →
-Integrations → Check connections checks the exact line's SMS capability
-alongside other providers. The message examples are previews. Neither
-the link nor a positive capability result establishes sender registration,
-delivery, or routing into the studio Inbox.
+**Current owner trial** (`3590de1`, December 28). The trial lets visitors
+start a request. Its launcher disables automation and serves no Twilio
+inbound, delivery status or voice handler. Inbox can display stored
+conversations. A working sign-in or sender capability check does not
+establish that the bot receives a text.
 
-The trial launcher does not register the ordinary Twilio inbound, delivery
-status or voice handlers. The trial Inbox can show stored conversations and
-update their review status. The API omits send, forward and ingest actions.
+#### Check the SMS destination without sharing credentials
 
-**Routing mismatch confirmed.** The read-only Railway check
-`studio-sms-routing` returned VERIFIED (exit 0) against the active
-`7cd3672` trial using [the pinned verifier](https://github.com/ExcaliburGroupLead/yessenia-assistant/blob/064ec4bcb66c1fef1ad3908fb16a2651b5c673dd/scripts/verify-sms-metadata.mjs).
-The exact studio line is SMS-capable and local. It belongs to a
-Messaging Service reporting a registered US A2P campaign. Its effective
-primary inbound method and destination are
-`POST https://yessenia-assistant-production.up.railway.app/api/webhooks/twilio/inbound`.
-The app at that destination lacks this receiver. Source and the local
-trial run below establish rejection. The verifier did not invoke that
-route or inspect any real traffic. This says nothing about any particular
-message or any provider-side fallback. Do not rely on the trial inbox for
-incoming texts. No route, deployment, forwarding or provider setting changed.
+Use a signed-in [Twilio Console](https://console.twilio.com/) session
+privately. No token, deployment access, message logs, screenshot, test
+send or configuration change is needed. Leave all fields unchanged.
+
+1. Under **Messaging → Services**, open the service for the studio line.
+   In **Settings → Inbound messages**, or **Integration → Incoming
+   Messages** in the other Console layout, read the selected option.
+2. **Send a webhook** means the service's Request URL and HTTP method
+   apply. **Defer to sender's webhook** means the phone number controls
+   the destination. In that case, or when no service is assigned, open
+   **Phone Numbers → Manage → Active numbers → the studio number →
+   Configure → Messaging → A message comes in**. If another application
+   handles inbound messages, leave it in place and record this as a
+   different route. **Receive the message** alone does not call the bot.
+3. Compare the primary method and destination privately. The previous
+   check found `POST` to
+   `https://yessenia-assistant-production.up.railway.app/api/webhooks/twilio/inbound`.
+   A match points to the trial, where the receiver is absent. Do not
+   paste that URL into the settings. If it differs, record only
+   “different destination” or “unsure”. A match cannot demonstrate
+   delivery. Leave the screen without saving.
+
+See Twilio's [service settings](https://help.twilio.com/articles/55716100212635),
+[service routing](https://help.twilio.com/articles/223181308) and
+[number settings](https://www.twilio.com/docs/messaging/tutorials/how-to-receive-and-reply/php).
+
+**Earlier provider evidence.** The Railway check `studio-sms-routing`
+returned VERIFIED (exit 0) on `7cd3672` using [the pinned verifier](https://github.com/ExcaliburGroupLead/yessenia-assistant/blob/064ec4bcb66c1fef1ad3908fb16a2651b5c673dd/scripts/verify-sms-metadata.mjs).
+It found a local SMS-capable number, a Messaging Service with a registered
+US A2P campaign and the destination above. That check did not inspect real
+traffic or call the destination. The new check would make production
+credentials available to a verification script. It was declined. The
+current provider route remains unverified.
 
 **What remains.** Before any authorized inbound test, resolve the app-side
 receiver and privacy gates below. Do not repoint the number or enable
@@ -136,14 +153,17 @@ Use only the built-in temporary fixture. No provider credentials required.
    This proves the local storage and UI path. It does not join the live
    trial to the real sender or prove duplicate delivery handling.
 
-**Before any hosted inbound pilot.** The ordinary handler logs sender and
-message content, acknowledges before durable ingestion, and does not use
-MessageSid to deduplicate a replay. The paused path can also record a push
-as sent even when delivery is suppressed. Resolve these before using real
-messages. Require the intended account and destination, exact signed HTTPS
-URL, a reliable receipt before acknowledgement and a single inbox entry on
-redelivery. Keep automation, model processing and forwarding off. Independently
-verify opt-out handling, failed storage and callback handling with fixtures.
+**Full app rehearsal.** The separate `pnpm test:assistant` suite uses
+the signed receiver and email polling code with mock providers. It checks
+signature, destination, duplicate delivery, missing details, conflicts,
+opt-out, matching confirmation times and a single private 7 PM brief.
+It exercises the private app's database receipt and replay protection.
+The website trial has no such receiver.
+
+**Before a hosted pilot**, use an isolated full app, a dedicated test
+line and mailbox, an empty schedule and approved test recipients only.
+Verify retention, signed callbacks, handling of failed storage and opt-outs
+before any real delivery. Keep the production route and campaigns unchanged.
 
 ### Controlled outbound SMS acceptance
 

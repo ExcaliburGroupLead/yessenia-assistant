@@ -113,6 +113,10 @@ before changing any older menu. No full-body promise for targeted work.
   wrong destination, opt-out, clarification, unavailable slot, paused delivery,
   cursor expiry and repeat brief attempts were exercised. Six simultaneous
   workers claimed a single evening brief. Restart did not duplicate it.
+  In the `167647a` rerun on Houston, UTC and Tokyo hosts, the 10 AM email
+  and 2 PM text bookings appeared together in one 7 PM Houston brief.
+  The mock customer confirmations matched both times. No early send,
+  repeated send or immediate routine owner alert was recorded.
 - [x] Calendar tests used mocks for permissions, private blocks, refusal to
   switch active destinations, move, cancel, failure reporting and busy time.
   On the booking source at `3590de1`, 16 browser cases passed in Tokyo
@@ -164,7 +168,10 @@ approved, keep provider automation, Calendar sync and cards off.
 5. [ ] **Delivery and privacy.** Confirm a controlled sender, consent, SMS
    retention, mailbox scope, a monitored privacy contact and SPF, DKIM
    and DMARC on the sending domain. Follow the [Gmail steps](../RUNBOOK.md#gmail-activation-and-recovery-boundary).
-   Verify the Twilio line and signed HTTPS route `/api/webhooks/twilio/inbound`.
+   [Compare the routing settings privately](../RUNBOOK.md#check-the-sms-destination-without-sharing-credentials).
+   The previous SMS destination points to a trial without a receiver.
+   Current routing is unverified. Use an isolated test line and full app
+   to verify the signed HTTPS route `/api/webhooks/twilio/inbound`.
    Test a dedicated [private Calendar](../RUNBOOK.md#google-calendar-launch-checks)
    separately before enabling sync. Do not import past mail or enable
    forwarding, cards or campaigns as part of the booking test.

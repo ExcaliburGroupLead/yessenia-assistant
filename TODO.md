@@ -26,7 +26,8 @@ cases, 38 focused unit tests and strict type checking passed. ESLint was
 unavailable. The project's `pnpm lint` ran oxlint with zero errors and
 56 warnings. The isolated database was stopped and removed. No production
 write, real message, provider change, new service or deployment. Next
-compare the routing mode privately and plan a controlled end-to-end test
+[compare the routing mode privately](RUNBOOK.md#check-the-sms-destination-without-sharing-credentials)
+and plan a controlled end-to-end test
 on an isolated full app with approved test recipients.
 
 ## Launch readiness · 2026-12-28
