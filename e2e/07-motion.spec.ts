@@ -43,4 +43,18 @@ test("reduced motion keeps treatment changes local and the menu keyboard accessi
   await page.getByRole("button", { name: "Previous treatment" }).click();
   await expect(page.getByRole("heading", { name: /More range/i })).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.getByRole("link", { name: "Assisted stretching", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /Assisted Stretching/i, expanded: true }),
+  ).toBeVisible();
+});
+
+test("the hamstring marker opens the assisted stretching service", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Explore Hamstring stretch" }).click();
+  await expect(page).toHaveURL(/services\?focus=reach/);
+  await expect(
+    page.getByRole("button", { name: /Assisted Stretching/i, expanded: true }),
+  ).toBeVisible();
 });

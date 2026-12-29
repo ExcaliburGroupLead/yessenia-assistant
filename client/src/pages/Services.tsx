@@ -12,12 +12,13 @@ type Enhancement = { name: string; description: string; price: number; minutes: 
 
 function artFor(name: string) {
   if (/stretch/i.test(name)) return "reach";
-  if (/sport/i.test(name)) return "sprint";
+  if (/sport/i.test(name)) return "sport";
   if (/deep tissue/i.test(name)) return "touch";
   return "studio";
 }
 
 function photo(art: string) {
+  if (art === "sport") return "/landing/perform.jpg";
   return art === "studio" ? "/landing/recover.jpg" : `/motion/${art}.webp`;
 }
 

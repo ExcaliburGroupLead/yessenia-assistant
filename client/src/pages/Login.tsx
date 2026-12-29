@@ -59,7 +59,7 @@ export default function Login() {
       />
       <main className="sp-login">
         <figure>
-          <img src="/motion/sprint.webp" alt="" />
+          <img src="/motion/assist.webp" alt="" />
         </figure>
         <div>
           <div className="sp-access">

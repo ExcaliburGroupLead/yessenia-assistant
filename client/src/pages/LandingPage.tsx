@@ -6,15 +6,18 @@ import "./movement.css";
 
 const chapters = [
   {
-    art: "sprint",
+    art: "assist",
+    description:
+      "A therapist supports a client’s raised leg at the heel and knee for a hamstring stretch.",
     lines: ["Move", "freely."],
-    focus: "Sports massage",
+    focus: "Hamstring stretch",
     body: "Sports massage and assisted stretching for the way you train.",
-    point: [61, 55],
-    crop: 100,
+    point: [63, 56],
+    crop: 96,
   },
   {
     art: "touch",
+    description: "Hands applying focused pressure during a massage.",
     lines: ["Deep", "release."],
     focus: "Deep tissue massage",
     body: "Show Yessie where you feel the tension. You set the pace and pressure.",
@@ -23,11 +26,13 @@ const chapters = [
   },
   {
     art: "reach",
+    description:
+      "A therapist guides an overhead side stretch with one hand at the wrist and one on the back.",
     lines: ["More", "range."],
     focus: "Assisted stretching",
     body: "Work through a stretch with Yessie before an event or after a hard session.",
-    point: [69, 29],
-    crop: 82,
+    point: [59, 54],
+    crop: 89,
   },
 ];
 
@@ -119,7 +124,7 @@ function MovementStory() {
       <div className="mv-frame" ref={stage} data-intro={intro ? "" : undefined}>
         {chapters.map((item, i) => {
           const Title = i === 0 ? "h1" : "h2";
-          const serviceUrl = "/services?focus=" + item.art;
+          const serviceUrl = "/services?focus=" + (item.art === "assist" ? "reach" : item.art);
           return (
             <div
               key={item.art}
@@ -138,7 +143,7 @@ function MovementStory() {
                 <div className="mv-image">
                   <img
                     src={`/motion/${item.art}.webp`}
-                    alt=""
+                    alt={item.description}
                     width={1672}
                     height={941}
                     fetchPriority={i === 0 ? "high" : "auto"}

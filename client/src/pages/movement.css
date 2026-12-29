@@ -1,6 +1,6 @@
 /* The runway is normal page scroll. Keep space for the viewport when
    browser controls collapse, and leave both ends open to native scrolling. */
-.mv-track { height: 270vh; height: 270svh; background: #901904; }
+.mv-track { height: 270vh; height: 270svh; background: var(--ink); }
 .mv-frame {
   position: sticky; top: 0; isolation: isolate; overflow: hidden;
   height: 100vh; height: 100svh; min-height: 580px;
@@ -12,19 +12,26 @@
 .mv-scene:not(:first-child) .mv-plate { clip-path: circle(var(--iris, 0) at 61% 55%); background: var(--ink); }
 .mv-scene[aria-hidden=true] { pointer-events: none; }
 .mv-plate, .mv-plate::after { position: absolute; inset: 0; }
-.mv-plate { overflow: hidden; background:#901904; }
+.mv-plate { overflow: hidden; background:var(--ink); }
 .mv-image {
   position: absolute; height: 100%; width: auto; aspect-ratio: 1672 / 941;
   left: var(--crop); translate: calc(-1 * var(--crop)) 0;
   transform: scale(var(--zoom, 1)); transform-origin: var(--fx) var(--fy);
 }
-.mv-image img { width: 100%; height: 100%; object-fit: cover; animation: mv-entrance 1.1s var(--arrive) both; }
+/* Keep the contact at the heel and wrist below the navigation. */
+.mv-assist .mv-image, .mv-reach .mv-image {
+  top: var(--nav-h); height: calc(100% - var(--nav-h)); min-width: 100%;
+}
+.mv-image img { transform-origin: center top; object-position: center top; width: 100%; height: 100%; object-fit: cover; animation: mv-entrance 1.1s var(--arrive) both; }
 .mv-plate::after {
   content: ""; pointer-events: none;
-  background: linear-gradient(90deg, #1c070530, transparent 62%),
-    linear-gradient(0deg,#15070185,transparent 32%,transparent 79%,#1404004d);
+  background: linear-gradient(90deg, var(--moss), color-mix(in srgb,var(--moss) 70%,transparent) 24%, transparent 56%),
+    linear-gradient(0deg, color-mix(in srgb,var(--ink) 85%,transparent), transparent 32%, transparent 90%, var(--ink));
 }
-.mv-reach .mv-plate::after { background: linear-gradient(90deg,#100f0e50,transparent 85%),linear-gradient(0deg,#0009,transparent 30%,transparent 70%,#0008); }
+.mv-touch .mv-plate::after {
+  background: linear-gradient(90deg, color-mix(in srgb,var(--ink) 68%,transparent), transparent 57%),
+    linear-gradient(0deg,#0008,transparent 32%,transparent 79%,#0005);
+}
 .mv-copy {
   position: relative; z-index: 2; translate: 0 var(--rise, 0);
   padding-top: 1.4rem;
@@ -43,10 +50,10 @@
   animation: mv-type .28s var(--arrive) both;
 }
 .mv-frame[data-intro] .mv-copy :is(h1,h2) > span > span { animation-duration:.83s; }
-.mv-copy :is(h1,h2) > span + span > span { animation-delay: .055s; }
+.mv-copy :is(h1,h2) > span + span > span { color:var(--signal); animation-delay: .055s; }
 .mv-description {
   max-width: 33ch; line-height: 1.34; font-size: clamp(17px,1.38vw,23px);
-  letter-spacing: -.018em; text-shadow: 0 1px 8px #17040150;
+  letter-spacing: -.018em; text-shadow: 0 1px 8px #0005;
 }
 .mv-cta { display:flex; gap: 1.4rem; align-items: center; margin-top: clamp(18px,3.4svh,44px); }
 .mv-frame[data-intro] .mv-copy > p, .mv-frame[data-intro] .mv-cta { animation: mv-in .72s .15s var(--arrive) both; }
@@ -57,7 +64,7 @@
 }
 .mv-point span {
   display: grid; place-items: center; width:100%; height:100%; border: 1px solid #fff9;
-  border-radius: 50%; background:#150a0740; transition: background .2s, color .2s;
+  border-radius: 50%; background:#09140d66; transition: background .2s, color .2s;
 }
 .mv-point span::before,.mv-point span::after {
   content: ""; position: absolute; inset: -1px; border: 1px solid #fffc;
@@ -70,16 +77,17 @@
   font-size: 14px; font-weight: 500; line-height: 44px; padding-inline: 12px;
   text-shadow: 0 1px 5px #0009;
 }
-.mv-reach .mv-point { left: 70%; top: 31%; }
-.mv-reach .mv-point > svg { transform: scaleX(-1); left:auto; right:37px; }
-.mv-reach .mv-point b { left:auto; right:135px; }
+.mv-reach .mv-point b {
+  top:63px; line-height:30px; border-radius:20px;
+  background:color-mix(in srgb,var(--ink) 85%,transparent);
+}
 .mv-baseline {
   z-index:3; position: absolute; left: var(--gutter); right: var(--gutter); bottom: max(3.8svh,22px);
   display: flex; align-items: center; justify-content: space-between;
 }
 .mv-control, .mv-index, .mv-scroll { display: flex; align-items: center; gap: 9px; }
 .mv-control button {
-  width: 48px; height:48px; display:grid; place-items:center; border:1px solid #faf6eb90;
+  width: 48px; height:48px; display:grid; place-items:center; border:1px solid #f5f4e990;
   border-radius: 50%; transition: background .18s, color .18s, transform .18s;
 }
 .mv-control svg { width:21px; stroke-width: 1.65; }
@@ -89,7 +97,7 @@
 }
 .mv-index { margin-left: 16px; gap:14px; }
 .mv-meter { display:block; width:clamp(75px,9.5vw,180px); height:2px; background:#fff5; }
-.mv-meter span { display:block; height:100%; background:currentColor; transform:scaleX(var(--played,var(--step))); transform-origin:left; }
+.mv-meter span { display:block; height:100%; background:var(--signal); transform:scaleX(var(--played,var(--step))); transform-origin:left; }
 .mv-scroll svg { transition: transform .2s; }
 .mv-yessie {
   display:grid; grid-template-columns:1fr 1fr; align-items:stretch; background:var(--ink);
@@ -106,6 +114,12 @@
   .mv-image { width:100%; height:auto; top:0; }
   .mv-point { top:min(var(--fy),70svh); }
 }
+@media(min-aspect-ratio:2/1) {
+  .mv-assist .mv-image, .mv-reach .mv-image {
+    left:auto; right:0; translate:none; min-width:0; width:calc((max(470px,100svh) - var(--nav-h)) * 2.1);
+    mask-image:linear-gradient(90deg, transparent, #000 30%);
+  }
+}
 @media (hover:hover) and (pointer:fine) {
   .mv-control button:hover, .mv-point:hover span { background:var(--bone); color:var(--ink); }
   .mv-scroll:hover svg { transform:translateY(4px); }
@@ -114,17 +128,19 @@
   .mv-point { display:none; }
   .mv-copy :is(h1,h2) { font-size:min(17vw,19svh); }
   .mv-copy { align-self:flex-end; padding-bottom:max(120px,16svh); }
-  .mv-plate::after { background:linear-gradient(0deg,#140501ab,transparent 85%),linear-gradient(180deg,#16050155,transparent 24%); }
+  .mv-scene .mv-plate::after { background:linear-gradient(0deg,var(--ink),transparent 84%); }
 }
 @media(max-width:760px), (max-aspect-ratio:4/5) {
   .mv-frame { min-height:620px; }
-  .mv-plate { background:#310d06; }
-  .mv-touch .mv-plate,.mv-reach .mv-plate { background:var(--ink); }
   .mv-image {
     width:auto; height: min(71%,115vw); min-height: 325px;
     mask-image:linear-gradient(to bottom,#000 69%,transparent 100%);
   }
-  .mv-plate::after,.mv-reach .mv-plate::after { background:linear-gradient(0deg,#17070360,transparent 65%,transparent 85%,#10030165); }
+  .mv-assist .mv-image, .mv-reach .mv-image {
+    height:min(45%,102vw); min-height:0;
+    mask-image:linear-gradient(to bottom,#000 76%,transparent 100%);
+  }
+  .mv-scene .mv-plate::after { background:linear-gradient(0deg,var(--moss),transparent 51%); }
   .mv-copy { align-self:flex-end; padding-bottom:max(107px,14svh); padding-top:0; }
   .mv-copy :is(h1,h2) { font-size: min(24vw,13.8svh); margin-block:18px 15px; }
   .mv-description { font-size:17px; max-width:31ch; }
@@ -140,13 +156,21 @@
   .mv-yessie img { min-height:0; aspect-ratio:1.32; height:auto; }
   .mv-yessie > div { padding-block:54px; }
 }
+@media(max-width:760px) and (max-height:760px) {
+  .mv-copy { padding-bottom:84px; }
+  .mv-copy :is(h1,h2) { font-size:min(21vw,10.6svh); margin-block:11px 10px; }
+  .mv-cta { margin-top:14px; }
+  .mv-assist .mv-image, .mv-reach .mv-image { height:42%; }
+  .mv-baseline { bottom:max(14px,env(safe-area-inset-bottom)); }
+}
 @media(max-width:365px) { .mv-cta .yb-sms svg { display:none; } }
 @media (max-height:610px) and (min-aspect-ratio:13/10) {
   .mv-frame { min-height:470px; }
   .mv-image { height:100%; min-width:100%; mask:none; }
-  .mv-copy { padding-top:0; }
+  .mv-copy { align-self:center; padding-bottom:0; }
+  .mv-assist .mv-image, .mv-reach .mv-image { height:calc(100% - var(--nav-h)); }
   .mv-copy :is(h1,h2) { font-size: max(65px,16svh); margin-block:14px; }
-  .mv-description { font-size:16px; }
+  .mv-description { max-width:40vw; font-size:16px; }
   .mv-cta { margin-top:14px; }
   .mv-baseline { bottom:12px; }
   .mv-point { display:none; }

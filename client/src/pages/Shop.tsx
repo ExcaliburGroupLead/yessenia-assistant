@@ -354,7 +354,7 @@ export default function Shop() {
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-sm font-medium text-white leading-snug">
                           {pkg.name}
-                          <span className="ml-2 text-xs uppercase tracking-[0.14em] text-[#ff765f]">
+                          <span className="ml-2 text-xs uppercase tracking-[0.14em] text-[var(--signal)]">
                             Package
                           </span>
                         </p>

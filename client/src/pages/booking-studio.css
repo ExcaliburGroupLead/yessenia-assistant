@@ -1,10 +1,11 @@
 /* Studio booking. The crop holds its place while the right hand page turns. */
 .bk-page, .bk-dialog {
-  --bk-ink: #161513;
-  --bk-paper: #faf6eb;
-  --bk-signal: #ff583f;
-  --bk-rule: rgb(250 246 235 / 19%);
-  --bk-copy: rgb(250 246 235 / 74%);
+  --bk-ink: var(--ink);
+  --bk-paper: var(--bone);
+  --bk-signal: var(--signal);
+  --bk-rule: color-mix(in srgb, var(--bk-paper) 19%, transparent);
+  --bk-control: color-mix(in srgb, var(--bk-paper) 43%, transparent);
+  --bk-copy: color-mix(in srgb, var(--bk-paper) 74%, transparent);
   color-scheme: dark;
   background: var(--bk-ink);
   color: var(--bk-paper);
@@ -31,7 +32,7 @@
   height: var(--bk-height);
   min-height: 22rem;
   padding: var(--bk-edge);
-  background: #2e1b13;
+  background: var(--moss);
 }
 .bk-photo img, .bk-photo::after {
   position: absolute;
@@ -50,7 +51,7 @@
 [data-step="review"] .bk-photo img { transform: scale(1.18) translateX(-6%); }
 .bk-photo::after {
   content: "";
-  background: linear-gradient(to top, rgb(17 11 7 / 91%), rgb(17 11 7 / 48%) 42%, transparent 79%);
+  background: linear-gradient(to top, color-mix(in srgb, var(--bk-ink) 91%, transparent), color-mix(in srgb, var(--bk-ink) 48%, transparent) 42%, transparent 79%);
 }
 .bk-photo p, .bk-steps, .bk-extras h2 small {
   text-transform: uppercase;
@@ -82,7 +83,7 @@
   .bk-layout[data-step="details"] h1 { font-size: min(6.6vw, 14svh); }
 }
 .bk-form {
-  --primary: var(--bk-paper);
+  --primary: var(--bk-signal);
   --primary-foreground: var(--bk-ink);
   min-width: 0;
   padding: clamp(20px, 4vh, 56px) var(--bk-edge) calc(9rem + env(safe-area-inset-bottom));
@@ -159,7 +160,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 1px solid rgb(250 246 235 / 55%);
+  border: 1px solid var(--bk-control);
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 .bk-select[aria-expanded="true"] span:first-child { color: var(--bk-signal); }
@@ -174,7 +175,7 @@
 .bk-options button {
   padding: 0 16px;
   border-radius: 999px;
-  border: 1px solid rgb(250 246 235 / 42%);
+  border: 1px solid var(--bk-control);
   min-height: 44px;
   font-size: .875rem;
   white-space: nowrap;
@@ -182,8 +183,8 @@
 }
 .bk-options button[aria-pressed="true"] {
   color: var(--bk-ink);
-  background: var(--bk-paper);
-  border-color: var(--bk-paper);
+  background: var(--bk-signal);
+  border-color: var(--bk-signal);
 }
 .bk-extras { margin-top: 48px; }
 .bk-extras h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
@@ -198,7 +199,7 @@
   min-height: 48px;
   border-radius: 4px;
   background: transparent;
-  border: 1px solid rgb(250 246 235 / 38%);
+  border: 1px solid var(--bk-control);
 }
 .bk-form input[type=checkbox], .bk-dialog input[type=checkbox] {
   width: 20px;
@@ -218,7 +219,7 @@
   align-items: center;
   margin-top: 16px;
   padding: 0 20px;
-  background: var(--bk-paper);
+  background: var(--bk-signal);
   color: var(--bk-ink);
   border-radius: 100px;
 }
@@ -232,6 +233,7 @@
   border-top: 1px solid var(--bk-rule);
   padding: 20px var(--bk-edge) calc(20px + env(safe-area-inset-bottom));
 }
+.bk-dock [role="alert"] { color: #ff7863; }
 .bk-actions { display: flex; align-items: center; gap: 24px; }
 .bk-back { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .bk-summary { flex: 1; min-width: 0; }
@@ -239,12 +241,13 @@
 .bk-actions [data-slot=button] { gap: 36px; padding-inline: 24px 20px; }
 .bk-actions [data-slot=button]:disabled {
   opacity: 1;
-  color: #c2bcb0;
-  background: #403c36;
+  color: var(--bk-copy);
+  background: var(--moss);
 }
 .bk-actions svg { transition: transform 150ms ease; }
 
 @media (hover: hover) and (pointer: fine) {
+  .bk-intake:hover, .bk-dialog [data-slot=button]:enabled:hover { background: var(--bk-paper); }
   .bk-steps button:enabled:hover, .bk-select:hover, .bk-extras button:hover { color: var(--bk-signal); }
   .bk-select:hover .bk-check, .bk-extras button:hover .bk-check, .bk-options button:hover {
     border-color: var(--bk-signal);

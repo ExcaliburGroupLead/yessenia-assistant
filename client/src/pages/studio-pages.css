@@ -2,11 +2,12 @@
    payment dialogs render outside the page root through a Radix portal. */
 .yb-site.studio-page,
 .studio-modal {
-  --sp-paper: var(--bone, #faf6eb);
-  --sp-ink: var(--ink, #161513);
-  --sp-accent: var(--signal, #ff583f);
-  --sp-rule: rgb(250 246 235 / 23%);
-  --sp-muted: rgb(250 246 235 / 74%);
+  --sp-paper: var(--bone);
+  --sp-ink: var(--ink);
+  --sp-accent: var(--signal);
+  --sp-rule: color-mix(in srgb, var(--sp-paper) 23%, transparent);
+  --sp-control: color-mix(in srgb, var(--sp-paper) 43%, transparent);
+  --sp-muted: color-mix(in srgb, var(--sp-paper) 74%, transparent);
   --sp-gap: clamp(24px, 3vw, 48px);
   background: var(--sp-ink);
   color: var(--sp-paper);
@@ -92,7 +93,7 @@
 .sp-cta {
   padding: 12px 22px;
   justify-content: center;
-  background: var(--sp-paper);
+  background: var(--sp-accent);
   color: var(--sp-ink);
   border-radius: 999px;
   min-height: 48px;
@@ -102,11 +103,11 @@
 .sp-cta.sp-outline {
   background: transparent;
   color: var(--sp-paper);
-  border: 1px solid var(--sp-rule);
+  border: 1px solid var(--sp-control);
 }
 .sp-cta:disabled {
   opacity: 1;
-  background: #393632;
+  background: var(--moss);
   color: var(--sp-muted);
 }
 .sp-cta:active:not(:disabled) {
@@ -141,9 +142,16 @@
   height: 100%;
   object-fit: cover;
 }
-.sp-feature img,
-.sp-login img {
+.sp-feature img {
   object-position: 72% center;
+}
+/* Keep the assisted grip in frame on wide package banners. */
+.sp-feature img[src$="/reach.webp"] {
+  object-position: 72% top;
+  transform-origin: 72% top;
+}
+.sp-login img {
+  object-position: 67% center;
 }
 .sp-message,
 .sp-shop-title {
@@ -330,7 +338,7 @@
   background: none;
   border: none;
   border-radius: 0;
-  border-bottom: 1px solid var(--sp-rule);
+  border-bottom: 1px solid var(--sp-control);
   box-shadow: none;
   height: auto;
   padding: 12px 0;
@@ -342,7 +350,7 @@
   min-height: 128px;
 }
 .sp-fields :is(input, textarea)::placeholder {
-  color: rgb(250 246 235 / 65%);
+  color: color-mix(in srgb, var(--sp-paper) 65%, transparent);
 }
 .sp-send {
   display: flex;
@@ -531,7 +539,7 @@
   place-items: center;
   flex-shrink: 0;
   overflow: hidden;
-  background: rgb(250 246 235 / 8%);
+  background: var(--moss);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -542,7 +550,7 @@
     color: var(--sp-accent);
   }
   .sp-cta:not(:disabled):hover {
-    background: var(--sp-accent);
+    background: var(--sp-paper);
     color: var(--sp-ink);
     box-shadow: none;
   }
@@ -633,7 +641,7 @@
     height: clamp(100px, 22svh, 220px);
   }
   .sp-login img {
-    object-position: 72% 35%;
+    object-position: 67% 40%;
   }
   .sp-login > div {
     padding-block: 40px 56px;
@@ -674,7 +682,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .sp-feature img, .sp-login img {
     animation: sp-reframe 760ms var(--arrive, cubic-bezier(.32,.72,0,1)) both;
-    transform-origin: 72% center;
+    transform-origin: 67% center;
   }
   .sp-success {
     animation: sp-confirm 250ms var(--arrive, cubic-bezier(.32,.72,0,1)) both;
