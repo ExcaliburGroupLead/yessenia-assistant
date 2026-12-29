@@ -1,10 +1,8 @@
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { NavLink, PublicFooter, PublicNav , AuthNavButton } from "@/components/PublicShell";
+import { PublicFooter, PublicNav } from "@/components/PublicShell";
 import { trpc } from "@/lib/trpc";
-import { Check, X } from "lucide-react";
+import { ArrowUpRight, Check, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 function money(cents: number) {
@@ -13,10 +11,9 @@ function money(cents: number) {
 
 export default function Packages() {
   const [banner, setBanner] = useState<"success" | "cancelled" | null>(null);
-  const [checkoutUnavailable, setCheckoutUnavailable] = useState(false);
+  const [added, setAdded] = useState<number[]>([]);
 
-  const { data: info } = trpc.booking.info.useQuery();
-  const { data: packages, isLoading } = trpc.packages.list.useQuery();
+  const { data: packages, isLoading, isError, refetch } = trpc.packages.list.useQuery();
 
   const addToCart = (packageId: number) => {
     try {
@@ -28,6 +25,7 @@ export default function Packages() {
         cart.push({ packageId, quantity: 1 });
         localStorage.setItem("yessie-cart", JSON.stringify(cart));
       }
+      setAdded((ids) => [...ids, packageId]);
       toast.success("Package added to your cart", {
         action: { label: "View cart", onClick: () => (window.location.href = "/shop?cart=1") },
       });
@@ -42,135 +40,106 @@ export default function Packages() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <PublicNav
-        right={
-          <>
-            <NavLink href="/shop">Shop</NavLink>
-            <Button size="sm" asChild>
-              <a href="/book">Book a Session</a>
-            </Button>
-            <AuthNavButton />
-          </>
-        }
-      />
-
-      <main className="flex-1">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-12 sm:pt-16 pb-16 w-full">
-          {banner === "success" && (
-            <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/15 bg-white/[0.06] backdrop-blur-xl p-4">
-              <Check className="h-4 w-4 text-[#c6cf9d] mt-0.5 shrink-0" />
-              <div className="text-sm">
-                <p className="font-medium text-white">Your package is active.</p>
-                <p className="text-white/55 mt-0.5">
-                  It's tracked in your account. Sign in with the email you used at checkout and
-                  book your first session whenever you're ready.
-                </p>
-              </div>
-            </div>
-          )}
-          {banner === "cancelled" && (
-            <div className="mb-8 flex items-start gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
-              <X className="h-4 w-4 text-white/45 mt-0.5 shrink-0" />
-              <p className="text-sm text-white/55">
-                Checkout cancelled. Your card was not charged.
-              </p>
-            </div>
-          )}
-
-          {/* Hero */}
-          <div className="mb-10">
-            <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight">
-              Commit to the block.
-            </h1>
-            <p className="text-[15px] text-white/55 mt-4 max-w-lg leading-relaxed">
-              Multi-session packages built around a goal and priced below single sessions,
-              tracked automatically in your account.
+    <div className="yb-site studio-page">
+      <PublicNav />
+      <main className="sp-main">
+        {banner === "success" && (
+          <div className="sp-notice" role="status">
+            <Check aria-hidden />
+            <p>
+              Your package is active. <a href="/login">Sign in</a> with the email you used at
+              checkout to track your sessions.
             </p>
           </div>
+        )}
+        {banner === "cancelled" && (
+          <div className="sp-notice" role="status">
+            <X aria-hidden />
+            <p>Checkout cancelled. Your card was not charged.</p>
+          </div>
+        )}
 
-          {checkoutUnavailable && (
-            <div className="mb-8 rounded-2xl border border-dashed border-white/20 p-4 text-center text-sm text-white/55">
-              Online purchase isn't available just yet.
-              {" Reach us through the contact page to buy a package."}
-            </div>
-          )}
+        <section className="sp-feature">
+          <div>
+            <p className="sp-label">Prepaid bodywork</p>
+            <h1 className="sp-title">
+              Session <br />
+              packages
+            </h1>
+          </div>
+          <figure>
+            <img src="/motion/reach.webp" alt="" />
+          </figure>
+        </section>
+        <div className="sp-message">
+          <p>Book one session at a time. Your account keeps track of the rest.</p>
+          <a href="/shop?cart=1" className="sp-link">
+            View cart <ArrowUpRight />
+          </a>
+        </div>
 
-          {/* Package cards */}
-          {isLoading ? (
-            <div className="grid gap-5 md:grid-cols-2">
-              <Skeleton className="h-80 rounded-2xl bg-white/[0.06]" />
-              <Skeleton className="h-80 rounded-2xl bg-white/[0.06]" />
-            </div>
-          ) : (
-            <div className="grid gap-5 md:grid-cols-2">
-              {(packages ?? []).map((pkg) => {
-                const perSession = Math.round(pkg.priceCents / pkg.sessionsTotal / 100);
-                return (
-                  <div
-                    key={pkg.id}
-                    className="rounded-2xl border border-white/12 bg-[rgb(21_38_29/0.66)] backdrop-blur-xl p-6 sm:p-7 flex flex-col"
-                  >
-                    <div className="flex items-start justify-between gap-3 mb-4">
-                      <p className="microlabel">{pkg.category}</p>
-                      {pkg.savingsCents > 0 && (
-                        <Badge variant="olive" className="text-[11px]">
-                          Save {money(pkg.savingsCents)}
-                        </Badge>
-                      )}
-                    </div>
-                    <h2 className="text-xl font-medium text-white">{pkg.name}</h2>
-                    {pkg.tagline && (
-                      <p className="text-[13.5px] text-white/55 mt-1.5 leading-relaxed">{pkg.tagline}</p>
-                    )}
-                    <p className="mt-5 mb-1">
-                      <span className="text-3xl font-medium text-white">{money(pkg.priceCents)}</span>
-                      <span className="text-[13px] text-white/45 ml-2.5">
-                        ${perSession} per session
-                      </span>
-                    </p>
-                    <div className="border-t border-white/[0.08] mt-3 pt-4 space-y-2.5 flex-1">
-                      {pkg.bullets.map((b, i) => (
-                        <p key={i} className="text-[13.5px] text-white/70 leading-relaxed flex gap-2.5">
-                          <span className="text-white/30 mt-[1px]">•</span>
-                          {b}
-                        </p>
-                      ))}
-                    </div>
-                    <Button
-                      variant="outline"
-                      className="w-full mt-6 hover:bg-white hover:text-black hover:border-white"
-                      onClick={() => addToCart(pkg.id)}
-                    >
-                      Add to Cart
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* How it works strip */}
-          <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-4 flex flex-col md:flex-row gap-3 md:gap-10 md:items-center md:justify-center">
-            {[
-              "Buy your package once",
-              "Book sessions whenever you like; they draw down automatically",
-              "Track progress and expiry in your dashboard",
-            ].map((step, i) => (
-              <p key={step} className="text-[13px] text-white/60 flex items-center gap-2.5">
-                <span className="text-white/35">{i + 1}</span>
-                {step}
-              </p>
+        {isLoading ? (
+          <div className="space-y-4" role="status" aria-label="Loading packages">
+            {[0, 1].map((i) => (
+              <Skeleton key={i} className="h-48 rounded-none" />
             ))}
           </div>
-
-          <p className="text-xs text-white/55 mt-5">
-            Packages expire 6 months from purchase and are non-transferable. Enhancements can be
-            added to any package session.
-          </p>
-        </div>
+        ) : isError ? (
+          <div className="sp-message" role="alert">
+            <p>We couldn’t load the packages.</p>
+            <button className="sp-link" onClick={() => void refetch()}>
+              Try again
+            </button>
+          </div>
+        ) : !packages?.length ? (
+          <div className="sp-message">
+            <p>There are no packages available right now.</p>
+            <a href="/book" className="sp-link">
+              Book a single session <ArrowUpRight />
+            </a>
+          </div>
+        ) : (
+          <>
+            {packages.map((pkg) => {
+              const perSession = money(Math.round(pkg.priceCents / pkg.sessionsTotal));
+              return (
+                <section key={pkg.id} className="sp-package">
+                  <div>
+                    <p className="sp-label">{pkg.category}</p>
+                    <h2>{pkg.name}</h2>
+                    {pkg.tagline && <p className="sp-copy">{pkg.tagline}</p>}
+                  </div>
+                  <ul>
+                    {pkg.bullets.map((b, i) => (
+                      <li key={i}>{b}</li>
+                    ))}
+                  </ul>
+                  <div className="sp-rate">
+                    <p>{money(pkg.priceCents)}</p>
+                    <p className="sp-copy">{perSession} per session</p>
+                    {pkg.savingsCents > 0 && (
+                      <p className="sp-saving">Save {money(pkg.savingsCents)}</p>
+                    )}
+                    {added.includes(pkg.id) ? (
+                      <a href="/shop?cart=1" className="sp-cta">
+                        <Check /> View cart
+                      </a>
+                    ) : (
+                      <button className="sp-cta" onClick={() => addToCart(pkg.id)}>
+                        Add to Cart <Plus />
+                      </button>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+            <p className="sp-copy max-w-prose mt-8">
+              Packages expire six months after purchase and are non-transferable. You can add
+              enhancements to any package session.
+            </p>
+          </>
+        )}
       </main>
-
       <PublicFooter />
     </div>
   );

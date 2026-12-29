@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -406,12 +407,10 @@ export default function IntakePage() {
 // ─── Shell ──────────────────────────────────────────────────────────────────
 function IntakeShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="yb-site yb-document min-h-screen flex flex-col">
       <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
         <div className="max-w-lg mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
-            Yessie's Bodywork
-          </a>
+          <Wordmark />
           <a
             href="/"
             className="text-sm text-white/70 hover:text-white transition-colors"

@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PublicFooter } from "@/components/PublicShell";
+import { PublicFooter, PublicNav } from "@/components/PublicShell";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -260,32 +260,8 @@ export default function Account() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Nav */}
-      <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
-          <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white">
-            Yessie's Bodywork
-          </a>
-          <nav className="flex items-center gap-3 sm:gap-6">
-            <a href="/shop" className="text-sm text-white/80 hover:text-white transition-colors hidden sm:block">
-              Shop
-            </a>
-            <a href="/book" className="text-sm text-white/80 hover:text-white transition-colors hidden sm:block">
-              Book a Session
-            </a>
-            <span className="h-8 w-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-xs text-white">
-              {(firstName || "Y").charAt(0).toUpperCase()}
-            </span>
-            <button
-              onClick={() => logout()}
-              className="text-sm text-white/60 hover:text-white transition-colors"
-            >
-              Sign Out
-            </button>
-          </nav>
-        </div>
-      </header>
+    <div className="yb-site yb-document min-h-screen flex flex-col">
+      <PublicNav right={<button className="min-h-11 text-sm" onClick={() => logout()}>Sign Out</button>} />
 
       <main className="flex-1">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 w-full">

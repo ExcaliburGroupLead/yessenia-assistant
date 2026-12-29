@@ -1,5 +1,6 @@
-import { AuthNavButton, NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useState } from "react";
+import { ArrowUpRight, Plus } from "lucide-react";
+import { PublicFooter, PublicNav } from "@/components/PublicShell";
 import { trpc } from "@/lib/trpc";
 
 type Group = {
@@ -9,116 +10,150 @@ type Group = {
 };
 type Enhancement = { name: string; description: string; price: number; minutes: number };
 
-/** Detailed services menu — descriptions, durations, and pricing — so the
- *  nav's "Services" link is a real page instead of an alias for /book. */
-export default function Services() {
-  const { data: info, isLoading } = trpc.booking.info.useQuery();
-  const groups: Group[] = (info as any)?.groups ?? [];
-  const enhancements: Enhancement[] = (info as any)?.enhancements ?? [];
+function artFor(name: string) {
+  if (/stretch/i.test(name)) return "reach";
+  if (/sport/i.test(name)) return "sprint";
+  if (/deep tissue/i.test(name)) return "touch";
+  return "studio";
+}
 
+function photo(art: string) {
+  return art === "studio" ? "/landing/recover.jpg" : `/motion/${art}.webp`;
+}
+
+export function ServiceMenu({ full = false }: { full?: boolean }) {
+  const { data, isLoading, isError, refetch } = trpc.booking.info.useQuery();
+  const info = data as
+    | { groups?: Group[]; enhancements?: Enhancement[]; cancellationPolicy?: string }
+    | null
+    | undefined;
+  const groups = info?.groups ?? [];
+  const focus = full ? new URLSearchParams(window.location.search).get("focus") : null;
+  const featured = groups.find((g) => artFor(g.name) === focus) ?? groups[0];
+  const [selected, select] = useState<string | null>(null);
+  const [hovered, hover] = useState<string | null>(null);
+  const open = selected ?? (full ? featured?.name : "");
+  const art = artFor(hovered ?? (open || featured?.name || "Deep tissue"));
+  const Title = full ? "h1" : "h2";
   return (
-    <div className="min-h-screen flex flex-col">
-      <PublicNav
-        right={
-          <>
-            <NavLink href="/shop">Shop</NavLink>
-            <NavLink href="/blog">Journal</NavLink>
-            <NavLink href="/meet">About</NavLink>
-            <AuthNavButton />
-            <a href="/book" className="btn-pill-light text-[13px] px-5 py-2">
-              Book Session
-            </a>
-          </>
-        }
-      />
-
-      <main className="flex-1 max-w-5xl mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24">
-        <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight max-w-2xl">
-          Bodywork built around how hard you train.
-        </h1>
-        <p className="text-[15px] text-white/55 mt-4 max-w-xl leading-relaxed">
-          Every session is tailored on the table — these are the starting points. Pick a
-          service and duration when you book; add enhancements to any session.
-        </p>
-
-        {isLoading ? (
-          <div className="mt-12 space-y-6">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-40 rounded-2xl" />
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="mt-12 space-y-6">
-              {groups.map((g) => (
-                <section
+    <section id="sessions" className="yb-catalog">
+      <header>
+        <div>
+          <p className="yb-kicker">
+            <i />
+            Yessie’s Bodywork
+          </p>
+          <Title className="yb-title">{full ? "Services" : "The sessions"}</Title>
+        </div>
+        <a href={full ? "/packages" : "/services"}>
+          {full ? "Explore packages" : "Full service menu"} <ArrowUpRight />
+        </a>
+      </header>
+      <div className="yb-menu-grid">
+        <div className="yb-photo">
+          <img key={art} src={photo(art)} loading={full ? "eager" : "lazy"} alt="" />
+        </div>
+        <div className="yb-rows">
+          {isLoading ? (
+            <div role="status">Loading sessions…</div>
+          ) : isError ? (
+            <p>
+              We couldn’t load the menu. <button onClick={() => refetch()}>Try again</button>
+            </p>
+          ) : !groups.length ? (
+            <p>
+              Contact Yessie for current sessions. <a href="/contact">Get in touch</a>
+            </p>
+          ) : (
+            groups.map((g, i) => {
+              const expanded = open === g.name;
+              const id = "service-" + i;
+              return (
+                <div
+                  className="yb-row"
                   key={g.name}
-                  className="rounded-2xl border border-white/12 bg-white/[0.04] backdrop-blur-xl p-6 sm:p-8"
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === "mouse") hover(g.name);
+                  }}
+                  onPointerLeave={() => hover(null)}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-6">
-                    <div className="max-w-xl">
-                      <h2 className="text-xl font-medium text-white">{g.name}</h2>
-                      <p className="text-sm text-white/55 mt-2.5 leading-relaxed max-w-[52ch]">{g.description}</p>
-                    </div>
-                    <div className="shrink-0 sm:text-right">
-                      <p className="microlabel mb-2.5">Length &amp; pricing</p>
-                      <ul className="space-y-1.5">
-                        {g.variants.map((v) => (
-                          <li key={v.minutes} className="text-[15px] text-white/85 tabular-nums">
-                            {v.minutes} min
-                            <span className="text-white/35 mx-2">·</span>
-                            <span className="text-white font-medium">${v.price}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                  <h3>
+                    <button
+                      aria-controls={id}
+                      aria-expanded={expanded}
+                      onClick={() => select(expanded ? "" : g.name)}
+                    >
+                      <small>{String(i + 1).padStart(2, "0")}</small>
+                      <span>
+                        {g.name}
+                        {!expanded && g.variants.length > 0 && (
+                          <span className="yb-start">
+                            {g.variants.length > 1 ? "From " : ""}$
+                            {Math.min(...g.variants.map((v) => v.price))}
+                          </span>
+                        )}
+                      </span>
+                      <Plus aria-hidden="true" />
+                    </button>
+                  </h3>
+                  <div id={id} hidden={!expanded} className="yb-treatment">
+                    <p>{g.description}</p>
+                    {g.variants.map((v) => (
+                      <a
+                        key={v.minutes}
+                        href={`/book?service=${encodeURIComponent(g.name)}&minutes=${v.minutes}`}
+                        aria-label={`Book ${g.name}, ${v.minutes} minutes for $${v.price}`}
+                      >
+                        {v.minutes} min <span>${v.price}</span>
+                        <strong>Book</strong>
+                        <ArrowUpRight />
+                      </a>
+                    ))}
+                    {!g.variants.length && (
+                      <a href="/contact">
+                        Ask about availability <ArrowUpRight />
+                      </a>
+                    )}
                   </div>
-                  <a
-                    href="/book"
-                    className="inline-block mt-6 text-sm text-primary hover:underline underline-offset-4"
-                  >
-                    Book {g.name} →
-                  </a>
-                </section>
+                </div>
+              );
+            })
+          )}
+          {full && !!info?.enhancements?.length && (
+            <div className="yb-extras">
+              <h2>Session add-ons</h2>
+              {info.enhancements.map((e) => (
+                <div key={e.name}>
+                  <h3>
+                    {e.name} · {e.minutes} min · +${e.price}
+                  </h3>
+                  <p>{e.description}</p>
+                </div>
               ))}
             </div>
-
-            {enhancements.length > 0 && (
-              <section className="mt-14">
-                <h2 className="text-2xl font-medium text-white">Enhancements</h2>
-                <p className="text-sm text-white/70 mt-2">Add to any session.</p>
-                <div className="mt-6 grid sm:grid-cols-3 gap-4">
-                  {enhancements.map((e) => (
-                    <div key={e.name} className="rounded-2xl border border-white/12 bg-white/[0.04] p-5">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="text-[15px] font-medium text-white leading-snug">{e.name}</p>
-                        <p className="text-[15px] font-medium text-white shrink-0">+${e.price}</p>
-                      </div>
-                      <p className="text-[13px] text-white/50 mt-2 leading-relaxed">{e.description}</p>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {info?.cancellationPolicy && (
-              <section className="mt-14 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
-                <p className="microlabel mb-2">Cancellation policy</p>
-                <p className="text-sm text-white/60 leading-relaxed max-w-[52ch]">
-                  {info.cancellationPolicy}
-                </p>
-              </section>
-            )}
-
-            <div className="mt-14 text-center">
-              <a href="/book" className="btn-pill-light inline-block text-sm px-8 py-3.5">
-                Book your session
-              </a>
+          )}
+          {full && info?.cancellationPolicy && (
+            <div className="yb-extras">
+              <h2>Cancellation policy</h2>
+              <p>{info.cancellationPolicy}</p>
             </div>
-          </>
-        )}
-      </main>
+          )}
+          <a href="/book" className="yb-pill">
+            Book a session <ArrowUpRight />
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
 
+export default function Services() {
+  return (
+    <div className="yb-site">
+      <PublicNav />
+      <main>
+        <ServiceMenu full />
+      </main>
       <PublicFooter />
     </div>
   );

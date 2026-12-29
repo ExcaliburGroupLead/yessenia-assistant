@@ -8,6 +8,8 @@ import superjson from "superjson";
 import App from "./App";
 import { getLoginUrl } from "./const";
 import "./index.css";
+import "./studio.css";
+import "./pages/studio-pages.css";
 
 // Client error tracking — no-op unless VITE_SENTRY_DSN is set at build time.
 if (import.meta.env.VITE_SENTRY_DSN) {

@@ -1,99 +1,238 @@
-import { Button } from "@/components/ui/button";
-import { AuthNavButton, NavLink, PublicNav } from "@/components/PublicShell";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Plus } from "lucide-react";
+import { PublicFooter, PublicNav, TextBooking } from "@/components/PublicShell";
+import { ServiceMenu } from "./Services";
+import "./movement.css";
 
-/**
- * Landing page per the design brief: a single-viewport, three-panel hero with
- * giant vertical display text — Recover / Restore / Perform — each panel
- * linking deeper into the site. Panels show moody warm washes by default and
- * automatically pick up real photography if images are dropped at
- * client/public/landing/{recover,restore,perform}.jpg.
- */
-
-const PANELS = [
+const chapters = [
   {
-    word: "Recover",
-    href: "/book",
-    cta: "Book a Session",
-    image: "/landing/recover.jpg",
-    wash: "radial-gradient(ellipse 120% 80% at 30% 40%, rgb(38 122 84 / 0.45), transparent 70%)",
+    art: "sprint",
+    lines: ["Move", "freely."],
+    focus: "Sports massage",
+    body: "Sports massage and assisted stretching for the way you train.",
+    point: [61, 55],
+    crop: 100,
   },
   {
-    word: "Restore",
-    href: "/shop",
-    cta: "The Studio Shop",
-    image: "/landing/restore.jpg",
-    wash: "radial-gradient(ellipse 120% 80% at 50% 60%, rgb(30 104 72 / 0.5), transparent 70%)",
+    art: "touch",
+    lines: ["Deep", "release."],
+    focus: "Deep tissue massage",
+    body: "Show Yessie where you feel the tension. You set the pace and pressure.",
+    point: [61, 64],
+    crop: 63,
   },
   {
-    word: "Perform",
-    href: "/meet",
-    cta: "Meet Yessenia",
-    image: "/landing/perform.jpg",
-    wash: "radial-gradient(ellipse 120% 80% at 70% 35%, rgb(44 130 92 / 0.45), transparent 70%)",
+    art: "reach",
+    lines: ["More", "range."],
+    focus: "Assisted stretching",
+    body: "Work through a stretch with Yessie before an event or after a hard session.",
+    point: [69, 29],
+    crop: 82,
   },
 ];
 
-export default function LandingPage() {
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const ramp = (v: number) => v * v * (3 - 2 * v);
 
+function MovementStory() {
+  const track = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState(0);
+  const [reduced, setReduced] = useState(false);
+  const [intro, setIntro] = useState(true);
+  const last = chapters.length - 1;
+
+  useEffect(() => {
+    const rail = track.current!;
+    const frame = stage.current!;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const scenes = Array.from(frame.querySelectorAll<HTMLElement>(".mv-scene"));
+    let pending = 0;
+    function draw() {
+      pending = 0;
+      if (media.matches) return;
+      const travel = rail.offsetHeight - frame.offsetHeight;
+      if (!travel) return;
+      const position = clamp(-rail.getBoundingClientRect().top / travel) * last;
+      if (position > 0.15) setIntro(false);
+      setCurrent(Math.round(position));
+      // One continuous scroll value drives the focus iris, the optical push
+      // and the type. The plate below stays opaque while the next opens.
+      scenes.forEach((scene, i) => {
+        const phase = position - i;
+        const reveal = ramp(clamp((phase + 0.81) / 0.62));
+        const fade = ramp(clamp((0.49 - Math.abs(phase)) / 0.23));
+        const zoom = 1 + 0.14 * ramp(clamp(Math.abs(phase) / 0.78));
+        scene.style.setProperty("--iris", reveal * 128 + "vmax");
+        scene.style.setProperty("--zoom", String(zoom));
+        scene.style.setProperty("--fade", String(fade));
+        scene.style.setProperty("--rise", -phase * 5 + "svh");
+        scene.style.visibility = Math.abs(phase) < 0.85 ? "visible" : "hidden";
+      });
+      frame.style.setProperty("--played", String((position + 1) / chapters.length));
+    }
+    const schedule = () => {
+      if (!pending) pending = requestAnimationFrame(draw);
+    };
+    const sync = () => {
+      setReduced(media.matches);
+      if (media.matches) {
+        scenes.forEach((el) => el.style.removeProperty("visibility"));
+        frame.style.removeProperty("--played");
+      } else schedule();
+    };
+    sync();
+    media.addEventListener("change", sync);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      media.removeEventListener("change", sync);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(pending);
+    };
+  }, [last]);
+
+  function show(index: number) {
+    const rail = track.current!;
+    const frame = stage.current!;
+    const target = (index + chapters.length) % chapters.length;
+    if (reduced) {
+      setIntro(false);
+      setCurrent(target);
+      return;
+    }
+    const start = rail.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({
+      top: start + ((rail.offsetHeight - frame.offsetHeight) * target) / last,
+      behavior: "smooth",
+    });
+  }
 
   return (
-    <div className="h-screen-dynamic flex flex-col overflow-hidden">
-      <PublicNav
-        right={
-          <>
-            <NavLink href="/services">Services</NavLink>
-            <NavLink href="/shop">Shop</NavLink>
-            <NavLink href="/blog">Journal</NavLink>
-            <AuthNavButton />
-            <Button size="sm" asChild>
-              <a href="/book">Book Session</a>
-            </Button>
-          </>
-        }
-      />
-
-      {/* Three-panel hero */}
-      <main className="flex-1 grid grid-cols-1 md:grid-cols-3 min-h-0">
-        {PANELS.map((panel) => (
-          <a
-            key={panel.word}
-            href={panel.href}
-            className="group relative overflow-hidden border-r border-white/[0.06] last:border-r-0 border-b md:border-b-0 min-h-0"
-          >
-            {/* Warm wash base; real photo takes over when present */}
-            <div className="absolute inset-0" style={{ background: panel.wash }} />
-            <img
-              src={panel.image}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-[1.03]"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = "none";
-              }}
-            />
-            {/* Legibility vignette */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/25" />
-
-            {/* Giant vertical word */}
-            {/* Stacked mobile panels are short — run the word horizontally there;
-                on md+ it goes vertical, capped by BOTH width and height so the
-                last letter never clips in tall-narrow windows. */}
-            <span className="md:hidden absolute left-5 bottom-14 select-none text-white font-medium leading-none tracking-tight text-[clamp(2.5rem,13vw,6rem)]">
-              {panel.word}
-            </span>
-            <span
-              className="hidden md:block absolute left-2 top-1/2 select-none text-white font-medium leading-none tracking-tight text-[min(7.5vw,11vh)]"
-              style={{ writingMode: "vertical-rl", transform: "translateY(-50%) rotate(180deg)" }}
+    <section
+      className="mv-track"
+      ref={track}
+      aria-label="Bodywork in motion"
+      aria-roledescription="carousel"
+    >
+      <div className="mv-frame" ref={stage} data-intro={intro ? "" : undefined}>
+        {chapters.map((item, i) => {
+          const Title = i === 0 ? "h1" : "h2";
+          const serviceUrl = "/services?focus=" + item.art;
+          return (
+            <div
+              key={item.art}
+              aria-hidden={current !== i}
+              inert={current !== i}
+              className={`mv-scene mv-${item.art}`}
+              style={
+                {
+                  "--fx": item.point[0] + "%",
+                  "--fy": item.point[1] + "%",
+                  "--crop": item.crop + "%",
+                } as CSSProperties
+              }
             >
-              {panel.word}
+              <div className="mv-plate">
+                <div className="mv-image">
+                  <img
+                    src={`/motion/${item.art}.webp`}
+                    alt=""
+                    width={1672}
+                    height={941}
+                    fetchPriority={i === 0 ? "high" : "auto"}
+                  />
+                  <a href={serviceUrl} className="mv-point" aria-label={`Explore ${item.focus}`}>
+                    <span>
+                      <Plus size={18} />
+                    </span>
+                    <svg aria-hidden="true" width="98" height="42" viewBox="0 0 98 42">
+                      <path d="M0 0 41 41H98" fill="none" stroke="currentColor" />
+                    </svg>
+                    <b>{item.focus}</b>
+                  </a>
+                </div>
+              </div>
+              <div className="mv-copy">
+                <p className="yb-kicker">
+                  <i />
+                  Houston, TX
+                </p>
+                <Title>
+                  {item.lines.map((line) => (
+                    <span key={line}>
+                      <span>{line}</span>{" "}
+                    </span>
+                  ))}
+                </Title>
+                <p className="mv-description">{item.body}</p>
+                <div className="mv-cta">
+                  <a className="yb-pill" href={i === 0 ? "#sessions" : serviceUrl}>
+                    {i === 0 ? "Explore services" : item.focus}
+                    {i === 0 ? <ArrowDown /> : <ArrowUpRight />}
+                  </a>
+                  {i === 0 && <TextBooking compact />}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div className="mv-baseline">
+          <div className="mv-control">
+            <button type="button" aria-label="Previous treatment" onClick={() => show(current - 1)}>
+              <ArrowLeft />
+            </button>
+            <button type="button" aria-label="Next treatment" onClick={() => show(current + 1)}>
+              <ArrowRight />
+            </button>
+            <span aria-live="polite" aria-atomic="true" className="mv-index">
+              0{current + 1}
+              <span className="sr-only"> {chapters[current].focus} of </span>
+              <span className="mv-meter" aria-hidden="true">
+                <span style={{ "--step": (current + 1) / chapters.length } as CSSProperties} />
+              </span>
+              03
             </span>
-
-            {/* CTA: always visible on touch screens, hover-reveal on desktop */}
-            <span className="absolute bottom-8 right-5 md:right-8 inline-flex items-center rounded-full border border-white/30 bg-black/40 backdrop-blur-md px-5 py-2.5 text-sm text-white transition-all duration-300 opacity-100 translate-y-0 md:opacity-0 md:translate-y-2 md:group-hover:opacity-100 md:group-hover:translate-y-0">
-              {panel.cta} →
-            </span>
+          </div>
+          <a href="#sessions" className="mv-scroll">
+            Scroll to explore <ArrowDown size={17} />
           </a>
-        ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function LandingPage() {
+  return (
+    <div className="yb-site">
+      <PublicNav overlay />
+      <main>
+        <MovementStory />
+        <ServiceMenu />
+        <section className="mv-yessie">
+          <img
+            loading="lazy"
+            width={1448}
+            height={1086}
+            src="/landing/perform.jpg"
+            alt="A hands-on session at the massage table"
+          />
+          <div>
+            <p className="yb-kicker">Meet your therapist</p>
+            <h2 className="yb-title">Hi, I’m Yessie.</h2>
+            <p>
+              I box and lift, too. Tell me what changed in your training and where you feel it.
+              That’s where we’ll start.
+            </p>
+            <a href="/meet" className="yb-pill">
+              Meet Yessie <ArrowUpRight />
+            </a>
+          </div>
+        </section>
       </main>
+      <PublicFooter />
     </div>
   );
 }

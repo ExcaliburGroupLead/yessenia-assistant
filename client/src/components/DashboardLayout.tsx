@@ -1,3 +1,4 @@
+import { Wordmark } from "./PublicShell";
 import { Button } from "@/components/ui/button";
 import { getLoginUrl } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -96,6 +97,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           return (
             <button
               key={item.path}
+              aria-current={active ? "page" : undefined}
               onClick={() => {
                 setLocation(item.path);
                 setMobileOpen(false);
@@ -124,6 +126,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           return (
             <button
               key={item.path}
+              aria-current={active ? "page" : undefined}
               onClick={() => {
                 setLocation(item.path);
                 setMobileOpen(false);
@@ -142,7 +145,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="yb-console min-h-screen flex flex-col">
       {/* Top bar */}
       <header className="frost border-b border-white/[0.08] sticky top-0 z-40">
         <div className="px-4 sm:px-8 h-16 flex items-center justify-between">
@@ -154,10 +157,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
             >
               {mobileOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
             </button>
-            <a href="/overview" className="text-[17px] font-medium tracking-[0.01em] text-white">
-              Yessie's Bodywork
-            </a>
-            <span className="rounded-full border border-[#5a4326]/70 bg-[#3d2f1a]/60 text-[#d9b98a] text-[10.5px] uppercase tracking-[0.12em] px-2.5 py-0.5">
+            <Wordmark href="/overview" />
+            <span className="rounded-full border border-primary/50 text-primary text-[10.5px] uppercase tracking-[0.12em] px-2.5 py-0.5">
               Admin
             </span>
           </div>

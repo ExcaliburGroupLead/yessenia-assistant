@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
@@ -208,12 +209,10 @@ export default function ReviewPage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="yb-site yb-document min-h-screen flex flex-col">
       <header className="frost border-b border-white/[0.08]">
         <div className="max-w-lg mx-auto px-4 sm:px-6 h-16 flex items-center">
-          <span className="text-[17px] font-medium tracking-[0.01em] text-white">
-            Yessie's Bodywork
-          </span>
+          <Wordmark />
         </div>
       </header>
       <div className="max-w-lg mx-auto w-full px-4 sm:px-6 py-10 sm:py-16 flex-1">{children}</div>
