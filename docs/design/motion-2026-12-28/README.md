@@ -1,8 +1,19 @@
 # Yessie in motion
 
-![Spruce and mint beside forest and sage, applied to all three treatments](opening-study.jpg)
+![Brand, project and studio colors on the same three treatments](opening-study.jpg)
 
-This design study uses the same type, framing and images in both columns. A uses the spruce and mint colors from [the current design system](../../../DESIGN.md). B is the proposal on this branch. Forest and sage stay close to the [green and black brief](../../../PRODUCT.md#brand-commitments) and let the warm tones of the hands stand out. The owner has yet to review the specific new shades.
+The left column shows the owner’s brand palette. The middle column uses the spruce and mint colors in [the existing project](../../../DESIGN.md). The right column shows the forest and sage proposal currently implemented on this branch. Each column keeps the same layout, photos and type. This comparison leaves the application unchanged.
+
+### Brand color assignments
+
+| Color | Hex | Use |
+| --- | --- | --- |
+| Matte black | #080808 | Primary background |
+| Soft white | #F5F5F5 | Logo, headings and pricing |
+| Dark olive green | #343D20 | Section headers and buttons |
+| Deep olive green | #242B18 | Secondary backgrounds |
+| Muted olive | #A3AA65 | Borders, dividers and accents |
+| Charcoal gray | #292929 | Panels and backgrounds |
 
 ## The three treatments
 
@@ -12,7 +23,7 @@ This design study uses the same type, framing and images in both columns. A uses
 
 The Runner AI BAAN reference uses scroll to reveal components of a dish. Here a circular mask moves between three still photographs. The two assisted stretches start below the navigation so the contact at the heel or wrist stays in view. The campaign images were generated for this concept and do not depict the actual therapist or her clients. The in-studio section uses the project's existing treatment photo.
 
-## Palette and motion
+## Studio proposal and motion
 
 The shared colors live in client/src/studio.css. Near-black forest (#101A14) and moss (#1C3023) carry the dark surfaces. Soft ivory (#F5F4E9) carries body copy. Sage (#B2D8A2) highlights the second word of each headline, the brand mark and booking actions. Anton is self-hosted with its OFL. Helvetica Neue or a system sans handles reading and controls.
 
