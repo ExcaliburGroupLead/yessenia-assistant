@@ -1,113 +1,171 @@
-import { cn } from "@/lib/utils";
+import { ArrowUpRight, Menu, MessageCircle, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 
-/**
- * Shared chrome for the public marketing/booking pages, per the design brief:
- * frosted top nav with the wordmark left and page links right, and a slim
- * footer ("© · Licensed & Insured · Houston, TX").
- */
+const links = [
+  ["/services", "Services"],
+  ["/meet", "Meet Yessie"],
+  ["/shop", "Shop"],
+  ["/blog", "Journal"],
+  ["/contact", "Contact"],
+] as const;
 
-/** "(832) 479-1171" from "+18324791171"; anything unrecognized passes through. */
-function formatUsPhone(e164: string): string {
-  const digits = e164.replace(/\D/g, "");
-  const ten = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
-  if (ten.length !== 10) return e164;
-  return `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}`;
-}
-
-/**
- * Thin strip above the nav advertising the text-to-book line. The number
- * comes from the server (the Twilio line the AI answers on) — when texting
- * isn't configured, the banner simply doesn't render.
- */
-function TextToBookBanner() {
-  const { data: info } = trpc.booking.info.useQuery(undefined, {
-    staleTime: 5 * 60 * 1000,
-  });
-  const line = info?.smsTextLine;
-  if (!line) return null;
+export function Wordmark({ href = "/" }: { href?: string }) {
   return (
-    <a
-      href={`sms:${line}`}
-      className="block bg-primary/15 border-b border-primary/20 text-center px-4 py-2 text-[13px] text-white/90 hover:bg-primary/25 transition-colors"
-    >
-      <span aria-hidden="true">💬 </span>
-      Text <span className="font-semibold text-white whitespace-nowrap">{formatUsPhone(line)}</span> to
-      book — our assistant replies in seconds
+    <a className="yb-logo" href={href} aria-label="Yessie's Bodywork home">
+      <svg width="51" height="42" viewBox="0 0 51 42" aria-hidden="true" fill="currentColor">
+        <path d="M0 3h10l5.8 12.2-6.2 7.6zM13.6 3h9.7l1.5 3.1-6.4 7.8zM32.4 3H43L12.5 40H2zM46.3 3H51L20.7 40H16z" />
+      </svg>
+      <span>
+        Yessie’s<small>BODYWORK</small>
+      </span>
     </a>
   );
+}
+
+export function TextBooking({ compact = false }: { compact?: boolean }) {
+  const { data } = trpc.booking.info.useQuery(undefined, { staleTime: 300000 });
+  const line = data?.smsTextLine;
+  if (!line) return null;
+  const phone = line.replace(/^\+?1?(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
+  return (
+    <a href={`sms:${line}`} className="yb-sms">
+      <MessageCircle size={17} />
+      Text to book{!compact && `  ${phone}`}
+    </a>
+  );
+}
+
+export function AuthNavButton() {
+  const { user } = useAuth();
+  const admin = user?.role === "admin";
+  return (
+    <a className="yb-auth" href={user ? (admin ? "/overview" : "/account") : "/login"}>
+      {user ? (admin ? "Studio Console" : "My Account") : "Sign In"}
+    </a>
+  );
+}
+
+function SiteLinks() {
+  const [location] = useLocation();
+  return links.map(([path, label]) => (
+    <a href={path} key={path} aria-current={location === path ? "page" : undefined}>
+      {label}
+    </a>
+  ));
 }
 
 export function PublicNav({
   right,
-  className,
+  className = "",
+  overlay = false,
 }: {
-  right: React.ReactNode;
+  right?: ReactNode;
   className?: string;
+  overlay?: boolean;
 }) {
+  const [location] = useLocation();
+  const [solid, setSolid] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!overlay) return;
+    const update = () => setSolid(window.scrollY > 32);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [overlay]);
+  useEffect(() => {
+    dialog.current?.close();
+  }, [location]);
   return (
-    <header className={cn("frost border-b border-white/[0.08] sticky top-0 z-40", className)}>
-      <TextToBookBanner />
-      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
-        <a href="/" className="text-[17px] font-medium tracking-[0.01em] text-white whitespace-nowrap">
-          Yessie's Bodywork
-        </a>
-        <nav className="flex items-center gap-3 sm:gap-7">{right}</nav>
+    <header
+      className={`yb-bar ${overlay ? "yb-overlay" : ""} ${solid ? "yb-solid" : ""} ${className}`}
+    >
+      <Wordmark />
+      <nav aria-label="Primary" className="yb-links">
+        <SiteLinks />
+      </nav>
+      <div className="yb-actions">
+        {right ?? (
+          <>
+            <AuthNavButton />
+            {location !== "/book" ? (
+              <a href="/book" className="yb-pill">
+                Book a session <ArrowUpRight />
+              </a>
+            ) : (
+              <TextBooking compact />
+            )}
+          </>
+        )}
+        <button
+          type="button"
+          aria-label="Open menu"
+          className="yb-toggle"
+          aria-haspopup="dialog"
+          onClick={() => dialog.current?.showModal()}
+        >
+          <Menu />
+        </button>
       </div>
+      <dialog
+        ref={dialog}
+        className="yb-menu"
+        aria-label="Site navigation"
+        onClick={(e) => {
+          if ((e.target as Element).closest("a")) dialog.current?.close();
+        }}
+      >
+        <div>
+          <Wordmark />
+          <button
+            type="button"
+            className="yb-toggle"
+            onClick={() => dialog.current?.close()}
+            aria-label="Close menu"
+          >
+            <X />
+          </button>
+        </div>
+        <nav aria-label="Menu">
+          <SiteLinks />
+          <a href="/packages">Packages</a>
+        </nav>
+        <TextBooking />
+        <div>
+          <AuthNavButton />
+          <a href="/book" className="yb-pill">
+            Book a session <ArrowUpRight />
+          </a>
+        </div>
+      </dialog>
     </header>
   );
 }
 
-export function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
+export function PublicFooter({ right, admin }: { right?: ReactNode; admin?: boolean }) {
   return (
-    <a
-      href={href}
-      className="text-sm text-white/80 hover:text-white transition-colors hidden sm:block"
-    >
-      {children}
-    </a>
-  );
-}
-
-export function PublicFooter({
-  right,
-  admin,
-}: {
-  right?: React.ReactNode;
-  admin?: boolean;
-}) {
-  return (
-    <footer className="border-t border-white/[0.08] mt-auto">
-      <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-6 flex flex-col sm:flex-row gap-2 items-center justify-between text-xs text-white/65">
+    <footer className="yb-foot">
+      <div>
+        <Wordmark />
+        <nav aria-label="Footer">
+          <SiteLinks />
+          <a href="/packages">Packages</a>
+        </nav>
+        <TextBooking />
+      </div>
+      <div>
         <p>
-          © {new Date().getFullYear()} Yessie's Bodywork{admin ? " — Admin" : ""}
+          © {new Date().getFullYear()} Yessie’s Bodywork{admin && " · Admin"}
         </p>
-        <div className="flex items-center gap-6">
-          {right ?? (
-            <>
-              <span>Licensed &amp; Insured</span>
-              <span>Houston, TX</span>
-            </>
-          )}
-        </div>
+        {right ?? <span>Licensed &amp; insured · Houston, TX</span>}
+        <nav aria-label="Legal">
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+        </nav>
       </div>
     </footer>
-  );
-}
-
-/** Sign In (or My Account / Studio Console when signed in) — shown in every
- *  public nav next to the booking action. */
-export function AuthNavButton() {
-  const { user } = useAuth();
-  const href = user ? (user.role === "admin" ? "/overview" : "/account") : "/login";
-  const label = user ? (user.role === "admin" ? "Studio Console" : "My Account") : "Sign In";
-  return (
-    <a
-      href={href}
-      className="text-sm text-white/85 hover:text-white transition-colors whitespace-nowrap"
-    >
-      {label}
-    </a>
   );
 }

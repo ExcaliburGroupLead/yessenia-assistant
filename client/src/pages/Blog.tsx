@@ -1,4 +1,5 @@
-import { AuthNavButton, NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
+import { PublicFooter, PublicNav } from "@/components/PublicShell";
+import { ArrowUpRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { BUSINESS_TIMEZONE } from "@shared/const";
@@ -14,84 +15,61 @@ function fmtDate(d: Date | string) {
 
 /** Public blog: the owner's educational posts, newest first. */
 export default function Blog() {
-  const { data: posts, isLoading } = trpc.blogPublic.list.useQuery();
+  const { data: posts, isLoading, isError, refetch } = trpc.blogPublic.list.useQuery();
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <PublicNav
-        right={
-          <>
-            <NavLink href="/services">Services</NavLink>
-            <NavLink href="/shop">Shop</NavLink>
-            <NavLink href="/meet">About</NavLink>
-            <AuthNavButton />
-            <a href="/book" className="btn-pill-light text-[13px] px-5 py-2">
-              Book Session
-            </a>
-          </>
-        }
-      />
-
-      <main className="flex-1 max-w-5xl mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24">
-        <h1 className="text-4xl sm:text-[44px] font-medium text-white leading-tight max-w-2xl">
-          Notes from the table.
-        </h1>
-        <p className="text-[15px] text-white/55 mt-4 max-w-xl leading-relaxed">
-          Recovery, mobility, and bodywork — written by Yessenia, for the people she works on.
-        </p>
+    <div className="yb-site studio-page">
+      <PublicNav />
+      <main className="sp-main">
+        <section className="sp-feature">
+          <div>
+            <p className="sp-label">Yessie’s journal</p>
+            <h1 className="sp-title">
+              Notes from <br />
+              the table
+            </h1>
+          </div>
+          <figure>
+            <img src="/motion/touch.webp" alt="" />
+          </figure>
+        </section>
 
         {isLoading ? (
-          <div className="mt-12 grid sm:grid-cols-2 gap-5">
+          <div className="space-y-4" role="status" aria-label="Loading articles">
             {[0, 1].map((i) => (
-              <Skeleton key={i} className="h-64 rounded-2xl" />
+              <Skeleton key={i} className="h-36 rounded-none" />
             ))}
           </div>
+        ) : isError ? (
+          <div className="sp-message" role="alert">
+            <p>We couldn’t load the journal.</p>
+            <button className="sp-link" onClick={() => void refetch()}>
+              Try again
+            </button>
+          </div>
         ) : !posts?.length ? (
-          <div className="mt-12 rounded-2xl border border-white/12 bg-white/[0.04] p-10 text-center">
-            <p className="text-white/70">First posts are on the way.</p>
-            <p className="text-sm text-white/60 mt-2">
-              In the meantime, you can{" "}
-              <a href="/book" className="text-primary hover:underline underline-offset-4">
-                book a session
-              </a>{" "}
-              or browse the{" "}
-              <a href="/services" className="text-primary hover:underline underline-offset-4">
-                menu
-              </a>
-              .
-            </p>
+          <div className="sp-message">
+            <p>Yessie’s first notes on recovery and mobility are on the way.</p>
+            <a className="sp-link" href="/services">
+              Explore services <ArrowUpRight />
+            </a>
           </div>
         ) : (
-          <div className="mt-12 grid sm:grid-cols-2 gap-5">
-            {posts.map((p) => (
-              <a
-                key={p.slug}
-                href={`/blog/${p.slug}`}
-                className="group rounded-2xl border border-white/12 bg-white/[0.04] backdrop-blur-xl overflow-hidden hover:border-white/25 transition-colors"
-              >
-                {p.coverImageUrl && (
-                  <img
-                    src={p.coverImageUrl}
-                    alt=""
-                    className="w-full h-44 object-cover"
-                  />
-                )}
-                <div className="p-6">
-                  <p className="text-[12px] text-white/55">{fmtDate(p.publishedAt)}</p>
-                  <h2 className="text-lg font-medium text-white mt-2 leading-snug group-hover:text-primary transition-colors">
-                    {p.title}
-                  </h2>
-                  {p.excerpt && (
-                    <p className="text-sm text-white/55 mt-2.5 leading-relaxed line-clamp-3">{p.excerpt}</p>
-                  )}
-                  <p className="text-sm text-primary mt-4">Read →</p>
+          <div>
+            {posts.map((post) => (
+              <a key={post.slug} href={`/blog/${post.slug}`} className="sp-article">
+                <time className="sp-label">{fmtDate(post.publishedAt)}</time>
+                <div>
+                  <h2>{post.title}</h2>
+                  {post.excerpt && <p className="sp-copy line-clamp-3">{post.excerpt}</p>}
                 </div>
+                {post.coverImageUrl && <img src={post.coverImageUrl} alt="" loading="lazy" />}
+                <ArrowUpRight aria-hidden />
               </a>
             ))}
           </div>
         )}
       </main>
-
       <PublicFooter />
     </div>
   );

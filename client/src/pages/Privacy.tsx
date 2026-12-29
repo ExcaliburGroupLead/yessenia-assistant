@@ -1,4 +1,4 @@
-import { PublicNav, NavLink, PublicFooter , AuthNavButton } from "@/components/PublicShell";
+import { PublicFooter, PublicNav } from "@/components/PublicShell";
 
 const serif = { fontFamily: "var(--font-display, Georgia), serif" } as const;
 
@@ -6,18 +6,9 @@ export default function Privacy() {
   const lastUpdated = "April 19, 2026";
 
   return (
-    <div className="min-h-screen bg-background flex flex-col text-foreground">
+    <div className="yb-site yb-document min-h-screen bg-background flex flex-col text-foreground">
 
-      <PublicNav
-        right={
-          <>
-            <NavLink href="/services">Services</NavLink>
-            <NavLink href="/contact">Contact</NavLink>
-            <AuthNavButton />
-            <a href="/book" className="btn-pill-light text-[13px] px-5 py-2">Book now</a>
-          </>
-        }
-      />
+      <PublicNav />
 
       <main className="flex-1 w-full max-w-[62ch] mx-auto px-4 sm:px-6 py-12 sm:py-16">
         <h1 className="text-4xl sm:text-5xl font-medium tracking-tight mb-4" style={serif}>

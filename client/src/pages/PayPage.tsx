@@ -1,4 +1,4 @@
-import { AuthNavButton, NavLink, PublicFooter, PublicNav } from "@/components/PublicShell";
+import { PublicFooter, PublicNav } from "@/components/PublicShell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 
@@ -12,18 +12,8 @@ export default function PayPage() {
   const zelle = (info as { zelle?: { name: string; phone: string; qrUrl: string } } | null | undefined)?.zelle;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <PublicNav
-        right={
-          <>
-            <NavLink href="/services">Services</NavLink>
-            <AuthNavButton />
-            <a href="/book" className="btn-pill-light text-[13px] px-5 py-2">
-              Book Session
-            </a>
-          </>
-        }
-      />
+    <div className="yb-site yb-document min-h-screen flex flex-col">
+      <PublicNav />
 
       <main className="flex-1 max-w-lg mx-auto w-full px-5 sm:px-8 pt-14 sm:pt-20 pb-24 text-center">
         <h1 className="text-4xl font-medium text-white leading-tight">We take Zelle.</h1>
