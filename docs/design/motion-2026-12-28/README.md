@@ -1,5 +1,7 @@
 # Yessie in motion
 
+![Desktop and mobile opening design studies](opening-study.jpg)
+
 This draft explores a new identity for Yessie’s Bodywork on a separate branch. It keeps the application routes, session checks, live booking catalog, scheduling, payment integrations and server configuration. The owner console adopts the masthead, type scale, colors and active navigation. Its workflow and individual tools stay in place.
 
 ## Art direction
@@ -18,6 +20,6 @@ The approach uses the design principles and motion guidance from ExcaliburGroupL
 
 The independent design-plate and source review scored design 9, creativity 8.5, usability 7.5 and content 7.5 out of 10 before corrections. The review found that a partially open mask could obscure text, and that the phone lost service names. The mask now affects images alone. Service rows show a starting price and a booking action for each duration. The preselected name and duration are checked against the catalog. The URL never supplies a price.
 
-The React preview passed simulated DOM navigation for eleven routes with standard and reduced motion, including the link from deep tissue work through a 90-minute selection to date choice. The motion check sampled 51 scroll positions. Separate mocked checks covered booking, cart quantities, the package-only drawer, contact and sign-in states. A client bundle check passed with CSS and the monitoring SDK external. The offline preview uses seed data and blocks submissions. It is separate from the branch's real API wiring.
+The React preview passed simulated DOM navigation for eleven routes with standard and reduced motion, including the link from deep tissue work through a 90-minute selection to date choice. The motion check sampled 51 scroll positions. Separate mocked checks covered booking, cart quantities, the package-only drawer, contact and sign-in states. Vite built the client with cached dependencies and the monitoring SDK external. The combined CSS and the Playwright test file compiled. The offline preview uses seed data and blocks submissions. It is separate from the branch's real API wiring.
 
 The review used rendered design studies and a simulated DOM. Browser rendering, physical phones, a full dependency install, real auth, the database and payment flows still need verification. The new browser tests in e2e/07-motion.spec.ts cover desktop, tablet and phone widths, keyboard navigation, reduced motion and the duration handoff. Run them against the project's seeded QA environment before merging.
