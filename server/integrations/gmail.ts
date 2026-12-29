@@ -376,12 +376,41 @@ function textBody(root: gmail_v1.Schema$MessagePart | undefined): string {
   return walk(root, 0).join("\n").trim();
 }
 
+// Only fetch a body for a matching inbound booking conversation.
+// Ordinary mail, automated replies and lists never enter the booking agent.
+function bookingEnvelope(msg: gmail_v1.Schema$Message, mailbox: string) {
+  const labels = msg.labelIds;
+  const headers = msg.payload?.headers;
+  if (!Array.isArray(labels) || !Array.isArray(headers))
+    throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+  if (
+    !labels.includes("INBOX") ||
+    labels.some(l => ["SENT", "DRAFT", "SPAM", "TRASH"].includes(l))
+  )
+    return false;
+  const get = (key: string) =>
+    headers.find(h => h.name?.toLowerCase() === key)?.value?.trim() ?? "";
+  if (
+    (get("auto-submitted") && get("auto-submitted").toLowerCase() !== "no") ||
+    get("list-id") ||
+    get("precedence") ||
+    /mailer-daemon|no-?reply|postmaster/i.test(get("from"))
+  )
+    return false;
+  if (!get("from") || get("from").toLowerCase().includes(mailbox.toLowerCase()))
+    return false;
+  return /^(?:re:\s*)*(?:session request|appointment request|booking request|book a session|massage booking)$/i.test(
+    get("subject")
+  );
+}
+
 /** Fetch all pages from the persisted cursor, not the incoming push watermark.
  * Return a cursor only after every referenced message has been safely retrieved.
  * Expired history requires explicit resync; errors never become empty success. */
 export async function fetchGmailHistory(
   refreshToken: string,
-  startHistoryId: string
+  startHistoryId: string,
+  bookingMailbox?: string
 ): Promise<{ messages: InboundEmail[]; historyId: string }> {
   validHistoryId(startHistoryId);
   const gmail = createGmailClient(refreshToken);
@@ -447,6 +476,25 @@ export async function fetchGmailHistory(
   for (const id of Array.from(ids)) {
     let msg;
     try {
+      if (bookingMailbox) {
+        const metadata = (
+          await gmail.users.messages.get({
+            userId: "me",
+            id,
+            format: "metadata",
+            metadataHeaders: [
+              "From",
+              "Subject",
+              "Auto-Submitted",
+              "List-Id",
+              "Precedence",
+            ],
+          })
+        ).data;
+        if (validMessageId(metadata.id) !== id)
+          throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+        if (!bookingEnvelope(metadata, bookingMailbox)) continue;
+      }
       msg = (
         await gmail.users.messages.get({ userId: "me", id, format: "full" })
       ).data;
@@ -458,6 +506,7 @@ export async function fetchGmailHistory(
         throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
       if (!Array.isArray(msg.labelIds))
         throw new GmailHistoryError("INVALID_HISTORY_RESPONSE");
+      if (bookingMailbox && !bookingEnvelope(msg, bookingMailbox)) continue;
       if (msg.labelIds.includes("SENT") || msg.labelIds.includes("DRAFT"))
         continue;
       const headers = msg.payload?.headers ?? [];
@@ -518,7 +567,7 @@ export function buildConfirmationEmail(
   durationMinutes: number,
   price: number | null,
   businessName: string,
-  businessPhone: string | null,
+  _businessPhone: string | null,
   cancellationPolicy?: string,
   confirmationState: "confirmed" | "saved" = "confirmed"
 ): { subject: string; body: string; htmlBody: string } {
@@ -529,8 +578,14 @@ export function buildConfirmationEmail(
   const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
   const endTimeStr = formatCentralTime(endTime);
 
-  const title = confirmationState === "confirmed" ? "Appointment Confirmed" : "Booking Saved";
-  const statusText = confirmationState === "confirmed" ? "Your appointment has been confirmed." : "Your booking is saved. Check your account for any remaining forms or payment steps.";
+  const title =
+    confirmationState === "confirmed"
+      ? "Appointment Confirmed"
+      : "Booking Saved";
+  const statusText =
+    confirmationState === "confirmed"
+      ? "Your appointment has been confirmed."
+      : "Your booking is saved. Check your account for any remaining forms or payment steps.";
   const subject = `${title} — ${serviceType} on ${dateStr}`;
 
   const body = [
@@ -543,8 +598,7 @@ export function buildConfirmationEmail(
     `  Time: ${timeStr} – ${endTimeStr} (${durationMinutes} min)`,
     price != null ? `  Price: $${price.toFixed(2)}` : "",
     "",
-    `Cancellation policy: ${policy} To reschedule or cancel, ` +
-      `reply to this email or ${businessPhone ? `call/text us at ${businessPhone}` : "contact us"}.`,
+    `Cancellation policy: ${policy} To reschedule or cancel, sign in to Account on our website. If you cannot find your visit, use Contact.`,
     "",
     `We look forward to seeing you!`,
     "",
@@ -569,7 +623,7 @@ export function buildConfirmationEmail(
       </table>
       <p style="font-size: 0.9em; color: #7a6a5a;">
         <strong>Cancellation policy:</strong> ${policy} To reschedule or cancel,
-        reply to this email${businessPhone ? ` or contact us at ${businessPhone}` : ""}.
+        sign in to Account on our website. If you cannot find your visit, use Contact.
       </p>
       <p>We look forward to seeing you!</p>
       <p style="color: #5c4a3a; font-style: italic;">Warm regards,<br/><strong>${businessName}</strong></p>

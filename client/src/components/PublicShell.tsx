@@ -1,4 +1,4 @@
-import { dashboardOnly, setupOnly } from "@/dashboardMode";
+import { dashboardOnly, ownerTrial, setupOnly } from "@/dashboardMode";
 import { signedInHome } from "@shared/pages";
 import { Children, isValidElement } from "react";
 import { Menu } from "lucide-react";
@@ -25,6 +25,18 @@ function StudioLine() {
     staleTime: 5 * 60 * 1000,
   });
   const line = info?.smsTextLine;
+  if (ownerTrial) {
+    return (
+      <div className="flex flex-wrap items-center justify-center gap-x-5 bg-deep-olive border-b border-muted-olive/60 text-sm text-white">
+        <a className="py-2.5 underline underline-offset-4" href="/contact">Email the studio</a>
+        {line && (
+          <a className="py-2.5 whitespace-nowrap tabular-nums" href={`sms:${line}`}>
+            Text {formatUsPhone(line)}
+          </a>
+        )}
+      </div>
+    );
+  }
   if (!line) return null;
   return (
     <a
@@ -96,7 +108,7 @@ export function PublicFooter({
           © {new Date().getFullYear()} Yessie's Bodywork{admin ? " — Admin" : ""}
         </p>
         <div className="flex items-center justify-center flex-wrap gap-4 sm:gap-6">
-          {!admin && setupOnly && <>
+          {!admin && (setupOnly || ownerTrial) && <>
             <a href="/contact">Contact</a>
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>

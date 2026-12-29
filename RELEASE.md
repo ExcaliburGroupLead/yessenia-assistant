@@ -64,10 +64,11 @@ silently reinterpreted. A manual Confirm override is visibly an owner action.
    untracked Zelle purchase or promised entitlement. Use Record package sale for
    an external package payment already received. It creates the paid invoice.
    For visit payments mark the corresponding invoice paid only after receipt.
-2. **Cancellation and historic records:** retain the implemented 48-hour customer
-   refund boundary and present package return rules pending approval; align the final
-   policy text before activation. Some seeded/reference copy mentions 24 hours, so
-   text is not proof of the approved policy. Historical intake/legacy entitlement
+2. **Cancellation and historic records:** use 24 elapsed hours for cancellation
+   notice and automatic card refund eligibility, including the exact deadline.
+   Preserve package return rules. Leave card payments off. Process account deletion
+   requests manually pending owner review of records and retention.
+   Historical intake/legacy entitlement
    corrections require explicit mapping/decision; do not mass-rewrite records.
 3. **Communication scope:** recommend one verified transactional email/auth path first;
    keep optional Gmail automation, campaigns and additional providers inactive until

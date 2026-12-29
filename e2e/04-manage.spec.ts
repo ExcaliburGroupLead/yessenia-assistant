@@ -1,12 +1,20 @@
 /**
  * Reschedule + cancel from the client portal (/account).
  *
- * Both tests operate on the seeded client's NEXT upcoming appointment (only
- * the first upcoming one carries the Reschedule / Cancel Session controls)
+ * These tests target the seeded client's earliest upcoming appointment
+ * by its Central date and time, even when other visits offer the same controls,
  * and restore the row afterwards so the suite stays re-runnable.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { QA_CLIENT_EMAIL, appointmentsForEmail, db, mintMagicLink } from "./helpers";
+
+function visit(page: Page, appt: { serviceType: string; startTime: Date }) {
+  const timeZone = "America/Chicago";
+  const at = new Date(appt.startTime);
+  const date = at.toLocaleDateString("en-US", { timeZone, weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const time = at.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" });
+  return page.getByRole("region", { name: `Appointment: ${appt.serviceType} — ${date} · ${time}`, exact: true });
+}
 
 async function nextUpcoming() {
   const rows = await appointmentsForEmail(QA_CLIENT_EMAIL);
@@ -27,7 +35,7 @@ test.describe("reschedule", () => {
     try {
       await page.goto(await mintMagicLink(QA_CLIENT_EMAIL));
       await expect(page.getByText("Next session")).toBeVisible();
-      await page.getByRole("button", { name: "Reschedule" }).click();
+      await visit(page, appt!).getByRole("button", { name: "Reschedule" }).click();
       await expect(page.getByText("Reschedule your session")).toBeVisible();
 
       // Same calendar day as the appointment (known business day), Central.
@@ -92,12 +100,12 @@ test.describe("cancel", () => {
     try {
       await page.goto(await mintMagicLink(QA_CLIENT_EMAIL));
       await expect(page.getByText("Next session")).toBeVisible();
-      await page.getByRole("button", { name: "Cancel Session" }).click();
+      await visit(page, appt!).getByRole("button", { name: "Cancel Session" }).click();
 
       await expect(page.getByText("Cancel this appointment?")).toBeVisible();
       await page.getByRole("button", { name: "Yes, cancel" }).click();
 
-      await expect(page.getByText(/Appointment cancelled/)).toBeVisible();
+      await expect(page.getByRole("main").getByText(/Appointment cancelled/)).toBeVisible();
 
       const after = await appointmentsForEmail(QA_CLIENT_EMAIL);
       expect(after.find((a) => a.id === appt!.id)!.status).toBe("cancelled");
@@ -124,7 +132,7 @@ test.describe("cancel", () => {
     test.skip(!appt, "no upcoming seeded appointment — run pnpm db:seed:qa");
 
     await page.goto(await mintMagicLink(QA_CLIENT_EMAIL));
-    await page.getByRole("button", { name: "Cancel Session" }).click();
+    await visit(page, appt!).getByRole("button", { name: "Cancel Session" }).click();
     await expect(page.getByText("Cancel this appointment?")).toBeVisible();
     await page.getByRole("button", { name: "Keep it" }).click();
     await expect(page.getByText("Cancel this appointment?")).not.toBeVisible();

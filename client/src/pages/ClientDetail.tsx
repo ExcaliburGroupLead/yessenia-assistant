@@ -150,7 +150,7 @@ export default function ClientDetail() {
   const humanOnlyMutation = trpc.clients.update.useMutation({
     onSuccess: (_data, vars) => {
       utils.clients.get.invalidate({ id: clientId });
-      toast.success(vars.humanOnly ? "AI replies are off for this client" : "AI replies are back on for this client");
+      toast.success(vars.humanOnly ? "AI replies are off for this client" : "This client follows studio reply settings");
     },
     onError: () => toast.error("Failed to update client"),
   });
@@ -363,6 +363,7 @@ export default function ClientDetail() {
                     size="sm"
                     disabled={dashboardOnly || humanOnlyMutation.isPending || !client}
                     onClick={() => humanOnlyMutation.mutate({ id: clientId, humanOnly: !client?.humanOnly })}
+                    aria-pressed={Boolean(client?.humanOnly)}
                     title="When on, this client's messages and health details are never sent to the AI, and only you reply"
                   >
                     {client?.humanOnly ? "AI off: human only" : "Set human only"}

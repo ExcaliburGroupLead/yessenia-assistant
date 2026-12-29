@@ -63,12 +63,8 @@ export async function createPublicBooking(raw: PublicBookingInput) {
     const client = matches[0];
     if (client) {
       clientId = client.id;
-      // Public input is not proof of account ownership. Existing contact/name
-      // data is not overwritten. A recorded opt-out (STOP) is never cleared from
-      // this anonymous form: anyone who knows the email and phone could
-      // otherwise re-subscribe someone. They resubscribe by texting START or
-      // from their signed-in Account.
-      if (input.smsConsent && !client.smsOptOutAt) await tx.update(clients).set({ smsConsent: true, smsConsentAt: new Date() }).where(eq(clients.id, clientId));
+      // Only a new profile takes consent from a guest form. An existing
+      // client can change preferences after sign-in, including after STOP.
     } else {
       // Fresh guests choose email-only unless they affirmatively request texts.
       // Unchecked requests above retain existing channels and opt-out settings.

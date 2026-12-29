@@ -30,6 +30,7 @@ export default function Overview() {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.admin.overview.useQuery(undefined, { refetchInterval: 60000 });
+  const brief = trpc.admin.eveningBrief.useQuery(undefined, { refetchInterval: 60000 });
   const { data: inbox } = trpc.messages.inbox.useQuery(undefined, { refetchInterval: 30000 });
 
   const confirmMutation = trpc.appointments.update.useMutation({
@@ -116,6 +117,29 @@ export default function Overview() {
         {digest && (
           <p className="text-[15px] text-white/60 mt-3 max-w-2xl leading-relaxed">{digest}</p>
         )}
+
+        <section className="mt-6 rounded-2xl bg-deep-olive p-5" aria-labelledby="brief-title">
+          <h2 id="brief-title" className="text-xl">Tomorrow and the week ahead</h2>
+          {brief.isError ? (
+            <p role="alert">The brief is unavailable. Check your <a className="underline" href="/calendar">Calendar</a>.</p>
+          ) : brief.data ? (
+            <>
+              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{brief.data.summary}</p>
+              {brief.data.calendarIssues?.length > 0 && (
+                <details className="mt-3 text-sm">
+                  <summary className="cursor-pointer">Recent calendar issues · last 7 days</summary>
+                  <ul className="mt-2 space-y-1">
+                    {brief.data.calendarIssues.map((issue,i) => <li key={i}>{issue.body}</li>)}
+                  </ul>
+                </details>
+              )}
+              <p className="mt-3 text-xs text-white/80">
+                {brief.data.enabled ? "Evening brief scheduled for 7 PM Central." : "Automatic delivery is off."}
+                {brief.data.last && ` Last delivery attempt · ${brief.data.last.status}.`}
+              </p>
+            </>
+          ) : <p role="status">Loading your schedule…</p>}
+        </section>
 
         {/* Row 1: schedule + needs attention */}
         <div className="grid gap-5 lg:grid-cols-3 mt-8">

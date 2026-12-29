@@ -34,6 +34,7 @@
     "test:account:reschedule": "tsx scripts/test-account-reschedule.ts",
     "test:waitlist:availability": "tsx scripts/test-waitlist-availability.ts",
     "test:waitlist:closeout": "tsx scripts/test-waitlist-closeout.ts",
+    "test:waitlist:retry": "node scripts/test-restored-admin.mjs --waitlist-retry",
     "test:waitlist:active": "tsx scripts/test-waitlist-active.ts",
     "test:reminders:transactions": "tsx scripts/test-reminder-races.ts",
     "build:trial": "vite build --mode trial --outDir ../dist/trial/public && esbuild server/dashboard/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/trial/start.js",
@@ -46,7 +47,8 @@
     "build:restored-admin": "esbuild server/restored/start.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/restored-admin.js",
     "start:restored-admin": "node dist/restored-admin.js",
     "test:restored-admin": "node scripts/test-restored-admin.mjs",
-    "start:review": "node dist/review.js"
+    "start:review": "node dist/review.js",
+    "test:assistant": "tsx scripts/test-booking-assistant.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.5",
