@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "./_core/context";
 
 const mocks = vi.hoisted(() => ({
-  getDb: vi.fn(), listTimeBlocksForRange: vi.fn(), isCalendarConfigured: vi.fn(), getCalendarBusyTimes: vi.fn(),
+  getDb: vi.fn(), listTimeBlocksForRange: vi.fn(), calendarSyncEnabled: vi.fn(), getCalendarBusyTimes: vi.fn(),
   queryOpenSlots: vi.fn(), getBusinessSettings: vi.fn(), getClientById: vi.fn(), listWaitingForDate: vi.fn(), updateWaitlistEntry: vi.fn(),
   isTwilioConfigured: vi.fn(), sendSms: vi.fn(), isResendConfigured: vi.fn(), sendResendEmail: vi.fn(),
 }));
@@ -18,7 +18,7 @@ vi.mock("./integrations/resend", async importOriginal => ({ ...await importOrigi
   isResendConfigured: mocks.isResendConfigured, sendResendEmail: mocks.sendResendEmail,
 }));
 vi.mock("./integrations/googleCalendar", async importOriginal => ({ ...await importOriginal<typeof import("./integrations/googleCalendar")>(),
-  isCalendarConfigured: mocks.isCalendarConfigured, getCalendarBusyTimes: mocks.getCalendarBusyTimes,
+  calendarSyncEnabled: mocks.calendarSyncEnabled, getCalendarBusyTimes: mocks.getCalendarBusyTimes,
 }));
 vi.mock("./availabilityService", () => ({ queryOpenSlots: mocks.queryOpenSlots }));
 import { notifyWaitlistForFreedSlot, notifyWaitlistForDate } from "./waitlist";
@@ -199,7 +199,7 @@ describe("real availability service strict calendar boundary", () => {
     mocks.getDb.mockResolvedValue({ select: () => ({ from: () => ({ where: async () => [] }) }) });
     mocks.listTimeBlocksForRange.mockResolvedValue([]);
     mocks.getBusinessSettings.mockResolvedValue({ businessName: "Synthetic practice", bookingBufferMinutes: 15, googleRefreshToken: "synthetic-stale-token", googleCalendarId: "synthetic-calendar" });
-    mocks.isCalendarConfigured.mockReturnValue(true);
+    mocks.calendarSyncEnabled.mockReturnValue(true);
     mocks.isResendConfigured.mockReturnValue(true);
     if (failure === "stale credentials") mocks.getCalendarBusyTimes.mockRejectedValue(new Error("Synthetic stale credentials"));
     else mocks.getCalendarBusyTimes.mockResolvedValue(undefined);

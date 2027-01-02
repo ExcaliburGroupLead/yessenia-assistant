@@ -159,30 +159,29 @@ export async function testDashboard({
       const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
       const page = await ctx.newPage();
       page.setDefaultTimeout(8500);
-      await ctx.route("**/*", r => {
-        const url = new URL(r.request().url());
-        if (url.origin === base) return r.continue();
-        if (url.origin === "https://accounts.google.com" && who) {
-          assert.equal(
-            url.searchParams.get("redirect_uri"),
-            base + "/api/auth/google/callback"
-          );
-          assert.equal(url.searchParams.get("scope"), "openid email profile");
-          const state = url.searchParams.get("state");
-          assert.match(state, /^[a-f0-9]{64}$/);
-          return r.fulfill({
-            status: 302,
-            headers: {
-              location:
-                base +
-                "/api/auth/google/callback?state=" +
-                (who === "invalid" ? "0".repeat(64) : state) +
-                "&code=" +
-                who,
-            },
-          });
-        }
-        return r.abort();
+      await ctx.route("**/*", async route => {
+        const request = new URL(route.request().url());
+        if (request.origin !== base) return route.abort();
+        if (request.pathname !== "/api/auth/google") return route.continue();
+        assert(who, "Unexpected login");
+        // Playwright only guarantees interception of the first request in
+        // a redirect chain. Check the real local 302 without following it,
+        // retain Set-Cookie and send the browser to the synthetic callback.
+        const response = await route.fetch({ maxRedirects: 0 });
+        assert.equal(response.status(), 302);
+        const url = new URL(response.headers().location);
+        assert.equal(url.origin, "https://accounts.google.com");
+        assert.equal(url.searchParams.get("redirect_uri"), base + "/api/auth/google/callback");
+        assert.equal(url.searchParams.get("scope"), "openid email profile");
+        const state = url.searchParams.get("state");
+        assert.match(state, /^[a-f0-9]{64}$/);
+        const callback = new URL("/api/auth/google/callback", base);
+        callback.searchParams.set("state", who === "invalid" ? "0".repeat(64) : state);
+        callback.searchParams.set("code", who);
+        return route.fulfill({
+          response,
+          headers: { ...response.headers(), location: callback.href },
+        });
       });
       if (who) {
         await page.goto(base + "/");

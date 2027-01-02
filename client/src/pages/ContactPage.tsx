@@ -255,7 +255,7 @@ export default function ContactPage() {
                 </div>
               )}
 
-              <p className="text-[11px] text-muted-foreground text-center leading-relaxed">
+              <p className="text-xs text-muted-foreground text-center leading-relaxed">
                 Read our <a href="/privacy" className="text-primary hover:underline">Privacy notice</a> for information about how your information is handled.
               </p>
             </motion.form>

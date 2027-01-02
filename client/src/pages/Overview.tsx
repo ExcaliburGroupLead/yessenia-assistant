@@ -30,6 +30,7 @@ export default function Overview() {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.admin.overview.useQuery(undefined, { refetchInterval: 60000 });
+  const brief = trpc.admin.eveningBrief.useQuery(undefined, { refetchInterval: 60000 });
   const { data: inbox } = trpc.messages.inbox.useQuery(undefined, { refetchInterval: 30000 });
 
   const confirmMutation = trpc.appointments.update.useMutation({
@@ -105,7 +106,7 @@ export default function Overview() {
         {/* Header */}
         <p className="eyebrow mb-3">{todayLabel}</p>
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
-          <h1 className="text-3xl sm:text-[40px] font-medium text-white leading-tight">
+          <h1 className="text-3xl sm:text-4xl font-medium text-white leading-tight">
             {greeting}, Yessenia.
           </h1>
           <p className="microlabel flex gap-5 lg:pt-4 shrink-0">
@@ -116,6 +117,29 @@ export default function Overview() {
         {digest && (
           <p className="text-[15px] text-white/60 mt-3 max-w-2xl leading-relaxed">{digest}</p>
         )}
+
+        <section className="mt-6 rounded-2xl bg-deep-olive p-5" aria-labelledby="brief-title">
+          <h2 id="brief-title" className="text-xl">Tomorrow and the week ahead</h2>
+          {brief.isError ? (
+            <p role="alert">The brief is unavailable. Check your <a className="underline" href="/calendar">Calendar</a>.</p>
+          ) : brief.data ? (
+            <>
+              <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{brief.data.summary}</p>
+              {brief.data.calendarIssues?.length > 0 && (
+                <details className="mt-3 text-sm">
+                  <summary className="cursor-pointer">Recent calendar issues · last 7 days</summary>
+                  <ul className="mt-2 space-y-1">
+                    {brief.data.calendarIssues.map((issue,i) => <li key={i}>{issue.body}</li>)}
+                  </ul>
+                </details>
+              )}
+              <p className="mt-3 text-xs text-white/80">
+                {brief.data.enabled ? "Evening brief scheduled for 7 PM Central." : "Automatic delivery is off."}
+                {brief.data.last && ` Last delivery attempt · ${brief.data.last.status}.`}
+              </p>
+            </>
+          ) : <p role="status">Loading your schedule…</p>}
+        </section>
 
         {/* Row 1: schedule + needs attention */}
         <div className="grid gap-5 lg:grid-cols-3 mt-8">
@@ -202,7 +226,7 @@ export default function Overview() {
                 {data!.attention.map((item, i) => (
                   <div key={i}>
                     <div className="py-3.5">
-                      <p className="text-[14px] font-medium text-white leading-snug">{item.title}</p>
+                      <p className="text-sm font-medium text-white leading-snug">{item.title}</p>
                       <p className="text-[12.5px] text-muted-foreground mt-1 leading-relaxed">{item.detail}</p>
                       <button
                         onClick={() => setLocation(item.href)}
@@ -234,7 +258,7 @@ export default function Overview() {
               <div key={m.id}>
                 <div className="py-3 flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <p className="text-[14px] font-medium text-white">{m.clientName ?? "Client"}</p>
+                    <p className="text-sm font-medium text-white">{m.clientName ?? "Client"}</p>
                     <p className="text-[13px] text-muted-foreground truncate mt-0.5">"{m.body}"</p>
                   </div>
                   <p className="text-[12px] text-muted-foreground shrink-0 pt-0.5">
@@ -264,7 +288,7 @@ export default function Overview() {
                   `${new Date(data.week.start).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: BUSINESS_TIMEZONE })} – ${new Date(new Date(data.week.start).getTime() + 6 * 86_400_000).toLocaleDateString("en-US", { day: "numeric", timeZone: BUSINESS_TIMEZONE })}`}
               </p>
             </div>
-            <p className="text-[34px] font-medium text-white">
+            <p className="text-4xl font-medium text-white">
               ${Math.round(data?.week.revenue ?? 0).toLocaleString()}
             </p>
             <p className="text-[13px] text-muted-foreground mt-1 flex-1">

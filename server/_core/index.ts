@@ -9,6 +9,9 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerMagicLinkRoutes } from "./magicLink";
+import { pollBookingMailbox } from "../bookingMailbox";
+import { processBookingEmail } from "../webhooks";
+import { maybeSendDailyDigest } from "../eveningBrief";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -16,7 +19,6 @@ import {
   registerWebhooks,
   sendPendingReminders,
   reconcileCalendar,
-  maybeSendDailyDigest,
   sendRebookReminders,
 } from "../webhooks";
 
@@ -140,14 +142,13 @@ async function startServer() {
       .then((m) => m.seedBusinessEssentials())
       .catch(() => recordEvent("error", { event: "bootstrap.failed" }));
     // Hourly scheduled jobs: reminders (quiet-hours aware), DB↔calendar
-    // reconciliation, and the once-a-day 8am digest. Each pass ends with a
+    // reconciliation and campaigns. Each pass ends with a
     // heartbeat ping so a silently-dead scheduler is detected within the hour.
     const runScheduledJobs = async () => {
       const start = performance.now();
       try {
         await sendPendingReminders();
         await reconcileCalendar();
-        await maybeSendDailyDigest();
         await sendRebookReminders();
         const { sendDueCampaigns } = await import("../campaigns");
         await sendDueCampaigns();
@@ -159,6 +160,26 @@ async function startServer() {
         await pingHeartbeat("fail");
       }
     };
+    // Don't let a slow calendar or marketing provider delay the owner brief.
+    const brief = () => {
+      const start = performance.now();
+      void maybeSendDailyDigest().catch(() =>
+        recordEvent("error", { event: "scheduler.failed", durationMs: performance.now() - start })
+      );
+    };
+    brief();
+    setInterval(brief, 5 * 60 * 1000).unref();
+    let checkingMail = false;
+    const monitor = async () => {
+      if (checkingMail) return;
+      checkingMail = true;
+      const start = performance.now();
+      try { await pollBookingMailbox(processBookingEmail); }
+      catch { recordEvent("error", { event:"scheduler.failed", durationMs:performance.now() - start }); }
+      finally { checkingMail = false; }
+    };
+    void monitor();
+    setInterval(() => void monitor(), 60000).unref();
     void runScheduledJobs();
     setInterval(() => void runScheduledJobs(), 60 * 60 * 1000);
   });

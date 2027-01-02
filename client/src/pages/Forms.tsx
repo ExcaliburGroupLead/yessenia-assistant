@@ -153,7 +153,7 @@ export default function Forms() {
     <DashboardLayout>
       <div className="px-5 sm:px-8 py-8 max-w-5xl">
         <p className="eyebrow mb-3">Forms &amp; Waivers</p>
-        <h1 className="text-3xl sm:text-[36px] font-medium text-white">Intake forms &amp; waivers</h1>
+        <h1 className="text-3xl sm:text-4xl font-medium text-white">Intake forms &amp; waivers</h1>
         <p className="text-[15px] text-muted-foreground mt-3 max-w-2xl leading-relaxed">
           Choose what clients complete once and what they complete for every appointment.
           Check visit-specific completion in Calendar before treatment; confirmation and payment remain separate.

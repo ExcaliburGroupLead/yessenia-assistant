@@ -1,3 +1,5 @@
+import { CANCELLATION_NOTICE_HOURS } from "@shared/cancellation";
+import { createWaitlistRequests } from "@/lib/waitlistRequests";
 import { AuthNavButton } from "@/components/PublicShell";
 import { Button } from "@/components/ui/button";
 import {
@@ -220,6 +222,7 @@ export default function BookingPage() {
   // Waitlist (offered when a chosen date has no open times)
   const [showWaitlist, setShowWaitlist] = useState(false);
   const [waitlistJoined, setWaitlistJoined] = useState(false);
+  const [waitlistAttempt] = useState(() => createWaitlistRequests());
   const waitlistMutation = trpc.waitlist.join.useMutation({
     onSuccess: () => {
       setShowWaitlist(false);
@@ -231,9 +234,9 @@ export default function BookingPage() {
 
   useEffect(() => {
     setWaitlistJoined(false);
-  }, [selectedDate]);
+  }, [selectedDate, selection?.serviceName]);
 
-  const submitWaitlist = () => {
+  const submitWaitlist = async () => {
     if (!selection || !selectedDate) return;
     if (!contactInfo.name.trim() || !contactInfo.phone.trim() || !contactInfo.email.includes("@")) {
       toast.error("Please enter your name, phone, and email");
@@ -243,7 +246,7 @@ export default function BookingPage() {
       toast.error("Please agree to receive texts so we can notify you");
       return;
     }
-    waitlistMutation.mutate({
+    const form = {
       name: contactInfo.name,
       phone: contactInfo.phone,
       email: contactInfo.email,
@@ -253,7 +256,9 @@ export default function BookingPage() {
       preferredDate: selectedDate,
       notes: contactInfo.notes || undefined,
       smsConsent,
-    });
+    };
+    const attempt = await waitlistAttempt(bookingRequestId, form);
+    waitlistMutation.mutate({ ...form, requestId: attempt.requestId }, { onSuccess: attempt.complete });
   };
 
   const stepIndex = STEP_ORDER.indexOf(step);
@@ -761,11 +766,14 @@ export default function BookingPage() {
                 </span>
               </label>
 
+              <p className="mt-2 text-xs text-muted-foreground">
+                Already a client? Your saved text preferences stay in place. Change them in <a className="underline" href="/account">My Account</a>.
+              </p>
               {info.depositEnabled && selection && !urlContext.clientPackageId && (
                 <p className="text-xs text-muted-foreground mt-4 leading-relaxed">
-                  The full session total — ${selection.totalPrice} — is due now to confirm your
-                  booking; you'll be taken to a secure checkout next. It's fully refundable if you
-                  cancel at least 48 hours before your appointment.
+                  Pay ${selection.totalPrice} at secure checkout to confirm your booking.
+                  If you cancel through your account at least {CANCELLATION_NOTICE_HOURS} hours
+                  before the visit, we’ll request a refund of your card payment.
                 </p>
               )}
               {(info as { paymentMode?: string }).paymentMode === "zelle" &&
@@ -848,7 +856,7 @@ export default function BookingPage() {
             <div className="max-w-xl mx-auto mt-9 text-left">
               <p className="eyebrow mb-4">What happens next</p>
               <div className="space-y-2.5 text-[14.5px] text-white/70">
-                <p>Check your account for your appointment status and any remaining forms.</p>
+                <p>Check your account for your appointment status and any remaining forms. Sign in with the email you used to book.</p>
                 {info.automaticMessages === false
                   ? <p>Automatic confirmations and reminders are off. Please save your visit details.</p>
                   : <p>Your account remains available even if an email or text has not arrived.</p>}
@@ -984,6 +992,9 @@ export default function BookingPage() {
                 Text me if a spot opens. Msg &amp; data rates may apply; reply STOP to opt out.
               </span>
             </label>
+            <p className="text-xs text-muted-foreground">
+              Existing clients must have appointment texts enabled in <a className="underline" href="/account">My Account</a> to receive alerts.
+            </p>
             <Button className="w-full" onClick={submitWaitlist} disabled={waitlistMutation.isPending}>
               {waitlistMutation.isPending ? "Joining…" : "Join waitlist"}
             </Button>

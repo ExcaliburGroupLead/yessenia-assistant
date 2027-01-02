@@ -1,3 +1,4 @@
+import { configuredBookingMailbox } from "./bookingMailbox";
 import { trustedOrigin as gmailTrustedOrigin } from "./_core/origin";
 /** Gmail trust boundaries. Provider access occurs only after authorization checks. */
 import type { Express, Request, Response } from "express";
@@ -134,7 +135,14 @@ export function registerGmailRoutes(
     try {
       claim = await deps.claimGmailSync(payload.emailAddress.toLowerCase());
       // Notification historyId is only a wake-up, never the starting cursor.
-      const batch = await deps.history(claim.refreshToken, claim.historyId);
+      // A push must not expand the scope of a polling-only mailbox.
+      const scope = configuredBookingMailbox();
+      if (!claim.watchExpiresAt && scope !== claim.mailbox)
+        throw Error("MAILBOX_MISMATCH");
+      const batch =
+        scope === claim.mailbox && scope
+          ? await deps.history(claim.refreshToken, claim.historyId, scope)
+          : await deps.history(claim.refreshToken, claim.historyId);
       await deps.commitGmailHistory(claim, batch);
       claim = undefined;
       await deps.drainGmailInbox(processEmail);

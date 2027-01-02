@@ -248,8 +248,8 @@ variables, the source branch, or another service. Do not apply a whole-project
 plan for this release.
 
 After release or authorized rollback, check health, public Home and Services
-without a password, the studio Text to book link opening a draft without
-sending, and signed-out Account routing to Google sign-in. These are website
+without a password, the studio contact and session request links opening
+email and SMS drafts without sending, and signed-out Account routing to Google sign-in. These are website
 checks only. Keep online booking, payments, sync and messaging off.
 
 ## Short owner review sequence — client-requested release candidate
@@ -477,7 +477,7 @@ staging, use the [Railway preflight](#railway-staging-preflight--before-an-autho
    activate, resend or charge anything as part of this review.
 
 **Remaining gates:** owner-approved form content/roles and waiver revision policy;
-24-hour cancellation copy versus the 48-hour automatic card-refund cutoff; actual
+fee terms for late cancellations and who handles exceptions; actual
 Stripe/access and HSA/FSA classification if enabled; one verified transactional
 auth/email path; CE provider/delivery recognition before course claims; any ad
 eligibility/budget/tracking approval; approved legacy mapping and isolated restore;
@@ -891,13 +891,13 @@ authorize actual charges, subscription changes, or client contact.
 
 ## Cancellation messaging walkthrough (2026-11-24)
 
-Use synthetic appointments and mocked providers only. This verifies wording, not
-policy approval or real money movement:
+Use synthetic appointments and mocked providers only. Apply 24 elapsed hours
+to both the late count and eligibility for an automatic card refund attempt.
 
-- Unpaid pay-at-visit or unpaid package visit, 30h away: confirmation must not claim
-  that money was retained. Owner notification says no separate paid deposit recorded.
-- Paid card deposit, 30h away: the current code does not attempt an automatic refund.
-  Describe the current 48h automatic card-refund cutoff without inventing a new fee.
+- For an unpaid visit or unpaid package visit, the confirmation must never say
+  money was retained. The owner notice should describe the lack of a paid deposit.
+- With a paid card deposit and 23 hours left, explain the cutoff and skip the
+  attempt. At 24 or 30 hours, try once with a valid payment reference.
 - Paid card deposit, 60h away: confirmation describes a possible refund attempt,
   never a guaranteed refund. Only the successful server result says the card refund
   request was accepted; it does not claim the bank has posted the money.
@@ -905,7 +905,7 @@ policy approval or real money movement:
   the Account result says the automatic refund is unconfirmed and links to /contact.
   Owner should reconcile provider evidence before any manual refund or repeat charge.
 - Package return/counters remain handled by the existing cancellation transaction;
-  these copy changes do not alter credits, cutoff calculations or payment actions.
+  verify that repeating a request preserves the decision and returns credit once.
 
 ### Calendar correction: accidental no-show (open acceptance)
 
@@ -952,10 +952,10 @@ the non-card booking flow.
 
 ### Owner decisions: notice, account history, and refunds
 
-General Account/seed copy refers to 24 hours. In the current implementation,
-self-service cancellation at less than 48 elapsed hours both counts as late and
-skips the automatic card refund. The late counter applies whether or not money
-was collected. At exactly 48 elapsed hours the cancellation is not late.
+The Dec 27 decision sets both cutoffs at 24 elapsed hours before the visit,
+including across daylight-saving changes. Fewer than 24 hours counts as late
+even for unpaid visits. Exactly 24 hours qualifies. Apply this to new customer
+cancellations only. Never replay an older refund or rewrite cancellation history.
 
 For a mock walkthrough, use separate synthetic client records, each starting
 with one late cancellation and one no-show. Use a frozen clock for the exact
@@ -964,31 +964,27 @@ behavior from source review, not a new end-to-end result:
 
 | Who cancels and when | Cancellation history | Automatic card refund |
 | --- | --- | --- |
-| Client, paid card, 30 hours before | Total rises by one; late rises to two; combined three strikes set the client flag | No attempt |
-| Client, unpaid, 30 hours before | Same count and flag; no assumption that money was retained | No deposit to refund |
+| Client, paid card, 23 hours before | Total rises by one; late rises to two; combined three strikes set the client flag | No attempt |
+| Client, unpaid, 23 hours before | Same count and flag; no assumption that money was retained | No deposit to refund |
 | Owner in Calendar, paid card, 30 hours before | No change to the client's cancellation counters | No attempt from the owner's Cancel action |
-| Client, paid card and valid mock payment reference, exactly 48 hours before | Total rises by one; late count remains one and no new flag is set | Attempt eligible; distinguish the response from settlement |
+| Client, paid card and valid mock payment reference, exactly 24 hours or 30 hours before | Total rises by one; late count remains one and no new flag is set | Attempt eligible; distinguish the response from settlement |
 
 Check any applicable package session separately: each successful cancellation
 should return it once. Do not infer the downstream behavior of the flag or
 move real money from this walkthrough.
 
-Record each answer before aligning wording or changing runtime behavior:
+Confirm the following with the studio before activation.
 
-1. What notice is expected for a client cancellation, and when does it count
-   toward the client flag, including unpaid visits?
-2. When should an eligible paid card deposit get an automatic refund attempt?
-   This does not have to be the same cutoff as the late strike.
-3. Who reviews payment when the practice cancels or an automatic refund is
+1. Who reviews payment when the practice cancels or an automatic refund is
    unconfirmed, and how should the client be told the result?
-4. Who verifies legacy visits that remain scheduled/confirmed, and what evidence
+2. Who verifies legacy visits that remain scheduled/confirmed, and what evidence
    is required before an owner marks them complete? No elapsed-time or imported
    history assumption is used to backfill completion in this release.
 
 If the owner changes a rule, verify just before, at, and just after each approved
 boundary in the mock customer flow, including paid/unpaid and package cases.
 Verify the owner action remains distinct unless the owner changes it explicitly.
-No payment, counter or policy rule is changed in this documentation checkpoint.
+Keep cards disabled until provider access and settlement procedures are verified.
 
 ## Local backup/restore rehearsal
 
@@ -1201,17 +1197,13 @@ clear Blocked status or Twilio's independent opt-out state. The app's incoming
 START/UNSTOP handler clears Blocked status and restores SMS consent when that
 message reaches the webhook. Provider settings and delivery still need checking.
 
-**CANCEL is not a reliable appointment-cancellation instruction.** Twilio
-includes CANCEL among its default long-code opt-out keywords. The app excludes
-CANCEL from its own opt-out list, but that does not override Twilio. Production
-number/Messaging Service settings have not been verified. Direct customers to
-**Account** to cancel a booking or to contact Yessenia for help; do not equate
-an SMS opt-out with a cancelled appointment. See
+**CANCEL opts out of SMS.** The full app and Twilio's standard long-code
+behavior treat this keyword as a text opt-out. Use Account to cancel an
+appointment, or contact the studio. Verify the actual provider settings. See
 [Twilio's official opt-out documentation](https://www.twilio.com/docs/messaging/tutorials/advanced-opt-out).
 
 Implementation references: `server/db.ts` (`canSendSmsTo`),
-`server/routers.ts` (manual replies, integration tests and Account preferences), `server/webhooks.ts` (incoming keywords and appointment
-messages), `server/aiAgent.ts` (`resolveAction`), `server/campaigns.ts`,
+`server/routers.ts` (manual replies, integration tests and Account preferences), `server/inboundSms.ts` (incoming keywords), `server/webhooks.ts` (appointment messages), `server/aiAgent.ts` (`resolveAction`), `server/campaigns.ts`,
 `server/waitlist.ts` and `server/_core/magicLink.ts`. This is a code-path review,
 not verification of live provider configuration or delivery.
 

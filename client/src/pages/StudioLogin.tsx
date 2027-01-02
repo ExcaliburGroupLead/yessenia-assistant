@@ -41,7 +41,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="flex-1 flex items-center justify-center px-4 py-16">
+      <main className="flex-1 flex items-center justify-center px-4 py-16">
         <div className="w-full max-w-sm">
           {/* Branding */}
           <div className="flex flex-col items-center mb-10 text-center">
@@ -97,7 +97,7 @@ export default function Login() {
             </p>
           </div>
         </div>
-      </div>
+      </main>
 
       {/* Footer */}
       <footer className="border-t border-border py-6">

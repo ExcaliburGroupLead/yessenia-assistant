@@ -31,7 +31,7 @@ test("booking success link enforces required intake and confirms the appointment
   await expect(page.getByRole("heading", { name: "Your booking is saved." })).toBeVisible();
   await expect(page.getByText("Booking saved", { exact: true })).toBeVisible();
   await expect(page.getByText("Confirmed", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/due at your visit/)).toBeVisible();
+  await expect(page.getByText("Zelle at your visit", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Manage my appointment" })).toBeVisible();
   const intakeLink = page.getByRole("link", { name: "Fill out my forms now" });
   await expect(intakeLink).toBeVisible();

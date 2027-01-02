@@ -4,7 +4,7 @@ import { PublicNav, NavLink, PublicFooter , AuthNavButton } from "@/components/P
 const serif = { fontFamily: "var(--font-display, Georgia), serif" } as const;
 
 export default function Terms() {
-  const lastUpdated = "April 19, 2026";
+  const lastUpdated = "December 27, 2026";
 
   return (
     <div className="min-h-screen bg-background flex flex-col text-foreground">
@@ -20,7 +20,7 @@ export default function Terms() {
         }
       />
 
-      <main className="flex-1 max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+      <main className="flex-1 w-full max-w-[62ch] mx-auto px-4 sm:px-6 py-12 sm:py-16">
         <p className="text-xs uppercase tracking-[0.22em] text-primary font-medium mb-3">Legal</p>
         <h1 className="text-4xl sm:text-5xl font-medium tracking-tight mb-4" style={serif}>
           Terms of Service
@@ -32,7 +32,7 @@ export default function Terms() {
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>1. Agreement</h2>
             <p>
               By booking an appointment, visiting our website, or communicating with
-              Yessenia's Bodywork ("we," "us"), you agree to these Terms of Service.
+              Yessie's Bodywork ("we," "us"), you agree to these Terms of Service.
               If you do not agree, please do not use our services.
             </p>
           </section>
@@ -51,9 +51,10 @@ export default function Terms() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>3. Booking & payment</h2>
             <p>
-              {dashboardOnly ? "Contact the studio to arrange an appointment." : "Appointments may be booked online or by contacting us directly."}
+              {dashboardOnly
+                ? "Contact the studio to arrange an appointment. Wait for the studio to confirm your visit. This website does not take payments."
+                : "Book online or contact the studio. Follow the payment instructions for your visit. If card checkout is available, the payment provider’s terms apply."}{" "}
               Payment is due at the time of service unless otherwise arranged.
-              {dashboardOnly ? "This website does not take payments." : "We accept major credit cards; payment processing is handled by third-party providers governed by their own terms."}
             </p>
           </section>
 
@@ -61,10 +62,9 @@ export default function Terms() {
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>4. Cancellation policy</h2>
             <p>
               We ask for at least <strong>24 hours' notice</strong> for
-              cancellations or reschedules. Cancellations made less than 24 hours
-              before the appointment, or no-shows, may be charged up to the full
-              appointment fee at our discretion. We understand emergencies happen
-              and will always work with you where possible.
+              cancellations or reschedules. Please contact the studio about
+              late cancellations, missed visits and any applicable fees.
+              {!dashboardOnly && " If you cancel through your account at least 24 hours before the visit, we’ll attempt a refund of any eligible card deposit. Check your cancellation result and contact the studio if the refund is unconfirmed."}
             </p>
           </section>
 
@@ -82,10 +82,10 @@ export default function Terms() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>6. Communications & messaging</h2>
             <p>
-              When you provide your phone number or email, you consent to receive
-              appointment-related messages from us, including confirmations,
-              reminders, rescheduling notices, and review requests. Full details
-              about our SMS program — including how to opt out — are in our{" "}
+              We may use your email to respond to requests and help manage visits.
+              Appointment texts are optional. Entering a phone number alone does
+              not sign you up for texts. Marketing texts require separate permission.
+              For details on opting out, see our{" "}
               <a href="/privacy#sms" className="text-primary underline underline-offset-2">Privacy Policy</a>.
             </p>
             <p>
@@ -119,7 +119,7 @@ export default function Terms() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>9. Limitation of liability</h2>
             <p>
-              To the fullest extent permitted by law, Yessenia's Bodywork is not
+              To the fullest extent permitted by law, Yessie's Bodywork is not
               liable for indirect, incidental, or consequential damages arising
               from your use of our services or website. Our total liability for
               any claim shall not exceed the amount paid for the service
@@ -150,11 +150,11 @@ export default function Terms() {
           <section>
             <h2 className="text-xl font-medium mt-8 mb-3" style={serif}>12. Contact us</h2>
             <p>
-              <strong>Yessenia's Bodywork</strong>
+              <strong>Yessie's Bodywork</strong>
               <br />
               Phone / SMS: (832) 479-1171
               <br />
-              Email: hello@yesseniasbodywork.com
+              Email: yessiesbodywork@gmail.com
               <br />
               Houston, Texas
             </p>

@@ -1,3 +1,4 @@
+import { hasCancellationNotice } from "../shared/cancellation";
 import { completionForAppointment, intakeNeedsOwnerReview } from "./intakeCompletion";
 import { activeWaitlistEntries } from "./waitlistDisplay";
 import { businessDate, parseBusinessDateTime } from "../shared/businessTime";
@@ -27,6 +28,7 @@ import {
   User,
   WaitlistEntry,
   appointments,
+  appointmentOutbox,
   auditLog,
   businessSettings,
   campaigns,
@@ -256,8 +258,8 @@ export async function appendClientMessage(clientId: number, messageText: string)
  * "+18327552661" all resolve to the same client (matched on the last 10
  * digits after stripping formatting).
  */
-export async function findClientByPhoneLoose(phone: string): Promise<Client | undefined> {
-  const db = await getDb();
+export async function findClientByPhoneLoose(phone: string, tx?: PackageTransaction): Promise<Client | undefined> {
+  const db = tx ?? await getDb();
   if (!db) return undefined;
   const exact = await db.select().from(clients).where(eq(clients.phone, normalizePhone(phone))).limit(1);
   if (exact[0]) return exact[0];
@@ -271,15 +273,15 @@ export async function findClientByPhoneLoose(phone: string): Promise<Client | un
   return result[0];
 }
 
-export async function findClientByEmailOrPhone(email?: string, phone?: string): Promise<Client | undefined> {
-  const db = await getDb();
+export async function findClientByEmailOrPhone(email?: string, phone?: string, tx?: PackageTransaction): Promise<Client | undefined> {
+  const db = tx ?? await getDb();
   if (!db) return undefined;
   if (email) {
     const result = await db.select().from(clients).where(eq(clients.email, email)).limit(1);
     if (result[0]) return result[0];
   }
   if (phone) {
-    const loose = await findClientByPhoneLoose(phone);
+    const loose = await findClientByPhoneLoose(phone, tx);
     if (loose) return loose;
   }
   return undefined;
@@ -742,13 +744,28 @@ export async function cancelAppointmentWithPackageReturn(id: number, clientId: n
     if (!client) throw new Error("Client not found");
     const [current] = await tx.select().from(appointments).where(eq(appointments.id, id)).for("update");
     if (!current || current.clientId !== clientId) throw new Error("Appointment not found");
-    if (current.status === "cancelled") return { cancelled: false, appointment: current };
+    if (current.status === "cancelled") {
+      // A retry after the cutoff must describe the original decision. Never
+      // reclassify old visits or dispatch held records under a newer policy.
+      const [event] = await tx.select({ payload: appointmentOutbox.payload })
+        .from(appointmentOutbox).where(and(
+          eq(appointmentOutbox.appointmentId, id),
+          eq(appointmentOutbox.revision, current.effectRevision),
+          eq(appointmentOutbox.kind, "state_observation"),
+        )).limit(1);
+      const payload = event?.payload;
+      return {
+        cancelled: false, appointment: current,
+        withinFreeWindow: payload?.reason === "customer_cancelled" &&
+          typeof payload.withinFreeWindow === "boolean" ? payload.withinFreeWindow : undefined,
+      };
+    }
     if (current.status === "completed" || current.status === "no_show" || current.startTime <= new Date()) {
       throw new Error("This appointment can no longer be cancelled online.");
     }
     const packageSessionReturnedAt = await applyPackageStatusTransition(tx, current, "cancelled");
     const occurredAt = new Date();
-    const withinFreeWindow = current.startTime.getTime() - occurredAt.getTime() >= 48 * 3_600_000;
+    const withinFreeWindow = hasCancellationNotice(current.startTime, occurredAt);
     const cancellationCount = client.cancellationCount + 1;
     const lateCancellationCount = client.lateCancellationCount + (withinFreeWindow ? 0 : 1);
     const flag = !client.isFlagged && lateCancellationCount + client.noShowCount >= AUTO_FLAG_STRIKES;
@@ -777,8 +794,8 @@ export function parseJsonColumn<T>(value: T | string | null | undefined): T | nu
   }
 }
 
-export async function getBusinessSettings(): Promise<BusinessSettings | undefined> {
-  const db = await getDb();
+export async function getBusinessSettings(tx?: PackageTransaction): Promise<BusinessSettings | undefined> {
+  const db = tx ?? await getDb();
   if (!db) return undefined;
   const result = await db.select().from(businessSettings).limit(1);
   const row = result[0];
@@ -1232,34 +1249,52 @@ export async function listInvoices(filter?: { status?: string; clientId?: number
   return rows as any;
 }
 
-// INV numbers are shared by manual drafts and fee receipts. Acquire the
+// INV numbers are shared by drafts, fee receipts and visit balances. Acquire the
 // single-studio lock before any consistent read, after the client lock (when
 // present) and before linked visit/package checks. Never hold it over I/O
 // with a payment or messaging provider. PKG receipts use the purchase ID.
 export type UnnumberedInvoice = Omit<typeof invoices.$inferInsert, "invoiceNumber">;
 
-export async function createInvoice(
-  data: UnnumberedInvoice,
-  validateLinks?: (tx: PackageTransaction) => Promise<void>,
+export async function issueNumberedInvoice(
+  clientId: number | null,
+  prepare: (tx: PackageTransaction) => Promise<UnnumberedInvoice | null>,
 ) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   return withPackageTransactionRetry(() => db.transaction(async tx => {
-    if (validateLinks) {
+    if (clientId !== null) {
       const [owner] = await tx.select({ id: clients.id }).from(clients)
-        .where(eq(clients.id, data.clientId)).for("update");
+        .where(eq(clients.id, clientId)).for("update");
       if (!owner) throw new Error("Choose an existing client.");
     }
     await lockSchedule(tx);
-    if (validateLinks) await validateLinks(tx);
+    // Preparation runs under the lock, and can decline a stale or duplicate
+    // operation before allocating a number. It must have no external effects.
+    const data = await prepare(tx);
+    if (!data) return null;
+    if (clientId !== null && data.clientId !== clientId) throw new Error("Invoice client changed");
     const [last] = await tx.select({ num: sql<number>`MAX(CAST(SUBSTRING(invoiceNumber,5) AS UNSIGNED))` })
       .from(invoices).where(sql`invoiceNumber REGEXP '^INV-[0-9]+$'`);
     const next = Number(last?.num ?? 0) + 1;
     if (!Number.isSafeInteger(next)) throw new Error("Invalid invoice sequence");
     const invoiceNumber = `INV-${String(next).padStart(4, "0")}`;
-    await tx.insert(invoices).values({ ...data, invoiceNumber });
-    return invoiceNumber;
+    const result = await tx.insert(invoices).values({ ...data, invoiceNumber });
+    const invoiceId = insertIdOf(result);
+    if (!invoiceId) throw new Error("Invoice unavailable");
+    return { invoiceId, invoiceNumber };
   }));
+}
+
+export async function createInvoice(
+  data: UnnumberedInvoice,
+  validateLinks?: (tx: PackageTransaction) => Promise<void>,
+) {
+  const issued = await issueNumberedInvoice(validateLinks ? data.clientId : null, async tx => {
+    if (validateLinks) await validateLinks(tx);
+    return data;
+  });
+  if (!issued) throw new Error("Invoice unavailable");
+  return issued.invoiceNumber;
 }
 
 export async function updateInvoice(id: number, data: Partial<Invoice>) {
@@ -1369,12 +1404,6 @@ export async function listOrders(limit = 100): Promise<(Order & { productName: s
 }
 
 // ─── Waitlist ────────────────────────────────────────────────────────────────
-export async function createWaitlistEntry(data: typeof waitlistEntries.$inferInsert) {
-  const db = await getDb();
-  if (!db) throw new Error("DB unavailable");
-  return db.insert(waitlistEntries).values(data);
-}
-
 export async function getWaitlistEntry(id: number): Promise<WaitlistEntry | undefined> {
   const db = await getDb();
   if (!db) return undefined;

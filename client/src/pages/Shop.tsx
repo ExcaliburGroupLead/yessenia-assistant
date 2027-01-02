@@ -176,7 +176,7 @@ export default function Shop() {
     <div className="min-h-screen flex flex-col">
       {/* Announcement bar */}
       <div className="bg-black/40 border-b border-border">
-        <p className="text-center text-xs tracking-[0.08em] text-white/75 py-2 px-4">
+        <p className="text-center text-xs text-white/75 py-2 px-4">
           Free local pickup at the studio — Houston, TX
         </p>
       </div>
@@ -308,7 +308,7 @@ export default function Shop() {
                       </div>
                     )}
                     {product.badge && (
-                      <Badge variant="outline" className="absolute top-3 left-3 backdrop-blur-md">
+                      <Badge variant="outline" className="absolute top-3 left-3 backdrop-blur-md text-[11px]">
                         {product.badge}
                       </Badge>
                     )}
@@ -318,9 +318,9 @@ export default function Shop() {
                   <div className="p-5 flex flex-col flex-1 border-t border-border">
                     {product.category && <p className="microlabel mb-2">{product.category}</p>}
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-[15.5px] font-medium text-white leading-snug">
+                      <h2 className="text-[15.5px] font-medium text-white leading-snug">
                         {product.name}
-                      </h3>
+                      </h2>
                       <span className="text-[15.5px] font-medium text-white whitespace-nowrap">
                         {money(product.priceCents)}
                       </span>

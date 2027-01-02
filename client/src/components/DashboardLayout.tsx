@@ -107,7 +107,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                 setMobileOpen(false);
               }}
               className={cn(
-                "w-full flex items-center justify-between rounded-xl px-4 py-2.5 text-[14px] transition-colors text-left",
+                "w-full flex items-center justify-between rounded-xl px-4 py-2.5 text-sm transition-colors text-left",
                 active
                   ? "bg-white/[0.08] text-white border border-border"
                   : "text-white/60 hover:text-white hover:bg-card border border-transparent"
